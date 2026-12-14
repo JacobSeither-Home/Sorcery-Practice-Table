@@ -1310,4 +1310,61 @@ describe('Pool batch 2026-12-13', () => {
     const c3 = apply(s, { t: 'cast', inst: give(s, 0, imp), c: cell(2, 3) });
     expect(c3.perms.map((m) => m.id)).toEqual(['au']);
   });
+  it('magic, third pass: freeze, damage-then-disable, tokens from a transformation, base power 0, tokens around a target', async () => {
+    const { isDisabled, power } = await R();
+    let s = start(0); T('Frog', 'Minion', { attack: 1, defense: 1, category: 'Token' } as Partial<CardDef>); T('Skeleton', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] });
+    for (const c of [cell(2, 3), cell(2, 2), cell(1, 2), cell(3, 2), cell(2, 1)]) site(s, 0, c);
+    const foe = unit(s, 1, cell(2, 2), id('Kiln Brute')); const mine = unit(s, 0, cell(2, 2), id('Kiln Brute')); const far = unit(s, 1, cell(2, 1), id('Kiln Brute'));
+    const cast = async (g: GameState, txt: string, choices?: Choice[]) => apply(g, { t: 'cast', inst: give(g, 0, await read('Magic', 'M ' + txt.slice(0, 12), txt, { cost: 0 })), ...(choices ? { choices } : {}) });
+    const nova = await cast(s, "Freeze nearby enemy minions. They're disabled until your next turn.");
+    expect([foe, mine, far].map((u) => isDisabled(nova, nova.units[u]))).toEqual([true, false, false]);
+    s.units[mine].c = cell(2, 3);
+    const blast = await cast(s, "Deal 1 damage to each minion here. They're disabled until your next turn.");
+    expect(blast.units[mine].damage).toBe(1); expect(isDisabled(blast, blast.units[mine])).toBe(true); expect(blast.units[foe].damage).toBe(0);
+    const frog = await cast(s, 'Transform target nearby minion into a Frog token.', [{ target: foe }]);
+    expect(frog.cards[frog.inst[frog.units[foe].inst]].name).toBe('Frog'); expect(frog.units[foe].owner).toBe(1);
+    const small = await cast(s, 'Set the base power of target nearby unit to 0 until your next turn.', [{ target: foe }]);
+    expect(power(small, small.units[foe])).toBe(0); expect(small.units[foe]).toBeDefined();
+    const amb = await cast(s, 'Summon a Skeleton token to each other site adjacent to target enemy.', [{ target: foe }]);
+    expect(Object.values(amb.units).filter((u) => amb.cards[amb.inst[u.inst]].name === 'Skeleton').map((u) => u.c).sort((a, b) => a - b)).toEqual([cell(2, 1), cell(1, 2), cell(3, 2), cell(2, 3)].sort((a, b) => a - b));
+  });
+  it('magic, third pass: banish with what it carries, Spirits and auras for cards, below and above, back from Death\'s Door, an ally strikes where it stands', async () => {
+    let s = start(0); for (const c of [cell(2, 3), cell(2, 2)]) site(s, 0, c);
+    const spirit = unit(s, 1, cell(2, 2), T('Test Ghost', 'Minion', { attack: 2, defense: 2, subtypes: ['Spirit'] })); const foe = unit(s, 1, cell(2, 2), id('Wind Sprite'));
+    const mole = unit(s, 1, cell(2, 2), id('Burrow Mole'), { r: 'under' }); const mine = unit(s, 0, cell(2, 2), id('Kiln Brute'));
+    s.inst['1aura'] = id('Chalk Circle'); s.perms.push({ id: 'au', inst: '1aura', owner: 1, c: cell(2, 2), kind: 'aura' });
+    s.inst['1art'] = id('Old Lantern'); s.perms.push({ id: 'pa', inst: '1art', owner: 1, c: cell(2, 2), kind: 'artifact', carrier: spirit });
+    const cast = async (g: GameState, txt: string, choices?: Choice[]) => apply(g, { t: 'cast', inst: give(g, 0, await read('Magic', 'N ' + txt.slice(0, 12), txt, { cost: 0 })), ...(choices ? { choices } : {}) });
+    const dis = await cast(s, 'Banish target minion nearby, and everything it carries.', [{ target: spirit }]);
+    expect(dis.units[spirit]).toBeUndefined(); expect(dis.perms.map((m) => m.id)).toEqual(['au']); expect(dis.players[1].cemetery).toEqual([]);
+    const hand = s.players[0].hand.length; const sj = await cast(s, 'Banish all nearby Spirits and auras. Draw a spell for each.');
+    expect(sj.units[spirit]).toBeUndefined(); expect(sj.perms.some((m) => m.kind === 'aura')).toBe(false); expect(sj.players[0].hand.length).toBe(hand + 2);
+    const hell = await cast(s, 'Destroy everything below sites, then deal 2 damage to each minion above.');
+    expect(hell.units[mole]).toBeUndefined(); expect(hell.units[foe]).toBeUndefined(); expect(hell.units[mine].damage).toBe(2);
+    const spin = await cast(s, 'An ally strikes each enemy at its location.', [{ target: mine }]);
+    expect(spin.units[spirit]).toBeUndefined(); expect(spin.units[foe]).toBeUndefined(); expect(spin.units[mole]).toBeDefined(); // the mole is underground: another region
+    s.players[0].life = 0; s.players[0].deathsDoor = true;
+    const back = await cast(s, "Return from Death's Door to 1 life.");
+    expect(back.players[0]).toMatchObject({ life: 1, deathsDoor: false });
+  });
+  it('auras and artifacts, third pass: Abundance, Year of the Blaze, Drums of Doom', async () => {
+    const { manaIncome } = await R();
+    let s = start(0); for (const c of [cell(2, 3), cell(3, 3)]) site(s, 0, c); site(s, 1, cell(2, 2), 'Mill Pond'); site(s, 1, cell(2, 0), 'Mill Pond');
+    const ab = await read('Aura', 'Test Abundance', 'Each affected site provides one additional mana.');
+    const before = [manaIncome(s, 0), manaIncome(s, 1)];
+    s.inst['0ab'] = ab; s.perms.push({ id: 'ab', inst: '0ab', owner: 0, c: cell(2, 2), kind: 'aura' });       // covers (2,2) (3,2) (2,3) (3,3)
+    expect([manaIncome(s, 0), manaIncome(s, 1)]).toEqual([before[0] + 2, before[1] + 1]);                      // the opponent's site under it gains too
+    s.perms = [];
+    const blaze = await read('Aura', 'Test Blaze', 'At the start of your turn, destroy affected sites and everything here, including Test Blaze.');
+    s.inst['1bl'] = blaze; s.perms.push({ id: 'bl', inst: '1bl', owner: 1, c: cell(2, 2), kind: 'aura' });
+    const brute = unit(s, 0, cell(3, 3), id('Kiln Brute')); const av = s.players[0].avatar;
+    let g = apply(s, { t: 'endTurn' }); while (g.queue?.length) g = apply(g, { t: 'trigger' });
+    expect([cell(2, 2), cell(2, 3), cell(3, 3)].map((c) => g.sites[c]?.inst)).toEqual([null, null, null]);     // Rubble
+    expect(g.units[brute]).toBeUndefined(); expect(g.units[av]).toBeDefined(); expect(g.perms.length).toBe(0); expect(g.sites[cell(2, 0)]?.inst).toBeTruthy();
+    s.perms = []; const drums = await read('Artifact', 'Test Drums', 'Damage dealt to minions nearby is lethal.');
+    s.inst['0dr'] = drums; s.perms.push({ id: 'dr', inst: '0dr', owner: 0, c: cell(2, 3), kind: 'artifact' });
+    const giant = unit(s, 1, cell(2, 2), id('Hill Giant'));
+    s.players[0].mana = 5; const hit = apply(s, { t: 'cast', inst: give(s, 0, id('Gust Strike')), choices: [{ target: giant }] });
+    expect(hit.units[giant]).toBeUndefined();
+  });
 });

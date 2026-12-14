@@ -118,6 +118,16 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** a chosen ally strikes each enemy at its own location (Spin Attack) */
+  | 'allyStrikes'
+  /** transform the units into a token (Effect.token); Codex "Transform": the same object, the old card is banished */
+  | 'morph'
+  /** back from Death's Door to `n` life */
+  | 'revive'
+  /** shuffle the units into their owners' spellbooks */
+  | 'shuffleIn'
+  /** an aura's start-of-turn burn-out: destroy the affected sites, the minions and artifacts there, and the aura */
+  | 'burnOut'
   /** each player it reaches loses `n` life for each nearby site they control */
   | 'drainSites'
   /** banish every dead minion from both cemeteries; you heal `n` for each */
@@ -288,6 +298,14 @@ export interface Effect {
   barren?: 'all' | 'threshold' | 'mana';
   /** static on a site: spells cost `n` less (negative: more) — only minions / these rarities; cast to this site, to a nearby site (its controller only), or anywhere by anyone */
   castCost?: { n: number; rarity?: string[]; minion?: boolean; reach: 'here' | 'nearby' | 'all' };
+  /** banish: what the unit carries is banished with it / nearby auras are banished too */
+  withCarried?: boolean; aurasToo?: boolean;
+  /** only units under a site (burrowed or submerged) */
+  below?: boolean;
+  /** target filter: a minion at a site its chooser controls */
+  onAllySite?: boolean;
+  /** static provide on an aura: each affected site gives its controller this much more mana */
+  perAffectedSite?: number;
   /** only warded units */
   wardedOnly?: boolean;
   /** summon: the tokens enter submerged */
@@ -323,7 +341,9 @@ export interface Effect {
   /** discardedCost: the mana cost of the card discarded to pay for this ability */
   /** died: the units that died from the damage dealt earlier on this line ("for each unit that died") */
   /** nearbyEnemySites: nearby sites with an enemy atop; minionsInVoid; adjacentSame: other adjacent sites with this card's name */
-  amount?: 'airCastThisTurn' | 'banishedElement' | 'victimBody' | 'discardedCost' | 'died' | 'nearbyEnemySites' | 'minionsInVoid' | 'adjacentSame';
+  amount?: 'airCastThisTurn' | 'banishedElement' | 'victimBody' | 'discardedCost' | 'died' | 'nearbyEnemySites' | 'minionsInVoid' | 'adjacentSame'
+    /** removed: what the banish earlier on the line removed; casterAllies: allied Spellcasters where the caster is, times `n` */
+    | 'removed' | 'spellcastersHere';
   /** use the location chosen by the previous effect on the line ("… there") */
   refCell?: boolean;
   /** leave out units with this keyword ("minions without Submerge") */

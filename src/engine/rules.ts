@@ -99,7 +99,9 @@ function provided(s: GameState, p: PlayerId): Effect[] {
   return out;
 }
 /** Mana a player gets at the start of the turn: 1 per site plus "Provides ①" abilities. */
-export const manaIncome = (s: GameState, p: PlayerId) => sitesOf(s, p).filter((c) => { const b = siteBarren(s, c); return b !== 'all' && b !== 'mana'; }).length + provided(s, p).reduce((n, e) => n + (e.n ?? 0), 0);
+/** "Each affected site provides one additional mana" (Abundance): to each site's own controller, whoever controls the aura. */
+const auraMana = (s: GameState, p: PlayerId) => s.perms.reduce((n, m) => { if (m.kind !== 'aura') return n; const k = cardOf(s, m.inst).effects.find((e) => e.on === 'static' && e.perAffectedSite)?.perAffectedSite; return k ? n + k * auraArea(m.c).filter((c) => s.sites[c]?.inst && s.sites[c]!.owner === p && siteBarren(s, c) !== 'all').length : n; }, 0);
+export const manaIncome = (s: GameState, p: PlayerId) => auraMana(s, p) + sitesOf(s, p).filter((c) => { const b = siteBarren(s, c); return b !== 'all' && b !== 'mana'; }).length + provided(s, p).reduce((n, e) => n + (e.n ?? 0), 0);
 // ---------- stat changes and granted keywords ----------
 // Two sources: `mods` on the unit (from spells and activated abilities, some only for this turn), and
 // static abilities of cards in the realm ("Other allies here have +1 power", "Bearer has Airborne").
@@ -166,6 +168,7 @@ export function summonCells(s: GameState, p: PlayerId, d: CardDef): number[] {
     if (where === 'waterSite') { if (site?.inst && isWater(s, c)) out.push(c); continue; } // "Can and must be cast to any water site"
     if (where === 'burrowed' && !(site?.owner === p && site.inst && !isWater(s, c))) continue; // burrowed: under a land site
     if (where === 'noEnemies' && site?.inst && !Object.values(s.units).some((u) => u.owner !== p && u.c === c)) { out.push(c); continue; } // "May be cast to any site without enemies"
+    if (d.type === 'Minion' && site?.inst && !where && s.perms.some((m) => m.kind === 'aura' && m.owner === p && auraArea(m.c).includes(c) && cardOf(s, m.inst).effects.some((e) => e.on === 'static' && e.keyword === 'Summon minions here'))) { out.push(c); continue; } // Summoning Sphere
     if (where === 'noAlliesNearby') { if ((site || d.keywords.includes('Voidwalk')) && !Object.values(s.units).some((u) => u.owner === p && nearby(c).includes(u.c) && (u.r === 'surface' || !site))) out.push(c); continue; }
     if (d.type === 'Minion' && s.players[p].portals?.includes(c) && s.players[p].portalTurn !== s.turn && (site || d.keywords.includes('Voidwalk'))) { out.push(c); continue; } // Harbinger's squares
     if (site?.owner === p || (d.type === 'Minion' && ((site?.inst && allows(d, 'Summon to any site')) || (!site && d.keywords.includes('Voidwalk'))))) out.push(c);
@@ -595,6 +598,7 @@ function damageUnit(s: GameState, u: Unit, n0: number, lethal = false, from?: Dm
   const emp = has(s, u, 'Fire damage empowers') ? unitCard(s, u).effects.find((e) => e.keyword === 'Fire damage empowers')?.n ?? 1 : 0;
   const srcCard = from?.unit ? unitCard(s, from.unit) : from?.card;
   if (emp && srcCard && srcCard.thresholds.fire > 0) { (u.mods ??= []).push({ atk: emp, def: emp, turn: s.turn, from: 'fire' }); log(s, `${unitCard(s, u).name} takes no fire damage and gains +${emp} power this turn instead.`, null); return; }
+  if (!u.avatar && !lethal && anyStatic(s) && bonus(s, u).kws.includes('Damage to it is lethal')) lethal = true; // Drums of Doom
   let n = afterPrevention(s, u, n0, from);
   if (has(s, u, 'Immune to damage') || (from?.card?.type === 'Magic' && !from.unit && has(s, u, "Can't be damaged by magic"))) n = 0;
   else { const src = from?.unit ? unitCard(s, from.unit) : from?.card; const el = ELEMENTS.find((x) => has(s, u, `Immune to ${x} damage`)); if (el && src && src.thresholds[el] > 0) n = 0; }
@@ -644,6 +648,8 @@ function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: numbe
   if (e.kw && !has(s, u, e.kw)) return false;
   if (e.disabledOnly && !isDisabled(s, u)) return false;
   if (e.wardedOnly && !warded(s, u)) return false;
+  if (e.below && u.r === 'surface') return false;
+  if (e.onAllySite && !(viewer !== undefined && s.sites[u.c]?.inst && s.sites[u.c]!.owner === viewer)) return false;
   if (e.named && unitCard(s, u).name.toLowerCase() !== e.named.toLowerCase()) return false;
   if (e.wounded && !(u.avatar ? s.players[u.owner].life < maxLife(s, u.owner) : u.damage > 0)) return false;
   if (e.surface && u.r !== 'surface') return false;
@@ -927,6 +933,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
   let lastHit: string | undefined; // the unit a projectile on this line hit
   let hitAt: Loc | undefined; // where it hit
   let died = 0; // units that died from damage dealt on this line ("for each unit that died")
+  let removed = 0; // minions and auras banished on this line ("Draw a spell for each")
   let objAt: Loc | undefined; // where the minion, artifact or aura chosen on this line was ("each unit at its location")
   const dropPerm = (m: Permanent, verb: string) => { const k = s.perms.indexOf(m); if (k < 0) return; s.perms.splice(k, 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${d.name} ${verb} ${cardOf(s, m.inst).name}.`, p); };
   for (const i of idx) {
@@ -944,6 +951,8 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
       : e.amount === 'banishedElement' ? s.players[p].banished ?? 0
       : e.amount === 'discardedCost' ? discardedCost
       : e.amount === 'died' ? died
+      : e.amount === 'removed' ? removed
+      : e.amount === 'spellcastersHere' ? (e.n ?? 1) * (loc ? Object.values(s.units).filter((u) => u.owner === p && u.c === loc!.c && u.r === loc!.r && has(s, u, 'Spellcaster')).length : 0)
       : e.amount === 'nearbyEnemySites' ? (loc ? nearby(loc.c).filter((c0) => s.sites[c0]?.inst && Object.values(s.units).some((u) => u.owner !== p && u.c === c0 && u.r === 'surface')).length : 0)
       : e.amount === 'minionsInVoid' ? Object.values(s.units).filter((u) => !u.avatar && !s.sites[u.c]).length
       : e.amount === 'adjacentSame' ? (loc ? orthAdjacent(loc.c).filter((c0) => s.sites[c0]?.inst && !s.sites[c0]!.trap && cardOf(s, s.sites[c0]!.inst!).name === d.name).length : 0)
@@ -1063,7 +1072,8 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         if (e.who === 'atTarget' && c2?.cell !== undefined) loc = { c: c2.cell, r: 'surface' };
         if (e.places) {
           const av = s.units[s.players[p].avatar];
-          const at = loc ? loc.c : av.c;
+          const at = e.who === 'target' && e.places === 'adjacentSites' ? victims[0]?.c ?? -1 : loc ? loc.c : av.c;
+          if (at < 0) break;
           const cells = e.places === 'adjacentSites' ? orthAdjacent(at).filter((c) => s.sites[c]?.inst) : e.places === 'adjacentLocations' ? orthAdjacent(at).filter((c) => !!s.sites[c])
             : e.places === 'nearAvatar' ? nearby(av.c).filter((c) => s.sites[c]?.inst)
             : e.places === 'bordersEnemy' ? sitesOf(s, p).filter((c) => orthAdjacent(c).some((n) => s.sites[n]?.owner === other(p)))
@@ -1089,7 +1099,10 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         log(s, `${d.name} destroys ${nm(v)}.`, p); killUnit(s, v); }
         if (objPerm) dropPerm(objPerm, 'destroys');
         break;
-      case 'banish': for (const v of victims) if (!v.avatar && s.units[v.id] && !has(s, v, "Can't be banished")) removeUnit(s, v, 'banish', d.name);
+      case 'banish': for (const v of victims) if (!v.avatar && s.units[v.id] && !has(s, v, "Can't be banished")) {
+          if (e.withCarried) for (const m of [...s.perms]) if (m.carrier === v.id) { s.perms.splice(s.perms.indexOf(m), 1); log(s, `${cardOf(s, m.inst).name} is banished with its bearer (${d.name}).`, p); }
+          removeUnit(s, v, 'banish', d.name); removed++; }
+        if (e.aurasToo && loc) for (const m of [...s.perms]) if (m.kind === 'aura' && auraArea(m.c).some((c0) => nearby(loc!.c).includes(c0))) { s.perms.splice(s.perms.indexOf(m), 1); removed++; log(s, `${d.name} banishes ${cardOf(s, m.inst).name}.`, p); }
         if (objPerm && s.perms.includes(objPerm)) { s.perms.splice(s.perms.indexOf(objPerm), 1); log(s, `${d.name} banishes ${cardOf(s, objPerm.inst).name}.`, p); }
         break;
       case 'drainSites': for (const q of players) { const k = loc ? nearby(loc.c).filter((c0) => s.sites[c0]?.inst && s.sites[c0]!.owner === q).length : 0; if (k) { log(s, `${d.name}: ${pname(q)} controls ${k} nearby site${k === 1 ? '' : 's'}.`, p); loseLife(s, q, k * n); } } break;
@@ -1259,6 +1272,27 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         for (const q of [0, 1] as PlayerId[]) { const fl = s.players[q].flooded; if (fl !== undefined && moved(fl)) s.players[q].flooded = dest(fl); }
         log(s, `${d.name} shifts the realm one step ${dy < 0 ? 'north' : 'south'}.`, p);
         break; }
+      case 'allyStrikes': { const me = victims[0]; if (!me || !s.units[me.id]) break; // the chosen ally strikes; each enemy where it stands is struck
+        for (const v of Object.values(s.units).filter((u) => u.owner !== me.owner && u.c === me.c && u.r === me.r)) { if (!s.units[me.id]) break; if (!s.units[v.id] && !v.avatar) continue; const dmg = power(s, me); log(s, `${nm(me)} strikes ${nm(v)} for ${dmg} (${d.name}).`, p); me.stealthLost = true; damageUnit(s, v, dmg, has(s, me, 'Lethal') && !v.avatar, { unit: me }); }
+        break; }
+      case 'morph': { const tok = Object.values(s.cards).find((x) => x.name.toLowerCase() === (e.token ?? '').toLowerCase());
+        if (!tok) { log(s, `${d.name}: the ${e.token} token is not in the card pool; transform it by hand.`, p); break; }
+        for (const v of victims) { if (v.avatar || !s.units[v.id]) continue; if (unmodifiable(unitCard(s, v))) { log(s, `${nm(v)} can't be modified.`, p); continue; }
+          const was = nm(v); const inst = `${v.owner}tok${s.nextId++}`; s.inst[inst] = tok.id; v.inst = inst; delete v.mods; v.ward = false; log(s, `${was} is transformed into a ${tok.name} token; ${was} is banished (${d.name}).`, p); }
+        break; }
+      case 'revive': { const pl2 = s.players[p]; if (pl2.deathsDoor) { pl2.deathsDoor = false; pl2.life = Math.max(1, n); log(s, `${pname(p)} returns from Death's Door to ${pl2.life} life (${d.name}).`, p); } else log(s, `${d.name}: ${pname(p)} is not on Death's Door.`, p); break; }
+      case 'shuffleIn': for (const v of victims) { if (v.avatar || !s.units[v.id]) continue; const owner = Number(v.inst[0]) as PlayerId; const token = unitCard(s, v).category === 'Token'; const name = nm(v); const inst = v.inst;
+        removeUnit(s, v, 'banish', d.name); if (!token) { s.players[owner].spellbook.push(inst); s.players[owner].spellbook = shuffle(s, s.players[owner].spellbook); log(s, `${name} is shuffled into ${pname(owner)}'s spellbook instead (${d.name}).`, p); } } break;
+      case 'burnOut': { const me = src && 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; if (!me) break;
+        for (const c0 of auraArea(me.c)) {
+          for (const v of Object.values(s.units)) if (!v.avatar && v.c === c0 && v.r === 'surface' && s.units[v.id]) { log(s, `${d.name} destroys ${nm(v)}.`, p); killUnit(s, v); }
+          for (const m of [...s.perms]) if (m.kind === 'artifact' && permCells(s, m)[0] === c0) dropPerm(m, 'destroys');
+          const st = s.sites[c0]; if (!st?.inst) continue;
+          if (siteFixed(s, c0)) { log(s, `${cardOf(s, st.inst).name} can't be destroyed.`, p); continue; }
+          if (st.ward) { st.ward = false; log(s, `The site's Ward breaks instead (${d.name}).`, p); continue; }
+          s.players[Number((st.trap ?? st.inst)[0]) as PlayerId].cemetery.push(st.trap ?? st.inst); log(s, `${d.name} destroys ${cardOf(s, st.inst).name}; it leaves Rubble.`, p); s.sites[c0] = { inst: null, owner: null };
+        }
+        dropPerm(me, 'burns out:'); break; }
       case 'dispel': { const m = src && 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; // Codex "Dispel"
         if (m) { s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${d.name} is dispelled.`, p); }
         break; }
@@ -1460,6 +1494,8 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         if (e.keyword === 'Stealth') for (const v of victims) if (!v.avatar) v.stealthLost = false; // Codex "Stealth": gaining Stealth gives a mark // Codex "Stealth": a minion that becomes disabled loses its Stealth mark
         for (const v of victims) {
           if (e.keyword === 'Movement') { (v.mods ??= []).push({ atk: 0, def: 0, move: e.n ?? 1, ...(e.until === 'turn' ? { turn: s.turn } : e.until === 'next' ? { next: p } : {}), from: d.name }); log(s, `${nm(v)} gets Movement +${e.n ?? 1} (${d.name}).`, p); continue; }
+          const zb = e.op === 'buff' && !!e.zeroPower; // "Set the base power of … to 0": its printed power is taken away for a while; other changes still count
+          if (zb) { (v.mods ??= []).push({ atk: -unitCard(s, v).attack, def: v.avatar ? 0 : -unitCard(s, v).defense, ...(e.until === 'turn' ? { turn: s.turn } : e.until === 'next' ? { next: p } : {}), from: d.name }); log(s, `${nm(v)}'s base power is 0${e.until === 'next' ? ' until your next turn' : ' this turn'} (${d.name}).`, p); if (!v.avatar && v.damage > 0 && v.damage >= defenseOf(s, v)) killUnit(s, v); continue; }
           (v.mods ??= []).push({ atk: e.op === 'buff' ? e.atk ?? 0 : 0, def: e.op === 'buff' ? e.def ?? 0 : 0, ...(e.keyword ? { kw: e.keyword } : {}), ...(e.until === 'turn' ? { turn: s.turn } : e.until === 'next' ? { next: p } : e.until === 'release' ? { release: true } : e.until === 'hurt' ? { hurt: true } : {}), from: d.name });
           if (e.keyword === 'Stealth') v.stealthLost = false;
           log(s, `${nm(v)} ${e.op === 'buff' ? `gets ${(e.atk ?? 0) >= 0 ? '+' : ''}${e.atk ?? 0} power` : `gains ${e.keyword}`}${e.until === 'turn' ? ' this turn' : e.until === 'next' ? ' until your next turn' : ''} (${d.name}).`, p);
@@ -1751,7 +1787,8 @@ export function attackTargets(s: GameState, u: Unit, at: Loc): { unit?: string; 
   const out: { unit?: string; site?: boolean }[] = [];
   if (has(s, u, "Can't attack")) return out;
   const siteSafe = !!s.sites[at.c]?.inst && (Object.values(s.units).some((x) => x.c === at.c && has(s, x, 'Protects this site from attacks'))
-    || s.perms.some((m) => m.kind === 'aura' && auraArea(m.c).includes(at.c) && cardOf(s, m.inst).effects.some((e) => e.on === 'static' && e.who === 'affectedSites' && e.keyword === "Can't be attacked")));
+    || s.perms.some((m) => m.kind === 'aura' && auraArea(m.c).includes(at.c) && cardOf(s, m.inst).effects.some((e) => e.on === 'static' && e.who === 'affectedSites' && e.keyword === "Can't be attacked"))
+    || Object.values(s.units).some((x) => nearby(x.c).includes(at.c) && unitCard(s, x).effects.some((e) => e.on === 'static' && e.keyword === 'Shelters nearby sites') && !isDisabled(s, x)));
   for (const e of unitsAt(s, at)) {
     if (e.owner === u.owner) continue;
     if (hasStealth(s, e)) continue; // Codex "Stealth": attacks cannot target it
@@ -2254,6 +2291,7 @@ export function apply(state: GameState, a: Action): GameState {
       }
       if (s.units[u.id] && took && rangedOf(s, u) && has(s, u, 'Shoots while moving')) s.units[u.id].follow = { turn: s.turn, kind: 'shot', from: passed };
       if (s.units[u.id]) delete s.units[u.id].halted;
+      if (s.units[u.id] && took && !u.stealthLost && unitCard(s, u).effects.some((e) => e.on === 'static' && e.keyword === 'Loses Stealth if it moves')) { u.stealthLost = true; log(s, `${unitCard(s, u).name} moved and loses Stealth.`, null); }
       if (s.units[u.id] && took) react(s, 'stops', u); // "Whenever the flame stops at a new site"
       if (!s.units[u.id]) break; // a reaction to it entering killed it
       if (a.path.length && !took) log(s, `${unitCard(s, u).name} takes no steps, so it has not moved.`);
