@@ -788,3 +788,5 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .trk-menu h3 { margin: 0; font: 600 16px var(--display); color: var(--brass); }
 .trk-opt { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .trk-opt span { flex: 1 1 100%; color: var(--muted); font-size: 12.5px; }
 .trk-opt button.on { border-color: var(--brass); color: var(--brass); } .trk-opt b { min-width: 2ch; text-align: center; }
+
+.drive-zips { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; } .drive-zips li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .drive-zips small { color: var(--muted); }

@@ -10,6 +10,9 @@
   </head>
   <body>
     <div id="root"></div>
+    <!-- Google Drive sign-in for art zips (src/data/driveArt.ts): Google's answer comes back in the address. It is put aside
+         here, before the app starts, so the account sign-in does not read it as its own. -->
+    <script>try { var h = location.hash; if (h.indexOf('state=drive-art') >= 0) { sessionStorage.setItem('drive:hash', h.slice(1)); sessionStorage.setItem('drive:return', '1'); history.replaceState(null, '', location.pathname + location.search); } } catch (e) {}</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

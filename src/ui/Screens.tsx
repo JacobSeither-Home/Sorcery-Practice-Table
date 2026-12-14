@@ -6,8 +6,9 @@ import type { Difficulty } from '../ai/ai';
 import { type Mode, allDecks, isBuiltIn, useStore } from '../store';
 import { resolveOfficial } from '../data/officialDecks';
 import { CARDS_URL, type SyncDiff, diffCards, fetchCards } from '../data/cardSync';
-import { type ArtReport, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker } from '../data/artSync';
+import { type ArtReport, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker } from '../data/artSync';
 import { artDb } from '../data/db';
+import { type DriveZip, connectDrive, driveRedirectUri, driveSource, driveToken, forgetDrive, listDriveZips, takeDriveAnswer } from '../data/driveArt';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
 import { CardFace, STATUS_CARDS, hoverProps, useInspect } from './CardFace';
@@ -413,7 +414,7 @@ export function Settings() {
   useEffect(() => { rememberedFolder().then((f) => setFolder(f?.name ?? null)); rememberedZips().then((z) => setZipNames(z?.names ?? [])); }, [rep, artBusy]);
   const dirInput = useRef<HTMLInputElement>(null);
   const cardList = () => [...Object.values(useStore.getState().pool), ...STATUS_CARDS]; // status images in the zips are cached too
-  const runZips = (get: () => Promise<File[]>) => { setErr(''); get().then((zips) => { if (zips.length) st.runArtJob((p) => importZips(zips, cardList(), p)); }).catch((e) => { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); }); };
+  const runZips = (get: () => Promise<(File | ZipSource)[]>) => { setErr(''); get().then((zips) => { if (zips.length) st.runArtJob((p) => importZips(zips, cardList(), p)); }).catch((e) => { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); }); };
   const runArt = (get: () => Promise<Parameters<typeof importArt>[0]>) => { setErr(''); st.runArtJob(async (p) => importArt(await get(), cardList(), p)); };
   const artStats = useMemo(() => {
     const v = st.artVariants; const ids = Object.keys(v);
@@ -502,11 +503,12 @@ export function Settings() {
           <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Download the art zip</a> This opens the official image folder in a new tab. In Google Drive, choose "Download all"; Drive builds a zip (sometimes several) and your browser saves it, normally to Downloads.</li>
           <li>{supportsFilePicker()
             ? <button className="primary" disabled={artBusy} onClick={() => runZips(pickZips)}>Load the downloaded zip</button>
-            : <label className="filebtn primary">Load the downloaded zip<input type="file" accept=".zip" multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) runZips(async () => f); }} /></label>}
+            : <label className="filebtn primary">Load the downloaded zip<input type="file" accept=".zip,application/zip,application/x-zip-compressed" multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) runZips(async () => f); }} /></label>}
             {' '}{supportsFilePicker() ? 'The file window opens in your Downloads folder. Select one zip or several at once; each load adds to what is already cached, so the zips can also be loaded one after another.' : 'Select one zip or several at once; each load adds to what is already cached.'}
             {zipNames.length > 0 && <> <button disabled={artBusy} onClick={() => runZips(async () => (await rememberedZips())!.read())}>Re-read {zipNames.length === 1 ? `"${zipNames[0]}"` : `${zipNames.length} zips`}</button></>}</li>
         </ol>
         <p className="note">A web page cannot see where a download was saved, so the zip has to be picked once. After that this browser remembers it. The zip is read on this device only.</p>
+        <DriveArt busy={artBusy} run={(z) => runZips(async () => z)} />
         <details><summary>Use an unzipped folder instead</summary><div className="row">
           {supportsFolderPicker() ? <>
             <button disabled={artBusy} onClick={() => runArt(pickFolder)}>Choose art folder</button>
@@ -604,5 +606,36 @@ export function Settings() {
         <p><a href="https://sorcerytcg.com/community-use" target="_blank" rel="noreferrer">Community Use &amp; Copyright Policy</a> · <a href="https://sorcerytcg.com/codex" target="_blank" rel="noreferrer">Codex</a></p>
       </section>
     </div>
+  );
+}
+
+/** Art zips read straight from the user's own Google Drive (src/data/driveArt.ts). */
+function DriveArt({ busy, run }: { busy: boolean; run: (zips: ZipSource[]) => void }) {
+  const st = useStore();
+  const [token, setToken] = useState<string | null>(null);
+  const [zips, setZips] = useState<DriveZip[] | null>(null);
+  const [err, setErr] = useState('');
+  const [open, setOpen] = useState(false);
+  const id = st.settings.driveClientId ?? '';
+  const list = (tk: string) => { setErr(''); listDriveZips(tk).then(setZips).catch((e) => { setErr((e as Error).message); setToken(driveToken()); }); };
+  useEffect(() => {
+    const a = takeDriveAnswer(); if (a) { setOpen(true); if (!a.ok) setErr(`Google sign-in did not finish (${a.error}).`); }
+    const tk = driveToken(); setToken(tk); if (tk) { setOpen((o) => o || !!a); list(tk); }
+  }, []);
+  const gb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
+  return (
+    <details open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}><summary>Read the zip from your Google Drive (for a phone)</summary>
+      <p className="note">The zip is read from your own Drive a piece at a time, so it does not have to be downloaded to this device first. This browser talks to Google directly, read-only; nothing is uploaded. It needs a Google OAuth client ID (Web application) that lists <code>{driveRedirectUri()}</code> as an authorised redirect URI, with the Drive API enabled for its project.</p>
+      <div className="row">
+        <label>Google OAuth client ID <input value={id} onChange={(e) => st.setSettings({ driveClientId: e.target.value.trim() })} placeholder="…apps.googleusercontent.com" size={38} autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+        {token ? <button onClick={() => { forgetDrive(); setToken(null); setZips(null); }}>Disconnect</button>
+          : <button className="primary" disabled={!/\.apps\.googleusercontent\.com$/.test(id)} onClick={() => connectDrive(id)}>Connect Google Drive</button>}
+        {token && <button onClick={() => list(token)}>Refresh list</button>}
+      </div>
+      {err && <p className="note warn">{err}</p>}
+      {token && zips && (zips.length ? <ul className="drive-zips">{zips.map((z) => <li key={z.id}><button className="primary" disabled={busy} onClick={() => run([driveSource(token, z)])}>Load</button> <b>{z.name}</b> <small>{gb(z.size)} · {new Date(z.modifiedTime).toLocaleDateString()}</small></li>)}</ul>
+        : <p className="note">No zip files were found in this Drive.</p>)}
+      {token && !zips && !err && <p className="note">Looking for zip files…</p>}
+    </details>
   );
 }

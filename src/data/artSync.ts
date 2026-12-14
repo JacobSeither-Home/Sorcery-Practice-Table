@@ -11,6 +11,10 @@ export interface ArtReport { matched: number; missing: string[]; unmatched: stri
 const IMG = /\.(png|jpe?g|webp|avif)$/i;
 type Entry = { name: string; blob: () => Promise<Blob> };
 
+/** A zip that can be read a piece at a time: a file on disk, or a file in the user's own Google Drive (src/data/driveArt.ts). */
+export interface ZipSource { name: string; size: number; read: (from: number, to: number) => Promise<ArrayBuffer> }
+export const fileSource = (f: File): ZipSource => ({ name: f.name, size: f.size, read: (a, b) => f.slice(a, b).arrayBuffer() });
+
 export const supportsFolderPicker = () => 'showDirectoryPicker' in window;
 
 async function walk(dir: any, out: Entry[], prefix = '') {
@@ -57,7 +61,9 @@ export async function rememberedZips(): Promise<{ names: string[]; read: () => P
 /** Read a zip through its central directory (random access with File.slice): each image is read and inflated on its
  *  own, so a multi-gigabyte zip never has to fit in memory, and zips whose entries carry their sizes only in the
  *  central directory (Google Drive's downloads, zip64) read correctly. Returns null when there is no central directory. */
-export async function zipEntriesIndexed(zip: File): Promise<Entry[] | null> {
+export async function zipEntriesIndexed(zip0: File | ZipSource): Promise<Entry[] | null> {
+  const src = 'read' in zip0 ? zip0 : fileSource(zip0);
+  const zip = { size: src.size, slice: (a: number, b: number = src.size) => ({ arrayBuffer: () => src.read(a, Math.min(b, src.size)) }) };
   const tail = new DataView(await zip.slice(Math.max(0, zip.size - 65557)).arrayBuffer());
   let eocd = -1; for (let i = tail.byteLength - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
   if (eocd < 0) return null;
@@ -83,15 +89,20 @@ export async function zipEntriesIndexed(zip: File): Promise<Entry[] | null> {
     if (!IMG.test(name) || name.includes('__MACOSX') || (method !== 0 && method !== 8)) continue;
     const at = lho, cs = csize, m = method;
     out.push({ name, blob: async () => {
-      const lh = new DataView(await zip.slice(at, at + 30).arrayBuffer());
-      const start = at + 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
-      const raw = new Uint8Array(await zip.slice(start, start + cs).arrayBuffer());
-      return new Blob([(m === 0 ? raw : inflateSync(raw)) as BlobPart]);
+      // one read for the local header and the data (the header's own name and extra field are usually short); a second only if they are not
+      const guess = 30 + nlen + 256; const buf = await zip.slice(at, at + guess + cs).arrayBuffer();
+      const lh = new DataView(buf); const start = 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
+      const raw = start + cs <= buf.byteLength ? new Uint8Array(buf, start, cs) : new Uint8Array(await zip.slice(at + start, at + start + cs).arrayBuffer());
+      return new Blob([(m === 0 ? raw.slice() : inflateSync(raw)) as BlobPart]);
     } });
   }
   return out;
 }
-async function* zipEntries(zip: File): AsyncGenerator<Entry> {
+async function* zipEntries(zip: File | ZipSource): AsyncGenerator<Entry> {
+  if ('read' in zip) { // a zip read over the network: only through its directory, never as a whole
+    const idx = await zipEntriesIndexed(zip); if (!idx) throw new Error(`${zip.name} has no zip directory at its end, so it can't be read piece by piece.`);
+    yield* idx; return;
+  }
   try { const idx = await zipEntriesIndexed(zip); if (idx) { yield* idx; return; } } catch { /* fall back to streaming below */ }
   const queue: Entry[] = []; let failed: Error | null = null;
   const un = new Unzip((f) => {
@@ -171,7 +182,7 @@ async function ingest(source: AsyncIterable<Entry>, cards: CardDef[], onProgress
     missing: cards.filter((c) => c.source === 'api' && !v[c.id]).map((c) => c.name) };
 }
 /** Import one or more zips image by image: match, shrink, cache, move on. Each run adds to what is already cached. */
-export async function importZips(zips: File[], cards: CardDef[], onProgress: (text: string) => void): Promise<ArtReport> {
+export async function importZips(zips: (File | ZipSource)[], cards: CardDef[], onProgress: (text: string) => void): Promise<ArtReport> {
   let cur = '';
   async function* all() { for (const z of zips) { cur = z.name + ': '; yield* zipEntries(z); } }
   return ingest(all(), cards, onProgress, () => cur);
