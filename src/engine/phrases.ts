@@ -33,7 +33,7 @@ export type Category =
   | 'Combat rules' | 'Reactions (whenever …)' | 'Conditions (if …)' | 'Protection & restrictions' | 'Other';
 
 export const OP_CATEGORY: Record<Effect['op'], Category> = {
-  rollForward: 'Damage', grid: 'Damage',
+  rollForward: 'Damage', grid: 'Damage', costMod: 'Mana', castAnySite: 'Mana',
   swapSites: 'Movement & position', groundSlam: 'Damage', thinIce: 'Movement & position',
   destroyPerms: 'Removal',
   swap: 'Movement & position', gather: 'Movement & position', transform: 'Other', discountHere: 'Mana',
@@ -91,6 +91,19 @@ const subOf = (w: string): string | null => {
   return SUBTYPES.find((x) => x.toLowerCase() === t || x.toLowerCase() === w.toLowerCase()) ?? null;
 };
 
+/** "minions", "Evil minions", "earth minions", "Spirits", "Knights, Sirs, or Dames", "Weapons and Armor", "spells": which spells a casting text is about. */
+function spellKind(t0: string): import('./types').SpellFilter | null {
+  const t = t0.trim().toLowerCase(); let m: RegExpMatchArray | null;
+  if (/^spells?$/.test(t)) return {};
+  if (/^(minions?|minion spells?)$/.test(t)) return { minion: true };
+  if (/^(magics?|magic spells?)$/.test(t)) return { type: ['Magic'] };
+  if (/^evil( minions?)?$/.test(t)) return { evil: true, minion: true };
+  if ((m = t.match(/^(air|earth|fire|water) (minions?|spells?)$/))) return { elem: m[1] as Element, ...(m[2].startsWith('minion') ? { minion: true } : {}) };
+  if (/^knights?, sirs?,? (?:or|and) dames?$/.test(t)) return { knightly: true };
+  if (/^weapons and armor$/.test(t)) return { type: ['Artifact'], sub: ['Weapon', 'Armor'] };
+  const sb = subOf(t); if (sb) return { sub: [sb], minion: true };
+  return null;
+}
 /** What a noun phrase picks out. */
 type Sel = Pick<Effect, 'who' | 'range' | 'only' | 'other' | 'sub' | 'kw' | 'wounded' | 'ref' | 'siteKind' | 'targets' | 'weaker'>;
 
@@ -474,6 +487,47 @@ export const RULES: Rule[] = [
   // ---- strikes that heal
   { id: 'strike-heals', label: "This's strike damage against units heals you", re: /^this'?s? strike damage against units heals you\.$/i,
     build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Strike damage heals you', until: 'permanent' }] : null) },
+  // ---- what spells cost, and who may cast what where
+  { id: 'cost-nearby-caster', label: 'Spells cast by a nearby Spellcaster cost N more', re: new RegExp(`^spells cast by a nearby spellcaster cost ${MANA} (more|less)(?: to cast)?\\.$`, 'i'),
+    build: (m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castCost: { n: (m[2].toLowerCase() === 'more' ? -1 : 1) * manaOf(m[1]), reach: 'nearbyCaster' } }] : null) },
+  { id: 'cost-first-element', label: 'The first spell of each element cast by the bearer each turn costs N less', re: new RegExp(`^the first spell of each element cast by (?:the )?bearer each turn costs ${MANA} less\\.$`, 'i'),
+    build: (m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castCost: { n: manaOf(m[1]), reach: 'bearer', first: 'element' } }] : null) },
+  { id: 'bearer-casts-for', label: 'Bearer may cast … for N, ignoring threshold', re: new RegExp(`^(?:spellcaster )?bearer may cast (.+?) for ${MANA}, ignoring threshold\\.$`, 'i'),
+    build: (m, on) => { const k = spellKind(m[1]); return k && on === 'static' ? [{ op: 'castRule', who: 'controller', castCost: { ...k, n: 0, set: manaOf(m[2]), reach: 'bearer' } }] : null; } },
+  { id: 'cost-first-kind', label: 'The first … you cast each turn costs N less', re: new RegExp(`^the first (.+?) you cast each turn costs ${MANA} (less|more)\\.$`, 'i'),
+    build: (m, on) => { const k = spellKind(m[1]); return k && on === 'static' ? [{ op: 'castRule', who: 'controller', castCost: { ...k, n: (m[3].toLowerCase() === 'more' ? -1 : 1) * manaOf(m[2]), reach: 'you', first: 'turn' } }] : null; } },
+  { id: 'cast-to-here', label: 'Anyone / you may cast … here', re: new RegExp(`^(anyone|you|players|your opponent) (?:may|can) (?:cast|summon|conjure) (.+?) (here|to this site|to affected sites|to this void)(?:,? and (?:they )?(?:may do so )?(?:for )?(?:${MANA} less|(no threshold)))?( stealthed)?(, granting them voidwalk until they'?re no longer in the void)?\\.$`, 'i'),
+    build: (m, on) => { const k = spellKind(m[2]); if (!k || on !== 'static') return null; const w = m[1].toLowerCase();
+      return [{ op: 'castRule', who: 'controller', castTo: { ...k, who: w === 'you' ? 'you' : w === 'your opponent' ? 'opponent' : 'anyone', reach: /affected/i.test(m[3]) ? 'affected' : 'here', ...(m[4] ? { less: manaOf(m[4]) } : {}), ...(m[5] ? { noThreshold: true } : {}), ...(m[6] ? { stealth: true } : {}), ...(m[7] ? { voidwalk: true } : {}) } }]; } },
+  { id: 'kinds-cast-here', label: '… cast to this site require no threshold and cost N less', re: new RegExp(`^(.+?) cast (?:to this site|here) require no threshold and cost ${MANA} less\\.$`, 'i'),
+    build: (m, on) => { const k = spellKind(m[1]); return k && on === 'static' ? [{ op: 'castRule', who: 'controller', castCost: { ...k, n: manaOf(m[2]), reach: 'here', anyone: true, noThreshold: true } }] : null; } },
+  { id: 'city-of-traitors', label: 'Provides N instead but your opponent can cast minions to this site Stealthed', re: new RegExp(`^provides ${MANA} instead but your opponent can cast minions to this site stealthed\\.$`, 'i'),
+    build: (m, on, type) => (on === 'static' && type === 'Site' ? [{ op: 'provide', who: 'controller', n: manaOf(m[1]) - 1 }, { op: 'castRule', who: 'controller', castTo: { minion: true, who: 'opponent', reach: 'here', stealth: true } }] : null) },
+  { id: 'no-summons-here', label: "Players can't summon minions to this site or the one in front of it", re: /^players can'?t summon minions to this site or to the one directly in front of it\.$/i,
+    build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castTo: { minion: true, who: 'anyone', reach: 'here', block: 'hereAndFront' } }] : null) },
+  { id: 'cast-for-zero', label: 'May be cast for (0)', re: /^may be cast for (?:\(0\)|⓪|0)\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', less2: 99 }] : null) },
+  { id: 'opp-next-turn-cost', label: "On your opponent's next turn, their spells cost N more", re: new RegExp(`^on your opponent'?s next turn, their spells cost ${MANA} (more|less)(?: to cast)?\\.$`, 'i'),
+    build: (m, on) => (on !== 'static' ? [{ op: 'costMod', who: 'controller', costMod: { whose: 'opponent', theirTurn: true, n: (m[2].toLowerCase() === 'more' ? -1 : 1) * manaOf(m[1]) } }] : null) },
+  { id: 'bearer-next-spell', label: "This turn, bearer's next <element> spell requires no threshold and costs N less", re: new RegExp(`^this turn, bearer'?s next (air|earth|fire|water|elemental) spell requires no threshold and costs ${MANA} less(?: to cast)?\\.$`, 'i'),
+    build: (m, on) => (on !== 'static' ? [{ op: 'costMod', who: 'controller', costMod: { whose: 'you', thisTurn: true, byBearer: true, once: true, noThreshold: true, n: manaOf(m[2]), ...(m[1].toLowerCase() === 'elemental' ? { anyEl: true } : { elem: m[1].toLowerCase() as Element }) } }] : null) },
+  { id: 'next-spell-life', label: 'The next spell you cast this turn costs life instead of mana', re: /^the next spell you cast this turn costs life instead of mana\.$/i,
+    build: (_m, on) => (on !== 'static' ? [{ op: 'costMod', who: 'controller', costMod: { whose: 'you', thisTurn: true, once: true, life: true } }] : null) },
+  { id: 'next-kind-here', label: 'The next … you cast to this location costs N this turn', re: new RegExp(`^the next (.+?) you cast to this location costs ${MANA} this turn\\.$`, 'i'),
+    build: (m, on) => { const k = spellKind(m[1]); return k && on !== 'static' && manaOf(m[2]) === 0 ? [{ op: 'costMod', who: 'controller', costMod: { ...k, whose: 'you', thisTurn: true, once: true, zero: true, here: true } }] : null; } },
+  { id: 'cast-any-site-small', label: 'You can cast minions with N or less power to any site this turn', re: /^you can cast minions with (\d+) or less power to any site this turn\.$/i,
+    build: (m, on) => (on !== 'static' ? [{ op: 'castAnySite', who: 'controller', n: +m[1] }] : null) },
+  { id: 'occupying-affected', label: '… allies occupying affected sites have +N power', re: /^(evil allies|allied (air|earth|fire|water) minions) occupying affected sites have \+(\d+) power\.$/i,
+    build: (m, on, type) => (on === 'static' && type === 'Aura' ? [{ op: 'buff', who: 'alliesHere', only: 'minion', atk: +m[3], def: +m[3], ...(m[2] ? { ofEl: m[2].toLowerCase() as Element } : { evil: true }) }] : null) },
+  { id: 'give-it-kw', label: 'Give it <keyword>', re: new RegExp(`^give it (${KW})${UNTIL}\\.$`, 'i'),
+    build: (m, on) => { const k = GRANTABLE.find((g) => g.toLowerCase() === m[1].toLowerCase()); return k && on !== 'static' ? [{ op: 'grant', who: 'target', ref: true, keyword: k, until: until(m[2], on) }] : null; } },
+  { id: 'return-to-hand', label: 'Return to hand (itself)', re: /^return (?:this )?to (?:its owner'?s |your )?hand\.$/i, build: (_m, on, type) => (type !== 'Magic' && on !== 'static' ? [{ op: 'bounce', who: 'self' }] : null) },
+  { id: 'cast-elite-site', label: 'May be cast to any Elite or Unique site', re: /^may be cast to any elite or unique site\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'eliteSite' }] : null) },
+  { id: 'cast-avatar-location', label: 'Must be summoned to your location', re: /^must be (?:cast|summoned) to your (?:avatar'?s )?location\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'avatar' }] : null) },
+  { id: 'cast-back-row', label: 'Must be cast to your back row', re: /^must be cast to your back row\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'backRow' }] : null) },
+  { id: 'cast-corner', label: 'Must be cast to a corner', re: /^must be cast to a corner\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'corner' }] : null) },
+  { id: 'cast-under-any', label: 'May be cast under any site', re: /^may be cast under any site\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'underAny' }] : null) },
+  { id: 'dies-leaving-home', label: 'Dies if it leaves its summoning site', re: /^dies if it leaves its summoning site\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Dies if it leaves its summoning site', until: 'permanent' }] : null) },
+  { id: 'follows-avatar', label: "Automatically follows you and can't move itself away", re: /^this automatically follows you and can'?t move itself away\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Follows its Avatar', until: 'permanent' }] : null) },
   // ---- where it may be cast
   { id: 'cast-no-enemies', label: 'May be cast to any site without enemies', re: /^may be cast to any site without enemies\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'noEnemies' }] : null) },
   { id: 'cast-water', label: 'Can and must be cast to any water site', re: /^can and must be cast to any water site\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'waterSite' }] : null) },
@@ -991,6 +1045,10 @@ function condOf(t0: string, unless = false, during = false): Cond | null {
   else if ((m = t.match(/^(?:this is |it'?s )?atop an? (\w+)$/))) { const sb = subOf(m[1]) ?? cap(m[1].replace(/s$/, '')); w = { k: 'atop', sub: sb }; }
   else if ((m = t.match(/^adjacent to an? (\w+) ally$/)) && subOf(m[1])) w = { k: 'adjacentAlly', sub: subOf(m[1])! };
   else if ((m = t.match(/^adjacent to an allied (\w+)$/))) { const sb = subOf(m[1]) ?? KEYWORDS.find((k) => k.toLowerCase() === m![1]); if (sb) w = { k: 'adjacentAlly', sub: sb }; }
+  else if ((m = t.match(/^an? (allied |enemy )?(\w+?)(?: minion)? died (this turn|last turn|on your opponent'?s last turn)$/))) {
+    const sb = m[2] === 'minion' || m[2] === 'ally' || m[2] === 'enemy' ? undefined : subOf(m[2]);
+    if (sb !== null) w = { k: 'died', ...(sb ? { sub: sb } : {}), ...(m[1] || m[2] === 'ally' ? { side: /enemy/.test(m[1] ?? '') ? 'enemy' as const : 'ally' as const } : m[2] === 'enemy' ? { side: 'enemy' as const } : {}), span: /opponent/.test(m[3]) ? 'oppLastTurn' : m[3] === 'last turn' ? 'lastTurn' : 'thisTurn' };
+  }
   if (w && unless) w.not = true;
   return w;
 }
@@ -1008,11 +1066,37 @@ function eventFilter(q: string, np: string, where?: string): EventFilter | null 
   if (w === 'here') f.range = 'here'; else if (w === 'nearby' || w === 'adjacent') f.range = 'nearby';
   return f;
 }
+/** Codex "Abilities that Reference the Card's Own Name": a card may call itself by part of its name ("Four Waters" on Four Waters of Paradise,
+ *  "the Colossus" on I Am Colossus!, "this Omphalos" on Algor Omphalos, "Michael" on Saint Michael). Those become the full name here. */
+const NAME_STOP = new Set(['the', 'of', 'and', 'a', 'an', 'in', 'to', 'for', 'from', 'this', 'that', 'his', 'her', 'its', 'saint', 'sir', 'dame', 'king', 'queen', 'lord', 'lady', 'captain', 'old', 'great', 'grand', 'young', 'mother', 'father', 'brother', 'sister',
+  ...['air', 'earth', 'fire', 'water', 'site', 'minion', 'artifact', 'aura', 'magic', 'avatar', 'spell', 'spellcaster', 'unit', 'token', 'realm', 'void', 'ward', 'tower', 'river', 'desert', 'village', 'land', 'death', 'life', 'power', 'mana', 'evil']]);
+function nameParts(rules: string, name: string): string {
+  if (!name || !/\s/.test(name) && !/[!?]$/.test(name)) return rules;
+  const words = name.replace(/[!?,]/g, '').split(/\s+/);
+  const cands = new Set<string>();
+  const lead = name.split(/ of | the |, | in | from /)[0]; if (lead && lead !== name && lead.split(' ').length > 1) cands.add(lead);
+  for (const w of words) if (/^\p{Lu}[\p{L}'’]{3,}$/u.test(w) && !NAME_STOP.has(w.toLowerCase()) && !KEYWORDS.some((k) => k.toLowerCase() === w.toLowerCase()) && !subOf(w)) cands.add(w.replace(/['’]s$/, ''));
+  let out = rules;
+  for (const c of [...cands].sort((a, b) => b.length - a.length)) {
+    const e = c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // only where the full name is not what is written, and never inside a longer capitalised name
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:[Tt]he |[Tt]his )?${e}(?![\\p{L}\\p{N}])(?! (?:an?|the|target|all|each|any|your|up)\\b)`, 'gu'), (hit, off: number, all: string) => {
+      const i = all.lastIndexOf(name, off + hit.length); if (i >= 0 && i <= off && off + hit.length <= i + name.length) return hit; // part of the full name
+      const before = all.slice(Math.max(0, off - 2), off); const next = all.slice(off + hit.length).match(/^ (\p{Lu}\p{L}+)/u);
+      if (/^\p{Lu}/u.test(all.slice(off + hit.length + 1)) && next && !/^(?:Genesis|Deathrite)$/.test(next[1]) && !words.includes(next[1])) return hit; // another name ("Michael Scott")
+      // at the start of a sentence a word of the name is usually the verb of an instruction ("Freeze nearby enemies", "Shift the realm"): there only when a verb follows it
+      const starts = off === 0 || /(?:[.!→\n]\s*|—\s*)$/.test(all.slice(Math.max(0, off - 3), off));
+      if (starts && !/^(?:the|this) /i.test(hit) && !/^ (?:may|can|can'?t|cannot|must|has|is|isn'?t|doesn'?t|deals|takes|gains|loses|enters|leaves|attacks|strikes|dies|draws|casts|moves|flows|automatically|fights|kills|destroys|banishes|summons|shoots|untaps|taps|gets|becomes|costs|heals|steps|returns|carries|comes|goes|provides|counts|and|or|'s)\b/i.test(all.slice(off + hit.length))) return hit;
+      void before; return name; });
+  }
+  return out;
+}
 /** Read a card's whole rules text into effects. Unread sentences become `manual` effects. */
 let altGroup = 0;
 export function readRules(type: CardType, rules: string, name = ''): Reading {
   const out: Reading = { effects: [], lines: [], manual: [] };
-  const lines = strip(rules).split('\n').map((l) => l.trim()).filter(Boolean);
+  // a paragraph with a second ability after the first ("You may summon Spirits to affected sites. When you summon a Spirit here, …") is read as two lines
+  const lines = strip(nameParts(rules, name)).split('\n').map((l) => l.trim()).filter(Boolean).flatMap((l) => (type === 'Magic' ? [l] : l.split(/(?<=[.!])\s+(?=(?:Whenever |When you |When (?:this|bearer|an?|another) |At the (?:start|end|beginning) of |After each turn))/)));
   const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const needs = new Map<number, Partial<Thresholds>>();
   lines.forEach((raw0, lineNo) => {
@@ -1076,6 +1160,8 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
     else if ((m = line.match(/^When(?:ever)? this is struck,\s*(.+)$/i))) { on = 'damaged'; ev = { self: true }; body = cap(m[1]); }
     else if ((m = line.match(/^Whenever (?:this|bearer) (?:attacks and )?kills? (?:an? (?:enemy|minion|unit)|an enemy minion),\s*(.+)$/i))) { on = 'kills'; ev = { self: true }; body = cap(m[1]); }
     else if ((m = line.match(/^(?:Whenever|After) (this|bearer|an? (?:nearby |enemy )?avatar|an enemy|your opponent|an opponent) casts? (?:a |an )?(spell|magic(?: spell)?),\s*(.+)$/i))) { on = 'casts'; ev = /this|bearer/i.test(m[1]) ? { self: true } : { ...( /enemy|opponent/i.test(m[1]) ? { side: 'enemy' as const } : {}), ...(/avatar/i.test(m[1]) ? { avatar: true } : {}), ...(/nearby/i.test(m[1]) ? { range: 'nearby' as const } : {}) }; if (/magic/i.test(m[2])) ev.magic = true; body = cap(m[3]); }
+    else if ((m = line.match(/^When(?:ever)? you summon King Arthur, or a Knight, Sir, or Dame to this,\s*(.+)$/i))) { on = 'summons'; ev = { side: 'ally', knightly: true, names: ['King Arthur'], range: 'here' }; body = cap(m[1]); }
+    else if ((m = line.match(/^When(?:ever)? you summon (an?|another) (.+?)( here| nearby)?,\s*(.+)$/i)) && (ev = eventFilter(m[1], m[2], m[3]))) { on = 'summons'; ev.side = 'ally'; body = cap(m[4]); }
     else if ((m = line.match(/^Whenever (?:this|bearer) attacks,\s*(.+)$/i))) { on = 'attacks'; ev = { self: true }; body = cap(m[1]); }
     else if ((m = line.match(/^Whenever (an?|another) (.+?) dies( nearby| here)?,\s*(.+)$/i)) && (ev = eventFilter(m[1], m[2], m[3]))) { on = 'dies'; body = cap(m[4]); }
     else if ((m = line.match(/^When(?:ever)? (an?|another) (non-(\w+) )?(.+?) enters (?:or leaves )?(?:here|this site|its site),\s*(.+)$/i)) && (ev = eventFilter(m[1], m[4], ' here'))) { on = 'enters'; if (m[3]) ev.notKw = KEYWORDS.find((k) => k.toLowerCase() === m![3].toLowerCase()); body = cap(m[5]); }

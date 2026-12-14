@@ -19,13 +19,15 @@ export interface Loc { c: number; r: Region; /** an aura's location: its 2×2 ar
 export type Trigger = 'cast' | 'genesis' | 'deathrite' | 'tap' | 'activated' | 'startTurn' | 'endTurn' | 'static'
   /** reactions ("Whenever …"): a unit dies, this takes damage, this attacks, a unit enters here; `ev` narrows which */
   | 'dies' | 'damaged' | 'attacks' | 'enters' | 'kills' | 'casts'
+  /** a minion comes into the realm (cast or summoned): "Whenever you summon a Spirit here" */
+  | 'summons'
   /** the unit (or the bearer) ends a move: "Whenever the flame stops at a new site" */
   | 'stops'
   /** Trap (X) → …: a face-down trap site is flipped, paying X, and this resolves (Codex "Trap") */
   | 'trap';
 export const TRIGGERS: Trigger[] = ['cast', 'genesis', 'deathrite', 'tap', 'activated', 'startTurn', 'endTurn', 'static', 'dies', 'damaged', 'attacks', 'enters', 'kills', 'casts', 'stops', 'trap'];
 /** Which events a reaction listens to, relative to the card that has it. */
-export interface EventFilter { self?: boolean; side?: 'enemy' | 'ally'; minion?: boolean; range?: 'here' | 'nearby'; sub?: string[]; other?: boolean; /** units without this keyword ("a non-Airborne minion") */ notKw?: string; /** casts: only magic */ magic?: boolean; /** enters: a corner of the realm it has not entered before */ corner?: boolean; /** enters: a water site in the aura's area */ affectedWater?: boolean; /** stops: at a site this artifact has not stopped at before */ newSite?: boolean; /** enters: only the first unit ever to do so (Dark Alley) */ first?: boolean; /** the event's unit is an Avatar */ avatar?: boolean }
+export interface EventFilter { self?: boolean; side?: 'enemy' | 'ally'; minion?: boolean; range?: 'here' | 'nearby'; sub?: string[]; other?: boolean; /** units without this keyword ("a non-Airborne minion") */ notKw?: string; /** casts: only magic */ magic?: boolean; /** enters: a corner of the realm it has not entered before */ corner?: boolean; /** enters: a water site in the aura's area */ affectedWater?: boolean; /** stops: at a site this artifact has not stopped at before */ newSite?: boolean; /** enters: only the first unit ever to do so (Dark Alley) */ first?: boolean; /** the event's unit is an Avatar */ avatar?: boolean; /** a Knight, Sir or Dame */ knightly?: boolean; /** or a minion with one of these names */ names?: string[] }
 export type Op =
   /** an aura moves one step: to a neighbouring joint, chosen by its controller (Choice.cell = the new top-left square) */
   | 'moveAura'
@@ -118,6 +120,10 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** put a timed cost change on a player (Effect.costMod) */
+  | 'costMod'
+  /** this turn, minions with `maxPower` or less power may be cast to any site */
+  | 'castAnySite'
   /** take control of the site this card is at */
   | 'takeSite'
   /** a chosen ally strikes each enemy at its own location (Spin Attack) */
@@ -252,7 +258,7 @@ export interface Effect {
   /** summon restriction: "Must be cast to an allied site occupied by an enemy" */
   onEnemyOccupied?: boolean;
   /** castRule: where it must be cast ("to an outer column", "to a corner void", "submerged") */
-  castWhere?: 'outerColumn' | 'cornerVoid' | 'submerged' | 'noAlliesNearby' | 'noEnemies' | 'waterSite' | 'burrowed';
+  castWhere?: 'outerColumn' | 'cornerVoid' | 'submerged' | 'noAlliesNearby' | 'noEnemies' | 'waterSite' | 'burrowed' | 'eliteSite' | 'avatar' | 'backRow' | 'underAny' | 'corner';
   /** silence: the site also provides no threshold meanwhile (Sinterfee) */
   noThreshold?: boolean;
   /** castRule: costs `n` less for each … at the square it is cast to */
@@ -299,7 +305,23 @@ export interface Effect {
   /** static on a site (or a unit atop one): while its condition holds the site provides no mana and threshold ('all'), no threshold, or no mana */
   barren?: 'all' | 'threshold' | 'mana';
   /** static on a site: spells cost `n` less (negative: more) — only minions / these rarities; cast to this site, to a nearby site (its controller only), or anywhere by anyone */
-  castCost?: { n: number; rarity?: string[]; minion?: boolean; reach: 'here' | 'nearby' | 'all' };
+  castCost?: SpellFilter & { n: number;
+    /** here / nearby: spells cast to this card's square (its controller only, unless `anyone`) or to a nearby one; all: every spell; you: its controller's spells;
+     *  nearbyCaster: spells cast by a Spellcaster near this card; bearer: spells its bearer casts */
+    reach: 'here' | 'nearby' | 'all' | 'you' | 'nearbyCaster' | 'bearer'; anyone?: boolean;
+    /** only the first such spell each turn, or the first spell of each element its caster casts each turn */
+    first?: 'turn' | 'element'; noThreshold?: boolean;
+    /** the spell may be cast for exactly this much instead, ignoring threshold ("may cast minion spells for (5), ignoring threshold") */
+    set?: number };
+  /** static: who may cast which spells to where this card is ("Anyone may cast minions here", "You may cast Evil minions to affected sites"),
+   *  or who may not (`block`). less / noThreshold: what such a cast saves; stealth / voidwalk: what the minion enters with. */
+  /** static buff / grant: only minions with this element */
+  ofEl?: Element;
+  /** dispel: back to its owner's hand instead of the cemetery */
+  toHand?: boolean;
+  castTo?: SpellFilter & { who: 'you' | 'anyone' | 'opponent'; reach: 'here' | 'affected'; block?: 'here' | 'hereAndFront'; less?: number; noThreshold?: boolean; stealth?: boolean; voidwalk?: boolean };
+  /** op costMod: the timed change to what spells cost (Tax Collector, Mix Aer, Blood Mana); whose: who it is put on */
+  costMod?: Omit<CostMod, 'from' | 'turn' | 'after' | 'by' | 'at'> & { whose: 'you' | 'opponent' | 'target'; thisTurn?: boolean; byBearer?: boolean; here?: boolean };
   /** banish: what the unit carries is banished with it / nearby auras are banished too */
   withCarried?: boolean; aurasToo?: boolean;
   /** only units under a site (burrowed or submerged) */
@@ -438,6 +460,8 @@ export interface Unit {
   stealthLost: boolean;
   /** set by an effect that stops the unit's movement part-way (rulebook p33 "Movement +X": triggers may stop the motion) */
   halted?: boolean;
+  /** the square it was summoned to (Castle Haunt: "Dies if it leaves its summoning site") */
+  home?: number;
   /** corners of the realm it has entered (Wayfaring Pilgrim) */
   corners?: number[];
   /** the turn it last untapped from being damaged (Gnarled Laborers) */
@@ -499,6 +523,10 @@ export interface PlayerState {
   portals?: number[]; portalTurn?: number;
   /** Den of Evil: the next Evil cast to this site this turn costs less and ignores threshold */
   discount?: { turn: number; c: number; n: number; /** which minions: Evil (default) or this subtype */ sub?: string };
+  /** timed changes to what this player's spells cost */
+  costMods?: CostMod[];
+  /** Spore Spouts: this turn, minions up to this power may be cast to any site */
+  castAny?: { turn: number; maxPower: number };
   /** the element total of the cards banished for the last ability's cost */
   banished?: number;
   /** threshold (and mana already added) from "Provides … this turn" effects, for the turn given */
@@ -539,6 +567,16 @@ export interface Queued {
 
 export interface LogEntry { turn: number; p: PlayerId | null; text: string; manual?: boolean }
 
+/** Which spells a cost change or casting permission is about. */
+export interface SpellFilter { minion?: boolean; type?: CardType[]; rarity?: string[]; sub?: string[]; evil?: boolean; elem?: Element; knightly?: boolean; maxPower?: number }
+/** A change to what a player's spells cost for a while. */
+export interface CostMod extends SpellFilter {
+  /** mana off (negative: more) */ n?: number; /** costs (0) */ zero?: boolean; /** costs life instead of mana */ life?: boolean; noThreshold?: boolean;
+  /** only on this turn */ turn?: number; /** only on that player's own turns after turn `after`; gone when the first of them ends */ theirTurn?: boolean; after?: number;
+  /** only spells this unit casts */ by?: string; /** only spells with an element / with this element */ anyEl?: boolean; /** only spells cast to this square */ at?: number;
+  /** used up by the first spell it applies to */ once?: boolean; from: string }
+/** Something that happened this turn or last, for cards that ask ("if an ally died last turn", "the first Knight you cast each turn"). */
+export interface Hist { t: number; k: 'cast' | 'death' | 'draw' | 'summon' | 'site' | 'attack'; p: PlayerId; /** card id (draw: the deck) */ card?: string; /** the unit that cast / died / was summoned / attacked */ unit?: string; c?: number; killer?: string; killerOwner?: PlayerId }
 export interface GameState {
   /** static, shared between clones */
   cards: Record<string, CardDef>;
@@ -569,6 +607,8 @@ export interface GameState {
   goneAt?: Record<string, number>;
   /** sites flooded "this turn" (they stop being flooded when the turn ends) */
   floods?: { c: number; turn: number }[];
+  /** what happened this turn and the two before it */
+  hist?: Hist[];
   /** units not "at rest" while the current action resolves: the mover and its defenders (Codex "At Rest") */
   busy?: string[];
   /** effects abilities left behind for a while (Codex "Ongoing Effect"): applied like static text from `loc`, ending at the start of `next`'s turn */
@@ -632,8 +672,10 @@ export interface DeckMeta { author?: string; format?: string; updated?: string; 
 
 /** A condition on an ability ("while …", "if …", "unless …", "during …"), measured from the card that has it. */
 export interface Cond {
-  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery';
+  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery' | 'died';
   sub?: string; name?: string; other?: boolean; not?: boolean;
+  /** died: whose minion, and when */
+  side?: 'ally' | 'enemy'; span?: 'thisTurn' | 'lastTurn' | 'oppLastTurn';
   /** inCemetery: any of these subtypes or card types ("Bears or sites") */
   subs?: string[]; types?: string[];
   /** inCemetery: a card with this word in its name ("Bears": Polar Bears). No primary source defines it; it follows the way the Codex defines Royalty by a word in the name. */

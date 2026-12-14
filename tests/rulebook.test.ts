@@ -1390,3 +1390,201 @@ describe('Pool batch 2026-12-13', () => {
     expect([costOf(pd, 0, beast, cell(3, 3)), costOf(pd, 0, beast, cell(2, 3)), costOf(pd, 0, cards[id('Kiln Brute')], cell(3, 3))]).toEqual([2, 3, 3]);
   });
 });
+
+describe('Costs, casting places and turn history (2026-12-14)', () => {
+  const read = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const R = () => import('../src/engine/rules');
+  const put = (s: GameState, p: PlayerId, c: number, card: string) => { const k = `${p}s${Object.keys(s.inst).length}`; s.inst[k] = card; s.sites[c] = { inst: k, owner: p }; return k; };
+  const carry = (s: GameState, p: PlayerId, card: string, bearer: string) => { const k = `${p}a${Object.keys(s.inst).length}`; s.inst[k] = card; const m = { id: 'p' + k, inst: k, owner: p, c: s.units[bearer].c, kind: 'artifact' as const, carrier: bearer }; s.perms.push(m); return m.id; };
+  const aura = (s: GameState, p: PlayerId, card: string, c: number) => { const k = `${p}r${Object.keys(s.inst).length}`; s.inst[k] = card; s.perms.push({ id: 'p' + k, inst: k, owner: p, c, kind: 'aura' }); return 'p' + k; };
+
+  it('"Spells cast by a nearby Spellcaster cost ② more to cast" and "The first spell of each element cast by the bearer each turn costs ① less"', async () => {
+    const { costOf } = await R();
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const av = s.players[0].avatar;
+    const bells = await read('Artifact', 'Test Bells', 'Spells cast by a nearby Spellcaster cost ② more to cast.');
+    const stone = await read('Artifact', 'Test Stone', 'The first spell of each element cast by the bearer each turn costs ① less.');
+    const brute = cards[id('Kiln Brute')];
+    expect(costOf(s, 0, brute, cell(2, 3), s.units[av])).toBe(3);
+    s.inst['1bell'] = bells; s.perms.push({ id: 'pbell', inst: '1bell', owner: 1, c: cell(2, 2), kind: 'artifact' });
+    expect(costOf(s, 0, brute, cell(2, 3), s.units[av])).toBe(5);       // the Avatar stands next to the Bells
+    s.perms = [];
+    carry(s, 0, stone, av);
+    expect(costOf(s, 0, brute, cell(2, 3), s.units[av])).toBe(2);
+    s.players[0].mana = 9;
+    s = apply(s, { t: 'cast', inst: give(s, 0, id('Kiln Brute')), c: cell(2, 3) });
+    expect(s.players[0].mana).toBe(7);                                   // the first fire spell: one less
+    expect(costOf(s, 0, brute, cell(2, 3), s.units[av])).toBe(3);        // the second fire spell this turn: full price
+    expect(costOf(s, 0, cards[id('Burrow Mole')], cell(2, 3), s.units[av])).toBe(1); // the first earth spell still gets it
+  });
+  it('"Spellcaster bearer may cast minion spells for (5), ignoring threshold" and "The first Knight, Sir, or Dame you cast each turn costs (1) less"', async () => {
+    const { costOf, spellTerms } = await R();
+    let s = start(0); site(s, 0, cell(2, 3)); const av = s.players[0].avatar;
+    const book = await read('Artifact', 'Test Mysteries', 'Spellcaster bearer may cast minion spells for (5), ignoring threshold.');
+    carry(s, 0, book, av);
+    const giant = cards[id('Hill Giant')];                               // (6), earth earth; this player has fire only
+    expect(spellTerms(s, 0, giant, cell(2, 3), s.units[av])).toMatchObject({ cost: 5, noThreshold: true });
+    expect(spellTerms(s, 0, cards[id('Kiln Brute')], cell(2, 3), s.units[av])).toMatchObject({ cost: 3, noThreshold: false }); // cheaper the normal way
+    s.players[0].mana = 5;
+    s = apply(s, { t: 'cast', inst: give(s, 0, id('Hill Giant')), c: cell(2, 3) });
+    expect(Object.values(s.units).some((u) => u.inst && s.inst[u.inst] === id('Hill Giant'))).toBe(true); expect(s.players[0].mana).toBe(0);
+    // Templar-style Avatar
+    const sir = T('Sir Test', 'Minion', { cost: 2, attack: 2, defense: 2 }); const knight = T('Test Lancer', 'Minion', { cost: 2, attack: 2, defense: 2, subtypes: ['Knight'] });
+    const templar = await read('Avatar', 'Test Templar', 'Tap → Play or draw a site.\n\nThe first Knight, Sir, or Dame you cast each turn costs (1) less.');
+    let g = start(0); site(g, 0, cell(2, 3)); g.inst[g.units[g.players[0].avatar].inst] = templar; g.players[0].mana = 5;
+    expect([costOf(g, 0, cards[sir], cell(2, 3)), costOf(g, 0, cards[knight], cell(2, 3)), costOf(g, 0, cards[id('Kiln Brute')], cell(2, 3))]).toEqual([1, 1, 3]);
+    g = apply(g, { t: 'cast', inst: give(g, 0, sir), c: cell(2, 3) });
+    expect(g.players[0].mana).toBe(4); expect(costOf(g, 0, cards[knight], cell(2, 3))).toBe(2);
+  });
+  it('sites others may cast to: "Anyone may cast minions here … for ① less", "… Knights, Sirs, or Dames … for no threshold", "Dragons cast to this site require no threshold and cost (1) less", "your opponent can cast minions to this site Stealthed"', async () => {
+    const { costOf, summonCells, spellTerms, hasStealth, manaIncome } = await R();
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0));
+    const inn = await read('Site', 'Test Inn', 'Anyone may cast minions here and they may do so for ① less.');
+    const grounds = await read('Site', 'Test Grounds', 'Anyone may cast Knights, Sirs, or Dames to this site and may do so for no threshold.');
+    const lair = await read('Site', 'Test Lair', 'Dragons cast to this site require no threshold and cost (1) less.');
+    const city = await read('Site', 'Test City', '(F) — Provides (2) instead but your opponent can cast minions to this site Stealthed.', { thresholds: { air: 0, earth: 0, fire: 1, water: 0 } });
+    const forge = await read('Site', 'Test Forge', 'Anyone may conjure Weapons and Armor here, and for ① less.');
+    const dame = T('Dame Test', 'Minion', { cost: 2, attack: 2, defense: 2, thresholds: { air: 2, earth: 0, fire: 0, water: 0 } });
+    const wyrm = T('Test Wyrm', 'Minion', { cost: 4, attack: 4, defense: 4, subtypes: ['Dragon'], thresholds: { air: 0, earth: 0, fire: 0, water: 3 } });
+    const blade = T('Test Blade', 'Artifact', { cost: 2, subtypes: ['Weapon'] });
+    put(s, 1, cell(1, 1), inn); put(s, 1, cell(3, 1), grounds); put(s, 0, cell(1, 3), lair); put(s, 1, cell(0, 1), city); put(s, 1, cell(4, 1), forge);
+    const brute = cards[id('Kiln Brute')];
+    expect(summonCells(s, 0, brute).sort((a, b) => a - b)).toEqual([cell(0, 1), cell(1, 1), cell(1, 3), cell(2, 3)].sort((a, b) => a - b)); // own sites, the Inn, and the other player's City
+    expect(costOf(s, 0, brute, cell(1, 1))).toBe(2); expect(costOf(s, 0, brute, cell(2, 3))).toBe(3);
+    expect(summonCells(s, 0, cards[dame])).toContain(cell(3, 1)); expect(spellTerms(s, 0, cards[dame], cell(3, 1)).noThreshold).toBe(true); expect(summonCells(s, 0, brute)).not.toContain(cell(3, 1));
+    expect(spellTerms(s, 0, cards[wyrm], cell(1, 3))).toMatchObject({ cost: 3, noThreshold: true }); expect(spellTerms(s, 0, cards[wyrm], cell(2, 3))).toMatchObject({ cost: 4, noThreshold: false });
+    expect(summonCells(s, 0, cards[blade])).toContain(cell(4, 1)); expect(costOf(s, 0, cards[blade], cell(4, 1))).toBe(1);
+    expect(manaIncome(s, 1)).toBe(6);                                    // five sites, and the City gives (2) since its controller has fire threshold
+  });
+  it('City of Traitors-style: the other player\'s minion arrives there Stealthed; No Man\'s Land-style blocks the site and the one in front', async () => {
+    const { summonCells, hasStealth } = await R();
+    let s = start(0); site(s, 0, cell(2, 3));
+    const city = await read('Site', 'Test City', '(F) — Provides (2) instead but your opponent can cast minions to this site Stealthed.', { thresholds: { air: 0, earth: 0, fire: 1, water: 0 } });
+    const waste = await read('Site', 'Test Waste', "Players can't summon minions to this site or to the one directly in front of it.");
+    put(s, 1, cell(0, 1), city);
+    expect(summonCells(s, 0, cards[id('Kiln Brute')])).toContain(cell(0, 1));
+    s.players[0].mana = 3;
+    const c1 = apply(s, { t: 'cast', inst: give(s, 0, id('Kiln Brute')), c: cell(0, 1) });
+    const u = Object.values(c1.units).find((x) => x.c === cell(0, 1))!; expect(hasStealth(c1, u)).toBe(true);
+    put(s, 0, cell(3, 3), waste); site(s, 0, cell(3, 2));
+    expect(summonCells(s, 0, cards[id('Kiln Brute')]).filter((c) => [cell(3, 3), cell(3, 2)].includes(c))).toEqual([]); // player 0 faces up the board: (3,2) is in front of (3,3)
+    expect(summonCells(s, 0, cards[id('Old Lantern')])).toContain(cell(3, 3)); // only minions
+  });
+  it('auras that open sites: "You may cast Evil minions to affected sites", "You may summon earth minions to affected sites" + "+1 power", and Evil Presence-style Spirits', async () => {
+    const { summonCells, power, has } = await R();
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(1, 1)); site(s, 1, cell(2, 1));
+    const eclipse = await read('Aura', 'Test Eclipse', 'You may cast Evil minions to affected sites.\n\nEvil allies occupying affected sites have +1 power.');
+    const crusade = await read('Aura', 'Test Crusade', 'You may summon earth minions to affected sites.\n\nAllied earth minions occupying affected sites have +1 power.');
+    const presence = await read('Aura', 'Test Presence', "You may summon Spirits to affected sites. When you summon a Spirit here, give it Charge, and return Test Presence to its owner's hand.");
+    const ghoul = T('Test Ghoul', 'Minion', { cost: 1, attack: 2, defense: 2, subtypes: ['Undead'] }); const wisp = T('Test Wisp', 'Minion', { cost: 1, attack: 1, defense: 1, subtypes: ['Spirit'] });
+    aura(s, 0, eclipse, cell(1, 0));                                      // covers (1,0) (2,0) (1,1) (2,1); two of them are sites
+    expect(summonCells(s, 0, cards[ghoul]).sort((a, b) => a - b)).toEqual([cell(1, 1), cell(2, 1), cell(2, 3)].sort((a, b) => a - b));
+    expect(summonCells(s, 0, cards[id('Kiln Brute')])).toEqual([cell(2, 3)]);
+    expect(summonCells(s, 1, cards[ghoul])).not.toContain(cell(2, 3));   // "You": the aura's controller only
+    const g = unit(s, 0, cell(1, 1), ghoul); const b = unit(s, 0, cell(1, 1), id('Kiln Brute'));
+    expect([power(s, s.units[g]), power(s, s.units[b])]).toEqual([3, 4]);
+    s.perms = []; aura(s, 0, crusade, cell(1, 0));
+    const mole = unit(s, 0, cell(2, 1), id('Burrow Mole'));
+    expect([power(s, s.units[mole]), power(s, s.units[b])]).toEqual([3, 4]); expect(summonCells(s, 0, cards[id('Hill Giant')])).toContain(cell(2, 1));
+    s.perms = []; const pid = aura(s, 0, presence, cell(1, 0)); s.players[0].mana = 2;
+    let c1 = apply(s, { t: 'cast', inst: give(s, 0, wisp), c: cell(2, 1) }); while (c1.queue?.length) c1 = apply(c1, { t: 'trigger' });
+    const w = Object.values(c1.units).find((x) => c1.inst[x.inst] === wisp)!;
+    expect(has(c1, w, 'Charge')).toBe(true); expect(c1.perms.find((m) => m.id === pid)).toBeUndefined(); expect(c1.players[0].hand.map((i) => c1.inst[i])).toContain(presence);
+  });
+  it('minions that open their square: "You may cast minions to this site", "… to this void, granting them Voidwalk until they\'re no longer in the void"', async () => {
+    const { summonCells, has } = await R();
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 1));
+    const owl = await read('Minion', 'Test Owl', 'Airborne\n\nYou may cast minions to this site.', { keywords: ['Airborne'] });
+    const dreamers = await read('Minion', 'Test Dreamers', "Voidwalk\n\nYou may cast minions to this void, granting them Voidwalk until they're no longer in the void.", { keywords: ['Voidwalk'] });
+    unit(s, 0, cell(2, 1), owl); unit(s, 0, cell(0, 2), dreamers);       // (0,2) is void
+    expect(summonCells(s, 0, cards[id('Kiln Brute')]).sort((a, b) => a - b)).toEqual([cell(0, 2), cell(2, 1), cell(2, 3)].sort((a, b) => a - b));
+    expect(summonCells(s, 1, cards[id('Kiln Brute')])).not.toContain(cell(0, 2));
+    s.players[0].mana = 3;
+    let c1 = apply(s, { t: 'cast', inst: give(s, 0, id('Kiln Brute')), c: cell(0, 2) });
+    const b = Object.values(c1.units).find((x) => c1.inst[x.inst] === id('Kiln Brute'))!;
+    expect(has(c1, b, 'Voidwalk')).toBe(true); expect(c1.units[b.id]).toBeDefined();
+  });
+  it('where a card must be cast: Elite or Unique sites (and dying when it leaves), the Avatar\'s location (and following it), the back row, a corner, under any site', async () => {
+    const { summonCells, regionOf: reg } = await R();
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 0));
+    const keep = T('Test Keep', 'Site', { rarity: 'Unique' }); put(s, 1, cell(3, 1), keep);
+    const haunt = await read('Minion', 'Test Haunt', 'May be cast to any Elite or Unique site.\n\nDies if it leaves its summoning site.', { cost: 1, attack: 2, defense: 2 });
+    const hound = await read('Minion', 'Test Hound in Chains', "Must be summoned to your location.\n\nTest Hound in Chains automatically follows you and can't move itself away.", { cost: 1, attack: 3, defense: 3 });
+    const table = await read('Artifact', 'The Test Table', 'Must be cast to your back row.\n\nWhenever you summon King Arthur, or a Knight, Sir, or Dame to The Test Table, draw a card.', { cost: 1 });
+    const legion = await read('Minion', 'The Test Legion', 'Voidwalk. Must be cast to a corner.\n\nDeathrite → Return to hand.', { cost: 1, attack: 2, defense: 2, keywords: ['Voidwalk', 'Deathrite'] });
+    const rats = await read('Minion', 'Test Sewer Rats', 'May be cast under any site.\n\nBurrowing, Submerge', { cost: 1, attack: 1, defense: 1, keywords: ['Burrowing', 'Submerge'] });
+    expect(summonCells(s, 0, cards[haunt]).sort((a, b) => a - b)).toEqual([cell(2, 2), cell(2, 3), cell(3, 1)].sort((a, b) => a - b));
+    expect(summonCells(s, 0, cards[hound])).toEqual([cell(2, 3)]);
+    expect(summonCells(s, 0, cards[table])).toEqual([cell(2, 3)]);       // (2,2) is not the back row
+    expect(summonCells(s, 0, cards[legion]).sort((a, b) => a - b)).toEqual([cell(0, 0), cell(4, 0), cell(0, 3), cell(4, 3)].sort((a, b) => a - b)); // void corners, with Voidwalk
+    expect(summonCells(s, 0, cards[rats])).toContain(cell(2, 0));
+    s.players[0].mana = 9;
+    let g = apply(s, { t: 'cast', inst: give(s, 0, rats), c: cell(2, 0) });
+    expect(reg(g, Object.values(g.units).find((x) => g.inst[x.inst] === rats)!)).not.toBe('surface');
+    g = apply(g, { t: 'cast', inst: give(g, 0, haunt), c: cell(2, 3) });
+    const h = Object.values(g.units).find((x) => g.inst[x.inst] === haunt)!; g.units[h.id].enteredTurn = 0;
+    g = apply(g, { t: 'move', unit: h.id, path: [{ c: cell(2, 2), r: 'surface' }] });
+    expect(g.units[h.id]).toBeUndefined();                                // it left its summoning site
+    g = apply(g, { t: 'cast', inst: give(g, 0, hound), c: cell(2, 3) });
+    const d = Object.values(g.units).find((x) => g.inst[x.inst] === hound)!; g.units[d.id].enteredTurn = 0;
+    expect(check(g, { t: 'move', unit: d.id, path: [{ c: cell(2, 2), r: 'surface' }] }).ok).toBe(false);
+    g.units[g.players[0].avatar].tapped = false;
+    g = apply(g, { t: 'move', unit: g.players[0].avatar, path: [{ c: cell(2, 2), r: 'surface' }] });
+    expect(g.units[d.id].c).toBe(cell(2, 2));                             // it follows
+    // The Round Table: a Sir summoned to it draws a card
+    const sir = T('Sir Test', 'Minion', { cost: 1, attack: 2, defense: 2 });
+    let t2 = start(0); site(t2, 0, cell(2, 3)); t2.players[0].mana = 5;
+    t2 = apply(t2, { t: 'cast', inst: give(t2, 0, table), c: cell(2, 3) });
+    const hand = t2.players[0].hand.length;
+    t2 = apply(t2, { t: 'cast', inst: give(t2, 0, sir), c: cell(2, 3) }); while (t2.queue?.length) t2 = apply(t2, { t: 'trigger' });
+    expect(t2.players[0].hand.length).toBe(hand + 1);
+    // Deathrite → Return to hand
+    let t3 = start(0); const lg = unit(t3, 0, cell(0, 3), legion); const inst = t3.units[lg].inst;
+    t3 = apply(t3, { t: 'manual', op: 'destroy', unit: lg });
+    expect(t3.players[0].hand).toContain(inst); expect(t3.players[0].cemetery).not.toContain(inst);
+  });
+  it('timed cost changes: Tax Collector, Mix-style potions, Blood Mana, Caelestis, Keening Banshee, Spore Spouts', async () => {
+    const { costOf, spellTerms, summonCells } = await R();
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); const av = s.players[0].avatar;
+    const tax = await read('Minion', 'Test Taxman', "Genesis → On your opponent's next turn, their spells cost (1) more.", { cost: 1, attack: 1, defense: 1, keywords: ['Genesis'] });
+    s.players[0].mana = 9;
+    let g = apply(s, { t: 'cast', inst: give(s, 0, tax), c: cell(2, 3) });
+    expect(costOf(g, 0, cards[id('Kiln Brute')], cell(2, 3))).toBe(3); expect(costOf(g, 1, cards[id('Venom Eel')], cell(2, 0))).toBe(3); // not yet: it is not their turn
+    g = apply(g, { t: 'endTurn' }); if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' });
+    expect(costOf(g, 1, cards[id('Venom Eel')], cell(2, 0))).toBe(4);
+    g = apply(g, { t: 'endTurn' }); if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' });
+    g = apply(g, { t: 'endTurn' }); if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' });
+    expect(costOf(g, 1, cards[id('Venom Eel')], cell(2, 0))).toBe(3);    // only that one turn
+    // a potion: the bearer's next fire spell
+    const mix = await read('Artifact', 'Mix Test', "Sacrifice Mix Test → This turn, bearer's next Air spell requires no threshold and costs ③ less to cast.");
+    const pm = carry(s, 0, mix, av);
+    let m = apply(s, { t: 'ability', src: { perm: pm }, fx: cards[mix].effects.findIndex((e) => e.op === 'costMod') });
+    expect(m.perms.length).toBe(0);
+    expect(spellTerms(m, 0, cards[id('Storm Roc')], cell(2, 3), m.units[av])).toMatchObject({ cost: 2, noThreshold: true });
+    expect(spellTerms(m, 0, cards[id('Kiln Brute')], cell(2, 3), m.units[av])).toMatchObject({ cost: 3, noThreshold: false });
+    m = apply(m, { t: 'cast', inst: give(m, 0, id('Storm Roc')), c: cell(2, 3) });
+    expect(m.players[0].mana).toBe(7); expect(costOf(m, 0, cards[id('Wind Sprite')], cell(2, 3), m.units[av])).toBe(1); // used up
+    // Blood Mana
+    const blood = await read('Magic', 'Test Blood', 'The next spell you cast this turn costs life instead of mana.', { cost: 0 });
+    let b = apply(s, { t: 'cast', inst: give(s, 0, blood) }); const life = b.players[0].life; b.players[0].mana = 0;
+    b = apply(b, { t: 'cast', inst: give(b, 0, id('Kiln Brute')), c: cell(2, 3) });
+    expect(b.players[0].life).toBe(life - 3); expect(b.players[0].mana).toBe(0);
+    // Caelestis
+    const cael = await read('Minion', 'Test Caelestis', 'Airborne, Voidwalk\n\nTap → The next Dragon you cast to this location costs (0) this turn.', { keywords: ['Airborne', 'Voidwalk'], attack: 3, defense: 3 });
+    const wyrm = T('Test Wyrm', 'Minion', { cost: 6, attack: 4, defense: 4, subtypes: ['Dragon'] });
+    let c = start(0); site(c, 0, cell(2, 3)); site(c, 0, cell(1, 3)); const cu = unit(c, 0, cell(2, 3), cael);
+    c = apply(c, { t: 'ability', src: { unit: cu }, fx: cards[cael].effects.findIndex((e) => e.op === 'costMod') });
+    expect([costOf(c, 0, cards[wyrm], cell(2, 3)), costOf(c, 0, cards[wyrm], cell(1, 3)), costOf(c, 0, cards[id('Kiln Brute')], cell(2, 3))]).toEqual([0, 6, 3]);
+    // Keening Banshee
+    const banshee = await read('Minion', 'Test Banshee', 'May be cast for (0) if an allied Mortal died this turn.', { cost: 5, attack: 3, defense: 3 });
+    const peasant = T('Test Peasant', 'Minion', { cost: 1, attack: 1, defense: 1, subtypes: ['Mortal'] });
+    let k = start(0); site(k, 0, cell(2, 3)); const pz = unit(k, 0, cell(2, 3), peasant);
+    expect(costOf(k, 0, cards[banshee], cell(2, 3))).toBe(5);
+    k = apply(k, { t: 'manual', op: 'destroy', unit: pz });
+    expect(costOf(k, 0, cards[banshee], cell(2, 3))).toBe(0);
+    // Spore Spouts
+    const spouts = await read('Site', 'Test Spouts', 'Genesis → You can cast minions with 2 or less power to any site this turn.');
+    let sp = start(0); site(sp, 0, cell(2, 3)); site(sp, 1, cell(2, 0));
+    sp = apply(sp, { t: 'playSite', inst: give(sp, 0, spouts), c: cell(1, 3) }); while (sp.queue?.length) sp = apply(sp, { t: 'trigger' });
+    expect(summonCells(sp, 0, cards[id('Ember Runner')])).toContain(cell(2, 0)); expect(summonCells(sp, 0, cards[id('Kiln Brute')])).not.toContain(cell(2, 0));
+  });
+});

@@ -3,7 +3,7 @@
 // rulebook reader (not fetched from sorcerytcg.com). Known simplifications are listed in docs/RULES_COVERAGE.md.
 import {
   type Action, type CardDef, type CardFilter, type Check, type Choice, type Zone, type DeckList, type Effect, type GameState, type Loc, type ManualOp,
-  type Element, type Permanent, type PlayerId, type PlayerState, type Queued, type Site, type Source, type Thresholds, type Trigger, type Unit, CELLS, COLS, ELEMENTS, ROWS,
+  type Element, type Permanent, type PlayerId, type PlayerState, type Queued, type Site, type Source, type Thresholds, type Trigger, type Unit, type Hist, type CostMod, type SpellFilter, CELLS, COLS, ELEMENTS, ROWS,
 } from './types';
 import { GRIDS, gridSquares } from '../data/grids';
 
@@ -151,6 +151,8 @@ export function condHolds(s: GameState, w: Effect['when'], p: PlayerId, at: Loc 
     case 'attacking': r = !!me && s.attacking === me.id; break;
     case 'inCemetery': r = s.players[p].cemetery.some((i) => { const cd = cardOf(s, i); return (w.types ?? []).some((t) => (t === 'spell' ? cd.type !== 'Site' : cd.type === t)) || (w.subs ?? []).some((x) => cd.subtypes.some((y) => y.toLowerCase() === x.toLowerCase())) || (w.names ?? []).some((x) => new RegExp(`\\b${x}s?\\b`, 'i').test(cd.name)); }); break;
     case 'noEnemiesNearby': r = !!at && !Object.values(s.units).some((u) => u.owner !== p && sameRegion(s, u, at) && nearby(at.c).includes(u.c)); break;
+    case 'died': { const turn = w.span === 'lastTurn' || w.span === 'oppLastTurn' ? s.turn - 1 : s.turn;
+      r = happened(s, 'death', turn).some((h) => (!w.side || (w.side === 'ally') === (h.p === p)) && !!h.card && subOk(s.cards[h.card]) && s.cards[h.card].type === 'Minion'); break; }
     case 'adjacentWard': r = !!at && (Object.values(s.units).some((u) => u.owner === p && u.id !== self && warded(s, u) && sameRegion(s, u, at) && [at.c, ...orthAdjacent(at.c)].includes(u.c)) || [at.c, ...orthAdjacent(at.c)].some((c) => s.sites[c]?.owner === p && !!s.sites[c]?.ward)); break;
   }
   return w.not ? !r : r;
@@ -159,8 +161,18 @@ export function condHolds(s: GameState, w: Effect['when'], p: PlayerId, at: Loc 
  *  and, for a minion with Voidwalk, any void square (Codex "Voidwalk": such a minion can be summoned to void locations). */
 export function summonCells(s: GameState, p: PlayerId, d: CardDef): number[] {
   const out: number[] = [];
+  const texts = costlyCards(s) ? realmCards(s).flatMap((x) => x.d.effects.filter((e) => e.on === 'static' && e.castTo && needMet(s, x.p, e) && spellFits(e.castTo, d)).map((e) => ({ x, t: e.castTo! }))) : [];
+  const any = s.players[p].castAny; const av = s.units[s.players[p].avatar];
   for (let c = 0; c < CELLS; c++) {
     const site = s.sites[c];
+    if (texts.some(({ x, t }) => t.block && castToReaches(s, t, x, p, c))) continue; // "Players can't summon minions to this site …"
+    { const w0 = d.effects.find((e) => e.castWhere)?.castWhere;
+      if (w0 === 'avatar') { if (av && c === av.c) out.push(c); continue; }
+      if (w0 === 'backRow' && xy(c)[1] !== (p === 0 ? ROWS - 1 : 0)) continue;
+      if (w0 === 'corner' && !CORNERS.includes(c)) continue;
+      if ((w0 === 'eliteSite' && site?.inst && ['Elite', 'Unique'].includes(cardOf(s, site.inst).rarity ?? '')) || (w0 === 'underAny' && site?.inst)) { out.push(c); continue; }
+      if (texts.some(({ x, t }) => !t.block && castToReaches(s, t, x, p, c) && (t.voidwalk ? !site : !!site?.inst))) { out.push(c); continue; }
+      if (any && any.turn === s.turn && d.type === 'Minion' && d.attack <= any.maxPower && site?.inst && !w0) { out.push(c); continue; } }
     if (d.effects.some((e) => e.onEnemyOccupied) && !(site?.owner === p && Object.values(s.units).some((u) => u.owner !== p && u.c === c))) continue; // "Must be cast to an allied site occupied by an enemy"
     const where = d.effects.find((e) => e.castWhere)?.castWhere;
     if (where === 'outerColumn' && ![0, COLS - 1].includes(xy(c)[0])) continue;
@@ -230,10 +242,15 @@ export function auraArea(c: number): number[] { const [x, y] = xy(c); return [ce
 const AURA_HERE: Partial<Record<Effect['who'], Effect['who']>> = { unitsHere: 'affected', minionsHere: 'affected', enemiesHere: 'affected', alliesHere: 'affected' };
 /** Does a static effect of a card (at `at`, controlled by `p`, on unit `self` if it is one) reach unit u? */
 function staticReaches(s: GameState, e: Effect, p: PlayerId, at: Loc, u: Unit, self?: string, bearer?: string): boolean {
-  if (e.only === 'minion' && u.avatar) return false;
+  if ((e.only === 'minion' || e.only === 'allyMinion' || e.only === 'enemyMinion') && u.avatar) return false;
+  if ((e.only === 'ally' || e.only === 'allyMinion') && u.owner !== p) return false;
+  if ((e.only === 'enemy' || e.only === 'enemyMinion') && u.owner === p) return false;
+  if (e.only === 'avatar' && !u.avatar) return false;
+  if (e.sub?.length && (e.op === 'buff' || e.op === 'grant') && !subMatch(s, u, e.sub, p)) return false;
   if (e.other && u.id === self) return false;
   if (e.surface && u.r !== 'surface') return false; // "atop"
   if (e.evil && !isEvil(s, u)) return false;
+  if (e.ofEl && !(unitCard(s, u).thresholds[e.ofEl] > 0)) return false;
   const here = u.c === at.c && (u.r === at.r || !!at.site), near = sameRegion(s, u, at) && nearby(at.c).includes(u.c); // p33: a site's "here" is its surface and subsurface
   const inArea = u.r === 'surface' && auraArea(at.c).includes(u.c);
   if (at.aura && AURA_HERE[e.who]) { // Codex "Here": for an aura, its four locations
@@ -392,6 +409,10 @@ export function shuffle<T>(s: GameState, a: T[]): T[] {
   for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand(s) * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
   return a;
 }
+/** Remember something that happened, for cards that ask about this turn or the last ones. */
+function note(s: GameState, h: Omit<Hist, 't'>) { s.hist = [...(s.hist ?? []), { t: s.turn, ...h }]; }
+export const happened = (s: GameState, k: Hist['k'], turn = s.turn) => (s.hist ?? []).filter((h) => h.k === k && h.t === turn);
+let killerNow: Unit | undefined; // the unit whose damage is killing, while killUnit runs (Codex "Kill Credit")
 function log(s: GameState, text: string, p: PlayerId | null = s.active, manual = false) {
   s.log.push(manual ? { turn: s.turn, p, text, manual } : { turn: s.turn, p, text });
   if (s.log.length > 400) s.log.splice(0, s.log.length - 400);
@@ -458,6 +479,8 @@ export function actor(s: GameState): PlayerId {
 
 function startTurn(s: GameState, p: PlayerId) {
   s.turn++; s.active = p;
+  if (s.hist) s.hist = s.hist.filter((h) => h.t >= s.turn - 2);
+  for (const q of [0, 1] as PlayerId[]) { const ms = s.players[q].costMods; if (ms) { const keep = ms.filter((m) => !(m.turn !== undefined && m.turn < s.turn) && !(m.theirTurn && q !== p && s.turn - 1 > (m.after ?? 0))); if (keep.length) s.players[q].costMods = keep; else delete s.players[q].costMods; } }
   for (const u of Object.values(s.units)) if (u.owner === p) { if (u.tapped && has(s, u, "Can't untap")) { log(s, `${unitCard(s, u).name} can't untap.`, p); continue; } if (u.noUntap) { delete u.noUntap; log(s, `${unitCard(s, u).name} does not untap this time.`, p); } else u.tapped = false; }
   for (const m of s.perms) if (m.owner === p) m.tapped = false;
   for (const st of s.sites) if (st?.owner === p) st.tapped = false;
@@ -540,6 +563,7 @@ function killUnit(s: GameState, u: Unit, force = false) {
   const d = unitCard(s, u);
   for (const m of s.perms) if (m.carrier === u.id) { m.c = u.c; delete m.carrier; } // what it carried stays where it fell
   delete s.units[u.id];
+  note(s, { k: 'death', p: u.owner, card: d.id, unit: u.id, c: u.c, ...(killerNow ? { killer: killerNow.id, killerOwner: killerNow.owner } : {}) });
   log(s, `${d.name} dies.`, null);
   // Codex "Deathrite" (rulebook p32): its Deathrite resolves before the card is placed in the cemetery. When the
   // Deathrite waits for a choice, the card goes to the cemetery once that ability resolves or passes.
@@ -547,6 +571,7 @@ function killUnit(s: GameState, u: Unit, force = false) {
   fire(s, u.inst, 'deathrite', u.owner, { c: u.c, r: u.r });
   const waiting = (s.queue?.length ?? 0) > before ? s.queue![s.queue!.length - 1] : undefined;
   if (d.category === 'Token') log(s, `${d.name} is a token and is banished.`, null); // Codex "Token"
+  else if (d.effects.some((e) => e.on === 'deathrite' && e.op === 'bounce' && e.who === 'self')) { s.players[Number(u.inst[0]) as PlayerId].hand.push(u.inst); log(s, `${d.name} returns to its owner's hand.`, null); } // "Deathrite → Return to hand."
   else if (waiting) waiting.cemetery = u.inst;
   else toCemetery(s, u.inst);
   react(s, 'dies', u);
@@ -615,13 +640,13 @@ function damageUnit(s: GameState, u: Unit, n0: number, lethal = false, from?: Dm
   const dies = lethal || u.damage >= defenseOf(s, u);
   if (!dies && has(s, u, 'Heals from damage that does not kill it')) { u.damage = 0; log(s, `${unitCard(s, u).name} heals at once.`, null); }
   react(s, 'damaged', u);
-  if (dies && s.units[u.id]) { killUnit(s, u, true); if (killer && s.units[killer.id] && !s.units[u.id]) react(s, 'kills', killer, u); } // Codex "Kill Credit": the unit that struck or dealt the damage
+  if (dies && s.units[u.id]) { killerNow = killer; try { killUnit(s, u, true); } finally { killerNow = undefined; } if (killer && s.units[killer.id] && !s.units[u.id]) react(s, 'kills', killer, u); } // Codex "Kill Credit": the unit that struck or dealt the damage
 }
 function drawCard(s: GameState, p: PlayerId, deck: 'spellbook' | 'atlas'): boolean {
   const pl = s.players[p];
   const top = pl[deck].shift();
   if (!top) return false;
-  pl.hand.push(top); return true;
+  pl.hand.push(top); note(s, { k: 'draw', p, card: deck }); return true;
 }
 
 // ---------- effects ----------
@@ -853,7 +878,7 @@ const selfUnit = (s: GameState, src?: Source) => (src && 'unit' in src ? src.uni
 const bearerOf = (s: GameState, src?: Source) => (src && 'perm' in src ? s.perms.find((m) => m.id === src.perm)?.carrier : undefined);
 
 /** A triggered ability: resolve it now when it needs no decision, otherwise queue it for its controller. */
-const TRIG_NAME: Partial<Record<Trigger, string>> = { deathrite: 'Deathrite', genesis: 'Genesis', startTurn: 'start of turn', endTurn: 'end of turn', dies: 'reaction', damaged: 'reaction', attacks: 'reaction', enters: 'reaction', kills: 'reaction', casts: 'reaction' };
+const TRIG_NAME: Partial<Record<Trigger, string>> = { deathrite: 'Deathrite', genesis: 'Genesis', startTurn: 'start of turn', endTurn: 'end of turn', dies: 'reaction', damaged: 'reaction', attacks: 'reaction', enters: 'reaction', kills: 'reaction', casts: 'reaction', summons: 'reaction' };
 function fire(s: GameState, inst: string, on: Trigger, p: PlayerId, loc: Loc | null, src?: Source, subject?: string, only?: number[]) {
   const d = cardOf(s, inst); const all = only ?? effectsOn(d, on); const idx = all.filter((i) => needMet(s, p, d.effects[i])); // "(E)(E) — Genesis → …" needs that threshold (p18)
   if (all.length && !idx.length && s.phase !== 'over') { const e = d.effects[all[0]]; log(s, `${d.name}: its ${TRIG_NAME[on] ?? on} ability needs ${ELEMENTS.filter((el) => e.need?.[el]).map((el) => `${e.need![el]} ${el}`).join(' and ')} threshold, which ${pname(p)} doesn't have, so it does nothing.`, p); return; }
@@ -872,7 +897,7 @@ let castBy: string | undefined;
 /** Reactions ("Whenever …") of every card in the realm to something that happened to unit `u`. */
 let reacting = 0;
 /** `u` is the unit the event is about (for kills and casts: the one who killed or cast); `subject` is what "it" means in the text (the killed unit; default u). */
-function react(s: GameState, on: 'dies' | 'damaged' | 'attacks' | 'enters' | 'kills' | 'casts' | 'stops', u: Unit, subject?: Unit, spell?: CardDef) {
+function react(s: GameState, on: 'dies' | 'damaged' | 'attacks' | 'enters' | 'kills' | 'casts' | 'stops' | 'summons', u: Unit, subject?: Unit, spell?: CardDef) {
   if (reacting > 6 || s.phase === 'over') return; // a chain of reactions stops eventually
   reacting++;
   try {
@@ -897,8 +922,9 @@ function evMatches(s: GameState, f: NonNullable<Effect['ev']>, p: PlayerId, at: 
   if (f.side === 'enemy' && u.owner === p) return false;
   if (f.side === 'ally' && u.owner !== p) return false;
   if (f.minion && u.avatar) return false;
+  if (f.knightly ? !(knightly(unitCard(s, u)) || f.names?.includes(unitCard(s, u).name)) : f.names && !f.names.includes(unitCard(s, u).name)) return false;
   if (f.sub?.length && !subMatch(s, u, f.sub, p)) return false;
-  if (f.range === 'here' && u.c !== at.c) return false;
+  if (f.range === 'here' && !(at.aura ? auraArea(at.c).includes(u.c) : u.c === at.c)) return false;
   if (f.range === 'nearby' && !(sameRegion(s, u, at) && nearby(at.c).includes(u.c))) return false;
   if (f.first && s.used?.['first:' + srcKey(src)] !== undefined) return false;
   if (f.newSite) { const m = 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; if (!m || !s.sites[u.c]?.inst || m.visited?.includes(u.c)) return false; }
@@ -1296,7 +1322,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         }
         dropPerm(me, 'burns out:'); break; }
       case 'dispel': { const m = src && 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; // Codex "Dispel"
-        if (m) { s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${d.name} is dispelled.`, p); }
+        if (m) { s.perms.splice(s.perms.indexOf(m), 1); const own = s.players[Number(m.inst[0]) as PlayerId]; if (e.toHand) { own.hand.push(m.inst); log(s, `${d.name} returns to its owner's hand.`, p); } else { own.cemetery.push(m.inst); log(s, `${d.name} is dispelled.`, p); } }
         break; }
       case 'swap': { const a2 = c?.target ? s.units[c.target] : undefined, b2 = c?.chain?.[0] ? s.units[c.chain[0]] : undefined;
         if (a2 && b2 && a2.id !== b2.id) { const [ac, ar] = [a2.c, a2.r]; a2.c = b2.c; a2.r = b2.r; b2.c = ac; b2.r = ar; log(s, `${d.name}: ${nm(a2)} and ${nm(b2)} trade places.`, p); react(s, 'enters', a2); react(s, 'enters', b2); }
@@ -1310,6 +1336,16 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         if (!v || !card || !s.players[p].hand.includes(card) || cardOf(s, card).name !== d.name) break;
         s.players[p].hand.splice(s.players[p].hand.indexOf(card), 1); const old = v.inst; v.inst = card;
         log(s, `${cardOf(s, old).name} transforms into ${d.name}; ${cardOf(s, old).name} is banished.`, p); break; }
+      case 'costMod': { const k = e.costMod!; const { whose, thisTurn, byBearer, here, ...rest } = k;
+        const q = whose === 'you' ? p : whose === 'opponent' ? other(p) : (c?.target && s.units[c.target] ? s.units[c.target].owner : other(p));
+        const bearer = src && 'perm' in src ? s.perms.find((m) => m.id === src.perm)?.carrier : self;
+        if (byBearer && !bearer) { log(s, `${d.name}: nobody is carrying it, so nothing changes.`, p); break; }
+        const mod: CostMod = { ...rest, from: d.name, ...(thisTurn ? { turn: s.turn } : {}), ...(rest.theirTurn ? { after: s.turn } : {}), ...(byBearer ? { by: bearer } : {}), ...(here && loc ? { at: loc.c } : {}) };
+        s.players[q].costMods = [...(s.players[q].costMods ?? []), mod];
+        const what = mod.life ? 'costs life instead of mana' : mod.zero ? 'costs (0)' : `cost${mod.once ? 's' : ''} ${Math.abs(mod.n ?? 0)} ${(mod.n ?? 0) < 0 ? 'more' : 'less'}${mod.noThreshold ? ' and needs no threshold' : ''}`;
+        log(s, `${d.name}: ${mod.once ? `${pname(q)}'s next ${mod.elem ?? (mod.sub?.[0] ?? (mod.anyEl ? 'elemental' : ''))} spell${mod.by ? ` cast by ${s.units[mod.by] ? nm(s.units[mod.by]) : 'its bearer'}` : ''}${mod.at !== undefined ? ' cast there' : ''}`.replace(/  +/g, ' ') : `${pname(q)}'s spells`} ${what}${mod.theirTurn ? ' on their next turn' : ' this turn'}.`, p);
+        break; }
+      case 'castAnySite': s.players[p].castAny = { turn: s.turn, maxPower: e.n ?? 0 }; log(s, `${d.name}: this turn ${pname(p)} can cast minions with ${e.n ?? 0} or less power to any site.`, p); break;
       case 'discountHere': if (loc) { s.players[p].discount = { turn: s.turn, c: loc.c, n: e.n ?? 1, ...(e.sub?.[0] ? { sub: e.sub[0] } : {}) }; log(s, `${d.name}: the next ${e.sub?.[0] ?? 'Evil'} cast here this turn costs ${e.n ?? 1} less and ignores threshold.`, p); } break;
       case 'takeSite': { const st = loc ? s.sites[loc.c] : null; if (st?.inst && st.owner !== p) { if (siteFixed(s, loc!.c)) { log(s, `${cardOf(s, st.inst).name} can't be modified.`, p); break; } st.owner = p; log(s, `${pname(p)} gains control of ${cardOf(s, st.inst).name} (${d.name}).`, p); } break; }
       case 'glory': for (const v of victims) { // "An ally fights each enemy near it, one at a time. It doesn't die until it's done."
@@ -1720,6 +1756,8 @@ export function releasers(s: GameState, p: PlayerId, u: Unit): Unit[] {
   if (!shackled(s, u)) return [];
   return Object.values(s.units).filter((x) => x.owner === p && x.id !== u.id && has(s, x, 'Spellcaster') && canAct(s, x).ok && sameRegion(s, x, u) && [u.c, ...orthAdjacent(u.c)].includes(x.c)); // rulebook p32 "Adjacent"
 }
+/** Codex "Silenced": a silenced unit loses its printed abilities and can't cast spells; it keeps what other cards give it. */
+export const silenced = (s: GameState, u: Unit): boolean => !!u.mods?.some((m) => m.kw === 'Silenced') && !unmodifiable(unitCard(s, u));
 /** Codex "Silenced": a silenced site's printed abilities don't work. */
 export function siteSilenced(s: GameState, c: number): boolean {
   const z = s.sites[c]?.silenced; if (!z) return false;
@@ -1900,26 +1938,74 @@ function siteCells(s: GameState, p: PlayerId): number[] {
   return cands.filter((c) => dist(c) === best);
 }
 /** What a spell costs right now: its printed cost less "Costs (N) less to cast if …" (Codex "Cost": never below 0). */
-export function costOf(s: GameState, p: PlayerId, d: CardDef, at?: number): number {
-  let c = d.cost;
+function costlyCards(s: GameState): boolean { let costly = costCache.get(s.cards); if (costly === undefined) { costly = Object.values(s.cards).some((x) => x.effects.some((e) => e.castCost || e.castTo)); costCache.set(s.cards, costly); } return costly; }
+const knightly = (d: CardDef) => d.type === 'Minion' && (d.subtypes.some((x) => /^knight$/i.test(x)) || /^(sir|dame) /i.test(d.name));
+const elsOf = (d: CardDef) => ELEMENTS.filter((e) => d.thresholds[e] > 0);
+function spellFits(k: SpellFilter, d: CardDef): boolean {
+  if (d.type === 'Site' || d.type === 'Avatar') return false;
+  if (k.minion && d.type !== 'Minion') return false;
+  if (k.type && !k.type.includes(d.type)) return false;
+  if (k.rarity && !k.rarity.includes(d.rarity ?? '')) return false;
+  if (k.sub && !k.sub.some((x) => d.subtypes.some((y) => y.toLowerCase() === x.toLowerCase()))) return false;
+  if (k.evil && !evilCard(d)) return false;
+  if (k.elem && !(d.thresholds[k.elem] > 0)) return false;
+  if (k.knightly && !knightly(d)) return false;
+  if (k.maxPower !== undefined && !(d.type === 'Minion' && d.attack <= k.maxPower)) return false;
+  return true;
+}
+interface RealmCard { d: CardDef; p: PlayerId; cells: number[]; bearer?: string; unit?: Unit; aura?: boolean; site?: boolean }
+/** Cards in the realm whose always-on text is working: sites that are not silenced, units that are not disabled, artifacts and auras. */
+function realmCards(s: GameState): RealmCard[] {
+  if (frozen === s && frozenRealm) return frozenRealm;
+  const out: RealmCard[] = [];
+  for (let c = 0; c < CELLS; c++) { const st = s.sites[c]; if (st?.inst && st.owner !== null && !st.trap && !siteSilenced(s, c)) out.push({ d: cardOf(s, st.inst), p: st.owner, cells: [c], site: true }); }
+  for (const u of Object.values(s.units)) if (!isDisabled(s, u) && !silenced(s, u)) out.push({ d: unitCard(s, u), p: u.owner, cells: [u.c], unit: u });
+  for (const m of s.perms) if (!permOff(s, m)) out.push({ d: cardOf(s, m.inst), p: m.owner, cells: permCells(s, m), ...(m.carrier ? { bearer: m.carrier } : {}), ...(m.kind === 'aura' ? { aura: true } : {}) });
+  if (frozen === s) frozenRealm = out;
+  return out;
+}
+/** Does a "may cast … here / to affected sites" text (or its `block`) cover player p casting to square `at`? */
+function castToReaches(s: GameState, t: NonNullable<Effect['castTo']>, x: RealmCard, p: PlayerId, at: number): boolean {
+  if (t.who === 'you' ? x.p !== p : t.who === 'opponent' ? x.p === p : false) return false;
+  if (t.block === 'hereAndFront') return x.cells.includes(at) || forwardCells({ c: x.cells[0], owner: x.p }, 1).includes(at);
+  if (t.reach === 'affected') return !!x.aura && x.cells.includes(at) && !!s.sites[at]?.inst;
+  return x.cells.includes(at);
+}
+const modFits = (s: GameState, m: CostMod, p: PlayerId, d: CardDef, at?: number, caster?: Unit) => spellFits(m, d)
+  && (m.turn === undefined || m.turn === s.turn) && (!m.theirTurn || (s.active === p && s.turn > (m.after ?? 0)))
+  && (!m.by || caster?.id === m.by) && (!m.anyEl || elsOf(d).length > 0) && (m.at === undefined || at === m.at);
+/** What casting card d costs player p right now, cast to square `at` by `caster`: mana (or life), and whether threshold is waived. */
+export function spellTerms(s: GameState, p: PlayerId, d: CardDef, at?: number, caster?: Unit): { cost: number; noThreshold: boolean; life: boolean; once: CostMod[] } {
+  let c = d.cost; let noThreshold = false, life = false, zero = false; const once: CostMod[] = []; let alt: number | undefined;
   for (const e of d.effects) if (e.op === 'castRule' && e.less2 && condHolds(s, e.when, p, null)) c -= e.less2;
   for (const e of d.effects) if (e.op === 'castRule' && e.lessPer && at !== undefined) {
     const k = e.lessPer.kind === 'unitsAdjacent' ? Object.values(s.units).filter((u) => orthAdjacent(at).includes(u.c)).length
       : Object.values(s.units).filter((u) => u.owner !== p && bodyOfKind(s, at, 'water').includes(u.c)).length;
     c -= e.lessPer.n * k;
   }
-  // sites that change what spells cost ("Ordinary minions cost (1) less to cast to this site", "Elite spells cost an additional (1) to cast")
-  let costly = costCache.get(s.cards); if (costly === undefined) { costly = Object.values(s.cards).some((x) => x.effects.some((e) => e.castCost)); costCache.set(s.cards, costly); }
-  if (costly && d.type !== 'Site' && d.type !== 'Avatar') for (let c0 = 0; c0 < CELLS; c0++) {
-    const st = s.sites[c0]; if (!st?.inst || st.owner === null || st.trap || siteSilenced(s, c0)) continue;
-    for (const e of cardOf(s, st.inst).effects) { const k = e.castCost; if (!k || e.on !== 'static') continue;
-      if ((k.minion && d.type !== 'Minion') || (k.rarity && !k.rarity.includes(d.rarity ?? ''))) continue;
-      if (k.reach === 'all' || (st.owner === p && at !== undefined && (k.reach === 'here' ? at === c0 : nearby(c0).includes(at)))) c -= k.n; }
+  const costly = costlyCards(s);
+  if (costly && d.type !== 'Site' && d.type !== 'Avatar') for (const x of realmCards(s)) for (const e of x.d.effects) {
+    if (e.on !== 'static' || !needMet(s, x.p, e)) continue;
+    const k = e.castCost;
+    if (k && spellFits(k, d)) {
+      let ok = k.reach === 'all' ? true : k.reach === 'you' ? x.p === p : k.reach === 'here' ? at !== undefined && x.cells.includes(at) && (!!k.anyone || x.p === p)
+        : k.reach === 'nearby' ? at !== undefined && x.p === p && x.cells.some((c0) => nearby(c0).includes(at))
+        : k.reach === 'nearbyCaster' ? !!caster && x.cells.some((c0) => nearby(c0).includes(caster.c)) : !!caster && x.bearer === caster.id;
+      if (ok && k.first === 'turn' && happened(s, 'cast').some((h) => h.p === p && !!h.card && spellFits(k, s.cards[h.card]))) ok = false;
+      if (ok && k.first === 'element') { const done = new Set(happened(s, 'cast').filter((h) => h.unit === caster!.id && h.card).flatMap((h) => elsOf(s.cards[h.card!]))); if (!elsOf(d).some((el) => !done.has(el))) ok = false; }
+      if (ok && condHolds(s, e.when, x.p, { c: x.cells[0], r: 'surface' })) { if (k.set !== undefined) alt = Math.min(alt ?? 99, k.set); else { c -= k.n; if (k.noThreshold) noThreshold = true; } }
+    }
+    const t = e.castTo;
+    if (t && !t.block && at !== undefined && spellFits(t, d) && castToReaches(s, t, x, p, at)) { c -= t.less ?? 0; if (t.noThreshold) noThreshold = true; }
   }
   if (at !== undefined && s.players[p].portals?.includes(at) && d.type === 'Minion' && s.players[p].portalTurn !== s.turn) c -= 1; // Harbinger
-  const dc = s.players[p].discount; if (dc && dc.turn === s.turn && at === dc.c && discounted(dc, d)) c -= dc.n; // Den of Evil
-  return Math.max(0, c);
+  const dc = s.players[p].discount; if (dc && dc.turn === s.turn && at === dc.c && discounted(dc, d)) { c -= dc.n; noThreshold = true; } // Den of Evil
+  for (const m of s.players[p].costMods ?? []) if (modFits(s, m, p, d, at, caster)) { c -= m.n ?? 0; if (m.zero) zero = true; if (m.life) life = true; if (m.noThreshold) noThreshold = true; if (m.once) once.push(m); }
+  if (zero) c = 0;
+  if (alt !== undefined) { const th = thresholdOf(s, p); const met = noThreshold || ELEMENTS.every((el) => th[el] >= d.thresholds[el]); if (!met || alt < c) { c = alt; noThreshold = true; } }
+  return { cost: Math.max(0, c), noThreshold, life, once };
 }
+export function costOf(s: GameState, p: PlayerId, d: CardDef, at?: number, caster?: Unit): number { return spellTerms(s, p, d, at, caster).cost; }
 const castRules = (d: CardDef) => d.effects.filter((e) => e.op === 'castRule');
 /** Where magic is measured from: your spellcasters, plus allies when the card says "May be cast by any ally". */
 /** Who may cast card d (rulebook p17: a spell is cast by a Spellcaster you control, from its location): your
@@ -1934,25 +2020,34 @@ function castOrigins(s: GameState, p: PlayerId, d: CardDef, caster?: string): Lo
   return castersFor(s, p, d).filter((u) => !caster || u.id === caster).map((u) => ({ c: u.c, r: u.r }));
 }
 /** The spellcaster a cast uses: the one chosen, else the first (Avatar first) from which its choices are legal. */
-function casterFor(s: GameState, p: PlayerId, d: CardDef, idx: number[], ch: (Choice | null)[], chosen?: string): Unit | undefined {
+function casterFor(s: GameState, p: PlayerId, d: CardDef, idx: number[], ch: (Choice | null)[], chosen?: string, at?: number): Unit | undefined {
   const all = castersFor(s, p, d);
   if (chosen) return all.find((u) => u.id === chosen);
-  if (d.type !== 'Magic') return all[0];
-  return all.find((u) => checkChoices(s, p, d, idx, ch, [{ c: u.c, r: u.r }]).ok) ?? all[0];
+  // unless one is named, the caster it is cheapest for (a bearer's discount, a nearby surcharge); the Avatar on a tie
+  const cheap = all.length > 1 && (costCache.get(s.cards) || s.players[p].costMods?.length) ? [...all].sort((a, b) => spellTerms(s, p, d, at, a).cost - spellTerms(s, p, d, at, b).cost) : all;
+  if (d.type !== 'Magic') return cheap.find((u) => affordable(s, p, d, at, u).ok) ?? cheap[0];
+  return cheap.find((u) => checkChoices(s, p, d, idx, ch, [{ c: u.c, r: u.r }]).ok && affordable(s, p, d, at, u).ok) ?? cheap.find((u) => checkChoices(s, p, d, idx, ch, [{ c: u.c, r: u.r }]).ok) ?? cheap[0];
 }
 const discounted = (dc: { sub?: string }, d: CardDef) => (dc.sub ? d.type === 'Minion' && d.subtypes.some((x) => x.toLowerCase() === dc.sub!.toLowerCase()) : evilCard(d));
 const evilCard = (d: CardDef) => d.type === 'Minion' && d.subtypes.some((x) => /^(undead|demon|monster)$/i.test(x));
-function affordable(s: GameState, p: PlayerId, d: CardDef, at?: number): Check {
-  const cost = costOf(s, p, d, at);
-  const dc = s.players[p].discount; const noThreshold = !!dc && dc.turn === s.turn && at === dc.c && discounted(dc, d);
-  if (s.players[p].mana < cost) return { ok: false, reason: `${d.name} costs ${cost} mana${cost !== d.cost ? ` (${d.cost} printed)` : ''} and you have ${Math.max(0, s.players[p].mana)}. Sites give 1 mana each at the start of your turn.`, keyword: 'Mana' };
+function affordable(s: GameState, p: PlayerId, d: CardDef, at?: number, caster?: Unit): Check {
+  const { cost, noThreshold, life } = spellTerms(s, p, d, at, caster);
+  if (life) { if (s.players[p].deathsDoor || s.players[p].life < cost) return { ok: false, reason: `${d.name} costs ${cost} life this time and you have ${s.players[p].life}.`, keyword: 'Cost' }; }
+  else if (s.players[p].mana < cost) return { ok: false, reason: `${d.name} costs ${cost} mana${cost !== d.cost ? ` (${d.cost} printed)` : ''} and you have ${Math.max(0, s.players[p].mana)}. Sites give 1 mana each at the start of your turn.`, keyword: 'Mana' };
   const t = thresholdOf(s, p);
   if (!noThreshold) for (const e of ELEMENTS) if (t[e] < d.thresholds[e]) return { ok: false, reason: `${d.name} needs ${d.thresholds[e]} ${e} threshold and your sites provide ${t[e]}. Threshold is counted from the element symbols on sites you control; it is not spent.`, keyword: 'Threshold' };
   return { ok: true };
 }
 const no = (reason: string, keyword?: string): Check => ({ ok: false, reason, keyword });
 
+/** While a read-only question about state `s` is being answered (check, legalActions), what is worked out about the realm can be kept. */
+let frozen: GameState | null = null; let frozenRealm: RealmCard[] | null = null;
 export function check(s: GameState, a: Action): Check {
+  if (frozen === s) return check0(s, a);
+  const was = frozen, wasR = frozenRealm; frozen = s; frozenRealm = null;
+  try { return check0(s, a); } finally { frozen = was; frozenRealm = wasR; }
+}
+function check0(s: GameState, a: Action): Check {
   if (s.phase === 'over') return no('The game is over.');
   const p = actor(s);
   const pl = s.players[p];
@@ -2020,7 +2115,9 @@ export function check(s: GameState, a: Action): Check {
       const d = cardOf(s, a.inst);
       if (d.type === 'Site') return no('Sites are played with your Avatar ability, not cast.', 'Site');
       if (d.type === 'Avatar') return no('Avatars are not cast.');
-      const aff = affordable(s, p, d, d.type === 'Minion' ? a.c : undefined); if (!aff.ok) return aff;
+      { const on0: Trigger = d.type === 'Magic' ? 'cast' : 'genesis'; const idx0 = effectsOn(d, on0); const at0 = d.type === 'Magic' ? undefined : a.c;
+        const byCaster = costlyCards(s) || !!pl.costMods?.length; // who casts it only matters to the cost when some card says so
+        const aff = affordable(s, p, d, at0, byCaster ? casterFor(s, p, d, idx0, choicesOf(d, idx0, a.choices, a.target), a.caster, at0) : undefined); if (!aff.ok) return aff; }
       for (const ce of d.effects) if (ce.isCost && ce.op === 'discard' && !pl.hand.some((x) => x !== a.inst && (ce.deck === 'atlas' ? cardOf(s, x).type === 'Site' : ce.deck === 'spellbook' ? cardOf(s, x).type !== 'Site' : true))) return no(`${d.name} has an additional cost: discard a ${ce.deck === 'atlas' ? 'site' : ce.deck === 'spellbook' ? 'spell' : 'card'}, and you have none in hand.`, 'Discard');
       const casters = castersFor(s, p, d);
       if (!casters.length) return no(`None of your units can cast ${d.name}. Your Avatar can't cast right now, and your other spellcasters are limited to other elements or kinds of spell.`, 'Spellcaster');
@@ -2088,6 +2185,7 @@ export function check(s: GameState, a: Action): Check {
       if (!a.path.length && !a.attack) return no('Choose a square to move to or something to attack.', 'Move and Attack');
       { let cost = 0, at: Loc = { c: u.c, r: u.r }; for (const to of a.path) { cost += stepCost(s, u, at, to); at = to; }
         if (cost > 1 + moveOf(s, u)) return no(`${unitCard(s, u).name} can take ${1 + moveOf(s, u)} step(s) per move.`, 'Movement'); }
+      if ((a.path.length || (a.attack && 'c' in a.attack && a.attack.c !== u.c)) && unitCard(s, u).effects.some((e) => e.keyword === 'Follows its Avatar') && !silenced(s, u)) return no(`${unitCard(s, u).name} follows its Avatar and can't move itself away.`);
       if (a.path.length && (has(s, u, 'Immobile') || unitCard(s, u).keywords.includes('Immobile'))) return no(`${unitCard(s, u).name} is Immobile and cannot take steps.`, 'Immobile');
       // Rulebook p21: declare every step, then resolve them in order. The only limit on declaring is that a step
       // (from one location to the next) is not repeated; each step is checked as it resolves and an illegal one is
@@ -2191,6 +2289,7 @@ export function apply(state: GameState, a: Action): GameState {
       log(s, s.sites[a.c]!.trap ? `${pname(p)} plays a site face down: it counts as ${cardOf(s, shown).name} until it is sprung (+1 mana).` : `${pname(p)} plays ${cardOf(s, a.inst).name} (+1 mana).`); // the +1 comes from followMana below
       (s.players[p].cast ??= { turn: s.turn, ids: [] }); if (s.players[p].cast!.turn !== s.turn) s.players[p].cast = { turn: s.turn, ids: [] };
       s.players[p].cast!.ids.push('site:' + s.inst[shown]);
+      note(s, { k: 'site', p, c: a.c, card: s.inst[shown] });
       fire(s, shown, 'genesis', p, { c: a.c, r: 'surface' }, { site: a.c });
       // the Avatar's own "If you played an earth site, …" follow-ups
       const av = s.units[pl.avatar]; const avd = unitCard(s, av); const follow = avd.effects.map((e, i) => [e, i] as const).filter(([e]) => e.afterSite).map(([, i]) => i);
@@ -2202,14 +2301,18 @@ export function apply(state: GameState, a: Action): GameState {
       const fromCem = !pl.hand.includes(a.inst);
       if (fromCem) pl.cemetery.splice(pl.cemetery.indexOf(a.inst), 1); else pl.hand.splice(pl.hand.indexOf(a.inst), 1);
       if (d.type === 'Minion' && a.c !== undefined && pl.portals?.includes(a.c) && pl.portalTurn !== s.turn) pl.portalTurn = s.turn; // Harbinger: once on your turn
-      pl.mana -= costOf(s, p, d, d.type === 'Minion' ? a.c : undefined);
-      if (pl.discount?.turn === s.turn && a.c === pl.discount.c && discounted(pl.discount, d)) delete pl.discount;
-      if (fromCem) log(s, `${pname(p)} casts ${d.name} from the cemetery.`);
-      if (!pl.cast || pl.cast.turn !== s.turn) pl.cast = { turn: s.turn, ids: [] }; pl.cast.ids.push(d.id);
       const on: Trigger = d.type === 'Magic' ? 'cast' : 'genesis';
       const idx = effectsOn(d, on);
       const ch = choicesOf(d, idx, a.choices, a.target);
-      const caster = casterFor(s, p, d, idx, ch, a.caster) ?? s.units[pl.avatar];
+      const at = d.type === 'Magic' ? undefined : a.c;
+      const caster = casterFor(s, p, d, idx, ch, a.caster, at) ?? s.units[pl.avatar];
+      { const terms = spellTerms(s, p, d, at, caster);
+        if (terms.life) { log(s, `${d.name} costs ${terms.cost} life instead of mana.`, p); loseLife(s, p, terms.cost); } else pl.mana -= terms.cost;
+        if (terms.once.length) { const left = (pl.costMods ?? []).filter((m) => !terms.once.includes(m)); if (left.length) pl.costMods = left; else delete pl.costMods; } }
+      if (pl.discount?.turn === s.turn && a.c === pl.discount.c && discounted(pl.discount, d)) delete pl.discount;
+      if (fromCem) log(s, `${pname(p)} casts ${d.name} from the cemetery.`);
+      if (!pl.cast || pl.cast.turn !== s.turn) pl.cast = { turn: s.turn, ids: [] }; pl.cast.ids.push(d.id);
+      note(s, { k: 'cast', p, card: d.id, ...(caster ? { unit: caster.id } : {}), ...(at !== undefined ? { c: at } : {}) });
       if (caster) {
         if (!caster.avatar) log(s, `${unitCard(s, caster).name} casts it.`, p);
         caster.stealthLost = true; // Codex "Interact": casting a spell ends Stealth
@@ -2218,7 +2321,12 @@ export function apply(state: GameState, a: Action): GameState {
       const hand = d.effects.some((e) => e.op === 'manual') ? ' Part of its text is not automated; resolve it by hand.' : '';
       if (d.type === 'Minion') {
         const id = `u${s.nextId++}`;
-        s.units[id] = { id, inst: a.inst, owner: p, c: a.c!, r: d.effects.some((e) => e.castWhere === 'submerged' || e.castWhere === 'burrowed') ? 'under' : 'surface', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: d.keywords.includes('Lance'), ...(d.keywords.includes('Ward') ? { ward: true } : {}) };
+        s.units[id] = { id, inst: a.inst, owner: p, c: a.c!, r: d.effects.some((e) => e.castWhere === 'submerged' || e.castWhere === 'burrowed' || (e.castWhere === 'underAny' && s.sites[a.c!]?.owner !== p)) ? 'under' : 'surface', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: d.keywords.includes('Lance'), ...(d.keywords.includes('Ward') ? { ward: true } : {}), ...(d.effects.some((e) => e.keyword === 'Dies if it leaves its summoning site') ? { home: a.c! } : {}) };
+        if (costlyCards(s) && s.sites[a.c!]?.owner !== p) for (const x of realmCards(s)) for (const e of x.d.effects) { const t = e.castTo; // cast there by another card's leave
+          if (!t || t.block || e.on !== 'static' || !spellFits(t, d) || !castToReaches(s, t, x, p, a.c!)) continue;
+          if (t.stealth && !s.units[id].mods?.some((m) => m.kw === 'Stealth')) { (s.units[id].mods ??= []).push({ atk: 0, def: 0, kw: 'Stealth', from: x.d.name }); log(s, `${d.name} arrives Stealthed (${x.d.name}).`, p); }
+          if (t.voidwalk && !s.sites[a.c!] && !d.keywords.includes('Voidwalk')) (s.units[id].mods ??= []).push({ atk: 0, def: 0, kw: 'Voidwalk', void: true, from: x.d.name });
+        }
         log(s, `${pname(p)} summons ${d.name}.${hand}`);
         resolve(s, d, idx, p, { c: a.c!, r: 'surface' }, ch, { unit: id });
       } else if (d.type === 'Artifact' || d.type === 'Aura') {
@@ -2370,6 +2478,9 @@ export function apply(state: GameState, a: Action): GameState {
   }
   // Order of the White Wing: "If a minion would be summoned nearby and it wasn't cast from hand, banish it."
   for (const u of Object.values(s.units)) if (!before.has(u.id) && !u.avatar && u.inst !== fromHand && Object.values(s.units).some((w) => w.id !== u.id && !isDisabled(s, w) && unitCard(s, w).effects.some((e) => e.on === 'static' && e.keyword === 'Banishes minions summoned nearby') && sameRegion(s, w, u) && nearby(w.c).includes(u.c))) removeUnit(s, u, 'banish', 'Order of the White Wing: not cast from hand');
+  for (const u of Object.values(s.units)) if (!before.has(u.id) && !u.avatar && s.units[u.id]) { note(s, { k: 'summon', p: u.owner, card: unitCard(s, u).id, unit: u.id, c: u.c }); react(s, 'summons', u); }
+  for (const u of Object.values(s.units)) if (u.home !== undefined && u.c !== u.home && s.units[u.id]) { log(s, `${unitCard(s, u).name} left its summoning site.`, u.owner); killUnit(s, u); }
+  for (const u of Object.values(s.units)) if (!u.avatar && unitCard(s, u).effects.some((e) => e.keyword === 'Follows its Avatar') && !silenced(s, u)) { const av = s.units[s.players[u.owner].avatar]; if (av && (u.c !== av.c || u.r !== av.r)) { u.c = av.c; u.r = av.r; log(s, `${unitCard(s, u).name} follows its Avatar.`, u.owner); } }
   // "Nearby enemies permanently lose Stealth" (Scent Hounds): the mark is gone for good
   for (const u of Object.values(s.units)) if (!u.stealthLost && (unitCard(s, u).keywords.includes('Stealth') || u.mods?.some((m) => m.kw === 'Stealth')) && anyStatic(s) && bonus(s, u).kws.includes('Loses Stealth')) u.stealthLost = true;
   // "Nearby sites and units lose Ward" (Order of the Pale Worm): a Ward mark near it is gone, as with Stealth above
@@ -2474,6 +2585,11 @@ function choiceSets(s: GameState, p: PlayerId, d: CardDef, idx: number[], origin
 export function playableSiteCells(s: GameState, p: PlayerId): number[] { return siteCells(s, p); }
 
 export function legalActions(s: GameState): Action[] {
+  if (frozen === s) return legal0(s);
+  const was = frozen, wasR = frozenRealm; frozen = s; frozenRealm = null;
+  try { return legal0(s); } finally { frozen = was; frozenRealm = wasR; }
+}
+function legal0(s: GameState): Action[] {
   if (s.phase === 'over') return [];
   const p = actor(s); const pl = s.players[p]; const out: Action[] = [];
   if (s.pending?.kind === 'allocate') {

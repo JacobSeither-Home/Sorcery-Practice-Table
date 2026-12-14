@@ -19,6 +19,7 @@ const WHEN: Record<Trigger, string> = {
   enters: 'Reaction: happens on its own whenever a unit it watches enters its location.',
   kills: 'Reaction: happens on its own whenever this kills a unit (the unit that struck or dealt the damage gets the kill).',
   casts: 'Reaction: happens on its own whenever the spellcaster it watches casts a spell.',
+  summons: 'Reaction: happens on its own whenever a minion it watches for comes into the realm.',
   stops: 'Reaction: happens on its own when it, or the unit carrying it, ends a move.',
   trap: 'Trap: this site is played face down and counts as an Ordinary site of its element. On your turn, pay its cost from ✦ Abilities to turn it face up and spring it.',
 };
