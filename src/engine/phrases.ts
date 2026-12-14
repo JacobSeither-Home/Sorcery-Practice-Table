@@ -49,7 +49,7 @@ export const OP_CATEGORY: Record<Effect['op'], Category> = {
   moveSite: 'Movement & position',
   damage: 'Damage', destroy: 'Removal', banish: 'Removal', bounce: 'Removal', heal: 'Life', loseLife: 'Life',
   draw: 'Cards', discard: 'Cards', mana: 'Mana', buff: 'Power boosts', grant: 'Keyword grants', tap: 'Tap / untap', untap: 'Tap / untap', manual: 'Other',
-  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
+  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', rise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
 };
 
 /** Guess what an unautomated sentence is about, so the coverage report can group it. */
@@ -432,6 +432,16 @@ export const RULES: Rule[] = [
   // Draconian Bonekite
   { id: 'token-per-death', label: 'Summon a <token> there for each unit that died', re: /^summon an? (skeleton|foot soldier|frog) token there for each (?:unit|minion) that died\.$/i,
     build: (m) => [{ op: 'summon', who: 'atTarget', refCell: true, token: m[1].replace(/\b\w/g, (c) => c.toUpperCase()), amount: 'died' }] },
+  { id: 'gains-quoted', label: '… gains "<keywords>"', re: /^(.+?) (?:gains?|has|have) [“"](.+?)\.?[”"]\.?$/i,
+    build: (m, on) => {
+      const v = nounPhrase(m[1]); if (!v || on === 'static') return null;
+      const out: Omit<Effect, 'on'>[] = [];
+      for (const it of m[2].split(/, and |, | and /).map((x) => x.trim())) {
+        const k = GRANTABLE.find((g) => g.toLowerCase() === it.toLowerCase()) ?? (/^can'?t be disabled$/i.test(it) ? "Can't be disabled" : undefined);
+        if (!k) return null; out.push({ op: 'grant', ...(out.length && v.who === 'target' ? { ...v, ref: true } : v), keyword: k, until: 'permanent' });
+      }
+      return out;
+    } },
   { id: 'give-power', label: 'Give … +N power', re: new RegExp(`^give (.+?) ([+\\-−]\\d+) power${UNTIL}\\.$`, 'i'),
     build: (m, on) => { const v = nounPhrase(m[1]); return v && on !== 'static' ? [{ op: 'buff', ...v, atk: num(m[2]), def: num(m[2]), until: until(m[3], on) }] : null; } },
   { id: 'grant', label: '… gains / has a keyword', re: new RegExp(`^(.+?) (?:gets?|gains?|has|have) (${KW}(?:(?:, | and |, and )${KW})*)${UNTIL}\\.$`, 'i'),
@@ -919,7 +929,7 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
       const fx = parts.map((x) => x.trim().match(LIMITED_SC)).filter(Boolean).map((mm) => ({ on: 'static' as const, op: 'grant' as const, who: 'self' as const, keyword: limitedSpellcaster(mm![1])!, until: 'permanent' as const, line: lineNo, text: mm![0], rule: 'limited-spellcaster', auto: true }));
       out.lines.push({ text: raw, on: fx.length ? 'static' : 'keywords', effects: fx, manual: [] }); out.effects.push(...fx); return;
     }
-    let on: Trigger; let body = line; let cost = 0; let repeat = false; let m: RegExpMatchArray | null; let ev: EventFilter | null = null; let sac = false; let banishDead: Element | undefined; let both = false; let eachTurn = false; let discardCost = ''; let tapBearer = false; let tapAlly: '' | 'other' | 'any' = ''; let roll = 0; let holyWater = false; let thorns: number[] | null = null; let breakSt = false; let sacHere = false; let oncePerGame = false; let banishOne = false; let slag = 0;
+    let on: Trigger; let body = line; let cost = 0; let repeat = false; let m: RegExpMatchArray | null; let ev: EventFilter | null = null; let sac = false; let banishDead: Element | undefined; let both = false; let eachTurn = false; let discardCost = ''; let tapBearer = false; let tapAlly: '' | 'other' | 'any' = ''; let roll = 0; let holyWater = false; let thorns: number[] | null = null; let breakSt = false; let sacHere = false; let oncePerGame = false; let banishOne = false; let slag = 0; let rise = ''; let graveBanish = false;
     if ((m = line.match(/^Genesis\s*&\s*Deathrite\s*→\s*(.+)$/i))) { on = 'genesis'; body = m[1]; both = true; }
     else if ((m = line.match(/^(Genesis|Deathrite)\s*→\s*(.+)$/i))) { on = m[1].toLowerCase() as Trigger; body = m[2]; }
     else if ((m = line.match(/^(?:([①-⑳]|\(\d+\)|\d+)\s*,\s*)?Tap\s*→\s*(.+)$/i))) { on = 'tap'; body = m[2]; cost = m[1] ? manaOf(m[1]) : 0; }
@@ -929,6 +939,8 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
     else if ((m = line.match(/^(Once (?:on your|per|each) turn,\s*)?([①-⑳]|\(\d+\))\s*→\s*(.+)$/i))) { on = 'activated'; cost = manaOf(m[2]); repeat = !m[1]; body = m[3]; }
     else if ((m = line.match(/^Once (?:on your turn|per turn|each turn),\s*(?:(?:this|its|the)\s+)?(?:bearer|minion|unit|site|artifact|you|this)?\s*may\s+(.+)$/i))) { on = 'activated'; body = m[1].replace(/^./, (c) => c.toUpperCase()); }
     else if ((m = line.match(/^(Dies|Untaps|Gains (\w+)) at the end of your turn\.$/i))) { on = 'endTurn'; body = /^dies/i.test(m[1]) ? 'Kill this.' : /^untaps/i.test(m[1]) ? 'Untap this.' : `This gains ${m[2]}.`; }
+    else if ((m = line.match(/^(?:([①-⑳]|\(\d+\))\s*,\s*)?Sacrifice an? (\w+) token\s*→\s*Summon this from your cemetery there\.$/i))) { on = 'activated'; body = ''; cost = m[1] ? manaOf(m[1]) : 0; rise = cap(m[2].toLowerCase()); }
+    else if ((m = line.match(/^(?:([①-⑳]|\(\d+\))\s*,\s*)?Banish this from your cemetery\s*→\s*(.+)$/i))) { on = 'activated'; body = m[2]; cost = m[1] ? manaOf(m[1]) : 0; graveBanish = true; repeat = true; }
     else if ((m = line.match(/^Sacrifice(?: this)?\s*→\s*(.+)$/i))) { on = 'activated'; body = m[1]; sac = true; }
     else if ((m = line.match(/^Break Stealth\s*→\s*(.+)$/i))) { on = 'activated'; body = m[1]; breakSt = true; }
     else if ((m = line.match(/^The first minion that enters here gains Stealth\.$/i))) { on = 'enters'; ev = { minion: true, range: 'here', first: true }; body = 'It gains Stealth.'; }
@@ -1059,6 +1071,9 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
       else { sentence = ss[k]; rl.manual.push(sentence); rl.effects.push({ on, op: 'manual', who: 'controller', line: lineNo, text: sentence, auto: true, ...(cost ? { cost } : {}), ...(ev ? { ev } : {}) }); }
     }
     if (breakSt) rl.effects.forEach((e) => { e.breakStealth = true; });
+    // abilities used from the cemetery
+    if (rise) rl.effects.push({ on, op: 'rise', who: 'target', only: 'allyMinion', range: 'any', targets: false, named: rise, fromGrave: true, repeat: true, line: lineNo, text: raw, rule: 'rise', auto: true, ...(cost ? { cost } : {}) });
+    if (graveBanish) rl.effects.forEach((e) => { e.fromGrave = true; e.banishSelf = true; });
     if (oncePerGame) rl.effects.forEach((e) => { e.oncePerGame = true; });
     if (slag) rl.effects.push({ on: 'static', op: 'grant', who: 'self', keyword: 'Burns where it leaves', n: slag, until: 'permanent', line: lineNo, text: raw, rule: 'slag', auto: true });
     // "Tap, Banish a dead minion → …": banishing one dead minion (from any cemetery) is part of the cost

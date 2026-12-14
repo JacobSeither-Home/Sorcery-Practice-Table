@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, Reorder, motion } from 'motion/react';
 import {
   type Action, type CardDef, type Choice, type Effect, type GameState, type Loc, type PlayerId, type Source, type Trigger,
-  type ManualOp, KEYWORDS, KEYWORD_HELP, RULE_TERMS, actor, codexUrl, auraArea, auraSteps, cardOf, casterOrigins, castersFor, cellsFor, pickOptions, projectileCandidates, shotDirs, siteMoveCells, chainBase, chainNext, orthAdjacent, cell, teleportCells, forwardCells, check, effectsOn, needsChoice, other, sourceOf, targetsFor, unitCard, xy,
+  type ManualOp, KEYWORDS, KEYWORD_HELP, RULE_TERMS, actor, codexUrl, auraArea, auraSteps, cardOf, casterOrigins, castersFor, cellsFor, pickOptions, projectileCandidates, shotDirs, siteMoveCells, chainBase, chainNext, orthAdjacent, cell, teleportCells, forwardCells, check, effectsOn, graveSources, needsChoice, other, sourceOf, targetsFor, unitCard, xy,
 } from '../engine';
 import { type Game, useStore } from '../store';
 import { CardFace, clearZoom, hoverProps, mainElement } from './CardFace';
@@ -362,6 +362,7 @@ export function abilityList(s: GameState, p: PlayerId): { src: Source; fx: numbe
     ...Object.values(s.units).filter((u) => u.owner === p).map((u) => ({ src: { unit: u.id } as Source, inst: u.inst })),
     ...s.perms.filter((m) => m.owner === p).map((m) => ({ src: { perm: m.id } as Source, inst: m.inst })),
     ...s.sites.map((st, c) => (st?.inst && st.owner === p ? { src: { site: c } as Source, inst: st.trap ?? st.inst } : null)).filter((x): x is { src: Source; inst: string } => !!x),
+    ...graveSources(s, p).map((x) => ({ src: x.src, inst: x.inst })),
   ];
   for (const { src, inst } of srcs) {
     const d = cardOf(s, inst); const seen = new Set<string>();

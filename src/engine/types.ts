@@ -118,6 +118,8 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** sacrifice the chosen token and summon this card from your cemetery where it was ("Sacrifice a Skeleton token → Summon this from your cemetery there") */
+  | 'rise'
   /** destroy the site at a chosen square (it leaves Rubble) */
   | 'destroySite'
   /** static damage prevention for the units it reaches ("takes no damage from …", "take 1 less damage") */
@@ -260,6 +262,10 @@ export interface Effect {
   kw?: string;
   /** together with `sub`: a unit with one of these keywords also counts ("Your Evil, Spellcaster, and Spirit allies") */
   orKw?: string[];
+  /** only units with this card name ("a Skeleton token") */
+  named?: string;
+  /** activated: the ability is used while the card is in your cemetery; banishSelf: and the card is banished as part of the cost */
+  fromGrave?: boolean; banishSelf?: boolean;
   /** only disabled units ("disabled minions nearby") */
   disabledOnly?: boolean;
   /** destroyPerms: artifacts only, at every nearby square instead of a chosen one ("Destroy all artifacts … nearby") */
@@ -455,7 +461,8 @@ export type Pending = {
 };
 
 /** Where an ability comes from on the table. */
-export type Source = { unit: string } | { site: number } | { perm: string };
+/** `grave`: a card in its owner's cemetery whose ability is used from there ("Banish this from your cemetery → …") */
+export type Source = { unit: string } | { site: number } | { perm: string } | { grave: string };
 
 /** A triggered ability waiting for its controller to make choices (targets, numbers) or to skip it. */
 export interface Queued {

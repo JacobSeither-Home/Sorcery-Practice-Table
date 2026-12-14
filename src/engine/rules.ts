@@ -600,6 +600,7 @@ function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: numbe
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
   if (e.kw && !has(s, u, e.kw)) return false;
   if (e.disabledOnly && !isDisabled(s, u)) return false;
+  if (e.named && unitCard(s, u).name.toLowerCase() !== e.named.toLowerCase()) return false;
   if (e.wounded && !(u.avatar ? s.players[u.owner].life < maxLife(s, u.owner) : u.damage > 0)) return false;
   if (e.surface && u.r !== 'surface') return false;
   if (e.fresh && (u.avatar || u.enteredTurn !== s.turn)) return false;
@@ -778,9 +779,15 @@ export function sourcesOf(s: GameState, p: PlayerId): { src: Source; inst: strin
 export function sourceOf(s: GameState, src: Source): { inst: string; owner: PlayerId; loc: Loc; unit?: Unit; tapped: boolean } | null {
   if ('unit' in src) { const u = s.units[src.unit]; return u ? { inst: u.inst, owner: u.owner, loc: { c: u.c, r: u.r }, unit: u, tapped: u.tapped } : null; }
   if ('perm' in src) { const m = s.perms.find((x) => x.id === src.perm); if (!m) return null; const b = m.carrier ? s.units[m.carrier] : undefined; return { inst: m.inst, owner: m.owner, loc: b ? { c: b.c, r: b.r } : { c: m.c, r: 'surface' }, tapped: !!m.tapped }; }
+  if ('grave' in src) { const o = ([0, 1] as PlayerId[]).find((q) => s.players[q].cemetery.includes(src.grave)); if (o === undefined) return null; const av = s.units[s.players[o].avatar]; return { inst: src.grave, owner: o, loc: { c: av.c, r: av.r }, tapped: false }; }
   const st = s.sites[src.site]; return st?.inst && st.owner !== null ? { inst: st.trap ?? st.inst, owner: st.owner, loc: { c: src.site, r: 'surface' }, tapped: !!st.tapped } : null;
 }
-const srcKey = (src: Source) => ('unit' in src ? 'u' + src.unit : 'perm' in src ? 'm' + src.perm : 's' + src.site);
+/** Cards in a player's cemetery with an ability that is used from there. */
+export function graveSources(s: GameState, p: PlayerId): { src: Source; inst: string; loc: Loc; unit?: Unit }[] {
+  const av = s.units[s.players[p].avatar];
+  return s.players[p].cemetery.filter((i) => cardOf(s, i).effects.some((e) => e.fromGrave)).map((i) => ({ src: { grave: i }, inst: i, loc: { c: av.c, r: av.r } }));
+}
+const srcKey = (src: Source) => ('unit' in src ? 'u' + src.unit : 'perm' in src ? 'm' + src.perm : 'grave' in src ? 'g' + src.grave : 's' + src.site);
 const selfUnit = (s: GameState, src?: Source) => (src && 'unit' in src ? src.unit : undefined);
 const bearerOf = (s: GameState, src?: Source) => (src && 'perm' in src ? s.perms.find((m) => m.id === src.perm)?.carrier : undefined);
 
@@ -1130,6 +1137,17 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         if (c2?.cell === undefined) break; // Codex "Dispel": an aura that dies is dispelled
         for (const m of [...s.perms]) if ((m.kind === 'artifact' && m.c === c2.cell) || (m.kind === 'aura' && auraArea(m.c).includes(c2.cell))) { s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${d.name} destroys ${cardOf(s, m.inst).name}.`, p); }
         break; }
+      case 'rise': { // sacrifice the chosen token (Codex "Sacrifice"), then this card comes back from the cemetery where the token was
+        const g = src && 'grave' in src ? src.grave : undefined; const v = victims[0];
+        if (!g || !v || !s.units[v.id] || !s.players[p].cemetery.includes(g)) break;
+        const at: Loc = { c: v.c, r: v.r };
+        log(s, `${pname(p)} sacrifices ${nm(v)} (${d.name}).`, p); killUnit(s, v, true);
+        s.players[p].cemetery = s.players[p].cemetery.filter((i) => i !== g);
+        const id = `u${s.nextId++}`;
+        s.units[id] = { id, inst: g, owner: p, c: at.c, r: at.r, tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: d.keywords.includes('Lance'), ...(d.keywords.includes('Ward') ? { ward: true } : {}) };
+        log(s, `${d.name} is summoned from the cemetery.`, p);
+        resolve(s, d, effectsOn(d, 'genesis').filter((k) => !needsChoice(d.effects[k])), p, at, [], { unit: id });
+        break; }
       case 'dispel': { const m = src && 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; // Codex "Dispel"
         if (m) { s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${d.name} is dispelled.`, p); }
         break; }
@@ -1335,6 +1353,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
 function sacrifice(s: GameState, src: Source) {
   if ('unit' in src) { const u = s.units[src.unit]; if (u && !u.avatar) { log(s, `${unitCard(s, u).name} is sacrificed.`, u.owner); killUnit(s, u, true); } return; }
   if ('perm' in src) { const i = s.perms.findIndex((m) => m.id === src.perm); if (i >= 0) { const [m] = s.perms.splice(i, 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${cardOf(s, m.inst).name} is sacrificed.`, m.owner); } return; }
+  if ('grave' in src) return;
   const st = s.sites[src.site]; if (!st?.inst) return;
   s.players[Number(st.inst[0]) as PlayerId].cemetery.push(st.inst); log(s, `${cardOf(s, st.inst).name} is sacrificed and leaves Rubble.`, st.owner);
   s.sites[src.site] = { inst: null, owner: null };
@@ -1857,6 +1876,7 @@ export function check(s: GameState, a: Action): Check {
       if (!src || src.owner !== p) return no('That is not yours.');
       const d = cardOf(s, src.inst); const e = d.effects[a.fx];
       if (!e || (e.on !== 'tap' && e.on !== 'activated' && e.on !== 'trap') || e.afterSite) return no(`${d.name} has no ability to use there.`);
+      if (('grave' in a.src) !== !!e.fromGrave) return no(e.fromGrave ? `${d.name} uses that ability from your cemetery.` : `${d.name} is in the cemetery, and that ability works only in the realm.`);
       if (e.on === 'trap') { // Codex "Trap": pay X to flip a face-down trap; not while it is silenced or disabled
         const st = 'site' in a.src ? s.sites[a.src.site] : null;
         if (!st?.trap) return no(`${d.name} has already been sprung. A face-up trap works again only when an effect reactivates it.`, 'Trap');
@@ -2058,6 +2078,7 @@ export function apply(state: GameState, a: Action): GameState {
       if (e.on === 'trap' && 'site' in a.src) { const st = s.sites[a.src.site]!; st.inst = st.trap!; delete st.trap; log(s, `${pname(p)} springs a trap: ${d.name}!`, p); }
       if (src.unit && s.units[src.unit.id]) s.units[src.unit.id].stealthLost = true; // Codex "Interact" / rulebook p34: activating a special ability ends Stealth
       if (e.cost) pl.mana -= e.cost;
+      if (e.banishSelf && 'grave' in a.src) { const g = a.src.grave; pl.cemetery = pl.cemetery.filter((i) => i !== g); log(s, `${pname(p)} banishes ${d.name} from the cemetery.`); }
       if (e.banishDead) {
         const dead = pl.cemetery.filter((i) => cardOf(s, i).type === 'Minion' && cardOf(s, i).thresholds[e.banishDead!] > 0);
         pl.cemetery = pl.cemetery.filter((i) => !dead.includes(i));
@@ -2327,7 +2348,7 @@ export function legalActions(s: GameState): Action[] {
     }
   }
   // activated abilities (the AI leaves out ones that are only text to resolve by hand)
-  for (const x of sourcesOf(s, p)) {
+  for (const x of [...sourcesOf(s, p), ...graveSources(s, p)]) {
     const d = cardOf(s, x.inst); const lines = new Set<string>();
     d.effects.forEach((e, i) => {
       if ((e.on !== 'tap' && e.on !== 'activated') || lines.has(`${e.on}:${e.line ?? i}`)) return;

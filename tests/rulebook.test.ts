@@ -1092,4 +1092,39 @@ describe('Precon batch 2026-12-13', () => {
     expect(s.units[tough]).toBeDefined();
     expect(there.filter((u) => u.owner === 0 && s.cards[s.inst[u.inst]].name === 'Skeleton').length).toBe(2);
   });
+  it('"(1), Sacrifice a Skeleton token → Summon this from your cemetery there": used from the cemetery, it rises where the token was', async () => {
+    const { graveSources } = await R();
+    let s = start(0); const skel = T('Skeleton', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] });
+    const bones = await read('Minion', 'Test Bones', 'Charge\r\n\r\n(1), Sacrifice a Skeleton token → Summon Test Bones from your cemetery there.', { attack: 3, defense: 3, keywords: ['Charge'] });
+    site(s, 0, cell(2, 3)); site(s, 0, cell(3, 3));
+    const tok = unit(s, 0, cell(3, 3), skel); const foeTok = unit(s, 1, cell(3, 3), skel);
+    const inRealm = unit(s, 0, cell(2, 3), bones);
+    s.inst['0bones'] = bones; s.players[0].cemetery.push('0bones'); s.players[0].mana = 1;
+    const fx = cards[bones].effects.findIndex((e) => e.op === 'rise');
+    expect(graveSources(s, 0).map((x) => x.inst)).toEqual(['0bones']);
+    expect(check(s, { t: 'ability', src: { unit: inRealm }, fx, choices: (() => { const c: Choice[] = []; c[fx] = { target: tok }; return c; })() }).ok).toBe(false); // not from the realm
+    const ch: Choice[] = []; ch[fx] = { target: foeTok };
+    expect(check(s, { t: 'ability', src: { grave: '0bones' }, fx, choices: ch }).ok).toBe(false);   // not the opponent's token
+    ch[fx] = { target: tok };
+    s = apply(s, { t: 'ability', src: { grave: '0bones' }, fx, choices: ch });
+    expect(s.units[tok]).toBeUndefined();
+    const risen = Object.values(s.units).find((u) => u.inst === '0bones')!;
+    expect(risen).toMatchObject({ c: cell(3, 3), owner: 0 });
+    expect(s.players[0].cemetery).not.toContain('0bones'); expect(s.players[0].mana).toBe(0);
+    expect(legalActions(s).some((a) => a.t === 'ability' && 'grave' in a.src)).toBe(false);
+  });
+  it('"(1), Banish this from your cemetery → An ally gains "Stealth, Can\'t be disabled."": the card leaves the cemetery for good', async () => {
+    const { has, isDisabled } = await R();
+    let s = start(0); const fox = await read('Minion', 'Test Fox', 'Stealth, Can\'t be disabled\n\n(1), Banish this from your cemetery → An ally gains "Stealth, Can\'t be disabled."', { keywords: ['Stealth'] });
+    expect(await unread('Minion', 'Stealth, Can\'t be disabled\n\n(1), Banish this from your cemetery → An ally gains "Stealth, Can\'t be disabled."', 'Test Fox')).toEqual([]);
+    site(s, 0, cell(2, 3)); const ally = unit(s, 0, cell(2, 3), id('Kiln Brute'));
+    s.inst['0fox'] = fox; s.players[0].cemetery.push('0fox'); s.players[0].mana = 1;
+    const fx = cards[fox].effects.findIndex((e) => e.fromGrave);
+    const ch: Choice[] = []; ch[fx] = { target: ally };
+    s = apply(s, { t: 'ability', src: { grave: '0fox' }, fx, choices: ch });
+    expect(s.players[0].cemetery).not.toContain('0fox');
+    expect(has(s, s.units[ally], 'Stealth')).toBe(true);
+    s.units[ally].mods!.push({ atk: 0, def: 0, kw: 'Disabled', from: 'test' });
+    expect(isDisabled(s, s.units[ally])).toBe(false);
+  });
 });
