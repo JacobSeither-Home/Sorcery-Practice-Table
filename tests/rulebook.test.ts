@@ -1831,3 +1831,103 @@ describe('Silence, and auras on one square, on borders and with turn effects (20
   });
 });
 
+describe('Damage on its way: doubled, capped, splashed, prevented, sent elsewhere (2026-12-14)', () => {
+  const read = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const R = () => import('../src/engine/rules');
+  const put = (s: GameState, p: PlayerId, c: number, card: string) => { const k = `${p}s${Object.keys(s.inst).length}`; s.inst[k] = card; s.sites[c] = { inst: k, owner: p }; return k; };
+  const carry = (s: GameState, p: PlayerId, card: string, bearer: string) => { const k = `${p}a${Object.keys(s.inst).length}`; s.inst[k] = card; const m = { id: 'p' + k, inst: k, owner: p, c: s.units[bearer].c, kind: 'artifact' as const, carrier: bearer }; s.perms.push(m); return m.id; };
+  const drop = (s: GameState, p: PlayerId, card: string, c: number) => { const k = `${p}a${Object.keys(s.inst).length}`; s.inst[k] = card; s.perms.push({ id: 'p' + k, inst: k, owner: p, c, kind: 'artifact' }); return 'p' + k; };
+  const board = () => { const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1), 'Mill Pond'); return s; };
+  const hit = (s: GameState, a: string, d: string) => { let g = apply(s, { t: 'move', unit: a, path: s.units[a].c === s.units[d].c ? [] : [{ c: s.units[d].c, r: 'surface' }], attack: { unit: d } }); while (g.pending) g = apply(g, { t: 'respond', units: [] }); return g; };
+
+  it('Golden Harp caps strikes at 2; Panpipes raise damage to 2; Doomsday Prophet doubles what is not a strike; Mask of Mayhem doubles strikes and forces attacks', async () => {
+    const harp = await read('Artifact', 'Test Harp', 'Strike damage and life loss caused by nearby units is reduced to 2.');
+    const pipes = await read('Artifact', 'Test Pipes', 'Damage caused by nearby units is increased to 2.');
+    const prophet = await read('Minion', 'Test Prophet', 'Nearby units take double damage, except from strikes.', { attack: 1, defense: 9 });
+    const mask = await read('Artifact', 'Test Mask', 'Whenever a nearby minion can attack, it must.\n\nNearby strikes against units deal double damage.');
+    let s = board(); const a = unit(s, 0, cell(2, 2), id('Kiln Brute')); const d = unit(s, 1, cell(2, 1), id('Hill Giant'));
+    drop(s, 1, harp, cell(2, 1));
+    let g = hit(s, a, d); expect(g.units[d].damage).toBe(2); expect(g.units[a].damage).toBe(2);        // both strikes come from units near the Harp
+    s.perms = []; const sprite = unit(s, 0, cell(2, 2), id('Wind Sprite')); s.units[d].c = cell(2, 2); s.units[d].tapped = true; drop(s, 0, pipes, cell(2, 2));
+    g = hit(s, sprite, d); expect(g.units[d].damage).toBe(2);                                             // 1 becomes 2
+    s.perms = []; const pr = unit(s, 1, cell(2, 1), prophet); s.players[0].mana = 5;
+    g = apply(s, { t: 'cast', inst: give(s, 0, id('Firebolt')), choices: [{ target: d }] });
+    expect(g.units[d].damage).toBe(6); s.units[d].c = cell(2, 1);
+    s.units[pr].c = cell(0, 0); drop(s, 1, mask, cell(2, 1));
+    expect(check(s, { t: 'endTurn' }).ok).toBe(false);                                                    // the Brute at (2,2) can attack: it must
+    expect(legalActions(s).some((x) => x.t === 'endTurn')).toBe(false); expect(legalActions(s).some((x) => x.t === 'move' && !!x.attack)).toBe(true);
+    s.units[sprite].tapped = true; g = hit(s, a, d);
+    expect(g.units[d]).toBeUndefined();                                                                   // 4 doubled is 8, over the Giant's 7
+    expect(check(g, { t: 'endTurn' }).ok).toBe(true);
+  });
+  it('Grim Guisarme, Flaming Sword, Goswhit Helmet, Gilded Aegis, the Lance, Critical Strike', async () => {
+    const guis = await read('Artifact', 'Test Guisarme', 'Bearer takes and deals double strike damage against units.');
+    const sword = await read('Artifact', 'Test Sword', "Bearer has +1 power, and its strikes splash full damage to each other enemy at a struck unit's location.");
+    const helm = await read('Artifact', 'Test Helmet', 'If bearer would take strike damage, prevent it and return this helmet to hand.');
+    const aegis = await read('Artifact', 'Test Aegis', 'If bearer is a minion and would die, instead fully heal it and banish Test Aegis.');
+    const lance = await read('Artifact', 'Test Lance', "Bearer's next strike against units deals +1 damage and strikes first, then Test Lance breaks.");
+    const crit = await read('Magic', 'Test Crit', 'The next time an ally strikes a unit this turn, it deals double damage.', { cost: 0 });
+    const s = board(); const a = unit(s, 0, cell(2, 2), id('Ember Runner')); const d = unit(s, 1, cell(2, 1), id('Hill Giant')); const d2 = unit(s, 1, cell(2, 1), id('Granite Guard'));
+    s.units[d].tapped = true; s.units[d2].tapped = true;
+    let x: GameState = JSON.parse(JSON.stringify(s)); carry(x, 0, guis, a); let g = hit(x, a, d);
+    expect(g.units[d].damage).toBe(4); expect(g.units[a]).toBeUndefined();                                // deals 2×2, takes 7×2
+    x = JSON.parse(JSON.stringify(s)); carry(x, 0, sword, a); g = hit(x, a, d);
+    expect([g.units[d].damage, g.units[d2].damage]).toEqual([3, 3]);                                      // 2+1, and the same again on the other enemy there
+    x = JSON.parse(JSON.stringify(s)); const hp = carry(x, 0, helm, a); g = hit(x, a, d);
+    expect(g.units[a].damage).toBe(0); expect(g.perms.find((m) => m.id === hp)).toBeUndefined(); expect(g.players[0].hand.map((i) => g.inst[i])).toContain(helm);
+    x = JSON.parse(JSON.stringify(s)); const ap = carry(x, 0, aegis, a); g = hit(x, a, d);
+    expect(g.units[a]).toMatchObject({ damage: 0 }); expect(g.perms.find((m) => m.id === ap)).toBeUndefined();
+    x = JSON.parse(JSON.stringify(s)); x.units[d].damage = 4; carry(x, 0, lance, a); g = hit(x, a, d);
+    expect(g.units[d]).toBeUndefined(); expect(g.units[a].damage).toBe(0); expect(g.perms.length).toBe(0); // 2+1 first: the Giant (4 hurt already) dies before it strikes back
+    x = JSON.parse(JSON.stringify(s)); g = apply(x, { t: 'cast', inst: give(x, 0, crit) }); g = hit(g, a, d);
+    expect(g.units[d].damage).toBe(4);
+    const again = unit(g, 0, cell(2, 2), id('Ember Runner')); g.units[again].enteredTurn = 0; g = hit(g, again, d);
+    expect(g.units[d].damage).toBe(6);                                                                    // only the next strike
+  });
+  it('Lady Iseult, Royal Bodyguard, Hemogolem, Yourke Crossbowmen, Plate of the Whale, Crown of the Victor, Excalibur, Fourberie Knot', async () => {
+    const { power, has, unitCard, isEvil } = await R(); void isEvil;
+    const iseult = await read('Minion', 'Lady Test', 'If another nearby allied minion would die, return it to hand.', { attack: 2, defense: 2 });
+    const guard = await read('Minion', 'Test Bodyguard', 'If a nearby Avatar or royalty (King, Queen, Prince, or Princess) would take damage, Test Bodyguard may take that damage instead.', { attack: 3, defense: 6 });
+    const golem = await read('Minion', 'Test Hemogolem', "Damage dealt to units by Test Hemogolem's strikes heals you, but damage it takes is dealt to you as well.", { attack: 4, defense: 4 });
+    const yourke = await read('Minion', 'Test Crossbowmen', 'Ranged\n\nTakes no damage from ranged strikes.', { attack: 2, defense: 2, keywords: ['Ranged'], ranged: 1 });
+    const plate = await read('Artifact', 'Test Plate', 'Bearer is immobile if it has less than 3 power. If it has more than 3 power, prevent the first instance of damage it would take each turn.');
+    const crown = await read('Artifact', 'Test Crown', "Bearer has +3 power if they've ever killed a minion.");
+    const excal = await read('Artifact', 'Test Excalibur', 'Bearer has +1 power for each of their elements. If they have all four, they are also immune to damage.');
+    const knot = await read('Artifact', 'Test Knot', 'Bearer minion takes no damage from units with 4 or more power, and is also a Faerie.');
+    let s = board(); const lady = unit(s, 0, cell(2, 2), iseult); const friend = unit(s, 0, cell(2, 2), id('Wind Sprite')); const inst = s.units[friend].inst;
+    let g = apply(s, { t: 'manual', op: 'destroy', unit: friend });
+    expect(g.units[friend]).toBeUndefined(); expect(g.players[0].hand).toContain(inst); expect(g.players[0].cemetery).not.toContain(inst); void lady;
+    s = board(); site(s, 1, cell(1, 1), 'Cinder Field'); const bg = unit(s, 0, cell(2, 3), guard); const life = s.players[0].life; s.players[1].mana = 5; s.active = 1; const foe = unit(s, 1, cell(2, 2), id('Tide Caller'));
+    g = apply(s, { t: 'cast', inst: give(s, 1, id('Firebolt')), caster: foe, choices: [{ target: s.players[0].avatar }] });
+    expect(g.players[0].life).toBe(life); expect(g.units[bg].damage).toBe(3);
+    s = board(); const hg = unit(s, 0, cell(2, 2), golem); const d = unit(s, 1, cell(2, 1), id('Granite Guard')); s.units[d].tapped = true; s.players[0].life = 10;
+    g = hit(s, hg, d); expect(g.players[0].life).toBe(10 + 4 - 2);                                         // healed 4 by its strike, hurt 2 with it
+    s = board(); const yk = unit(s, 1, cell(2, 1), yourke); const archer = unit(s, 0, cell(2, 2), id('Ash Archer'));
+    g = apply(s, { t: 'shoot', unit: archer, dx: 0, dy: -1 }); expect(g.units[yk].damage).toBe(0);
+    s = board(); const small = unit(s, 0, cell(2, 2), id('Ember Runner')); const big = unit(s, 0, cell(2, 2), id('Kiln Brute')); carry(s, 0, plate, small); carry(s, 0, plate, big);
+    expect([has(s, s.units[small], 'Immobile'), has(s, s.units[big], 'Immobile'), has(s, s.units[big], 'Prevent first damage each turn'), has(s, s.units[small], 'Prevent first damage each turn')]).toEqual([true, false, true, false]);
+    s = board(); const k = unit(s, 0, cell(2, 2), id('Kiln Brute')); carry(s, 0, crown, k); const prey = unit(s, 1, cell(2, 1), id('Ember Runner')); s.units[prey].tapped = true;
+    expect(power(s, s.units[k])).toBe(4); g = hit(s, k, prey); expect(power(g, g.units[k])).toBe(7);
+    s = board(); const two = T('Test Dual', 'Minion', { attack: 2, defense: 2, thresholds: { air: 1, earth: 0, fire: 1, water: 0 } }); const all = T('Test Prism', 'Minion', { attack: 1, defense: 1, thresholds: { air: 1, earth: 1, fire: 1, water: 1 } });
+    const u2 = unit(s, 0, cell(2, 2), two); const u4 = unit(s, 0, cell(2, 2), all); carry(s, 0, excal, u2); carry(s, 0, excal, u4);
+    expect([power(s, s.units[u2]), power(s, s.units[u4]), has(s, s.units[u4], 'Immune to damage'), has(s, s.units[u2], 'Immune to damage')]).toEqual([4, 5, true, false]);
+    s = board(); const f = unit(s, 0, cell(2, 2), id('Ember Runner')); carry(s, 0, knot, f); const giant = unit(s, 1, cell(2, 1), id('Hill Giant')); s.units[giant].tapped = true;
+    expect(unitCard(s, s.units[f]).subtypes).toContain('Faerie'); g = hit(s, f, giant); expect(g.units[f].damage).toBe(0);
+  });
+  it('the Cities: Glass is destroyed when damaged, Plenty feeds the opponent, damage to Souls can be sent to a unit', async () => {
+    const { manaIncome } = await R();
+    const glass = await read('Site', 'Test Glass', '(A) — Provides (2) instead but is destroyed when damaged.', { thresholds: { air: 1, earth: 0, fire: 0, water: 0 } });
+    const plenty = await read('Site', 'Test Plenty', '(W) — Provides (2) instead but also provides (1) for your opponent.', { thresholds: { air: 0, earth: 0, fire: 0, water: 1 } });
+    const souls = await read('Site', 'Test Souls', '(E) — Provides (2) instead but enemies can redirect damage dealt to this site to any unit.', { thresholds: { air: 0, earth: 1, fire: 0, water: 0 } });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); put(s, 1, cell(2, 1), glass);
+    const a = unit(s, 0, cell(2, 2), id('Kiln Brute')); const life = s.players[1].life;
+    let g = apply(s, { t: 'move', unit: a, path: [{ c: cell(2, 1), r: 'surface' }], attack: { site: true } }); while (g.pending) g = apply(g, { t: 'respond', units: [] });
+    expect(g.players[1].life).toBe(life - 4); expect(g.sites[cell(2, 1)]?.inst).toBeNull();
+    s = start(0); site(s, 0, cell(2, 3)); put(s, 1, cell(2, 0), plenty);
+    expect([manaIncome(s, 1), manaIncome(s, 0)]).toEqual([2, 2]);
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); put(s, 1, cell(2, 1), souls); const b = unit(s, 0, cell(2, 2), id('Kiln Brute')); const far = unit(s, 1, cell(4, 0), id('Hill Giant')); const l2 = s.players[1].life;
+    g = apply(s, { t: 'move', unit: b, path: [{ c: cell(2, 1), r: 'surface' }], attack: { site: true, redirect: far } }); while (g.pending) g = apply(g, { t: 'respond', units: [] });
+    expect(g.players[1].life).toBe(l2); expect(g.units[far].damage).toBe(4);
+  });
+});
+

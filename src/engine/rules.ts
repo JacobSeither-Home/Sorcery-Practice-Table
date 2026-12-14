@@ -36,13 +36,14 @@ export function unitCard(s: GameState, u: Unit): CardDef {
   let out = d;
   if (silenced(s, u)) { let b = blankCache.get(d); if (!b) { b = { ...d, keywords: [], effects: [], rules: '', ranged: 0, movement: 0 } as CardDef; blankCache.set(d, b); } out = b; }
   const kind = becomes(s, u);
-  if (kind) { let m = beastCache.get(out); if (!m) { m = new Map(); beastCache.set(out, m); } let b = m.get(kind); if (!b) { b = { ...out, subtypes: [kind] }; m.set(kind, b); } out = b; }
+  if (kind?.startsWith('+')) { const add = kind.slice(1); if (!out.subtypes.includes(add)) { let m = beastCache.get(out); if (!m) { m = new Map(); beastCache.set(out, m); } let b = m.get(kind); if (!b) { b = { ...out, subtypes: [...out.subtypes, add] }; m.set(kind, b); } out = b; } }
+  else if (kind) { let m = beastCache.get(out); if (!m) { m = new Map(); beastCache.set(out, m); } let b = m.get(kind); if (!b) { b = { ...out, subtypes: [kind] }; m.set(kind, b); } out = b; }
   return out;
 }
 /** Are there cards in this game that silence units or change what they are? (Only then is the slower look worth it.) */
 function silencers(s: GameState): boolean {
   let any = silencerCache.get(s.cards);
-  if (any === undefined) { any = Object.values(s.cards).some((d) => d.effects.some((e) => e.keyword === 'Silenced' || e.keyword === 'Silences the site in front' || (e.keyword ?? '').startsWith('Becomes ') || e.fx?.some((x) => x.keyword === 'Silenced'))); silencerCache.set(s.cards, any); }
+  if (any === undefined) { any = Object.values(s.cards).some((d) => d.effects.some((e) => e.keyword === 'Silenced' || e.keyword === 'Silences the site in front' || (e.keyword ?? '').startsWith('Becomes ') || (e.keyword ?? '').startsWith('Also ') || e.fx?.some((x) => x.keyword === 'Silenced'))); silencerCache.set(s.cards, any); }
   return any;
 }
 let silenceDepth = 0;
@@ -59,7 +60,7 @@ export function silenced(s: GameState, u: Unit): boolean {
 function becomes(s: GameState, u: Unit): string | null {
   const m = u.mods?.find((x) => x.kw?.startsWith('Becomes ')); if (m) return m.kw!.slice(8);
   if (silenceDepth > 0 || !silencers(s) || u.avatar) return null;
-  silenceDepth++; try { const k = bonus(s, u).kws.find((x) => x.startsWith('Becomes ')); return k ? k.slice(8) : null; } finally { silenceDepth--; }
+  silenceDepth++; try { const ks = bonus(s, u).kws; const k = ks.find((x) => x.startsWith('Becomes ')); const also = ks.find((x) => x.startsWith('Also ')); return k ? k.slice(8) : also ? '+' + also.slice(5) : null; } finally { silenceDepth--; }
 }
 export function orthAdjacent(c: number): number[] {
   const [x, y] = xy(c);
@@ -130,14 +131,16 @@ export function thresholdOf(s: GameState, p: PlayerId): Thresholds {
   for (const c of sitesOf(s, p)) for (const e of cardOf(s, s.sites[c]!.inst!).effects) if (e.on === 'static' && e.equalize && !siteSilenced(s, c)) { const [a, b] = e.equalize; const m = Math.max(t[a], t[b]); t[a] = m; t[b] = m; }
   return t;
 }
-const provideCache = new WeakMap<object, Set<string>>();
+const provideCache = new WeakMap<object, Set<string>>(); let providing = false;
 /** Static "Provides …" effects of cards a player controls in the realm (minions, artifacts, auras, sites). */
 function provided(s: GameState, p: PlayerId): Effect[] {
   let set = provideCache.get(s.cards);
   if (!set) { set = new Set(Object.values(s.cards).filter((d) => d.effects.some((e) => e.on === 'static' && e.op === 'provide')).map((d) => d.id)); provideCache.set(s.cards, set); }
   if (!set.size) return [];
   const out: Effect[] = [];
-  const add = (inst: string, at: Loc, self?: string) => { const d = cardOf(s, inst); if (set!.has(d.id)) for (const e of d.effects) if (e.on === 'static' && e.op === 'provide' && condHolds(s, e.when, p, at, self)) out.push(e); };
+  // "(F) — Provides (2) instead": the threshold it needs is counted without such conditional extras (they would otherwise depend on themselves)
+  const needOk = (e: Effect) => { if (!e.need) return true; if (providing) return false; providing = true; try { return needMet(s, p, e); } finally { providing = false; } };
+  const add = (inst: string, at: Loc, self?: string) => { const d = cardOf(s, inst); if (set!.has(d.id)) for (const e of d.effects) if (e.on === 'static' && e.op === 'provide' && condHolds(s, e.when, p, at, self) && needOk(e)) out.push(e); };
   for (const u of Object.values(s.units)) if (u.owner === p && !isDisabled(s, u)) add(u.inst, u, u.id);
   for (const m of s.perms) if (m.owner === p) add(m.inst, { c: m.c, r: 'surface' });
   s.sites.forEach((st, c) => { if (st?.inst && st.owner === p) add(st.inst, { c, r: 'surface' }); });
@@ -146,13 +149,14 @@ function provided(s: GameState, p: PlayerId): Effect[] {
 /** Mana a player gets at the start of the turn: 1 per site plus "Provides ①" abilities. */
 /** "Each affected site provides one additional mana" (Abundance): to each site's own controller, whoever controls the aura. */
 const auraMana = (s: GameState, p: PlayerId) => s.perms.reduce((n, m) => { if (m.kind !== 'aura') return n; const k = cardOf(s, m.inst).effects.find((e) => e.on === 'static' && e.perAffectedSite)?.perAffectedSite; return k ? n + k * auraArea(m.c).filter((c) => s.sites[c]?.inst && s.sites[c]!.owner === p && siteBarren(s, c) !== 'all').length : n; }, 0);
-export const manaIncome = (s: GameState, p: PlayerId) => auraMana(s, p) + sitesOf(s, p).filter((c) => { const b = siteBarren(s, c); return b !== 'all' && b !== 'mana'; }).reduce((n, c) => n + (siteMark(s, c, 'Doubled') ? 2 : 1), 0) + provided(s, p).reduce((n, e) => n + (e.n ?? 0), 0);
+export const manaIncome = (s: GameState, p: PlayerId) => auraMana(s, p) + sitesOf(s, p).filter((c) => { const b = siteBarren(s, c); return b !== 'all' && b !== 'mana'; }).reduce((n, c) => n + (siteMark(s, c, 'Doubled') ? 2 : 1), 0) + provided(s, p).reduce((n, e) => n + (e.forOpponent ? 0 : e.n ?? 0), 0)
+  + (provideCache.get(s.cards)?.size ? provided(s, other(p)).reduce((n, e) => n + (e.forOpponent ? e.n ?? 0 : 0), 0) : 0);
 // ---------- stat changes and granted keywords ----------
 // Two sources: `mods` on the unit (from spells and activated abilities, some only for this turn), and
 // static abilities of cards in the realm ("Other allies here have +1 power", "Bearer has Airborne").
 const staticCache = new WeakMap<object, Set<string>>();
 /** The index of cards with static abilities is kept per card table; call this after changing a table in place. */
-export function forgetStatics(cards: Record<string, CardDef>) { staticCache.delete(cards); provideCache.delete(cards); preventCache.delete(cards); disablerCache.delete(cards); barrenCache.delete(cards); costCache.delete(cards); silencerCache.delete(cards); }
+export function forgetStatics(cards: Record<string, CardDef>) { staticCache.delete(cards); provideCache.delete(cards); preventCache.delete(cards); disablerCache.delete(cards); barrenCache.delete(cards); costCache.delete(cards); silencerCache.delete(cards); dmgCache.delete(cards); }
 const disablerCache = new WeakMap<object, boolean>();
 /** Can anything in this game disable through always-on text? (keeps the common case fast) */
 function disablers(s: GameState): boolean {
@@ -198,6 +202,10 @@ export function condHolds(s: GameState, w: Effect['when'], p: PlayerId, at: Loc 
     case 'noEnemiesNearby': r = !!at && !Object.values(s.units).some((u) => u.owner !== p && sameRegion(s, u, at) && nearby(at.c).includes(u.c)); break;
     case 'died': { const turn = w.span === 'lastTurn' || w.span === 'oppLastTurn' ? s.turn - 1 : s.turn;
       r = happened(s, 'death', turn).some((h) => (!w.side || (w.side === 'ally') === (h.p === p)) && !!h.card && subOk(s.cards[h.card]) && s.cards[h.card].type === 'Minion'); break; }
+    case 'bearerPower': { const b = me; if (!b) break; const pw = cardOf(s, b.inst).attack + (b.mods ?? []).reduce((t, m) => t + m.atk, 0); r = w.cmp === 'lt' ? pw < (w.n ?? 0) : pw > (w.n ?? 0); break; }
+    case 'bearerKilled': r = !!me?.killed; break;
+    case 'bearerRarity': r = !!me && cardOf(s, me.inst).rarity === w.name; break;
+    case 'allElements': r = !!me && ELEMENTS.every((el) => cardOf(s, me.inst).thresholds[el] > 0); break;
     case 'adjacentWard': r = !!at && (Object.values(s.units).some((u) => u.owner === p && u.id !== self && warded(s, u) && sameRegion(s, u, at) && [at.c, ...orthAdjacent(at.c)].includes(u.c)) || [at.c, ...orthAdjacent(at.c)].some((c) => s.sites[c]?.owner === p && !!s.sites[c]?.ward)); break;
   }
   return w.not ? !r : r;
@@ -384,6 +392,8 @@ function staticReaches(s: GameState, e: Effect, p: PlayerId, at: Loc, u: Unit, s
 function countFor(s: GameState, per: NonNullable<Effect['per']>, d: CardDef, p: PlayerId, at: Loc, self?: string): number {
   const [x, y] = xy(at.c);
   switch (per.kind) {
+    case 'bearerElements': { const b = self ? s.units[self] : undefined; void b; return 0; }
+    case 'bearerMagicCast': return 0;
     case 'subHere': return Object.values(s.units).filter((u) => !u.avatar && u.r === 'surface' && (at.aura ? auraArea(at.c, at.one).includes(u.c) : u.c === at.c) && cardOf(s, u.inst).subtypes.some((y) => y.toLowerCase() === (per.sub ?? '').toLowerCase())).length;
     case 'sameNearby': return Object.values(s.units).filter((u) => u.id !== self && unitCard(s, u).name === d.name && sameRegion(s, u, at) && nearby(at.c).includes(u.c)).length;
     case 'adjacentSites': return [at.c, ...orthAdjacent(at.c)].filter((c) => s.sites[c]?.inst).length;
@@ -414,7 +424,7 @@ export function bonus(s: GameState, u: Unit): Bonus {
     if (fixed && self !== u.id) return; // only its own text applies to it
     for (const e of d.effects) if (e.on === 'static' && staticReaches(s, e, p, at, u, self, bearer) && condHolds(s, e.when, p, at, self ?? bearer) && needMet(s, p, e)) {
       if (e.op === 'buff' && e.zeroPower) b.zero = true;
-      else if (e.op === 'buff') { const k = e.per ? countFor(s, e.per, d, p, at, self) : 1; b.atk += (e.atk ?? 0) * k; b.def += (e.def ?? 0) * k; b.range += e.rangePlus ?? 0; } else if (e.op === 'grant' && e.keyword) b.kws.push(e.keyword);
+      else if (e.op === 'buff') { const k = !e.per ? 1 : e.per.kind === 'bearerElements' ? ELEMENTS.filter((el) => cardOf(s, u.inst).thresholds[el] > 0).length : e.per.kind === 'bearerMagicCast' ? happened(s, 'cast').filter((h) => h.unit === u.id && !!h.card && s.cards[h.card]?.type === 'Magic').length : countFor(s, e.per, d, p, at, self); b.atk += (e.atk ?? 0) * k; b.def += (e.def ?? 0) * k; b.range += e.rangePlus ?? 0; } else if (e.op === 'grant' && e.keyword) b.kws.push(e.keyword);
     }
   };
   for (const v of Object.values(s.units)) { const d = unitCard(s, v); if (set.has(d.id) && !d.keywords.includes('Disabled')) add(d, v.owner, v, v.id); }
@@ -658,6 +668,10 @@ function breakWard(s: GameState, u: Unit, why: string) { u.ward = false; log(s, 
 function killUnit(s: GameState, u: Unit, force = false) {
   if (!s.units[u.id] || u.avatar) return;
   if (u.undying && !force) { log(s, `${unitCard(s, u).name} doesn't die until it's done.`, null); return; }
+  { const aegis = s.perms.find((m) => m.carrier === u.id && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Aegis')); // "If bearer is a minion and would die, instead fully heal it and banish [this]"
+    if (aegis) { s.perms.splice(s.perms.indexOf(aegis), 1); u.damage = 0; log(s, `${cardOf(s, aegis.inst).name} is banished instead: ${unitCard(s, u).name} is fully healed.`, null); return; }
+    const saver = Object.values(s.units).find((x) => x.id !== u.id && x.owner === u.owner && !isDisabled(s, x) && unitCard(s, x).effects.some((e) => e.on === 'static' && e.keyword === 'Saves nearby allies') && sameRegion(s, x, u) && nearby(x.c).includes(u.c)); // Lady Iseult
+    if (saver && unitCard(s, u).category !== 'Token') { log(s, `${unitCard(s, saver).name}: ${unitCard(s, u).name} returns to its owner's hand instead of dying.`, null); removeUnit(s, u, 'hand', unitCard(s, saver).name); return; } }
   (s.gone ??= {})[u.id] = u.owner; (s.goneAt ??= {})[u.id] = u.c;
   if (!force && warded(s, u)) { breakWard(s, u, 'instead of being destroyed'); return; }
   if (!force && has(s, u, "Can't be destroyed")) { log(s, `${unitCard(s, u).name} can't be destroyed.`, null); return; }
@@ -682,7 +696,30 @@ function toCemetery(s: GameState, inst: string) {
   if (own.died?.turn !== s.turn) own.died = { turn: s.turn, insts: [] }; own.died.insts.push(inst);
 }
 /** Where damage comes from, for prevention effects ("takes no damage from units with 4 or more power"). */
-interface DmgFrom { unit?: Unit; card?: CardDef; /** already moved to a guardian once */ redirected?: boolean }
+interface DmgFrom { unit?: Unit; card?: CardDef; /** already moved to a guardian once */ redirected?: boolean; /** a ranged strike */ ranged?: boolean; /** splash from a strike (it does not splash again) */ splash?: boolean; /** a strike made by an effect ("An ally strikes …") */ strike?: boolean }
+const dmgCache = new WeakMap<object, boolean>();
+/** Always-on changes to damage (cards near its source or its victim, or carried by either): doubled, capped, raised. */
+function modifiedDamage(s: GameState, u: Unit, n: number, from: DmgFrom | undefined, strike: boolean): number {
+  let any = dmgCache.get(s.cards); if (any === undefined) { any = Object.values(s.cards).some((d) => d.effects.some((e) => e.dmg)); dmgCache.set(s.cards, any); }
+  if (!any) return n;
+  const f = from?.unit;
+  for (const x of realmCards(s)) for (const e of x.d.effects) { const k = e.dmg; if (!k || e.on !== 'static') continue;
+    if (k.kind === 'strike' && !strike) continue; if (k.kind === 'nonStrike' && strike) continue; if (k.kind === 'ranged' && !(strike && from?.ranged)) continue;
+    const nearU = x.cells.some((c0) => nearby(c0).includes(u.c)), nearF = !!f && x.cells.some((c0) => nearby(c0).includes(f.c));
+    const ok = k.scope === 'fromNearby' ? nearF : k.scope === 'toNearby' || k.scope === 'struckNearby' ? nearU : k.scope === 'bearerDeals' ? !!f && x.bearer === f.id : k.scope === 'bearerTakes' ? x.bearer === u.id : x.unit?.id === u.id;
+    if (!ok || !condHolds(s, e.when, x.p, { c: x.cells[0], r: 'surface' }, x.unit?.id ?? x.bearer)) continue;
+    const was = n;
+    if (k.zero) n = 0; if (k.mult) n *= k.mult; if (k.cap !== undefined) n = Math.min(n, k.cap); if (k.floor !== undefined) n = Math.max(n, k.floor);
+    if (n !== was) log(s, `${x.d.name}: ${was} damage becomes ${n}.`, null);
+  }
+  return n;
+}
+/** Golden Harp: "… life loss caused by nearby units is reduced to 2." */
+function cappedLifeLoss(s: GameState, by: Unit | undefined, n: number): number {
+  if (!by || !Object.values(s.cards).some((d) => d.effects.some((e) => e.keyword === 'Caps life loss by nearby units'))) return n;
+  for (const x of realmCards(s)) for (const e of x.d.effects) if (e.on === 'static' && e.keyword === 'Caps life loss by nearby units' && x.cells.some((c0) => nearby(c0).includes(by.c))) n = Math.min(n, e.n ?? 2);
+  return n;
+}
 const preventCache = new WeakMap<object, Set<string>>();
 /** Damage after static prevention effects that reach unit u. */
 function afterPrevention(s: GameState, u: Unit, n: number, from?: DmgFrom): number {
@@ -710,7 +747,19 @@ function damageUnit(s: GameState, u: Unit, n0: number, lethal = false, from?: Dm
   const killer = from?.unit;
   if (n0 <= 0 || !s.units[u.id]) return;
   if (killer && s.units[killer.id]) killer.stealthLost = true; // Codex "Interact": dealing damage (even if prevented) ends Stealth
+  const strike = !!killer && (!from?.card || !!from?.strike);
+  // Royal Bodyguard: "If a nearby Avatar or royalty would take damage, [it] may take that damage instead" (taken whenever it can)
+  if (!from?.redirected && (u.avatar || /\b(?:king|queen|prince|princess)\b/i.test(unitCard(s, u).name) || unitCard(s, u).subtypes.includes('Royalty'))) {
+    const g = Object.values(s.units).find((x) => x.id !== u.id && x.owner === u.owner && !isDisabled(s, x) && unitCard(s, x).effects.some((e) => e.on === 'static' && e.keyword === 'Bodyguard') && sameRegion(s, x, u) && nearby(x.c).includes(u.c));
+    if (g) { log(s, `${unitCard(s, g).name} takes the damage for ${unitCard(s, u).name}.`, null); damageUnit(s, g, n0, lethal, { ...from, redirected: true }); return; } }
   if (warded(s, u)) { breakWard(s, u, `prevents ${n0} damage`); return; }
+  // Goswhit Helmet: "If bearer would take strike damage, prevent it and return this helmet to hand."
+  if (strike) { const helm = s.perms.find((m) => m.carrier === u.id && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Helmet')); if (helm) { s.perms.splice(s.perms.indexOf(helm), 1); s.players[Number(helm.inst[0]) as PlayerId].hand.push(helm.inst); log(s, `${cardOf(s, helm.inst).name} prevents the strike on ${unitCard(s, u).name} and returns to its owner's hand.`, null); return; } }
+  if (strike && killer && s.players[killer.owner].crit === s.turn) { delete s.players[killer.owner].crit; log(s, `Critical strike: ${n0} damage becomes ${n0 * 2}.`, null); n0 *= 2; }
+  n0 = modifiedDamage(s, u, n0, from, strike);
+  if (n0 <= 0) { log(s, `${unitCard(s, u).name} takes no damage.`, null); return; }
+  // Flaming Sword: "its strikes splash full damage to each other enemy at a struck unit's location"
+  if (strike && killer && !from?.splash && has(s, killer, 'Strikes splash')) for (const v of Object.values(s.units).filter((x) => x.id !== u.id && x.owner !== killer.owner && x.c === u.c && x.r === u.r)) { log(s, `The strike splashes onto ${unitCard(s, v).name} for ${n0}.`, null); damageUnit(s, v, n0, false, { ...from, splash: true }); }
   if (protectedFrom(s, u, from?.unit ? unitCard(s, from.unit) : from?.card, !!from?.unit)) { log(s, `${unitCard(s, u).name} is protected: no damage.`, null); return; }
   // Gnarled Laborers: "Untaps the first time they take damage each turn."
   if (u.tapped && has(s, u, 'Untaps when first damaged each turn') && u.untapTurn !== s.turn) { u.tapped = false; u.untapTurn = s.turn; log(s, `${unitCard(s, u).name} untaps.`, null); }
@@ -736,12 +785,13 @@ function damageUnit(s: GameState, u: Unit, n0: number, lethal = false, from?: Dm
   if (n < n0) log(s, `${unitCard(s, u).name} takes ${n} instead of ${n0}.`, null);
   // "Its strike damage against units heals you": a strike (not an ability's damage), by the damage that got through
   if (killer && !from?.card && s.units[killer.id] && has(s, killer, 'Strike damage heals you')) { log(s, `${unitCard(s, killer).name}'s strike heals ${pname(killer.owner)} ${n}.`, null); gainLife(s, killer.owner, n); }
-  if (u.avatar) { damageAvatar(s, u.owner, n); return; }
+  if (u.avatar) { damageAvatar(s, u.owner, killer && strike ? cappedLifeLoss(s, killer, n) : n); return; }
   u.damage += n;
+  if (has(s, u, 'Shares its damage')) { log(s, `${unitCard(s, u).name}'s controller takes that damage as well.`, null); damageAvatar(s, u.owner, n); } // Hemogolem
   const dies = lethal || u.damage >= defenseOf(s, u);
   if (!dies && has(s, u, 'Heals from damage that does not kill it')) { u.damage = 0; log(s, `${unitCard(s, u).name} heals at once.`, null); }
   react(s, 'damaged', u);
-  if (dies && s.units[u.id]) { killerNow = killer; try { killUnit(s, u, true); } finally { killerNow = undefined; } if (killer && s.units[killer.id] && !s.units[u.id]) react(s, 'kills', killer, u); } // Codex "Kill Credit": the unit that struck or dealt the damage
+  if (dies && s.units[u.id]) { killerNow = killer; try { killUnit(s, u, true); } finally { killerNow = undefined; } if (killer && s.units[killer.id] && !s.units[u.id] && !u.avatar) killer.killed = true; if (killer && s.units[killer.id] && !s.units[u.id]) react(s, 'kills', killer, u); } // Codex "Kill Credit": the unit that struck or dealt the damage
 }
 function drawCard(s: GameState, p: PlayerId, deck: 'spellbook' | 'atlas'): boolean {
   const pl = s.players[p];
@@ -853,7 +903,8 @@ export function projectileCandidates(s: GameState, p: PlayerId, from: Loc, dx: n
   for (let i = 0; i <= steps; i++) {
     if (wrapY && i >= ROWS) return []; // "May shoot across the top and bottom edges": once round, no further
     const c = cell(x + dx * i, wrapY ? (((y + dy * i) % ROWS) + ROWS) % ROWS : y + dy * i); if (c < 0) return [];
-    const there = Object.values(s.units).filter((e) => e.c === c && regionOf(s, e) === region && e.id !== self && !(i === 0 && e.owner === p) && !hasStealth(s, e));
+    const sees = !!self && !!s.units[self] && has(s, s.units[self], 'Sees Stealth');
+    const there = Object.values(s.units).filter((e) => e.c === c && regionOf(s, e) === region && e.id !== self && !(i === 0 && e.owner === p) && (sees || !hasStealth(s, e)));
     if (there.length) return there.sort((a, b) => Number(a.owner === p) - Number(b.owner === p)); // enemies listed first
   }
   return [];
@@ -1498,6 +1549,8 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         const v = cands.find((u) => u.id === c?.target) ?? cands[0]; if (!v) break;
         m.carrier = v.id; m.c = v.c; m.owner = v.owner; log(s, `${d.name} is attached to ${nm(v)}.`, s.active); break; }
       case 'ironBite': if (loc) for (const m of s.perms.filter((x) => x.kind === 'artifact' && x.carrier && s.units[x.carrier] && auraArea(loc!.c, loc!.one).includes(s.units[x.carrier].c))) { const b = s.units[m.carrier!]; if (!b) continue; log(s, `${cardOf(s, m.inst).name} deals ${n} damage to ${nm(b)} (${d.name}).`, p); damageUnit(s, b, n, false, { card: d }); } break;
+      case 'crit': s.players[p].crit = s.turn; log(s, `${d.name}: the next time one of ${pname(p)}'s units strikes this turn, it deals double damage.`, p); break;
+      case 'dropAll': for (const v of victims) for (const m of s.perms) if (m.carrier === v.id) { if (cardOf(s, m.inst).effects.some((x) => x.keyword === "Can't be dropped")) continue; m.c = v.c; delete m.carrier; log(s, `${nm(v)} drops ${cardOf(s, m.inst).name} (${d.name}).`, p); } break;
       case 'costMod': { const k = e.costMod!; const { whose, thisTurn, byBearer, here, ...rest } = k;
         const q = whose === 'you' ? p : whose === 'opponent' ? other(p) : (c?.target && s.units[c.target] ? s.units[c.target].owner : other(p));
         const bearer = src && 'perm' in src ? s.perms.find((m) => m.id === src.perm)?.carrier : self;
@@ -2000,7 +2053,7 @@ export function attackTargets(s: GameState, u: Unit, at: Loc): { unit?: string; 
     || Object.values(s.units).some((x) => nearby(x.c).includes(at.c) && unitCard(s, x).effects.some((e) => e.on === 'static' && e.keyword === 'Shelters nearby sites') && !isDisabled(s, x)));
   for (const e of unitsAt(s, at)) {
     if (e.owner === u.owner) continue;
-    if (hasStealth(s, e)) continue; // Codex "Stealth": attacks cannot target it
+    if (hasStealth(s, e) && !has(s, u, 'Sees Stealth')) continue; // Codex "Stealth": attacks cannot target it (Truesight Crossbow: its bearer "can see stealthed enemies")
     if (has(s, e, "Can't be attacked") || siteSafe) continue;
     if (has(s, e, 'Airborne') && !has(s, u, 'Airborne')) continue;
     out.push({ unit: e.id });
@@ -2050,7 +2103,8 @@ export function autoSplit(s: GameState, attackerId: string, foeIds: string[]): R
   return out;
 }
 /** A site takes damage: its controller loses that much life (rulebook p22), unless an aura over it says otherwise. */
-function hitSite(s: GameState, c: number, owner: PlayerId, n: number, attacked: boolean) {
+function hitSite(s: GameState, c: number, owner: PlayerId, n: number, attacked: boolean, by?: Unit) {
+  n = cappedLifeLoss(s, by, n);
   for (const m of aurasOver(s, c, 'Soil guards sites')) { // Mortal Soil: "banish a minion from your cemetery to prevent it. If you can't, dispel this."
     const pl = s.players[m.owner]; const dead = pl.cemetery.filter((i) => cardOf(s, i).type === 'Minion').sort((a, b) => cardOf(s, a).cost - cardOf(s, b).cost)[0];
     if (dead) { pl.cemetery.splice(pl.cemetery.indexOf(dead), 1); log(s, `${cardOf(s, m.inst).name}: ${cardOf(s, dead).name} is banished from ${pname(m.owner)}'s cemetery and the damage to the site is prevented.`, null); return; }
@@ -2058,15 +2112,36 @@ function hitSite(s: GameState, c: number, owner: PlayerId, n: number, attacked: 
   }
   loseLife(s, owner, n);
   if (attacked) for (const m of aurasOver(s, c, 'Dispel if an affected site is attacked')) dispelPerm(s, m, 'an affected site was attacked');
+  { const st = s.sites[c]; if (st?.inst && n > 0 && !siteSilenced(s, c) && cardOf(s, st.inst).effects.some((e) => e.on === 'static' && e.keyword === 'Destroyed when damaged' && needMet(s, owner, e)) && !siteFixed(s, c)) { // City of Glass
+    s.players[Number(st.inst[0]) as PlayerId].cemetery.push(st.inst); log(s, `${cardOf(s, st.inst).name} is damaged and destroyed; it leaves Rubble.`, null); s.sites[c] = { inst: null, owner: null }; } }
 }
+/** Mask of Mayhem: "Whenever a nearby minion can attack, it must." The first of the turn player's minions near one that has an attack open. */
+function forcedAttack(s: GameState, p: PlayerId): { by: Unit; card: string } | null {
+  if (s.phase !== 'main' || s.pending || s.queue?.length) return null;
+  if (!Object.values(s.cards).some((d) => d.effects.some((e) => e.keyword === 'Nearby minions must attack'))) return null;
+  const masks = realmCards(s).filter((x) => x.d.effects.some((e) => e.on === 'static' && e.keyword === 'Nearby minions must attack'));
+  for (const m of masks) for (const u of Object.values(s.units)) {
+    if (u.owner !== p || u.avatar || u.tapped || !m.cells.some((c0) => nearby(c0).includes(u.c)) || !canAct(s, u).ok) continue;
+    for (const [, path] of reach(s, u)) { const at = path.length ? path[path.length - 1] : { c: u.c, r: u.r };
+      for (const t of attackTargets(s, u, at)) if (check(s, { t: 'move', unit: u.id, path, attack: t }).ok) return { by: u, card: m.d.name }; }
+  }
+  return null;
+}
+/** Lance (the artifact): "Bearer's next strike against units deals +1 damage and strikes first, then Lance breaks." */
+function lanceArtifact(s: GameState, from: Unit, to: Unit): boolean {
+  void to; const m = s.perms.find((x) => x.carrier === from.id && cardOf(s, x.inst).effects.some((e) => e.keyword === 'Lance artifact')); if (!m) return false;
+  s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${unitCard(s, from).name} strikes with ${cardOf(s, m.inst).name}: +1 damage, first; it breaks.`, from.owner); return true;
+}
+let siteRedirect: string | undefined; // City of Souls: the unit an attacker sends the site's damage to
 function fight(s: GameState, attackerId: string, enemyIds: string[], siteOwner: PlayerId | null, split?: Record<string, number>) {
   const a = s.units[attackerId]; if (!a) return;
   a.stealthLost = true;
   if (!enemyIds.length) {
     if (siteOwner !== null) {
       const st = s.sites[a.c];
+      if (siteRedirect && s.units[siteRedirect] && st?.inst && !siteSilenced(s, a.c) && cardOf(s, st.inst).effects.some((e) => e.keyword === 'Enemies may redirect its damage' && needMet(s, siteOwner, e))) { const v = s.units[siteRedirect]; log(s, `${unitCard(s, a).name} strikes the site; the damage is sent to ${unitCard(s, v).name}.`, a.owner); damageUnit(s, v, power(s, a), false, { unit: a, card: cardOf(s, st.inst) }); return; }
       if (st?.ward) { st.ward = false; log(s, `${unitCard(s, a).name} strikes the site; its Ward breaks and prevents the damage.`, a.owner); }
-      else { log(s, `${unitCard(s, a).name} strikes the site.`, a.owner); hitSite(s, a.c, siteOwner, power(s, a), true); }
+      else { log(s, `${unitCard(s, a).name} strikes the site.`, a.owner); hitSite(s, a.c, siteOwner, power(s, a), true, a); }
     }
     return;
   }
@@ -2074,13 +2149,14 @@ function fight(s: GameState, attackerId: string, enemyIds: string[], siteOwner: 
   const strikes: Strike[] = [];
   const mk = (from: Unit, to: Unit) => {
     if (isDisabled(s, from)) return;
-    const lance = from.lance; from.lance = false; from.stealthLost = true;
-    strikes.push({ from, to, dmg: power(s, from) + (lance ? 1 : 0) + strikeBonus(s, from, to), lethal: has(s, from, 'Lethal') || (has(s, from, 'Lethal to Evil') && isEvilFor(s, to, from.owner)), first: lance });
+    const art = lanceArtifact(s, from, to); const lance = from.lance || art; from.lance = false; from.stealthLost = true;
+    strikes.push({ from, to, dmg: power(s, from) + (lance ? 1 : 0) + strikeBonus(s, from, to), lethal: has(s, from, 'Lethal') || (has(s, from, 'Lethal to Evil') && isEvilFor(s, to, from.owner)), first: lance || has(s, from, 'Strikes first') });
   };
   // Rulebook p23 "Multiple Combatants" / Codex "Fight": the attacker's controller divides its single strike among
   // the enemies (some may get 0). With one enemy it all goes there; with several the player chose (`split`).
   if (!isDisabled(s, a)) {
-    const lance = a.lance || has(s, a, 'Strikes first while attacking');
+    const art = enemyIds.some((id) => s.units[id] && lanceArtifact(s, a, s.units[id])); if (art) a.lance = true;
+    const lance = a.lance || has(s, a, 'Strikes first while attacking') || has(s, a, 'Strikes first');
     const lethal = has(s, a, 'Lethal');
     const give = enemyIds.length === 1 ? { [enemyIds[0]]: strikeOf(s, a) } : split ?? autoSplit(s, a.id, enemyIds);
     a.lance = false;
@@ -2274,7 +2350,7 @@ function check0(s: GameState, a: Action): Check {
   }
   const avatar = s.units[pl.avatar];
   switch (a.t) {
-    case 'endTurn': return { ok: true };
+    case 'endTurn': { const f = forcedAttack(s, p); if (f) return no(`${unitCard(s, f.by).name} is near ${f.card} and can attack, so it must before the turn ends.`); return { ok: true }; }
     case 'drawSite':
       if (avatar.tapped) return no('Your Avatar is tapped. Its ability (tap: play or draw a site) can be used once per turn.', 'Avatar');
       if (!pl.atlas.length) return no('Your atlas is empty.');
@@ -2393,7 +2469,7 @@ function check0(s: GameState, a: Action): Check {
         else if (!ts.some((t) => t.unit === a.attack!.unit)) {
           const e = a.attack.unit ? s.units[a.attack.unit] : undefined;
           if (e && has(s, e, 'Airborne')) return no('Airborne units can only be attacked by Airborne units.', 'Airborne');
-          if (e && hasStealth(s, e)) return no(`${unitCard(s, e).name} has Stealth: it cannot be targeted by attacks until it interacts with the realm.`, 'Stealth');
+          if (e && hasStealth(s, e) && !has(s, u, 'Sees Stealth')) return no(`${unitCard(s, e).name} has Stealth: it cannot be targeted by attacks until it interacts with the realm.`, 'Stealth');
           return no('You can only attack an enemy at the location where the move ends.', 'Move and Attack');
         }
       }
@@ -2640,7 +2716,7 @@ export function apply(state: GameState, a: Action): GameState {
         const th = projectileCandidates(s, u.owner, at, a.dx, a.dy, rangedOf(s, u), u.id); const t = th.find((x) => x.id === a.hit) ?? th[0];
         u.stealthLost = true;
         log(s, `${unitCard(s, u).name} shoots from ${'ABCDE'[xy(at.c)[0]]}${4 - xy(at.c)[1]} on its path, hitting ${unitCard(s, t).name} for ${power(s, u)}.`);
-        damageUnit(s, t, power(s, u), has(s, u, 'Lethal') && !t.avatar, { unit: u });
+        damageUnit(s, t, power(s, u), has(s, u, 'Lethal') && !t.avatar, { unit: u, ranged: true });
         break;
       }
       const t = shotTarget(s, u, a.dx, a.dy, a.hit)!;
@@ -2648,7 +2724,7 @@ export function apply(state: GameState, a: Action): GameState {
       const sb = strikeBonus(s, u, t), lethalEvil = has(s, u, 'Lethal to Evil') && isEvilFor(s, t, u.owner);
       if (has(s, u, 'Steps after shooting')) u.follow = { turn: s.turn, kind: 'step' };
       log(s, `${unitCard(s, u).name} shoots ${unitCard(s, t).name} for ${power(s, u) + sb}.`);
-      damageUnit(s, t, power(s, u) + sb, (has(s, u, 'Lethal') || lethalEvil) && !t.avatar, { unit: u });
+      damageUnit(s, t, power(s, u) + sb, (has(s, u, 'Lethal') || lethalEvil) && !t.avatar, { unit: u, ranged: true });
       break;
     }
     case 'endTurn': {
@@ -2713,7 +2789,7 @@ function resolvePending(s: GameState, ids: string[], removeOriginal: boolean) {
     log(s, `${unitCard(s, a).name} faces ${enemies.length} enemies: ${pname(a.owner)} splits its ${strikeOf(s, a)} damage.`, a.owner);
     return;
   }
-  fight(s, a.id, enemies, siteOwner);
+  siteRedirect = pd.target?.redirect; try { fight(s, a.id, enemies, siteOwner); } finally { siteRedirect = undefined; }
 }
 function manual(s: GameState, a: ManualOp) {
   const say = (t: string) => log(s, `Manual: ${t}`, s.active, true);
@@ -2866,6 +2942,6 @@ function legal0(s: GameState): Action[] {
     }
     if (rangedOf(s, u)) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const there = shotCandidates(s, u, dx, dy); if (there.length === 1) out.push({ t: 'shoot', unit: u.id, dx, dy }); else for (const h of there) out.push({ t: 'shoot', unit: u.id, dx, dy, hit: h.id }); }
   }
-  out.push({ t: 'endTurn' });
+  if (check(s, { t: 'endTurn' }).ok) out.push({ t: 'endTurn' });
   return out;
 }

@@ -122,6 +122,10 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** Critical Strike: the controller's next strike this turn is doubled */
+  | 'crit'
+  /** the units drop what they carry */
+  | 'dropAll'
   /** a single-square aura moves to an adjacent location it has not been at (Choice.cell); with none left it is dispelled (Wildfire) */
   | 'creep'
   /** None Survive the Sun: surface minions burn (20 here, 1 elsewhere), then the aura moves one step west or is dispelled */
@@ -337,6 +341,10 @@ export interface Effect {
    *  or who may not (`block`). less / noThreshold: what such a cast saves; stealth / voidwalk: what the minion enters with. */
   /** reader only: this part of an always-on sentence happens at another time ("Conjure to a single site, destroying it": the destroying is a Genesis) */
   trigger?: Trigger;
+  /** an always-on change to damage on its way to a unit (Golden Harp, Grim Guisarme, Doomsday Prophet) */
+  dmg?: { scope: 'fromNearby' | 'toNearby' | 'bearerDeals' | 'bearerTakes' | 'selfTakes' | 'struckNearby'; kind?: 'strike' | 'nonStrike' | 'ranged'; mult?: number; cap?: number; floor?: number; zero?: boolean };
+  /** static provide: the mana goes to the site's controller's opponent (City of Plenty) */
+  forOpponent?: boolean;
   /** where an aura is conjured, when not on a 2×2 area: a single site of some kind, a single void, a single site near the caster, or a site's border */
   auraAt?: 'eliteSite' | 'plainSite' | 'site' | 'void' | 'siteNearby' | 'border';
   /** static grant to affected sites: only sites that are not Ordinary */
@@ -389,7 +397,7 @@ export interface Effect {
   /** atTarget: only land or water sites ("target land site") */
   siteKind?: 'land' | 'water';
   /** buff: multiply by a count ("+1 power for each adjacent site") */
-  per?: { kind: 'subHere' | 'sameNearby' | 'adjacentSites' | 'wards' | 'deadSub' | 'sameInCemetery' | 'voidsInRow' | 'nearbySites' | 'bodySites'; sub?: string; el?: Element; /** bodySites: which kind of body */ body?: 'water' | 'land' };
+  per?: { kind: 'bearerElements' | 'bearerMagicCast' | 'subHere' | 'sameNearby' | 'adjacentSites' | 'wards' | 'deadSub' | 'sameInCemetery' | 'voidsInRow' | 'nearbySites' | 'bodySites'; sub?: string; el?: Element; /** bodySites: which kind of body */ body?: 'water' | 'land' };
   /** prevent: damage removed (undefined = all of it), and which sources it applies to */
   less?: number; fromMinPower?: number; fromSub?: string[]; fromMagic?: boolean; fromElement?: string; fromSite?: string[];
   /** the number comes from the game: the (A) on spells you cast this turn, or the (F) on dead minions banished for the cost */
@@ -490,6 +498,8 @@ export interface Unit {
   stealthLost: boolean;
   /** set by an effect that stops the unit's movement part-way (rulebook p33 "Movement +X": triggers may stop the motion) */
   halted?: boolean;
+  /** it has killed a minion at some point (Crown of the Victor) */
+  killed?: boolean;
   /** the square it was summoned to (Castle Haunt: "Dies if it leaves its summoning site") */
   home?: number;
   /** corners of the realm it has entered (Wayfaring Pilgrim) */
@@ -553,6 +563,8 @@ export interface PlayerState {
   portals?: number[]; portalTurn?: number;
   /** Den of Evil: the next Evil cast to this site this turn costs less and ignores threshold */
   discount?: { turn: number; c: number; n: number; /** which minions: Evil (default) or this subtype */ sub?: string };
+  /** Critical Strike: the next strike by an ally on this turn deals double damage */
+  crit?: number;
   /** timed changes to what this player's spells cost */
   costMods?: CostMod[];
   /** Spore Spouts: this turn, minions up to this power may be cast to any site */
@@ -570,7 +582,7 @@ export type Pending = {
   by: PlayerId;
   attacker: string;
   loc: Loc;
-  target: { unit?: string; site?: boolean } | null;
+  target: { unit?: string; site?: boolean; redirect?: string } | null;
   /** allocate: the enemies in the fight */
   foes?: string[];
 };
@@ -680,7 +692,7 @@ export type Action =
   /** resolve (or skip) the first triggered ability in the queue; `id` picks another of the same player's
    *  waiting abilities from the front of the queue (rulebook p31: a player orders their own simultaneous events) */
   | { t: 'trigger'; id?: string; choices?: Choice[]; skip?: boolean }
-  | { t: 'move'; unit: string; path: Loc[]; attack?: { unit?: string; site?: boolean } }
+  | { t: 'move'; unit: string; path: Loc[]; attack?: { unit?: string; site?: boolean; /** City of Souls: the unit that takes the damage instead of the site */ redirect?: string } }
   /** Ranged: shoot in a direction; `hit` picks the unit when several are where the projectile lands (rulebook p34) */
   | { t: 'shoot'; unit: string; dx: number; dy: number; hit?: string; /** a follow-up shot: from this location of the move it just made */ from?: number }
   /** a follow-up step ("may take a step" right after something) */
@@ -702,7 +714,9 @@ export interface DeckMeta { author?: string; format?: string; updated?: string; 
 
 /** A condition on an ability ("while …", "if …", "unless …", "during …"), measured from the card that has it. */
 export interface Cond {
-  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery' | 'died';
+  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery' | 'died' | 'bearerPower' | 'bearerKilled' | 'allElements' | 'bearerRarity';
+  /** bearerPower: less / more than n */
+  cmp?: 'lt' | 'gt'; n?: number;
   sub?: string; name?: string; other?: boolean; not?: boolean;
   /** died: whose minion, and when */
   side?: 'ally' | 'enemy'; span?: 'thisTurn' | 'lastTurn' | 'oppLastTurn';
