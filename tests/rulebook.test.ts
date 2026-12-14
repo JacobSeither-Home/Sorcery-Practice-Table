@@ -1215,4 +1215,19 @@ describe('Precon batch 2026-12-13', () => {
     const c2 = apply(s, { t: 'cast', inst, choices: [{ perm: 'au', cell: cell(2, 1) }] });
     expect(c2.perms.find((m) => m.id === 'au')!.c).toBe(cell(2, 1));
   });
+  it('Polar Shift wording: every site moves one step north or south with the edges joined; units and artifacts go with their sites', async () => {
+    let s = start(0); const shift = await read('Magic', 'Test Shift', 'Shift the realm north or south, moving all sites one step as if the top and bottom edges were connected. Draw a spell.', { cost: 0 });
+    expect(await unread('Magic', 'Shift the realm north or south, moving all sites one step as if the top and bottom edges were connected. Draw a spell.')).toEqual([]);
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0), 'Mill Pond');
+    const rider = unit(s, 1, cell(2, 0), id('Kiln Brute'));
+    const floater = unit(s, 0, cell(0, 2), id('Wind Sprite'));   // in a void: it stays where it is
+    s.inst['0art'] = id('Old Lantern'); s.perms.push({ id: 'pa', inst: '0art', owner: 0, c: cell(2, 3), kind: 'artifact' });
+    const mine = s.sites[cell(2, 3)]!.inst, theirs = s.sites[cell(2, 0)]!.inst; const av = s.players[0].avatar;
+    const inst = give(s, 0, shift);
+    expect(check(s, { t: 'cast', inst, choices: [{ dir: [1, 0] }] }).ok).toBe(false);
+    s = apply(s, { t: 'cast', inst, choices: [{ dir: [0, -1] }] });   // north: row 3 → row 2, row 0 wraps to row 3
+    expect(s.sites[cell(2, 2)]?.inst).toBe(mine); expect(s.sites[cell(2, 3)]?.inst).toBe(theirs); expect(s.sites[cell(2, 0)]).toBeFalsy();
+    expect(s.units[av].c).toBe(cell(2, 2)); expect(s.units[rider].c).toBe(cell(2, 3)); expect(s.units[floater].c).toBe(cell(0, 2));
+    expect(s.perms[0].c).toBe(cell(2, 2));
+  });
 });

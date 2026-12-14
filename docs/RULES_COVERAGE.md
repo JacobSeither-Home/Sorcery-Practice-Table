@@ -87,6 +87,23 @@ the catalog was written, and 51 are still open.
   from the collection), Landmass (no effect plays a site from hand), Leadworks (its silence is ongoing for sites that arrive later,
   unlike the snow), Ancient Thaw (the catalog text has "an @ Beast"; the symbol was not identified).
 
+### Later on 2026-12-13
+
+- **An artifact or aura as the thing chosen** (new selector `who: 'object'`, `Choice.perm`): "Destroy a nearby target artifact or
+  disabled minion" (Shatter), "Destroy a minion or artifact you own or control. It explodes, dealing 3 damage to each unit at its
+  location" (Detonate; "own or control" is read as control for minions, own or control for artifacts) and "Teleport target minion,
+  artifact, or aura one diagonal step" (Displace: a carried artifact leaves its bearer; a minion put in a void without Voidwalk is
+  banished; an aura moves to the diagonal joint). The cast pop-up lists artifacts and auras next to minions.
+- **Polar Shift**: every site moves one step north (up the board) or south, the top and bottom edges joined; units and loose artifacts
+  at a site go with it, units in a void stay and end up atop whatever arrives (rulebook p28 "When Sites Move"). A site that can't be
+  moved stays, and so does a site it blocks. Auras stay where they are. "North" as up the board has no primary source.
+- 21 of the 68 precon cards from the catalog now read in full (20 from this day's work, Hotwheel from before); 47 are open. Not done from the list in `docs/HANDOFF.md`:
+  single-site auras (Wildfire, Hamlet's Ablaze!: placing and drawing an aura on one square needs work in `Table.tsx`; Rite of Eruption
+  also needs its damage grid from the card picture), snow and water that carry units (Avalanche, When the Peaks Fell, Snowball, Wave
+  of Eviction), the other moving sites (Earthquake, Terraform, Lavamancer: where a replaced site goes was not found in a primary
+  source), and oversized units (Mountain Giant, Jormungand, Yog-Sothoth: the Codex "Oversized Units" entry was not readable from the
+  workspace, and the engine keeps one square per unit).
+
 ## Enforced by the engine (`src/engine/rules.ts`, tests in `tests/engine.test.ts` and `tests/rulebook.test.ts`)
 
 - 5×4 realm, Avatars start mid back row; 3 sites + 3 spells opening hand; one mulligan of up to 3

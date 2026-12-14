@@ -55,6 +55,10 @@ The engine was written from the rulebook as read through a community reader, not
 - The workspace could not reach api.sorcerytcg.com that day. Card text came from `public.card_catalog` (Supabase), which holds every card's text and the reader's status as of the last Card Sync (2026-11-15). The catalog's status column is stale until the next Card Sync with a build that has these changes.
 - Still open among precon cards (51): see the 2026-12-13 section of `docs/RULES_COVERAGE.md` for what was tried and left. The larger pieces are artifacts as targets (Shatter, Detonate, Displace), single-site auras (Wildfire, Hamlet's Ablaze!, Rite of Eruption), snow and water that carry units (Avalanche, When the Peaks Fell, Snowball, Wave of Eviction), sites that move (Earthquake, Polar Shift, Terraform, Lavamancer), and oversized units (Mountain Giant, Jormungand, Yog-Sothoth).
 
+## Tracker (2026-12-13)
+
+`src/ui/Tracker.tsx` (menu entry "Tracker") and `src/data/tracker.ts` (the sheet and its few rules; tests in `tests/tracker.test.ts`). A counter sheet for games with real cards: life with Death's Door, mana, sites, threshold per element. "Two players" splits the screen along its long side, and "Across the table" turns each half to face its own end (180° when stacked, ±90° side by side; CSS container units). "Just me" is one sheet. Saved in `localStorage` (`tracker:v1`) on that device only; nothing is sent anywhere. The element signs are the classical alchemical triangles drawn in the component, not card art. Checked in headless Chromium at 626×890, 890×626 and 390×844; not on a real phone.
+
 ## Picking up new cards (a new set, or wording the reader does not know)
 
 1. In the app: Card Sync (signed in). It writes every card to `public.card_catalog` and, when cards arrive that are not fully automated, adds a wishlist entry whose details are a ready-made Claude Code prompt.

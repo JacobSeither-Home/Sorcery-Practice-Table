@@ -616,7 +616,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.who === 'object' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.who === 'object' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -776,6 +776,7 @@ function checkChoices(s: GameState, p: PlayerId, d: CardDef, idx: number[], ch: 
     if (e.op === 'shoot' && (!c?.dir || Math.abs(c.dir[0]) + Math.abs(c.dir[1]) !== 1)) return no('Choose a direction to shoot.');
     if (e.op === 'pull' && e.dest !== 'body') { const v = c?.target ? s.units[c.target] : undefined; if (c?.cell === undefined || !isWater(s, c.cell)) return no('Choose a water site.'); if (!v || v.r !== 'surface' || !orthAdjacent(c.cell).includes(v.c)) return no('Choose an aboveground unit next to that water site.'); }
     if (e.op === 'slide' && (!c?.dir || c.dir[1] !== 0 || Math.abs(c.dir[0]) !== 1)) return no('Choose left or right.');
+    if (e.op === 'shiftRealm' && (!c?.dir || c.dir[0] !== 0 || Math.abs(c.dir[1]) !== 1)) return no('Choose north or south.');
     if (e.op === 'roll' && (!c?.dir || Math.abs(c.dir[0]) + Math.abs(c.dir[1]) !== 1)) return no('Choose which way to push it.');
     if (e.op === 'shoot' && e.distinctDirs && c?.dirs && new Set(c.dirs.map((x) => x.join())).size !== c.dirs.length) return no('Each projectile goes in a different direction.', 'Projectile');
     if (e.op === 'shoot' && c?.hit && origins[0] && !projectileCandidates(s, p, origins[0], c.dir![0], c.dir![1], 9, self).some((u) => u.id === c.hit)) return no('The projectile stops at the first square with a unit it can hit; that unit is not there.', 'Projectile');
@@ -1210,6 +1211,21 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
           if (!s.sites[v.c] && !v.avatar && !has(s, v, 'Voidwalk')) removeUnit(s, v, 'banish', 'the void');
           react(s, 'enters', v);
         }
+        break; }
+      case 'shiftRealm': { // every site one step north (up the board) or south, wrapping top to bottom; a site that can't be moved stays, and so does a site it blocks
+        const dy = c?.dir?.[1]; if (dy !== 1 && dy !== -1) break;
+        const dest = (c0: number) => { const [x, y] = xy(c0); return cell(x, (y + dy + ROWS) % ROWS); };
+        const stay = new Set<number>(); for (let c0 = 0; c0 < CELLS; c0++) if (s.sites[c0] && siteFixed(s, c0)) stay.add(c0);
+        for (let again = true; again;) { again = false; for (let c0 = 0; c0 < CELLS; c0++) if (s.sites[c0] && !stay.has(c0) && stay.has(dest(c0))) { stay.add(c0); again = true; } }
+        const old = s.sites.slice(); const moved = (c0: number) => !!old[c0] && !stay.has(c0);
+        for (let c0 = 0; c0 < CELLS; c0++) if (moved(c0)) s.sites[c0] = null;
+        for (let c0 = 0; c0 < CELLS; c0++) if (moved(c0)) s.sites[dest(c0)] = old[c0];
+        // rulebook p28: what is atop or under a moving site goes with it (it has not "moved"); what was in a void ends up atop the site that arrives
+        for (const u of Object.values(s.units)) { if (moved(u.c)) u.c = dest(u.c); else if (!old[u.c] && s.sites[u.c]) u.r = 'surface'; }
+        for (const m of s.perms) if (m.kind === 'artifact' && !m.carrier && moved(m.c)) m.c = dest(m.c);
+        for (const f of s.floods ?? []) if (moved(f.c)) f.c = dest(f.c);
+        for (const q of [0, 1] as PlayerId[]) { const fl = s.players[q].flooded; if (fl !== undefined && moved(fl)) s.players[q].flooded = dest(fl); }
+        log(s, `${d.name} shifts the realm one step ${dy < 0 ? 'north' : 'south'}.`, p);
         break; }
       case 'dispel': { const m = src && 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; // Codex "Dispel"
         if (m) { s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${d.name} is dispelled.`, p); }
@@ -2345,6 +2361,7 @@ function choiceSets(s: GameState, p: PlayerId, d: CardDef, idx: number[], origin
     if (e.op === 'draw' && !e.deck) base[i] = { ...(base[i] ?? {}), deck: 'spellbook' };
     if (e.op === 'pull' && e.dest !== 'body') { const cl = cellsFor(s, d, i, origins, p).find((x) => Object.values(s.units).some((u) => u.owner !== p && u.r === 'surface' && orthAdjacent(x).includes(u.c))); if (cl === undefined) return []; base[i] = { cell: cl, target: Object.values(s.units).find((u) => u.owner !== p && u.r === 'surface' && orthAdjacent(cl).includes(u.c))!.id }; continue; }
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
+    if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }
     if (e.op === 'grid') { const g = GRIDS[e.gridOf ?? d.name]; if (g?.arms) base[i] = { dirs: [[0, p === 0 ? -1 : 1], [1, 0]] }; else if (g && g.turn !== 'fixed') base[i] = { dir: [0, p === 0 ? -1 : 1] }; }
     if (e.op === 'moveSite') { const cl = origins[0] ? siteMoveCells(s, origins[0].c) : []; if (!cl.length) return []; base[i] = { cell: cl[0] }; }
     if (e.op === 'moveAura') base[i] = e.optional ? { skip: true } : { cell: origins[0] ? auraSteps(origins[0].c)[0] : undefined }; // the AI leaves its auras where they are

@@ -49,7 +49,7 @@ export const OP_CATEGORY: Record<Effect['op'], Category> = {
   moveSite: 'Movement & position',
   damage: 'Damage', destroy: 'Removal', banish: 'Removal', bounce: 'Removal', heal: 'Life', loseLife: 'Life',
   draw: 'Cards', discard: 'Cards', mana: 'Mana', buff: 'Power boosts', grant: 'Keyword grants', tap: 'Tap / untap', untap: 'Tap / untap', manual: 'Other',
-  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', displace: 'Movement & position', silence: 'Sites & threshold', rise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
+  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', shiftRealm: 'Sites & threshold', displace: 'Movement & position', silence: 'Sites & threshold', rise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
 };
 
 /** Guess what an unautomated sentence is about, so the coverage report can group it. */
@@ -451,6 +451,9 @@ export const RULES: Rule[] = [
     build: (m) => [{ op: 'damage', who: 'atObject', n: +m[1], ...(m[2].toLowerCase() === 'minion' ? { only: 'minion' as const } : {}) }] },
   { id: 'displace', label: 'Teleport target minion, artifact, or aura one diagonal step', re: /^teleport target minion, artifact,? or aura one diagonal step\.$/i,
     build: () => [{ op: 'displace', who: 'object', kinds: ['minion', 'artifact', 'aura'], range: 'any', targets: true }] },
+  // Polar Shift (Codex "As If Connected"; rulebook p28 "When Sites Move")
+  { id: 'shift-realm', label: 'Shift the realm north or south, moving all sites one step', re: /^shift the realm north or south, moving all sites one step as if the top and bottom edges were connected\.$/i,
+    build: () => [{ op: 'shiftRealm', who: 'controller' }] },
   { id: 'give-power', label: 'Give … +N power', re: new RegExp(`^give (.+?) ([+\\-−]\\d+) power${UNTIL}\\.$`, 'i'),
     build: (m, on) => { const v = nounPhrase(m[1]); return v && on !== 'static' ? [{ op: 'buff', ...v, atk: num(m[2]), def: num(m[2]), until: until(m[3], on) }] : null; } },
   { id: 'grant', label: '… gains / has a keyword', re: new RegExp(`^(.+?) (?:gets?|gains?|has|have) (${KW}(?:(?:, | and |, and )${KW})*)${UNTIL}\\.$`, 'i'),

@@ -118,6 +118,8 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** every site moves one step north or south (Choice.dir), the top and bottom edges joined; what is atop or under a site goes with it (rulebook p28 "When Sites Move") */
+  | 'shiftRealm'
   /** teleport the chosen minion, artifact or aura one diagonal step (Choice.cell: where it lands; for an aura, its new top-left square) */
   | 'displace'
   /** silence sites (Codex "Silenced"): every nearby site until your next turn, or a chosen site while this unit is in the realm */
