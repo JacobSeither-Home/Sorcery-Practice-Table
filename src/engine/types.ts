@@ -122,6 +122,8 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** small one-card effects (2026-12-14): see the resolve cases */
+  | 'eachPlayer' | 'capLife' | 'endNow' | 'stepSelf' | 'pounce' | 'wrapStep' | 'mutate' | 'rollFor' | 'stealWard' | 'brawl' | 'lilith' | 'swoop' | 'push'
   /** a player discards their top n spells; the controller may cast each once this turn, ignoring threshold (Sea Raider) */
   | 'millOffer'
   /** look at your next spell; if it fits (Effect.castTop) it may be cast now (Merlin) */
@@ -196,6 +198,8 @@ export type Who =
   | 'alliesInBody'
   /** other minions at rest here or one step in front of this (Hillock Basilisk) */
   | 'restHereFront'
+  /** other minions at rest at adjacent locations (Stone-gaze Gorgons); minions directly above this while it is under its site (Root Spider) */
+  | 'restAdjacent' | 'minionsAbove'
   /** the units the effect before it brought into the realm ("They gain Charge this turn") */
   | 'summoned'
   /** the controller of the unit the reaction is about ("its controller loses 1 life") */
@@ -309,6 +313,8 @@ export interface Effect {
   tapBearer?: boolean;
   /** shoot: the artifact itself is the projectile and leaves its bearer's hands */
   thrown?: boolean;
+  /** destroy: a sacrifice (Wards and "can't be destroyed" don't stop it); only tapped units may be chosen; shoot: not a projectile, an evil eye */
+  forced?: boolean; tappedOnly?: boolean; gaze?: boolean; /** destroyPerms: the artifacts and auras where this card is */ atSelf?: boolean;
   /** happens only if the effect before it on the line happened (it was not declined) */
   ifPrev?: boolean;
   /** the ability is one this card gives to other units ("Minions here have 'Tap → Gain (1)'"): any unit in that scope may use it, for its own controller */
@@ -522,6 +528,8 @@ export interface Unit {
   halted?: boolean;
   /** banished instead of going to a cemetery when it dies (Book of the Dead) */
   banishOnDeath?: boolean;
+  /** Thing in the Ice: disabled, and safe from magic, for this many more of its controller's turns */
+  ice?: number;
   /** the turn it last fought (Sir Lancelot) */
   foughtTurn?: number;
   /** it has killed a minion at some point (Crown of the Victor) */
@@ -593,6 +601,8 @@ export interface PlayerState {
   crit?: number;
   /** the top card of this player's spellbook that they have looked at this turn (Merlin, Cradle of Etherrum) */
   peek?: { inst: string; turn: number };
+  /** Hemogoblin: maximum life was set to this */
+  lifeCap?: number;
   /** timed changes to what this player's spells cost */
   costMods?: CostMod[];
   /** Spore Spouts: this turn, minions up to this power may be cast to any site */
@@ -682,6 +692,8 @@ export interface GameState {
   floods?: { c: number; turn: number }[];
   /** cards that may be cast from outside the hand this turn */
   offers?: Offer[];
+  /** Candlemas Monks: the turn goes to its end phase once nothing is waiting */
+  endNow?: boolean;
   /** what happened this turn and the two before it */
   hist?: Hist[];
   /** units not "at rest" while the current action resolves: the mover and its defenders (Codex "At Rest") */
@@ -747,7 +759,9 @@ export interface DeckMeta { author?: string; format?: string; updated?: string; 
 
 /** A condition on an ability ("while …", "if …", "unless …", "during …"), measured from the card that has it. */
 export interface Cond {
-  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery' | 'died' | 'bearerPower' | 'bearerKilled' | 'allElements' | 'bearerRarity' | 'attackedThisTurn' | 'castThisTurn' | 'carrying' | 'royaltyNearby' | 'furthestForward';
+  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery' | 'died' | 'bearerPower' | 'bearerKilled' | 'allElements' | 'bearerRarity' | 'attackedThisTurn' | 'castThisTurn' | 'carrying' | 'royaltyNearby' | 'furthestForward' | 'enemyAvatarNearby';
+  /** both must hold */
+  and?: Cond;
   /** castThisTurn: a spell without this element */
   notEl?: Element;
   /** bearerPower: less / more than n */

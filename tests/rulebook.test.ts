@@ -2088,3 +2088,88 @@ describe('Minions with marks the engine acts on (2026-12-14)', () => {
   });
 });
 
+describe('Small one-card effects, second batch (2026-12-14)', () => {
+  const read = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const board = () => { const s = start(0); for (const c of [cell(2, 3), cell(2, 2), cell(1, 2)]) site(s, 0, c); site(s, 1, cell(2, 1), 'Mill Pond'); s.players[0].mana = 9; return s; };
+  const ans = (card: string, op: string, c: Choice) => { const a: Choice[] = []; a[cards[card].effects.findIndex((e) => e.op === op)] = c; return a; };
+  const drain = (g: GameState) => { let x = g; let n = 0; while (x.queue?.length && n++ < 5) x = apply(x, { t: 'trigger', skip: true }); return x; };
+
+  it('Genesis effects: a step then a strike, strike-or-ward, sacrifice-or-suffer, a stolen Ward, two enemies made to fight, a sacrifice for a card', async () => {
+    const { warded } = await import('../src/engine/rules');
+    const mich = await read('Minion', 'Archangel Test', 'Airborne, Ward\n\nGenesis → Test takes a step, then strikes all enemies at his location.', { cost: 1, attack: 4, defense: 4, keywords: ['Airborne', 'Ward', 'Genesis'] });
+    const raph = await read('Minion', 'Test Raphael', 'Genesis → Strike or Ward a nearby Avatar.', { cost: 1, attack: 3, defense: 3, keywords: ['Genesis'] });
+    const slob = await read('Minion', 'Test Maw', 'Genesis → Sacrifice a minion or Test Maw deals 4 damage to you.', { cost: 1, attack: 5, defense: 5, keywords: ['Genesis'] });
+    const seth = await read('Minion', 'Test Heretics', 'Genesis → Steal a nearby Ward.', { cost: 1, attack: 2, defense: 2, keywords: ['Genesis'] });
+    const imp = await read('Minion', 'Test Imp', 'Genesis → Make two enemy minions at target nearby location fight each other.', { cost: 1, attack: 1, defense: 1, keywords: ['Genesis'] });
+    const crone = await read('Minion', 'Test Crones', 'Spellcaster\n\nGenesis → You may sacrifice another minion here to draw a spell.', { cost: 1, attack: 1, defense: 1, keywords: ['Spellcaster', 'Genesis'] });
+    let s = board(); const e1 = unit(s, 1, cell(2, 2), id('Ember Runner')); const e2 = unit(s, 1, cell(2, 2), id('Kiln Brute'));
+    let g = apply(s, { t: 'cast', inst: give(s, 0, mich), c: cell(2, 3), choices: ans(mich, 'stepSelf', { cell: cell(2, 2) }) });
+    expect(g.units[e1]).toBeUndefined(); expect(g.units[e2]).toBeUndefined(); expect(Object.values(g.units).find((u) => g.inst[u.inst] === mich)!.c).toBe(cell(2, 2));
+    s = board(); const life = s.players[0].life; s.players[0].life = life - 5;
+    g = apply(s, { t: 'cast', inst: give(s, 0, raph), c: cell(2, 3), choices: (() => { const a: Choice[] = []; const fx = cards[raph].effects; const i0 = fx.findIndex((e) => e.op === 'strike'); const i1 = fx.findIndex((e) => e.op === 'grant'); a[i0] = { alt: 1 }; a[i1] = { target: s.players[0].avatar }; return a; })() });
+    expect(g.units[g.players[0].avatar].ward).toBe(true);
+    s = board(); const mine = unit(s, 0, cell(2, 3), id('Wind Sprite'));
+    g = apply(s, { t: 'cast', inst: give(s, 0, slob), c: cell(2, 3), choices: (() => { const a: Choice[] = []; const fx = cards[slob].effects; a[fx.findIndex((e) => e.op === 'destroy')] = { alt: 1 }; return a; })() });
+    expect(g.players[0].life).toBe(s.players[0].life - 4); expect(g.units[mine]).toBeDefined();
+    s = board(); const w = unit(s, 1, cell(2, 2), id('Kiln Brute'), { ward: true });
+    g = apply(s, { t: 'cast', inst: give(s, 0, seth), c: cell(2, 3), choices: ans(seth, 'stealWard', { target: w }) });
+    expect(g.units[w].ward).toBe(false); expect(warded(g, Object.values(g.units).find((u) => g.inst[u.inst] === seth)!)).toBe(true);
+    s = board(); const f1 = unit(s, 1, cell(2, 2), id('Kiln Brute')); const f2 = unit(s, 1, cell(2, 2), id('Ember Runner'));
+    g = apply(s, { t: 'cast', inst: give(s, 0, imp), c: cell(2, 3), choices: ans(imp, 'brawl', { target: f1, chain: [f2] }) });
+    expect(g.units[f2]).toBeUndefined(); expect(g.units[f1].damage).toBe(2);
+    s = board(); const fodder = unit(s, 0, cell(2, 3), id('Wind Sprite')); const n = s.players[0].hand.length;
+    g = apply(s, { t: 'cast', inst: give(s, 0, crone), c: cell(2, 3), choices: ans(crone, 'destroy', { target: fodder }) });
+    expect(g.units[fodder]).toBeUndefined(); expect(g.players[0].hand.length).toBe(n + 1);
+  });
+  it('always-on: Pied Piper takes the weak, the Saint tames Evil and taps arrivals, the Hollow One sleeps, the Thing thaws, Gorgons and a Root Spider disable', async () => {
+    const { isEvil, isDisabled, has } = await import('../src/engine/rules');
+    const piper = await read('Minion', 'Test Piper', 'You control all minions with 1 or less power.', { attack: 2, defense: 2 });
+    const saint = await read('Minion', 'Test Saint', 'Ward\n\nNo minion is Evil, but all enter the realm tapped.', { attack: 2, defense: 2, keywords: ['Ward'] });
+    const hollow = await read('Minion', 'Test Hollow', 'Disabled until a Mortal or Beast dies nearby.', { attack: 6, defense: 6 });
+    const thing = await read('Minion', 'Test Thing', "Genesis → Disabled for three of your turns. Can't be targeted or damaged by magic until the ice melts.", { cost: 1, attack: 9, defense: 9, keywords: ['Genesis'] });
+    const gorg = await read('Minion', 'Test Gorgons', 'Other minions at rest at adjacent locations are disabled.', { attack: 3, defense: 3 });
+    const spider = await read('Minion', 'Test Spider', 'Burrowing\n\nWhile Test Spider is burrowed, minions directly above it are disabled.', { attack: 2, defense: 2, keywords: ['Burrowing'] });
+    let s = board(); const weak = unit(s, 1, cell(2, 1), id('Wind Sprite')); const strong = unit(s, 1, cell(2, 1), id('Kiln Brute')); const pp = unit(s, 0, cell(2, 3), piper);
+    let g = apply(s, { t: 'manual', op: 'note', text: 'x' }); expect([g.units[weak].owner, g.units[strong].owner]).toEqual([0, 1]);
+    g = apply(g, { t: 'manual', op: 'destroy', unit: pp }); expect(g.units[weak].owner).toBe(1);
+    s = board(); const ghoul = T('Test Ghoul', 'Minion', { cost: 1, attack: 2, defense: 2, subtypes: ['Undead'] }); const z = unit(s, 1, cell(2, 1), ghoul);
+    expect(isEvil(s, s.units[z])).toBe(true); unit(s, 0, cell(2, 3), saint); expect(isEvil(s, s.units[z])).toBe(false);
+    g = apply(s, { t: 'cast', inst: give(s, 0, id('Ember Runner')), c: cell(2, 3) }); expect(Object.values(g.units).find((u) => g.inst[u.inst] === id('Ember Runner'))!.tapped).toBe(true);
+    s = board(); const h = unit(s, 0, cell(2, 2), hollow); const peasant = T('Test Peasant', 'Minion', { attack: 1, defense: 1, subtypes: ['Mortal'] }); const pz = unit(s, 1, cell(2, 1), peasant);
+    expect(isDisabled(s, s.units[h])).toBe(true); g = apply(s, { t: 'manual', op: 'destroy', unit: pz }); expect(isDisabled(g, g.units[h])).toBe(false);
+    s = board(); g = apply(s, { t: 'cast', inst: give(s, 0, thing), c: cell(2, 3) }); const t = Object.values(g.units).find((u) => g.inst[u.inst] === thing)!;
+    expect(isDisabled(g, t)).toBe(true); expect(has(g, t, "Can't be targeted by magic")).toBe(true);
+    for (let k = 0; k < 6; k++) { g = apply(g, { t: 'endTurn' }); g = drain(g); if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' }); }
+    expect(isDisabled(g, g.units[t.id])).toBe(false);
+    s = board(); unit(s, 0, cell(2, 2), gorg); const n1 = unit(s, 1, cell(2, 1), id('Kiln Brute')); const n2 = unit(s, 1, cell(4, 0), id('Kiln Brute')); const same = unit(s, 0, cell(2, 2), id('Kiln Brute'));
+    expect([isDisabled(s, s.units[n1]), isDisabled(s, s.units[n2]), isDisabled(s, s.units[same])]).toEqual([true, false, false]);
+    s = board(); unit(s, 0, cell(1, 2), spider, { r: 'under' }); const above = unit(s, 1, cell(1, 2), id('Kiln Brute'));
+    expect(isDisabled(s, s.units[above])).toBe(true);
+  });
+  it('abilities and reactions: Ignis Rex pays with a fire card, Kappas with a water site once a turn, Lilith takes a minion, the Monks end the turn, the Queen keeps pace, Sturmgeist pounces', async () => {
+    const rex = await read('Minion', 'Test Rex', 'Airborne, Immune to fire damage\n\nOnce on your turn, discard a fire card → Deal 3 damage to units at target adjacent location.', { attack: 5, defense: 5, keywords: ['Airborne'] });
+    const kappa = await read('Minion', 'Test Kappas', 'Discard a water site → Untap Test Kappas. Use only once per turn.', { attack: 3, defense: 3 });
+    const lil = await read('Minion', 'Test Lilith', "At the end of your turn, reveal opponent’s top spell. If it’s a minion, summon it here. Otherwise, put it at the bottom of the deck.", { attack: 3, defense: 3 });
+    const monks = await read('Minion', 'Test Monks', 'Deathrite → Proceed to the end phase.', { attack: 1, defense: 1, keywords: ['Deathrite'] });
+    const queen = await read('Minion', 'Test Queen', 'After an opponent draws a card, if they have more cards than you, you may draw a card.', { attack: 2, defense: 2 });
+    const sturm = await read('Minion', 'Test Sturm', 'Airborne\n\nWhenever an enemy casts magic, Test Sturm steps closer then strikes it if adjacent.', { attack: 3, defense: 3, keywords: ['Airborne'] });
+    let s = board(); const r = unit(s, 0, cell(2, 2), rex); const foe = unit(s, 1, cell(2, 1), id('Ember Runner')); const fire = give(s, 0, id('Kiln Brute'));
+    const idx = cards[rex].effects.findIndex((e) => e.on === 'activated');
+    let g = apply(s, { t: 'ability', src: { unit: r }, fx: idx, choices: (() => { const a: Choice[] = []; a[cards[rex].effects.findIndex((e) => e.op === 'discard')] = { card: fire }; a[cards[rex].effects.findIndex((e) => e.op === 'damage')] = { cell: cell(2, 1) }; return a; })() });
+    expect(g.units[foe]).toBeUndefined(); expect(g.players[0].hand).not.toContain(fire);
+    s = board(); const k = unit(s, 0, cell(2, 2), kappa, { tapped: true }); const pond = give(s, 0, id('Mill Pond')); give(s, 0, id('Mill Pond'));
+    g = apply(s, { t: 'ability', src: { unit: k }, fx: cards[kappa].effects.findIndex((e) => e.on === 'activated'), choices: [{ card: pond }] });
+    expect(g.units[k].tapped).toBe(false); g.units[k].tapped = true;
+    expect(check(g, { t: 'ability', src: { unit: k }, fx: cards[kappa].effects.findIndex((e) => e.on === 'activated') }).ok).toBe(false);
+    s = board(); unit(s, 0, cell(2, 2), lil); s.inst['1top'] = id('Kiln Brute'); s.players[1].spellbook.unshift('1top');
+    g = apply(s, { t: 'endTurn' }); expect(Object.values(g.units).find((u) => u.inst === '1top')).toMatchObject({ owner: 0, c: cell(2, 2) });
+    s = board(); const mk = unit(s, 0, cell(2, 2), monks); g = apply(s, { t: 'manual', op: 'destroy', unit: mk }); expect(g.active).toBe(1);
+    s = board(); unit(s, 0, cell(2, 2), queen); const n0 = s.players[0].hand.length; s.players[1].hand.push(...s.players[1].spellbook.splice(0, 9));
+    g = apply(s, { t: 'endTurn' }); if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' });
+    expect(g.players[0].hand.length).toBe(n0 + 1);
+    s = board(); const st = unit(s, 1, cell(2, 1), sturm); site(s, 0, cell(1, 3), 'Stone Terrace');
+    g = apply(s, { t: 'cast', inst: give(s, 0, id('Mend')) });
+    expect(g.units[st].c).toBe(cell(2, 2)); expect(g.players[0].life).toBe(Math.min(20, s.players[0].life + 3) - 3);
+  });
+});
+
