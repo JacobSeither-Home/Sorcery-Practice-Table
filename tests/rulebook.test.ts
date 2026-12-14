@@ -2648,3 +2648,16 @@ describe('Magic, 2026-12-14 second batch', () => {
     g = apply(s, { t: 'cast', inst: k }); expect(g.perms.filter((m) => cards[g.inst[m.inst]].name === 'Old Lantern' && m.carrier === g.players[0].avatar).length).toBe(2);
   });
 });
+
+describe('Avatars, 2026-12-14 second batch', () => {
+  it('the Interrogator: the struck Avatar\'s player pays life or the Interrogator draws', async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const txt = 'Tap → Play or draw a site.\n\nWhenever an ally strikes an enemy Avatar, draw a spell unless they pay 3 life.';
+    const inq = T('Test Interrogator', 'Avatar', { rules: txt, life: 20, attack: 1, defense: 1, effects: effectsFromText('Avatar', txt, 'Test Interrogator') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); s.inst[s.units[s.players[0].avatar].inst] = inq; const foe = s.players[1].avatar;
+    const hitter = unit(s, 0, cell(2, 0), id('Kiln Brute'), { enteredTurn: 0 }); const i = cards[inq].effects.findIndex((e) => e.op === 'ransom');
+    let g = apply(s, { t: 'move', unit: hitter, path: [], attack: { unit: foe } }); while (g.pending) g = apply(g, { t: 'respond', units: [] });
+    expect(g.queue?.[0]?.by).toBe(1); const life = g.players[1].life; const hand = g.players[0].hand.length;
+    const pay = apply(g, { t: 'trigger', choices: (() => { const a: Choice[] = []; a[i] = { alt: 0 }; return a; })() }); expect(pay.players[1].life).toBe(life - 3); expect(pay.players[0].hand.length).toBe(hand);
+    const no = apply(g, { t: 'trigger', choices: (() => { const a: Choice[] = []; a[i] = { alt: 1 }; return a; })() }); expect(no.players[1].life).toBe(life); expect(no.players[0].hand.length).toBe(hand + 1);
+  });
+});

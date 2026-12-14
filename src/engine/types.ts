@@ -21,6 +21,8 @@ export type Trigger = 'cast' | 'genesis' | 'deathrite' | 'tap' | 'activated' | '
   | 'dies' | 'damaged' | 'attacks' | 'enters' | 'kills' | 'casts'
   /** a minion comes into the realm (cast or summoned): "Whenever you summon a Spirit here" */
   | 'summons'
+  /** never fires by itself: the engine queues it for the other player to answer (Interrogator) */
+  | 'asked'
   /** a "Lasts N of your turns" card runs out: "When the star falls, …" */
   | 'expires'
   /** the unit (or the bearer) ends a move: "Whenever the flame stops at a new site" */
@@ -125,7 +127,7 @@ export type Op =
   /** artifacts, 2026-12-14 */
   | 'siteToll' | 'privateDraw' | 'ram' | 'sentinel' | 'levelUp' | 'goblet' | 'cage'
   | 'link' | 'harvest' | 'urge' | 'tempt' | 'joust' | 'shatter' | 'backstab' | 'slideUnit' | 'pact' | 'legacy' | 'replicate' | 'scorch' | 'feast' | 'banName' | 'band' | 'blasphemy' | 'knight' | 'accuse'
-  | 'sphinx' | 'floodAll' | 'freezeHere' | 'locusts' | 'voidSite' | 'resummon' | 'harpoon' | 'surfaceAt' | 'throwAlly' | 'companion' | 'shuffleSelf' | 'linger' | 'ward2' | 'horror' | 'angler' | 'xera' | 'dragIn' | 'reap' | 'nameSpell' | 'tie' | 'settle'
+  | 'ransom' | 'sphinx' | 'floodAll' | 'freezeHere' | 'locusts' | 'voidSite' | 'resummon' | 'harpoon' | 'surfaceAt' | 'throwAlly' | 'companion' | 'shuffleSelf' | 'linger' | 'ward2' | 'horror' | 'angler' | 'xera' | 'dragIn' | 'reap' | 'nameSpell' | 'tie' | 'settle'
   /** avatars, 2026-12-14 */
   | 'goThere' | 'fly' | 'pathfind'
   /** magic, 2026-12-14: see the resolve cases */

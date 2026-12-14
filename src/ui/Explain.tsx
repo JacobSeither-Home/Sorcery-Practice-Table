@@ -19,6 +19,7 @@ const WHEN: Record<Trigger, string> = {
   enters: 'Reaction: happens on its own whenever a unit it watches enters its location.',
   kills: 'Reaction: happens on its own whenever this kills a unit (the unit that struck or dealt the damage gets the kill).',
   casts: 'Reaction: happens on its own whenever the spellcaster it watches casts a spell.',
+  asked: 'Asks the other player to choose; it waits for their answer.',
   expires: "Happens on its own when the card's turns run out.",
   summons: 'Reaction: happens on its own whenever a minion it watches for comes into the realm.',
   stops: 'Reaction: happens on its own when it, or the unit carrying it, ends a move.',
