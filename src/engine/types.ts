@@ -127,7 +127,7 @@ export type Op =
   /** artifacts, 2026-12-14 */
   | 'siteToll' | 'privateDraw' | 'ram' | 'sentinel' | 'levelUp' | 'goblet' | 'cage'
   | 'link' | 'harvest' | 'urge' | 'tempt' | 'joust' | 'shatter' | 'backstab' | 'slideUnit' | 'pact' | 'legacy' | 'replicate' | 'scorch' | 'feast' | 'banName' | 'band' | 'blasphemy' | 'knight' | 'accuse'
-  | 'treasure' | 'ransom' | 'sphinx' | 'floodAll' | 'freezeHere' | 'locusts' | 'voidSite' | 'resummon' | 'harpoon' | 'surfaceAt' | 'throwAlly' | 'companion' | 'shuffleSelf' | 'linger' | 'ward2' | 'horror' | 'angler' | 'xera' | 'dragIn' | 'reap' | 'nameSpell' | 'tie' | 'settle'
+  | 'hurl' | 'steal' | 'swapTwo' | 'treasure' | 'ransom' | 'sphinx' | 'floodAll' | 'freezeHere' | 'locusts' | 'voidSite' | 'resummon' | 'harpoon' | 'surfaceAt' | 'throwAlly' | 'companion' | 'shuffleSelf' | 'linger' | 'ward2' | 'horror' | 'angler' | 'xera' | 'dragIn' | 'reap' | 'nameSpell' | 'tie' | 'settle'
   /** avatars, 2026-12-14 */
   | 'goThere' | 'fly' | 'pathfind'
   /** magic, 2026-12-14: see the resolve cases */

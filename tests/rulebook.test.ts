@@ -2682,3 +2682,25 @@ describe('Pick Up and Drop (rulebook p21, p25)', () => {
     expect(check(s, { t: 'pickup', unit: plain, perms: ['c'] }).ok).toBe(false); g = apply(s, { t: 'pickup', unit: bird, perms: ['c'] }); expect(g.perms[0].carrier).toBe(bird); expect(g.perms[0].owner).toBe(0);
   });
 });
+
+describe('Minions, 2026-12-14 third batch', () => {
+  it('an artifact thrown, one stolen, one snatched from afar, and two sites swapped', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const mk = (name: string, txt: string, extra: Partial<CardDef> = {}) => T(name, 'Minion', { rules: txt, attack: 2, defense: 2, effects: effectsFromText('Minion', txt, name), ...extra });
+    const ch = (i: number, c: Choice) => { const a: Choice[] = []; a[i] = c; return a; }; const ix = (card: string, op: string) => cards[card].effects.findIndex((e) => e.op === op);
+    const put = (s: GameState, pid: string, card: string, c: number, carrier?: string) => { s.inst['0' + pid] = card; s.perms.push({ id: pid, inst: '0' + pid, owner: 0, c, kind: 'artifact', ...(carrier ? { carrier } : {}) }); };
+    const assassin = mk('Test Assassin', 'Stealth\n\nTap → Test Assassin throws an artifact he carries at target adjacent unit. It takes damage equal to the artifact\'s mana cost.'); const thief = mk('Test Thief', 'Stealth\n\nTap → Steal an artifact out of the hands of another target unit here, and stay Stealthed.');
+    const greed = mk('Test Greed', 'Can\'t drop artifacts.\n\nAt the end of your turn, Test Greed snatches an artifact from elsewhere into his hands.'); const mover = mk('Test Mover', 'Spellcaster\n\nOnce on your turn, you may swap two nearby empty sites.');
+    const heavy = T('Test Anvil', 'Artifact', { cost: 3 });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); const a = unit(s, 0, cell(2, 3), assassin, { enteredTurn: 0 }); const e = unit(s, 1, cell(2, 2), T('Test Ox', 'Minion', { attack: 1, defense: 9 })); put(s, 'anv', heavy, cell(2, 3), a);
+    let g = apply(s, { t: 'ability', src: { unit: a }, fx: ix(assassin, 'hurl'), choices: ch(ix(assassin, 'hurl'), { target: e }) }); expect(g.units[e].damage).toBe(3); expect(g.perms[0].carrier).toBeUndefined(); expect(g.perms[0].c).toBe(cell(2, 2));
+    s = start(0); site(s, 0, cell(2, 3)); const t = unit(s, 0, cell(2, 3), thief, { enteredTurn: 0 }); const mark = unit(s, 1, cell(2, 3), id('Kiln Brute')); put(s, 'loot', heavy, cell(2, 3), mark);
+    g = apply(s, { t: 'ability', src: { unit: t }, fx: ix(thief, 'steal'), choices: ch(ix(thief, 'steal'), { target: mark }) }); expect(g.perms[0].carrier).toBe(t); expect(g.units[t].stealthLost).toBe(false);
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); const lord = unit(s, 0, cell(2, 3), greed); put(s, 'far', heavy, cell(2, 0));
+    g = apply(s, { t: 'endTurn' }); expect(g.queue?.length).toBe(1); g = apply(g, { t: 'trigger', choices: ch(ix(greed, 'snatch'), { perm: 'far' }) }); expect(g.perms[0].carrier).toBe(lord);
+    g.active = 0; g.phase = 'main'; expect(check(g, { t: 'drop', unit: lord, perms: ['far'] }).ok).toBe(false);
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); site(s, 0, cell(3, 3), 'Mill Pond'); const mv = unit(s, 0, cell(2, 3), mover, { enteredTurn: 0 }); const left = s.sites[cell(1, 3)]!.inst;
+    g = apply(s, { t: 'ability', src: { unit: mv }, fx: ix(mover, 'swapTwo'), choices: ch(ix(mover, 'swapTwo'), { cells: [cell(1, 3), cell(3, 3)] }) }); expect(g.sites[cell(3, 3)]!.inst).toBe(left);
+    expect(check(s, { t: 'ability', src: { unit: mv }, fx: ix(mover, 'swapTwo'), choices: ch(ix(mover, 'swapTwo'), { cells: [cell(1, 3), cell(2, 3)] }) }).ok).toBe(true); // an occupied site: the ability resolves and swaps nothing
+  });
+});
