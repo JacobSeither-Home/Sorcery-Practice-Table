@@ -29,7 +29,7 @@ export type Trigger = 'cast' | 'genesis' | 'deathrite' | 'tap' | 'activated' | '
   | 'trap';
 export const TRIGGERS: Trigger[] = ['cast', 'genesis', 'deathrite', 'tap', 'activated', 'startTurn', 'endTurn', 'static', 'dies', 'damaged', 'attacks', 'enters', 'kills', 'casts', 'stops', 'trap'];
 /** Which events a reaction listens to, relative to the card that has it. */
-export interface EventFilter { self?: boolean; side?: 'enemy' | 'ally'; minion?: boolean; range?: 'here' | 'nearby'; sub?: string[]; other?: boolean; /** units without this keyword ("a non-Airborne minion") */ notKw?: string; /** casts: only magic */ magic?: boolean; /** enters: a corner of the realm it has not entered before */ corner?: boolean; /** enters: a water site in the aura's area */ affectedWater?: boolean; /** stops: at a site this artifact has not stopped at before */ newSite?: boolean; /** enters: only the first unit ever to do so (Dark Alley) */ first?: boolean; /** the event's unit is an Avatar */ avatar?: boolean; /** a Knight, Sir or Dame */ knightly?: boolean; /** kills: the victim was the strongest enemy minion */ strongest?: boolean; /** enters: into the void / a site from the void */ intoVoid?: boolean; fromVoid?: boolean; /** summons: only a minion cast from hand */ cast?: boolean; /** or a minion with one of these names */ names?: string[] }
+export interface EventFilter { self?: boolean; side?: 'enemy' | 'ally'; minion?: boolean; range?: 'here' | 'nearby'; sub?: string[]; other?: boolean; /** units without this keyword ("a non-Airborne minion") */ notKw?: string; /** casts: only magic */ magic?: boolean; /** enters: a corner of the realm it has not entered before */ corner?: boolean; /** enters: a water site in the aura's area */ affectedWater?: boolean; /** stops: at a site this artifact has not stopped at before */ newSite?: boolean; /** enters: only the first unit ever to do so (Dark Alley) */ first?: boolean; /** the event's unit is an Avatar */ avatar?: boolean; /** a Knight, Sir or Dame */ knightly?: boolean; /** kills: the victim was the strongest enemy minion */ strongest?: boolean; /** enters: a site its controller controls, near this card (Druid) */ nearAlliedSite?: boolean; /** enters: into the void / a site from the void */ intoVoid?: boolean; fromVoid?: boolean; /** summons: only a minion cast from hand */ cast?: boolean; /** or a minion with one of these names */ names?: string[] }
 export type Op =
   /** an aura moves one step: to a neighbouring joint, chosen by its controller (Choice.cell = the new top-left square) */
   | 'moveAura'
@@ -122,6 +122,8 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** avatars, 2026-12-14 */
+  | 'goThere' | 'fly' | 'pathfind'
   /** magic, 2026-12-14: see the resolve cases */
   | 'armageddon' | 'duel' | 'triggerDeathrite' | 'halveLife' | 'freeSite' | 'searing' | 'rubbleMany' | 'snatch' | 'bouncePerms' | 'windblast' | 'shieldWall' | 'powerwish' | 'infiltrate' | 'wardSite' | 'doom'
   /** sites, 2026-12-14: see the resolve cases */
@@ -777,7 +779,7 @@ export interface DeckMeta { author?: string; format?: string; updated?: string; 
 
 /** A condition on an ability ("while …", "if …", "unless …", "during …"), measured from the card that has it. */
 export interface Cond {
-  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery' | 'died' | 'bearerPower' | 'bearerKilled' | 'allElements' | 'bearerRarity' | 'attackedThisTurn' | 'castThisTurn' | 'carrying' | 'royaltyNearby' | 'furthestForward' | 'enemyAvatarNearby' | 'nearbyAngelOrWard' | 'deadMinions' | 'refOnEnemySite';
+  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery' | 'died' | 'bearerPower' | 'bearerKilled' | 'allElements' | 'bearerRarity' | 'attackedThisTurn' | 'castThisTurn' | 'carrying' | 'royaltyNearby' | 'furthestForward' | 'enemyAvatarNearby' | 'nearbyAngelOrWard' | 'deadMinions' | 'refOnEnemySite' | 'onElSite';
   /** both must hold */
   and?: Cond;
   /** castThisTurn: a spell without this element */

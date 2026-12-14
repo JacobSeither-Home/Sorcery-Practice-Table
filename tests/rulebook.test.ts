@@ -2340,3 +2340,47 @@ describe('Magic, 2026-12-14 batch', () => {
   });
 });
 
+describe('Avatars, 2026-12-14 batch', () => {
+  const read = async (name: string, txt: string) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Avatar', { rules: txt, life: 20, attack: 1, defense: 1, effects: effectsFromText('Avatar', txt, name) }); };
+  const as = (s: GameState, av: string) => { s.inst[s.units[s.players[0].avatar].inst] = av; return s.players[0].avatar; };
+
+  it('opening hands the Avatar changes: four spells, no sites, two and two, seven from one deck', async () => {
+    const sling = await read('Test Slinger', 'Start the game with 4 spells in hand.\n\nTap → Play or draw a site.');
+    const path = await read('Test Pathfinder', 'Your atlas can’t contain duplicates. Draw no sites during setup.\n\nTap → If able, play the topmost site of your atlas to an adjacent location and move there.');
+    const dup = await read('Test Duplicator', 'Your spellbook and atlas can only contain matching pairs of Uniques and you start with only two spells and two sites in hand.\n\nTap → Play or draw a site.');
+    const mag = await read('Test Magician', 'You have no atlas, but your spellbook may contain sites, and you start with seven cards.\n\nTap → Play a site.');
+    const hand = (av: string) => { const g = createGame(cards, [{ ...PRACTICE_DECKS[0], avatar: av }, PRACTICE_DECKS[1]], 7, 0); const h = g.players[0].hand.map((i) => cards[g.inst[i]].type === 'Site'); return [h.filter((x) => !x).length, h.filter((x) => x).length, g.players[0].atlas.length]; };
+    expect(hand(sling).slice(0, 2)).toEqual([4, 3]); expect(hand(path).slice(0, 2)).toEqual([0 + 3, 0]); expect(hand(dup).slice(0, 2)).toEqual([2, 2]);
+    const m = hand(mag); expect(m[0] + m[1]).toBe(7); expect(m[2]).toBe(0);
+    // the Pathfinder's own ability
+    let s = start(0); site(s, 0, cell(2, 3)); const av = as(s, path); const top = s.players[0].atlas[0];
+    const i = cards[path].effects.findIndex((e) => e.op === 'pathfind');
+    s = apply(s, { t: 'ability', src: { unit: av }, fx: i, choices: (() => { const a: Choice[] = []; a[i] = { cell: cell(2, 2) }; return a; })() });
+    expect(s.sites[cell(2, 2)]?.inst).toBe(top); expect(s.units[av].c).toBe(cell(2, 2)); expect(s.units[av].tapped).toBe(true);
+  });
+  it('the Witch curses three ways; the Druid\'s sites bite; the Corruptor renames; the Seer looks; an Avatar of Air lifts', async () => {
+    const { costOf, power, unitCard, isEvil } = await import('../src/engine/rules');
+    const witch = await read('Test Witch', 'Tap → Play or draw a site.\n\nTap → Curse target Avatar, choose one: Their spells cost (1) more to cast on their next turn, they lose 2 life, or they have -3 power until your next turn.');
+    const druid = await read('Test Druid', 'Tap → Play or draw a site.\n\nNearby allied sites have "Whenever an enemy enters here, it takes 1 damage."');
+    const corr = await read('Test Corruptor', 'Tap → Play or draw a site.\n\nYour Beasts are Monsters, your Mortals are Undead, and your Angels are Demons.');
+    const seer = await read('Test Seer', 'Tap → Play or draw a site.\n\nAt the start of your turn, look at your topmost site or spell. You may put it on the bottom of its deck.');
+    const air = await read('Test Air', 'Tap → Play or draw a site.\n\nOnce on your turn, if you occupy an Air site, you may fly a unit atop it to a nearby site.');
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0), 'Mill Pond'); const av = as(s, witch); const foe = s.players[1].avatar; const fx = cards[witch].effects; const first = fx.findIndex((e) => e.op === 'costMod');
+    const curse = (opt: number) => { const a: Choice[] = []; a[first] = { alt: opt, target: foe }; a[first + 1] = { target: foe }; a[first + 2] = { target: foe }; return apply(s, { t: 'ability', src: { unit: av }, fx: first, choices: a }); };
+    let g = curse(1); expect(g.players[1].life).toBe(s.players[1].life - 2);
+    g = curse(2); expect(power(g, g.units[foe])).toBe(Math.max(0, power(s, s.units[foe]) - 3));
+    g = curse(0); g = apply(g, { t: 'endTurn' }); if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' }); expect(costOf(g, 1, cards[id('Venom Eel')], cell(2, 0))).toBe(4);
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1), 'Mill Pond'); as(s, druid); const e = unit(s, 1, cell(2, 1), id('Kiln Brute')); s.active = 1;
+    g = apply(s, { t: 'move', unit: e, path: [{ c: cell(2, 2), r: 'surface' }] }); while (g.pending) g = apply(g, { t: 'respond', units: [] }); expect(g.units[e].damage).toBe(1);
+    s = start(0); site(s, 0, cell(2, 3)); as(s, corr); const fox = unit(s, 0, cell(2, 3), T('Test Fox', 'Minion', { attack: 1, defense: 1, subtypes: ['Beast'] })); const theirs = unit(s, 1, cell(2, 3), T('Test Wolf', 'Minion', { attack: 1, defense: 1, subtypes: ['Beast'] }));
+    expect(unitCard(s, s.units[fox]).subtypes).toEqual(['Beast', 'Monster']); expect(isEvil(s, s.units[fox])).toBe(true); expect(isEvil(s, s.units[theirs])).toBe(false);
+    s = start(1); site(s, 0, cell(2, 3)); as(s, seer); const top = s.players[0].atlas[0];
+    g = apply(s, { t: 'endTurn' }); expect(g.queue?.length).toBe(1); g = apply(g, { t: 'trigger', choices: (() => { const a: Choice[] = []; a[cards[seer].effects.findIndex((x) => x.op === 'scry')] = { deck: 'atlas', bottom: true }; return a; })() });
+    expect(g.players[0].atlas[g.players[0].atlas.length - 1]).toBe(top);
+    s = start(0); site(s, 0, cell(2, 3), 'Gale Ridge'); site(s, 0, cell(2, 2)); const aav = as(s, air); const rider = unit(s, 0, cell(2, 3), id('Kiln Brute')); const fi = cards[air].effects.findIndex((x) => x.op === 'fly');
+    g = apply(s, { t: 'ability', src: { unit: aav }, fx: fi, choices: (() => { const a: Choice[] = []; a[fi] = { target: rider, cell: cell(2, 2) }; return a; })() }); expect(g.units[rider].c).toBe(cell(2, 2));
+    s.sites[cell(2, 3)] = null; site(s, 0, cell(2, 3));                                                    // a fire site instead
+    expect(check(s, { t: 'ability', src: { unit: aav }, fx: fi, choices: (() => { const a: Choice[] = []; a[fi] = { target: rider, cell: cell(2, 2) }; return a; })() }).ok).toBe(true); // the condition is checked as it resolves
+  });
+});
+

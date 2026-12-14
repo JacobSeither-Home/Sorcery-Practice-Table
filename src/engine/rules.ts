@@ -37,7 +37,7 @@ export function unitCard(s: GameState, u: Unit): CardDef {
   if (silenced(s, u)) { let b = blankCache.get(d); if (!b) { b = { ...d, keywords: [], effects: [], rules: '', ranged: 0, movement: 0 } as CardDef; blankCache.set(d, b); } out = b; }
   if (d.effects.length && d.effects.some((e) => e.keyword === 'Has all elements and types') && out === d) { let m = beastCache.get(d); if (!m) { m = new Map(); beastCache.set(d, m); } let b = m.get('*all'); if (!b) { b = { ...d, thresholds: { air: Math.max(1, d.thresholds.air), earth: Math.max(1, d.thresholds.earth), fire: Math.max(1, d.thresholds.fire), water: Math.max(1, d.thresholds.water) }, subtypes: ['Angel', 'Beast', 'Demon', 'Dragon', 'Dwarf', 'Faerie', 'Giant', 'Gnome', 'Goblin', 'Merfolk', 'Monster', 'Mortal', 'Ogre', 'Spirit', 'Sphinx', 'Troll', 'Undead', 'Knight'] }; m.set('*all', b); } out = b; }
   const kind = becomes(s, u);
-  if (kind?.startsWith('+')) { const add = kind.slice(1); if (!out.subtypes.includes(add)) { let m = beastCache.get(out); if (!m) { m = new Map(); beastCache.set(out, m); } let b = m.get(kind); if (!b) { b = { ...out, subtypes: [...out.subtypes, add] }; m.set(kind, b); } out = b; } }
+  if (kind?.startsWith('+')) { const adds = kind.slice(1).split('+').filter((x) => !out.subtypes.includes(x)); if (adds.length) { let m = beastCache.get(out); if (!m) { m = new Map(); beastCache.set(out, m); } let b = m.get(kind); if (!b) { b = { ...out, subtypes: [...out.subtypes, ...adds] }; m.set(kind, b); } out = b; } }
   else if (kind) { let m = beastCache.get(out); if (!m) { m = new Map(); beastCache.set(out, m); } let b = m.get(kind); if (!b) { b = { ...out, subtypes: [kind] }; m.set(kind, b); } out = b; }
   return out;
 }
@@ -66,7 +66,7 @@ export function silenced(s: GameState, u: Unit): boolean {
 function becomes(s: GameState, u: Unit): string | null {
   const m = u.mods?.find((x) => x.kw?.startsWith('Becomes ')); if (m) return m.kw!.slice(8);
   if (silenceDepth > 0 || !silencers(s) || u.avatar) return null;
-  silenceDepth++; try { const ks = bonus(s, u).kws; const k = ks.find((x) => x.startsWith('Becomes ')); const also = ks.find((x) => x.startsWith('Also ')); return k ? k.slice(8) : also ? '+' + also.slice(5) : null; } finally { silenceDepth--; }
+  silenceDepth++; try { const ks = bonus(s, u).kws; const k = ks.find((x) => x.startsWith('Becomes ')); const also = [...new Set(ks.filter((x) => x.startsWith('Also ')).map((x) => x.slice(5)))]; return k ? k.slice(8) : also.length ? '+' + also.join('+') : null; } finally { silenceDepth--; }
 }
 export function orthAdjacent(c: number): number[] {
   const [x, y] = xy(c);
@@ -217,6 +217,7 @@ export function condHolds(s: GameState, w: Effect['when'], p: PlayerId, at: Loc 
     case 'allElements': r = !!me && ELEMENTS.every((el) => cardOf(s, me.inst).thresholds[el] > 0); break;
     case 'nearbyAngelOrWard': r = !!at && (Object.values(s.units).some((u) => u.owner === p && nearby(at.c).includes(u.c) && (u.ward || cardOf(s, u.inst).subtypes.includes('Angel'))) || nearby(at.c).some((c0) => s.sites[c0]?.owner === p && !!s.sites[c0]?.ward)); break;
     case 'refOnEnemySite': r = true; break;
+    case 'onElSite': { const st = at ? s.sites[at.c] : null; r = !!st?.inst && cardOf(s, st.inst).thresholds[w.sub as Element] > 0; break; }
     case 'deadMinions': r = false; break;
     case 'enemyAvatarNearby': { const ea = s.units[s.players[other(p)].avatar]; r = !!at && !!ea && nearby(at.c).includes(ea.c); break; }
     case 'royaltyNearby': r = !!at && Object.values(s.units).some((u) => u.id !== self && !u.avatar && nearby(at.c).includes(u.c) && (/\b(?:king|queen|prince|princess)\b/i.test(cardOf(s, u.inst).name) || cardOf(s, u.inst).subtypes.includes('Royalty'))); break;
@@ -630,7 +631,12 @@ export function createGame(cards: Record<string, CardDef>, decks: [DeckList, Dec
       spellbook: shuffle(s, mk(d.spellbook, 's')), atlas: shuffle(s, mk(d.atlas, 'a')), hand: [], cemetery: [], avatar: unitId, mulliganDone: false,
       ...(d.collection?.length ? { collection: mk(d.collection, 'k') } : {}),
     };
-    pl.hand.push(...pl.atlas.splice(0, 3), ...pl.spellbook.splice(0, 3));
+    { const txt = cards[d.avatar]?.rules ?? ''; let nA = 3, nS = 3; let w: RegExpMatchArray | null; // opening hands the Avatar's own text changes
+      if ((w = txt.match(/start the game with (\d+) spells in hand/i))) nS = +w[1];
+      if (/draw no sites during setup/i.test(txt)) nA = 0;
+      if (/start with only two spells and two sites in hand/i.test(txt)) { nA = 2; nS = 2; }
+      if (/you have no atlas, but your spellbook may contain sites, and you start with seven cards/i.test(txt)) { pl.spellbook = shuffle(s, [...pl.spellbook, ...pl.atlas]); pl.atlas = []; nA = 0; nS = 7; }
+      pl.hand.push(...pl.atlas.splice(0, nA), ...pl.spellbook.splice(0, nS)); }
     // Harbinger: "On setup, determine three random squares." (the card's own text; the Codex has no entry for it yet)
     if (/on setup, determine three random squares/i.test(cards[d.avatar]?.rules ?? '')) { const sq: number[] = []; while (sq.length < 3) { const c = Math.floor(rand(s) * CELLS); if (!sq.includes(c)) sq.push(c); } pl.portals = sq; }
     s.players[p] = pl;
@@ -960,6 +966,7 @@ export function cellsFor(s: GameState, d: CardDef, i: number, origins0: Loc[], p
     // chosen as it is cast (a Genesis): the steps the card itself could take from where it arrives
     return o ? (d.keywords.includes('Airborne') ? nearby(o.c) : orthAdjacent(o.c)).filter((c0) => c0 !== o.c && (!!s.sites[c0] || d.keywords.includes('Voidwalk'))) : []; }
   if (e.op === 'regenesis') return origins0[0] ? nearby(origins0[0].c).filter((c0) => { const st = s.sites[c0]; return !!st?.inst && (!e.sub?.length || e.sub.some((x) => cardOf(s, st.inst!).subtypes.some((y) => y.toLowerCase() === x.toLowerCase()))); }) : [];
+  if (e.op === 'pathfind') { const av = p !== undefined ? s.units[s.players[p].avatar] : undefined; return av ? orthAdjacent(av.c).filter((c0) => (!s.sites[c0] || !s.sites[c0]!.inst) && !siteMark(s, c0, 'No sites here')) : []; }
   if (e.op === 'starfall') return origins0[0] ? auraArea(origins0[0].c, origins0[0].one).filter((c0) => !!s.sites[c0]?.inst) : [];
   // "… near the caster or an allied Dragon" (Incinerate): allied units of that kind count as origins too
   const origins = e.nearAlly && p !== undefined ? [...origins0, ...Object.values(s.units).filter((u) => u.owner === p && unitCard(s, u).subtypes.some((t) => t.toLowerCase() === e.nearAlly!.toLowerCase())).map((u) => ({ c: u.c, r: u.r }))] : origins0;
@@ -1212,6 +1219,7 @@ function evMatches(s: GameState, f: NonNullable<Effect['ev']>, p: PlayerId, at: 
   if (f.side === 'ally' && u.owner !== p) return false;
   if (f.minion && u.avatar) return false;
   if (f.cast && !arrivedCast) return false;
+  if (f.nearAlliedSite && !(s.sites[u.c]?.inst && s.sites[u.c]!.owner === p && nearby(at.c).includes(u.c))) return false;
   if (f.intoVoid && s.sites[u.c]) return false;
   if (f.fromVoid && !(s.sites[u.c]?.inst && enteredFromVoid)) return false;
   if (f.strongest) { const dead = subjectNow; const pw = dead ? cardOf(s, dead.inst).attack : -1; if (!dead || dead.avatar || Object.values(s.units).some((x) => !x.avatar && x.owner === dead.owner && power(s, x) > pw)) return false; }
@@ -1470,7 +1478,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         break;
       }
       case 'scry': {
-        const pl = s.players[p]; const deck = e.deck ?? 'spellbook';
+        const pl = s.players[p]; const deck = e.deck ?? c?.deck ?? 'spellbook';
         if (!pl[deck].length) break;
         if (c?.bottom) { pl[deck].push(pl[deck].shift()!); log(s, `${pname(p)} looks at the top of the ${deck} and puts it on the bottom.`, p); }
         else log(s, `${pname(p)} looks at the top of the ${deck} and leaves it there.`, p);
@@ -1796,6 +1804,12 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         if (av && mine.length) { (av.mods ??= []).push({ atk: n * mine.length, def: 0, from: d.name }); log(s, `${d.name}: ${pname(q)} sacrifices ${mine.length} minion${mine.length === 1 ? '' : 's'}; their Avatar permanently gains +${n * mine.length} power.`, p); } } break;
       case 'infiltrate': for (const v of victims) { if (v.avatar || v.owner === p) continue; v.stealthLost = false; (v.mods ??= []).push({ atk: 0, def: 0, kw: 'Stealth', from: d.name }); v.tapped = true; v.ctrl = { was: v.ctrl?.was ?? v.owner, stealth: true }; v.owner = p; log(s, `${d.name}: ${nm(v)} gains Stealth and taps; ${pname(p)} controls it while it has Stealth.`, p); } break;
       case 'doom': for (const v of victims) { const pw = power(s, v); (v.mods ??= []).push({ atk: pw, def: pw, turn: s.turn, from: d.name }, { atk: 0, def: 0, kw: 'Untaps when it kills', turn: s.turn, from: d.name }); v.doomed = s.turn; log(s, `${d.name}: ${nm(v)}'s power is doubled this turn; it untaps when it attacks and kills, and dies at the end of the turn.`, p); } break;
+      case 'goThere': { const me = s.units[self ?? s.players[p].avatar]; if (!me || c2?.cell === undefined || !s.sites[c2.cell]) break; me.c = c2.cell; me.r = 'surface'; log(s, `${nm(me)} teleports there (${d.name}).`, p); react(s, 'enters', me); break; }
+      case 'fly': { const v = victims[0]; const to = c?.cell; if (!v || to === undefined || !loc || !nearby(loc.c).includes(to) || !s.sites[to]?.inst) { log(s, `${d.name}: no unit is flown.`, p); break; } v.c = to; v.r = 'surface'; log(s, `${d.name} flies ${nm(v)} to a nearby site.`, p); react(s, 'enters', v); break; }
+      case 'pathfind': { const pl = s.players[p]; const top = pl.atlas[0]; const at = c2?.cell; const av = s.units[pl.avatar]; if (!top || at === undefined || !av) { log(s, `${d.name}: no site is played.`, p); break; }
+        pl.atlas.shift(); if (isTrap(cardOf(s, top))) { const face = `${p}trapface${s.nextId++}`; s.inst[face] = trapFace(s, cardOf(s, top)); s.sites[at] = { inst: face, owner: p, trap: top }; } else s.sites[at] = { inst: top, owner: p, ...(cardOf(s, top).keywords.includes('Ward') ? { ward: true } : {}) };
+        log(s, `${pname(p)} plays ${s.sites[at]!.trap ? 'a site face down' : cardOf(s, top).name} next to the Avatar and moves there.`, p); sitePlayed(s, at, p); fire(s, s.sites[at]!.inst!, 'genesis', p, { c: at, r: 'surface' }, { site: at });
+        av.c = at; av.r = 'surface'; react(s, 'enters', av); break; }
       case 'costMod': { const k = e.costMod!; const { whose, thisTurn, byBearer, here, ...rest } = k;
         const q = whose === 'you' ? p : whose === 'opponent' ? other(p) : (c?.target && s.units[c.target] ? s.units[c.target].owner : other(p));
         const bearer = src && 'perm' in src ? s.perms.find((m) => m.id === src.perm)?.carrier : self;
