@@ -49,7 +49,7 @@ export const OP_CATEGORY: Record<Effect['op'], Category> = {
   moveSite: 'Movement & position',
   damage: 'Damage', destroy: 'Removal', banish: 'Removal', bounce: 'Removal', heal: 'Life', loseLife: 'Life',
   draw: 'Cards', discard: 'Cards', mana: 'Mana', buff: 'Power boosts', grant: 'Keyword grants', tap: 'Tap / untap', untap: 'Tap / untap', manual: 'Other',
-  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', allyStrikes: 'Combat rules', morph: 'Summons & tokens', revive: 'Life', shuffleIn: 'Removal', burnOut: 'Removal', drainSites: 'Life', purgeDead: 'Removal', unstealth: 'Keyword grants', shiftRealm: 'Sites & threshold', displace: 'Movement & position', silence: 'Sites & threshold', rise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
+  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', takeSite: 'Sites & threshold', allyStrikes: 'Combat rules', morph: 'Summons & tokens', revive: 'Life', shuffleIn: 'Removal', burnOut: 'Removal', drainSites: 'Life', purgeDead: 'Removal', unstealth: 'Keyword grants', shiftRealm: 'Sites & threshold', displace: 'Movement & position', silence: 'Sites & threshold', rise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
 };
 
 /** Guess what an unautomated sentence is about, so the coverage report can group it. */
@@ -537,6 +537,9 @@ export const RULES: Rule[] = [
   { id: 'loses-stealth-moving', label: 'Loses Stealth if it moves', re: /^(?:this )?loses stealth if it moves\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Loses Stealth if it moves', until: 'permanent' }] : null) },
   { id: 'shelter-nearby', label: "Other minions and locations nearby can't be attacked", re: /^other minions and locations nearby can'?t be attacked\.$/i,
     build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'unitsNearby', only: 'minion', other: true, keyword: "Can't be attacked", until: 'permanent' }, { op: 'grant', who: 'self', keyword: 'Shelters nearby sites', until: 'permanent' }] : null) },
+  { id: 'drain-evil', label: 'Players lose N life for each Evil minion they control or in their cemetery', re: /^players lose (\d+) life for each evil minion they control or in their cemetery\.$/i,
+    build: (m, on) => (on !== 'static' ? [{ op: 'drainSites', who: 'allAvatars', n: +m[1], drainBy: 'evil' }] : null) },
+  { id: 'take-site', label: 'Permanently gain control of it (this site)', re: /^permanently gain control of (?:it|this site)\.$/i, build: (_m, on, type) => (on !== 'static' && type === 'Minion' ? [{ op: 'takeSite', who: 'siteHere' }] : null) },
   { id: 'give-power', label: 'Give … +N power', re: new RegExp(`^give (.+?) ([+\\-−]\\d+) power${UNTIL}\\.$`, 'i'),
     build: (m, on) => { const v = nounPhrase(m[1]); return v && on !== 'static' ? [{ op: 'buff', ...v, atk: num(m[2]), def: num(m[2]), until: until(m[3], on) }] : null; } },
   { id: 'grant', label: '… gains / has a keyword', re: new RegExp(`^(.+?) (?:gets?|gains?|has|have) (${KW}(?:(?:, | and |, and )${KW})*)${UNTIL}\\.$`, 'i'),
@@ -618,7 +621,7 @@ export const RULES: Rule[] = [
     build: (m, on, type) => {
       if (on === 'static') return null;
       // "units are Immobile while they occupy nearby sites" → "units nearby are Immobile"
-      const body = cap(m[1].replace(/^(.+?) (are|is) (.+?) while they occupy (nearby sites|this site|here)$/i, (_x, who, verb, what, w) => `${who} ${/nearby/i.test(w) ? 'nearby' : 'here'} ${verb} ${what}`)) + '.';
+      const body = cap(m[1].replace(/^(.+?) (are|is) (.+?) while (?:they occupy|atop) (nearby sites|this site|here)$/i, (_x, who, verb, what, w) => `${who} ${/nearby/i.test(w) ? 'nearby' : 'here'} ${verb} ${what}`)) + '.';
       const r = matchSentence(body, 'static', type, false);
       return r && r.got.every((e) => (e.op === 'grant' || e.op === 'buff') && e.who !== 'target' && e.who !== 'self') ? [{ op: 'ongoing', who: 'controller', fx: r.got }] : null;
     } },
@@ -742,8 +745,8 @@ export const RULES: Rule[] = [
   { id: 'call-sea', label: 'Minions adjacent to target water site step towards it', re: /^minions adjacent to target water site step towards? it\.$/i,
     build: () => [{ op: 'gather', who: 'atTarget', range: 'any', siteKind: 'water', targets: true }] },
   { id: 'call-sea-2', label: 'Then submerge all minions there', re: /^then submerge all minions there\.$/i, build: () => [] }, // part of gather
-  { id: 'den-of-evil', label: 'This turn, the next Evil cast to this site costs (N) less, ignoring threshold', re: /^this turn, the next evil cast to this site costs \((\d+)\) less, ignoring threshold\.$/i,
-    build: (m) => [{ op: 'discountHere', who: 'controller', n: +m[1] }] },
+  { id: 'den-of-evil', label: 'This turn, the next Evil cast to this site costs (N) less, ignoring threshold', re: /^this turn, the next (\w+) cast to this site costs \((\d+)\) less, ignoring threshold\.$/i,
+    build: (m) => { const sb = subOf(m[1]); return sb ? [{ op: 'discountHere', who: 'controller', n: +m[2], ...(sb === 'Evil' ? {} : { sub: [sb] }) }] : null; } },
   { id: 'pull-void', label: "Pull it into a void it's adjacent to", re: /^pull it into a void it'?s adjacent to\.$/i,
     build: () => [{ op: 'teleport', who: 'target', ref: true, dest: 'adjacentVoid', move: 'drag' }] },
   { id: 'transform-from-hand', label: 'Transform an ally … into this from your hand', re: /^transform an ally(?: with (\w+))? into this from your hand\.$/i,
@@ -939,7 +942,7 @@ function matchSentence(sentence: string, on: Trigger, type: CardType, top = true
   // ", if it's a minion": only a minion bearer gets it, an Avatar bearer does not (rulebook p5: Avatars never leave the surface)
   if (/, if it'?s a minion\.$/i.test(sentence)) { const r = matchSentence(sentence.replace(/, if it'?s a minion\.$/i, '.'), on, type, top); return r ? { got: r.got.map((e) => ({ ...e, only: 'minion' as const })), rule: r.rule + '+minion' } : null; }
   // "You may X." / "May X." / "This may X.": X is optional for the player
-  const may = top && sentence.match(/^(?:you |this |it |bearer )?may (.+)$/i);
+  const may = top && sentence.match(/^(?:you |this |it |she |he |they |bearer )?may (.+)$/i);
   if (may) { const r = matchSentence(may[1].replace(/^./, (c) => c.toUpperCase()), on, type, false); if (r) return { got: r.got.map((e) => ({ ...e, optional: true })), rule: 'may+' + r.rule }; }
   for (const r of RULES) {
     const mm = sentence.match(r.re); if (!mm) continue;
@@ -968,6 +971,9 @@ function condOf(t0: string, unless = false, during = false): Cond | null {
   if (during) { if (/^(enemy|opponents?'?s?|your opponent'?s?) turns?$/.test(t)) w = { k: 'enemyTurn' }; else if (/^your turns?$/.test(t)) w = { k: 'yourTurn' }; }
   else if (/^(?:it'?s |this is |in )?(?:in )?your back row$/.test(t)) w = { k: 'backRow' };
   else if (/^you have more life than (?:each|your) opponents?$/.test(t)) w = { k: 'moreLife' };
+  else if (/^you have less life than (?:each|your) opponents?$/.test(t)) w = { k: 'lessLife' };
+  else if (/^you control fewer sites than (?:any|each|your) opponents?$/.test(t)) w = { k: 'fewerSites' };
+  else if (/^no enemy units occupy this site$/.test(t)) w = { k: 'noEnemiesHere' };
   else if (/^(?:this is |it'?s )?warded$/.test(t)) w = { k: 'warded' };
   else if (/^(?:it'?s |this is )?adjacent to an allied ward$/.test(t)) w = { k: 'adjacentWard' };
   else if (/^(?:it'?s |this is )?stealthed$/.test(t)) w = { k: 'stealthed' };
@@ -1039,12 +1045,13 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
     else if ((m = line.match(/^(?:([①-⑳]|\(\d+\)|\d+)\s*,\s*)?Tap\s*→\s*(.+)$/i))) { on = 'tap'; body = m[2]; cost = m[1] ? manaOf(m[1]) : 0; }
     else if ((m = line.match(/^At the (?:start|beginning) of your turn,\s*(.+)$/i))) { on = 'startTurn'; body = m[1].replace(/^./, (c) => c.toUpperCase()); }
     else if ((m = line.match(/^At the end of your turn,\s*(.+)$/i))) { on = 'endTurn'; body = m[1].replace(/^./, (c) => c.toUpperCase()); }
+    else if ((m = line.match(/^Whenever this stops,\s*(.+)$/i))) { on = 'stops'; ev = { self: true }; body = cap(m[1]); }
     else if ((m = line.match(/^After each turn,\s*(.+)$/i))) { on = 'endTurn'; body = cap(m[1]); eachTurn = true; }
     else if ((m = line.match(/^At the (end|start) of each (?:player's )?turn,\s*(.+)$/i))) { on = m[1].toLowerCase() === 'end' ? 'endTurn' : 'startTurn'; body = cap(m[2]); eachTurn = true; }
     else if ((m = line.match(/^(Once (?:on your|per|each) turn,\s*)?([①-⑳]|\(\d+\))\s*→\s*(.+)$/i))) { on = 'activated'; cost = manaOf(m[2]); repeat = !m[1]; body = m[3]; }
     else if ((m = line.match(/^Once (?:on your turn|per turn|each turn),\s*(?:(?:this|its|the)\s+)?(?:bearer|minion|unit|site|artifact|you|this)?\s*may\s+(.+)$/i))) { on = 'activated'; body = m[1].replace(/^./, (c) => c.toUpperCase()); }
     else if ((m = line.match(/^(Dies|Untaps|Gains (\w+)) at the end of your turn\.$/i))) { on = 'endTurn'; body = /^dies/i.test(m[1]) ? 'Kill this.' : /^untaps/i.test(m[1]) ? 'Untap this.' : `This gains ${m[2]}.`; }
-    else if ((m = line.match(/^(?:([①-⑳]|\(\d+\))\s*,\s*)?Sacrifice an? (\w+) token\s*→\s*Summon this from your cemetery there\.$/i))) { on = 'activated'; body = ''; cost = m[1] ? manaOf(m[1]) : 0; rise = cap(m[2].toLowerCase()); }
+    else if ((m = line.match(/^(?:([①-⑳]|\(\d+\))\s*,\s*)?Sacrifice an? (\w+) token\s*→\s*Summon this(?: minion)? from your cemetery (?:there|to that site)\.$/i))) { on = 'activated'; body = ''; cost = m[1] ? manaOf(m[1]) : 0; rise = cap(m[2].toLowerCase()); }
     else if ((m = line.match(/^(?:([①-⑳]|\(\d+\))\s*,\s*)?Banish this from your cemetery\s*→\s*(.+)$/i))) { on = 'activated'; body = m[2]; cost = m[1] ? manaOf(m[1]) : 0; graveBanish = true; repeat = true; }
     else if ((m = line.match(/^Sacrifice(?: this)?\s*→\s*(.+)$/i))) { on = 'activated'; body = m[1]; sac = true; }
     else if ((m = line.match(/^Break Stealth\s*→\s*(.+)$/i))) { on = 'activated'; body = m[1]; breakSt = true; }

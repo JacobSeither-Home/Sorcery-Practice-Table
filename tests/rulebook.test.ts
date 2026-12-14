@@ -1367,4 +1367,26 @@ describe('Pool batch 2026-12-13', () => {
     s.players[0].mana = 5; const hit = apply(s, { t: 'cast', inst: give(s, 0, id('Firebolt')), choices: [{ target: giant }] });
     expect(hit.units[giant]).toBeUndefined();
   });
+  it('fourth pass: a site taken at end of turn, life for Evil minions, a cheaper Beast here, a random hit where it stops', async () => {
+    const { costOf } = await R();
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); site(s, 1, cell(2, 0), 'Mill Pond');
+    const worm = await read('Minion', 'Test Conqueror', 'At the end of your turn, if no enemy units occupy this site, permanently gain control of it.');
+    unit(s, 0, cell(2, 2), worm);
+    let g = apply(s, { t: 'endTurn' }); while (g.queue?.length) g = apply(g, { t: 'trigger' });
+    expect(g.sites[cell(2, 2)]!.owner).toBe(0);
+    const held = start(0); site(held, 0, cell(2, 3)); site(held, 1, cell(2, 2), 'Mill Pond'); unit(held, 0, cell(2, 2), worm); unit(held, 1, cell(2, 2), id('Kiln Brute'));
+    let h = apply(held, { t: 'endTurn' }); while (h.queue?.length) h = apply(h, { t: 'trigger' });
+    expect(h.sites[cell(2, 2)]!.owner).toBe(1);
+    const sam = await read('Minion', 'Test Samael', 'Genesis → Players lose 1 life for each Evil minion they control or in their cemetery.', { cost: 0 });
+    const undead = T('Test Zombie', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] });
+    unit(s, 1, cell(2, 0), undead); s.inst['1z'] = undead; s.players[1].cemetery.push('1z'); s.inst['0z'] = undead; s.players[0].cemetery.push('0z');
+    const [l0, l1] = [s.players[0].life, s.players[1].life];
+    const a = apply(s, { t: 'cast', inst: give(s, 0, sam), c: cell(2, 3) });
+    expect([a.players[0].life, a.players[1].life]).toEqual([l0 - 1, l1 - 2]);
+    const pond = await read('Site', 'Test Pond', 'Genesis → This turn, the next Beast cast to this site costs (1) less, ignoring threshold.');
+    const beast = cards[T('Test Beast', 'Minion', { cost: 3, subtypes: ['Beast'], thresholds: { air: 2, earth: 0, fire: 0, water: 0 } })];
+    s.units[s.players[0].avatar].tapped = false;
+    let pd = apply(s, { t: 'playSite', inst: give(s, 0, pond), c: cell(3, 3) }); while (pd.queue?.length) pd = apply(pd, { t: 'trigger' });
+    expect([costOf(pd, 0, beast, cell(3, 3)), costOf(pd, 0, beast, cell(2, 3)), costOf(pd, 0, cards[id('Kiln Brute')], cell(3, 3))]).toEqual([2, 3, 3]);
+  });
 });

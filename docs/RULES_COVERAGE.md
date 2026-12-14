@@ -104,6 +104,38 @@ the catalog was written, and 51 are still open.
   source), and oversized units (Mountain Giant, Jormungand, Yog-Sothoth: the Codex "Oversized Units" entry was not readable from the
   workspace, and the engine keeps one square per unit).
 
+### Pool batches, late 2026-12-13 (tests: "Pool batch 2026-12-13" in `tests/rulebook.test.ts`)
+
+Worked from the unread sentences in `public.card_catalog`, picking wordings the engine could carry out with small additions. About 75
+more cards read in full (42 + 24 + 9 in three passes), on top of the 20 precon cards above. The catalog's own counts stay stale until
+the next Card Sync; the whole pool was not re-measured.
+
+- **Sites that provide nothing for a while**: "Only provides mana and threshold while in your back row" (5 sites), "…unless completely
+  empty", "…if not adjacent to the void", "This site doesn't provide threshold" (a minion atop it), "Provides no mana".
+- **Sites that change costs**: "<Rarity> minions cost (1) less to cast to this site / nearby sites" (its controller only), "Ordinary
+  minions cost an additional (1) to summon" and "Elite spells cost an additional (1) to cast, and Uniques (2)" (read as applying to
+  every player; no primary source for that), "This turn, the next Beast cast to this site costs (1) less, ignoring threshold".
+- **Strikes that heal** ("…'s strike damage against units heals you", 5 cards): by the damage that got through, strikes only.
+- **Casting places**: any site without enemies, any water site, burrowed under your own land site (and from the cemetery).
+- **Protection words now enforced**: can't be intercepted / immobilized / disabled / modified (on the card itself).
+- **Genesis, Deathrite and magic one-offs**: life lost per nearby site or per Evil minion, mana per enemy-held site, spells per minion in
+  the void or per adjacent copy, all dead minions banished for life, enemies lose Stealth, Stealth given, control of nearby Warded
+  minions, a random artifact destroyed, a Demon / Spirit / aura banished, freeze and damage-then-disable, transform into a Frog or Foot
+  Soldier token, base power 0 until your next turn, Skeletons around a target, back from Death's Door, banish with what it carries,
+  Spirits and auras banished for spells, below-and-above damage, an ally strikes where it stands, a minion shuffled into its owner's
+  spellbook, a site taken at end of turn.
+- **Auras and artifacts**: Abundance (one more mana per affected site, to each site's controller), Summoning Sphere, Year of the Blaze
+  (destroys the affected sites, the minions and artifacts there, and itself), Drums of Doom (damage to nearby minions is lethal),
+  Pile of Skulls.
+- **Card names with letters outside A–Z** (Älvalinne Dryads) are now read as "this"; a card whose name is a keyword (Charge) keeps its
+  text as written.
+- Judgement calls without a primary source: "everything below sites" (Hellfire) is every unit under a site; "Set the base power to 0"
+  takes away the printed power and defence until your next turn without killing an undamaged minion; a minion transformed into a
+  token keeps its controller and damage and loses its Ward and temporary changes.
+- Tried and left: wordings that name the card by part of its name ("Michael takes a step", "Varistus enters"), since replacing single
+  name words could not be checked against the whole pool from here; silenced minions (the engine has site silence only); carrying
+  allies; triggers on a site being played; cards that copy other cards.
+
 ## Enforced by the engine (`src/engine/rules.ts`, tests in `tests/engine.test.ts` and `tests/rulebook.test.ts`)
 
 - 5×4 realm, Avatars start mid back row; 3 sites + 3 spells opening hand; one mulligan of up to 3

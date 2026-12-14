@@ -118,6 +118,8 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** take control of the site this card is at */
+  | 'takeSite'
   /** a chosen ally strikes each enemy at its own location (Spin Attack) */
   | 'allyStrikes'
   /** transform the units into a token (Effect.token); Codex "Transform": the same object, the old card is banished */
@@ -306,6 +308,8 @@ export interface Effect {
   onAllySite?: boolean;
   /** static provide on an aura: each affected site gives its controller this much more mana */
   perAffectedSite?: number;
+  /** drainSites: count Evil minions each player controls or has in the cemetery instead of nearby sites */
+  drainBy?: 'evil';
   /** only warded units */
   wardedOnly?: boolean;
   /** summon: the tokens enter submerged */
@@ -494,7 +498,7 @@ export interface PlayerState {
   /** Harbinger: the three random squares chosen at setup, and the turn their once-per-turn cast was used */
   portals?: number[]; portalTurn?: number;
   /** Den of Evil: the next Evil cast to this site this turn costs less and ignores threshold */
-  discount?: { turn: number; c: number; n: number };
+  discount?: { turn: number; c: number; n: number; /** which minions: Evil (default) or this subtype */ sub?: string };
   /** the element total of the cards banished for the last ability's cost */
   banished?: number;
   /** threshold (and mana already added) from "Provides … this turn" effects, for the turn given */
@@ -628,7 +632,7 @@ export interface DeckMeta { author?: string; format?: string; updated?: string; 
 
 /** A condition on an ability ("while …", "if …", "unless …", "during …"), measured from the card that has it. */
 export interface Cond {
-  k: 'occupied' | 'nextToVoid' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery';
+  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery';
   sub?: string; name?: string; other?: boolean; not?: boolean;
   /** inCemetery: any of these subtypes or card types ("Bears or sites") */
   subs?: string[]; types?: string[];

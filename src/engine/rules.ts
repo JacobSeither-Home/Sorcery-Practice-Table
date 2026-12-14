@@ -131,6 +131,8 @@ export function condHolds(s: GameState, w: Effect['when'], p: PlayerId, at: Loc 
   let r = false;
   switch (w.k) {
     case 'moreLife': r = s.players[p].life > s.players[other(p)].life; break;
+    case 'lessLife': r = s.players[p].life < s.players[other(p)].life; break;
+    case 'fewerSites': r = sitesOf(s, p).length < sitesOf(s, other(p)).length; break;
     case 'occupied': r = !!at && (Object.values(s.units).some((u) => u.c === at.c) || s.perms.some((m) => permCells(s, m).includes(at.c))); break;
     case 'nextToVoid': r = !!at && orthAdjacent(at.c).some((c) => !s.sites[c]); break;
     case 'backRow': r = !!at && xy(at.c)[1] === (p === 0 ? ROWS - 1 : 0); break;
@@ -1105,7 +1107,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         if (e.aurasToo && loc) for (const m of [...s.perms]) if (m.kind === 'aura' && auraArea(m.c).some((c0) => nearby(loc!.c).includes(c0))) { s.perms.splice(s.perms.indexOf(m), 1); removed++; log(s, `${d.name} banishes ${cardOf(s, m.inst).name}.`, p); }
         if (objPerm && s.perms.includes(objPerm)) { s.perms.splice(s.perms.indexOf(objPerm), 1); log(s, `${d.name} banishes ${cardOf(s, objPerm.inst).name}.`, p); }
         break;
-      case 'drainSites': for (const q of players) { const k = loc ? nearby(loc.c).filter((c0) => s.sites[c0]?.inst && s.sites[c0]!.owner === q).length : 0; if (k) { log(s, `${d.name}: ${pname(q)} controls ${k} nearby site${k === 1 ? '' : 's'}.`, p); loseLife(s, q, k * n); } } break;
+      case 'drainSites': for (const q of players) { const k = e.drainBy === 'evil' ? Object.values(s.units).filter((u) => u.owner === q && !u.avatar && isEvil(s, u)).length + s.players[q].cemetery.filter((x) => evilCard(cardOf(s, x))).length : loc ? nearby(loc.c).filter((c0) => s.sites[c0]?.inst && s.sites[c0]!.owner === q).length : 0; if (k) { log(s, `${d.name}: ${pname(q)} loses life for ${k} ${e.drainBy === 'evil' ? 'Evil minion' : 'nearby site'}${k === 1 ? '' : 's'}.`, p); loseLife(s, q, k * n); } } break;
       case 'purgeDead': { let k = 0; for (const q of [0, 1] as PlayerId[]) { const dead = s.players[q].cemetery.filter((x) => cardOf(s, x).type === 'Minion'); k += dead.length; s.players[q].cemetery = s.players[q].cemetery.filter((x) => !dead.includes(x)); }
         log(s, `${d.name} banishes ${k} dead minion${k === 1 ? '' : 's'}.`, p); if (k) gainLife(s, p, k * n); break; }
       case 'unstealth': for (const v of victims) if (!v.avatar && hasStealth(s, v)) { v.stealthLost = true; log(s, `${nm(v)} loses Stealth (${d.name}).`, p); } break;
@@ -1308,7 +1310,8 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         if (!v || !card || !s.players[p].hand.includes(card) || cardOf(s, card).name !== d.name) break;
         s.players[p].hand.splice(s.players[p].hand.indexOf(card), 1); const old = v.inst; v.inst = card;
         log(s, `${cardOf(s, old).name} transforms into ${d.name}; ${cardOf(s, old).name} is banished.`, p); break; }
-      case 'discountHere': if (loc) { s.players[p].discount = { turn: s.turn, c: loc.c, n: e.n ?? 1 }; log(s, `${d.name}: the next Evil cast here this turn costs ${e.n ?? 1} less and ignores threshold.`, p); } break;
+      case 'discountHere': if (loc) { s.players[p].discount = { turn: s.turn, c: loc.c, n: e.n ?? 1, ...(e.sub?.[0] ? { sub: e.sub[0] } : {}) }; log(s, `${d.name}: the next ${e.sub?.[0] ?? 'Evil'} cast here this turn costs ${e.n ?? 1} less and ignores threshold.`, p); } break;
+      case 'takeSite': { const st = loc ? s.sites[loc.c] : null; if (st?.inst && st.owner !== p) { if (siteFixed(s, loc!.c)) { log(s, `${cardOf(s, st.inst).name} can't be modified.`, p); break; } st.owner = p; log(s, `${pname(p)} gains control of ${cardOf(s, st.inst).name} (${d.name}).`, p); } break; }
       case 'glory': for (const v of victims) { // "An ally fights each enemy near it, one at a time. It doesn't die until it's done."
         v.undying = true;
         for (const f of Object.values(s.units).filter((x) => x.owner !== v.owner && sameRegion(s, x, v) && nearby(v.c).includes(x.c))) { if (!s.units[v.id] || !s.units[f.id]) continue; log(s, `${nm(v)} fights ${nm(f)}.`, p); fight(s, v.id, [f.id], null); }
@@ -1914,7 +1917,7 @@ export function costOf(s: GameState, p: PlayerId, d: CardDef, at?: number): numb
       if (k.reach === 'all' || (st.owner === p && at !== undefined && (k.reach === 'here' ? at === c0 : nearby(c0).includes(at)))) c -= k.n; }
   }
   if (at !== undefined && s.players[p].portals?.includes(at) && d.type === 'Minion' && s.players[p].portalTurn !== s.turn) c -= 1; // Harbinger
-  const dc = s.players[p].discount; if (dc && dc.turn === s.turn && at === dc.c && evilCard(d)) c -= dc.n; // Den of Evil
+  const dc = s.players[p].discount; if (dc && dc.turn === s.turn && at === dc.c && discounted(dc, d)) c -= dc.n; // Den of Evil
   return Math.max(0, c);
 }
 const castRules = (d: CardDef) => d.effects.filter((e) => e.op === 'castRule');
@@ -1937,10 +1940,11 @@ function casterFor(s: GameState, p: PlayerId, d: CardDef, idx: number[], ch: (Ch
   if (d.type !== 'Magic') return all[0];
   return all.find((u) => checkChoices(s, p, d, idx, ch, [{ c: u.c, r: u.r }]).ok) ?? all[0];
 }
+const discounted = (dc: { sub?: string }, d: CardDef) => (dc.sub ? d.type === 'Minion' && d.subtypes.some((x) => x.toLowerCase() === dc.sub!.toLowerCase()) : evilCard(d));
 const evilCard = (d: CardDef) => d.type === 'Minion' && d.subtypes.some((x) => /^(undead|demon|monster)$/i.test(x));
 function affordable(s: GameState, p: PlayerId, d: CardDef, at?: number): Check {
   const cost = costOf(s, p, d, at);
-  const dc = s.players[p].discount; const noThreshold = !!dc && dc.turn === s.turn && at === dc.c && evilCard(d);
+  const dc = s.players[p].discount; const noThreshold = !!dc && dc.turn === s.turn && at === dc.c && discounted(dc, d);
   if (s.players[p].mana < cost) return { ok: false, reason: `${d.name} costs ${cost} mana${cost !== d.cost ? ` (${d.cost} printed)` : ''} and you have ${Math.max(0, s.players[p].mana)}. Sites give 1 mana each at the start of your turn.`, keyword: 'Mana' };
   const t = thresholdOf(s, p);
   if (!noThreshold) for (const e of ELEMENTS) if (t[e] < d.thresholds[e]) return { ok: false, reason: `${d.name} needs ${d.thresholds[e]} ${e} threshold and your sites provide ${t[e]}. Threshold is counted from the element symbols on sites you control; it is not spent.`, keyword: 'Threshold' };
@@ -2199,7 +2203,7 @@ export function apply(state: GameState, a: Action): GameState {
       if (fromCem) pl.cemetery.splice(pl.cemetery.indexOf(a.inst), 1); else pl.hand.splice(pl.hand.indexOf(a.inst), 1);
       if (d.type === 'Minion' && a.c !== undefined && pl.portals?.includes(a.c) && pl.portalTurn !== s.turn) pl.portalTurn = s.turn; // Harbinger: once on your turn
       pl.mana -= costOf(s, p, d, d.type === 'Minion' ? a.c : undefined);
-      if (pl.discount?.turn === s.turn && a.c === pl.discount.c && evilCard(d)) delete pl.discount;
+      if (pl.discount?.turn === s.turn && a.c === pl.discount.c && discounted(pl.discount, d)) delete pl.discount;
       if (fromCem) log(s, `${pname(p)} casts ${d.name} from the cemetery.`);
       if (!pl.cast || pl.cast.turn !== s.turn) pl.cast = { turn: s.turn, ids: [] }; pl.cast.ids.push(d.id);
       const on: Trigger = d.type === 'Magic' ? 'cast' : 'genesis';
