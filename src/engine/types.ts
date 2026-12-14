@@ -122,6 +122,8 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** artifacts, 2026-12-14 */
+  | 'siteToll' | 'privateDraw' | 'ram' | 'sentinel' | 'levelUp'
   /** avatars, 2026-12-14 */
   | 'goThere' | 'fly' | 'pathfind'
   /** magic, 2026-12-14: see the resolve cases */
@@ -322,7 +324,7 @@ export interface Effect {
   /** shoot: the artifact itself is the projectile and leaves its bearer's hands */
   thrown?: boolean;
   /** destroy: a sacrifice (Wards and "can't be destroyed" don't stop it); only tapped units may be chosen; shoot: not a projectile, an evil eye */
-  forced?: boolean; tappedOnly?: boolean; gaze?: boolean; /** destroySite: the site the chosen unit stands on, and the artifacts there */ atVictim?: boolean; /** destroyPerms: every artifact at the chosen square */ artifactsHere?: boolean; /** the target must be near one of your units */ nearAllyOnly?: boolean; /** destroyPerms: the artifacts and auras where this card is */ atSelf?: boolean;
+  forced?: boolean; tappedOnly?: boolean; gaze?: boolean; /** control: while the bearer of this artifact stays in the realm */ byBearer?: boolean; /** pathfind: the Avatar does not move there; measured from this card */ stay?: boolean; /** destroySite: the site the chosen unit stands on, and the artifacts there */ atVictim?: boolean; /** destroyPerms: every artifact at the chosen square */ artifactsHere?: boolean; /** the target must be near one of your units */ nearAllyOnly?: boolean; /** destroyPerms: the artifacts and auras where this card is */ atSelf?: boolean;
   /** happens only if the effect before it on the line happened (it was not declined) */
   ifPrev?: boolean;
   /** the ability is one this card gives to other units ("Minions here have 'Tap → Gain (1)'"): any unit in that scope may use it, for its own controller */
@@ -443,7 +445,7 @@ export interface Effect {
     /** removed: what the banish earlier on the line removed; casterAllies: allied Spellcasters where the caster is, times `n` */
     | 'removed' | 'spellcastersHere'
     /** the power of the minion whose death this reacts to */
-    | 'deadPower' | 'uniqueAllies' | 'allyRarities' | 'sitesInHandPlus1';
+    | 'deadPower' | 'uniqueAllies' | 'allyRarities' | 'sitesInHandPlus1' | 'pickedPower' | 'unspentMana';
   /** use the location chosen by the previous effect on the line ("… there") */
   refCell?: boolean;
   /** leave out units with this keyword ("minions without Submerge") */
@@ -577,8 +579,8 @@ export interface Unit {
 }
 export interface Mod { atk: number; def: number; kw?: string; /** extra steps (Movement +N) */ move?: number; /** ends when the unit takes damage */ hurt?: boolean; turn?: number; /** lasts until the start of this player's next turn */ next?: PlayerId; /** ends when the unit leaves the void (Planar Gate) */ void?: boolean; /** ends when an adjacent Spellcaster taps to release it */ release?: boolean; from: string }
 
-export interface Site { inst: string | null; owner: PlayerId | null; tapped?: boolean; ward?: boolean; /** an element the site was told to provide for good (Valley of Delight) */ attuned?: Element; /** it has been attacked successfully before (Wizard's Den) */ struck?: boolean; /** flooded for good (Rubble left by The Great Drowning of Men) */ flooded?: boolean; /** a face-down trap: the real card; `inst` is then the Ordinary draft site it counts as (Codex "Trap") */ trap?: string; /** silenced (Codex "Silenced"): its printed abilities don't work, until `next`'s turn starts or while unit `while` is in the realm; `noThreshold`: it provides no threshold meanwhile */ silenced?: { next?: PlayerId; while?: string; noThreshold?: boolean } } // inst null = rubble
-export interface Permanent { id: string; inst: string; owner: PlayerId; /** an aura conjured to a single square (Wildfire, Salt the Earth) */ one?: boolean; /** an aura on the border between its square `c` and this one (Wall of Ice) */ wall?: number; /** sites it has stopped at (Flame of the First Ones) */ visited?: number[]; /** artifact: its square; aura: the top-left square of its 2×2 area */ c: number; kind: 'artifact' | 'aura'; /** "Lasts N of your turns": end-of-turn counters so far */ turns?: number; /** unit id of the bearer, when a unit carries this artifact */ carrier?: string; tapped?: boolean }
+export interface Site { inst: string | null; owner: PlayerId | null; tapped?: boolean; ward?: boolean; /** an element the site was told to provide for good (Valley of Delight) */ attuned?: Element; /** Land Deed: who controlled it before the deed's bearer stood here */ deed?: PlayerId; /** it has been attacked successfully before (Wizard's Den) */ struck?: boolean; /** flooded for good (Rubble left by The Great Drowning of Men) */ flooded?: boolean; /** a face-down trap: the real card; `inst` is then the Ordinary draft site it counts as (Codex "Trap") */ trap?: string; /** silenced (Codex "Silenced"): its printed abilities don't work, until `next`'s turn starts or while unit `while` is in the realm; `noThreshold`: it provides no threshold meanwhile */ silenced?: { next?: PlayerId; while?: string; noThreshold?: boolean } } // inst null = rubble
+export interface Permanent { id: string; inst: string; owner: PlayerId; /** level counters (The Immortal Throne) */ level?: number; /** Sentinel Trap: 0 forward, then clockwise */ facing?: number; /** an aura conjured to a single square (Wildfire, Salt the Earth) */ one?: boolean; /** an aura on the border between its square `c` and this one (Wall of Ice) */ wall?: number; /** sites it has stopped at (Flame of the First Ones) */ visited?: number[]; /** artifact: its square; aura: the top-left square of its 2×2 area */ c: number; kind: 'artifact' | 'aura'; /** "Lasts N of your turns": end-of-turn counters so far */ turns?: number; /** unit id of the bearer, when a unit carries this artifact */ carrier?: string; tapped?: boolean }
 
 export interface PlayerState {
   life: number;
@@ -678,7 +680,7 @@ export interface CostMod extends SpellFilter {
 /** Something that happened this turn or last, for cards that ask ("if an ally died last turn", "the first Knight you cast each turn"). */
 export interface Hist { t: number; k: 'cast' | 'death' | 'draw' | 'summon' | 'site' | 'attack'; p: PlayerId; /** card id (draw: the deck) */ card?: string; /** the unit that cast / died / was summoned / attacked */ unit?: string; c?: number; killer?: string; killerOwner?: PlayerId }
 /** A card a player may cast this turn from somewhere other than their hand, or on special terms (Silver Bullet, Skeleton Mage, Sea Raider, Merlin). */
-export interface Offer { inst: string; p: PlayerId; turn: number; /** the unit that casts it */ by?: string; free?: boolean; noThreshold?: boolean; less?: number;
+export interface Offer { inst: string; p: PlayerId; turn: number; /** it stays castable on later turns (a spell drawn by an Omphalos or by Runeling) */ keep?: boolean; /** the artifact that casts it: the spell happens where it is */ perm?: string; /** the unit that casts it */ by?: string; free?: boolean; noThreshold?: boolean; less?: number;
   /** banished after it resolves, or (a minion) when it dies */ banish?: boolean; /** the minion becomes Undead */ undead?: boolean; /** a minion must be summoned to this square */ here?: number; /** the minion arrives disabled until its controller's next turn */ disabled?: boolean; from: string }
 export interface GameState {
   /** static, shared between clones */

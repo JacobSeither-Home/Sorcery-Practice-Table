@@ -2384,3 +2384,73 @@ describe('Avatars, 2026-12-14 batch', () => {
   });
 });
 
+
+describe('Artifacts, 2026-12-14 batch', () => {
+  const read = async (name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Artifact', { rules: txt, effects: effectsFromText('Artifact', txt, name), ...extra }); };
+  const drop = (s: GameState, p: PlayerId, c: number, card: string, carrier?: string) => { const k = `${p}a${s.perms.length}`; s.inst[k] = card; s.perms.push({ id: `p${s.perms.length}`, inst: k, owner: p, c, kind: 'artifact', ...(carrier ? { carrier } : {}) }); return s.perms[s.perms.length - 1].id; };
+  const pass = (s: GameState) => { let g = apply(s, { t: 'endTurn' }); if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' }); return g; };
+
+  it('a stone that disables its site; an obelisk and a seed that bill the site\'s controller', async () => {
+    const { siteSilenced } = await import('../src/engine/rules');
+    const blight = await read('Test Blightstone', 'This site is disabled.');
+    const obelisk = await read('Test Obelisk', 'Test Obelisk\'s site has “At the start of your turn, lose 2 life and gain ② this turn.”');
+    const seed = await read('Test Seed', 'At the end of their turn, this site\'s controller loses life equal to their unspent mana.');
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); expect(siteSilenced(s, cell(1, 3))).toBe(false);
+    drop(s, 1, cell(1, 3), blight); expect(siteSilenced(s, cell(1, 3))).toBe(true); expect(siteSilenced(s, cell(2, 3))).toBe(false);
+    s = start(1); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); drop(s, 1, cell(2, 3), obelisk); const life = s.players[0].life;
+    let g = pass(s); expect(g.active).toBe(0); expect(g.players[0].life).toBe(life - 2); expect(g.players[0].mana).toBe(1 + 2);
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); drop(s, 1, cell(2, 3), seed); s.players[0].mana = 3;
+    g = apply(s, { t: 'endTurn' }); expect(g.players[0].life).toBe(s.players[0].life - 3);
+    const l1 = g.players[1].life; if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' }); g = apply(g, { t: 'endTurn' }); expect(g.players[1].life).toBe(l1); // the other player's turn: not their site
+  });
+  it('a deed, a throne, a trap that turns, a globe, and marrows that keep allies afloat', async () => {
+    const check0 = check;
+    const deed = await read('Test Deed', 'Bearer has “You control this site.”');
+    const throne = await read('Test Throne', 'Whenever anyone plays a card with cost equal to the number of level counters on Test Throne, they draw a card and add a level counter.\n\nAt level 8 or more, an Avatar here alone wins the game.');
+    const trap = await read('Test Trap', 'At the end of each turn, Test Trap deals 4 damage to each unit at the adjacent location it\'s facing, then rotates 90 degrees clockwise.');
+    const globe = await read('Test Globe', 'Opposite edges of the realm are connected.');
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); const b = unit(s, 0, cell(2, 3), id('Kiln Brute')); drop(s, 0, cell(2, 3), deed, b);
+    let g = apply(s, { t: 'move', unit: b, path: [{ c: cell(2, 2), r: 'surface' }] }); while (g.pending) g = apply(g, { t: 'respond', units: [] });
+    expect(g.sites[cell(2, 2)]!.owner).toBe(0);
+    g.active = 0; g.units[b].tapped = false; g = apply(g, { t: 'move', unit: b, path: [{ c: cell(2, 3), r: 'surface' }] }); expect(g.sites[cell(2, 2)]!.owner).toBe(1);
+    // the throne: a card of cost 0 at level 0, and the win at level 8
+    s = start(0); site(s, 0, cell(2, 3)); const th = drop(s, 0, cell(2, 3), throne); const free = give(s, 0, T('Test Pebble', 'Minion', { cost: 0, attack: 1, defense: 1 })); const hand = s.players[0].hand.length;
+    g = apply(s, { t: 'cast', inst: free, c: cell(2, 3) }); expect(g.perms.find((m) => m.id === th)!.level).toBe(1); expect(g.players[0].hand.length).toBe(hand);
+    expect(g.phase).not.toBe('over'); s.perms.find((m) => m.id === th)!.level = 8; g = apply(s, { t: 'cast', inst: free, c: cell(2, 3) }); expect(g.phase).not.toBe('over'); // the minion is there too
+    const s2 = start(0); site(s2, 0, cell(2, 3)); site(s2, 0, cell(2, 2)); const th2 = drop(s2, 0, cell(2, 2), throne); s2.perms.find((m) => m.id === th2)!.level = 8;
+    g = apply(s2, { t: 'move', unit: s2.players[0].avatar, path: [{ c: cell(2, 2), r: 'surface' }] }); expect(g.phase).toBe('over'); expect(g.winner).toBe(0);
+    // the trap faces forward first, then its controller's right
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 0, cell(2, 1)); site(s, 0, cell(3, 2)); const tr = drop(s, 0, cell(2, 2), trap);
+    const ahead = unit(s, 1, cell(2, 1), T('Test Ogre', 'Minion', { attack: 1, defense: 4 })); const side = unit(s, 1, cell(3, 2), T('Test Ogre B', 'Minion', { attack: 1, defense: 4 }));
+    g = apply(s, { t: 'endTurn' }); expect(g.units[ahead]).toBeUndefined(); expect(g.units[side]).toBeDefined(); expect(g.perms.find((m) => m.id === tr)!.facing).toBe(1);
+    // the globe: off the left edge and onto the right
+    s = start(0); for (let x = 0; x < 5; x++) site(s, 0, cell(x, 3)); const w = unit(s, 0, cell(0, 3), id('Kiln Brute'));
+    expect(check0(s, { t: 'move', unit: w, path: [{ c: cell(4, 3), r: 'surface' }] }).ok).toBe(false);
+    drop(s, 0, cell(2, 3), globe); expect(check0(s, { t: 'move', unit: w, path: [{ c: cell(4, 3), r: 'surface' }] }).ok).toBe(true);
+  });
+  it('a ram breaks a monument next door; a juggernaut rolls over minions; a pendulum takes two squares', async () => {
+    const ram = await read('Test Ram', 'Units here have “Tap → Destroy target adjacent Wall or Monument.”');
+    const jug = await read('Test Juggernaut', 'At the start of your turn, Test Juggernaut taps and moves to an adjacent location. Kill all other minions there.');
+    const pend = await read('Test Pendulum', 'At the end of each player\'s turn, Test Pendulum kills all minions at its current location and another adjacent location of that player\'s choice.');
+    const mon = T('Test Monument', 'Artifact', { subtypes: ['Monument'] });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); const u = unit(s, 0, cell(2, 3), id('Kiln Brute')); drop(s, 0, cell(2, 3), ram); const m = drop(s, 1, cell(2, 2), mon);
+    const acts = legalActions(s).filter((a) => a.t === 'ability' && a.by === u); expect(acts.length).toBeGreaterThan(0);
+    let g = apply(s, acts[0]); expect(g.perms.some((x) => x.id === m)).toBe(false); expect(g.units[u].tapped).toBe(true);
+    s = start(1); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 0)); const j = drop(s, 0, cell(2, 3), jug); const victim = unit(s, 1, cell(2, 2), id('Kiln Brute'));
+    g = apply(s, { t: 'endTurn' }); expect(g.queue?.length).toBe(1);
+    if (g.queue?.length) { const fx = cards[jug].effects; const i = fx.findIndex((e) => e.op === 'stepSelf'); const a: Choice[] = []; a[i] = { cell: cell(2, 2) }; g = apply(g, { t: 'trigger', choices: a }); }
+    expect(g.perms.find((x) => x.id === j)!.c).toBe(cell(2, 2)); expect(g.units[victim]).toBeUndefined();
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 0)); drop(s, 0, cell(2, 3), pend); const here = unit(s, 0, cell(2, 3), id('Kiln Brute')); const there = unit(s, 1, cell(2, 2), id('Kiln Brute'));
+    g = apply(s, { t: 'endTurn' }); if (g.queue?.length) { const fx = cards[pend].effects; const i = fx.findIndex((e) => e.who === 'atTarget'); const a: Choice[] = []; a[i] = { cell: cell(2, 2) }; g = apply(g, { t: 'trigger', choices: a }); }
+    expect(g.units[here]).toBeUndefined(); expect(g.units[there]).toBeUndefined();
+  });
+  it('an Omphalos draws a spell only it can cast, and its minions arrive where it stands', async () => {
+    const omph = await read('Test Omphalos', 'Earth and Fire Spellcaster\n\nAt the end of your turn, this Omphalos draws a spell, which only it can cast. Minions it casts must be summoned here.');
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); site(s, 0, cell(0, 3)); site(s, 1, cell(2, 0)); const o = drop(s, 0, cell(0, 3), omph);
+    const brute = `0zz`; s.inst[brute] = id('Kiln Brute'); s.players[0].spellbook.unshift(brute);
+    let g = apply(s, { t: 'endTurn' }); expect(g.offers?.[0]).toMatchObject({ inst: brute, perm: o, keep: true }); expect(g.players[0].hand).not.toContain(brute);
+    if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' }); g = pass(g); expect(g.active).toBe(0); g.players[0].mana = 9;
+    expect(check(g, { t: 'cast', inst: brute, c: cell(2, 3) }).ok).toBe(false); expect(check(g, { t: 'cast', inst: brute, c: cell(0, 3) }).ok).toBe(true);
+    g = apply(g, { t: 'cast', inst: brute, c: cell(0, 3) }); expect(Object.values(g.units).some((u) => u.inst === brute && u.c === cell(0, 3))).toBe(true); expect(g.offers?.some((x) => x.inst === brute) ?? false).toBe(false);
+  });
+});
