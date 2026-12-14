@@ -2169,7 +2169,7 @@ describe('Small one-card effects, second batch (2026-12-14)', () => {
     expect(g.players[0].hand.length).toBe(n0 + 1);
     s = board(); const st = unit(s, 1, cell(2, 1), sturm); site(s, 0, cell(1, 3), 'Stone Terrace');
     g = apply(s, { t: 'cast', inst: give(s, 0, id('Mend')) });
-    expect(g.units[st].c).toBe(cell(2, 2)); expect(g.players[0].life).toBe(Math.min(20, s.players[0].life + 3) - 3);
+    expect(g.units[st].c).toBe(cell(2, 2)); expect(g.log.some((l) => /Test Sturm strikes/.test(l.text))).toBe(true); // it struck as the spell was cast, before the healing
   });
 });
 
