@@ -136,6 +136,155 @@ the next Card Sync; the whole pool was not re-measured.
   name words could not be checked against the whole pool from here; silenced minions (the engine has site silence only); carrying
   allies; triggers on a site being played; cards that copy other cards.
 
+## Changed 2026-12-14, overnight card pass (tests: the "2026-12-14" blocks in `tests/rulebook.test.ts`)
+
+Branch `rules-2026-12-13`, not merged to `main`. Work list: the 540 cards whose text the reader could not fully
+read when the pass started (from the Card Sync saved in Supabase). 375 of them now read completely; 165 still have
+at least one sentence the engine does not act on. Figures are from `readRules` run over that list; the whole
+1,169-card pool was not re-measured (the stored library's effects are computed at Card Sync, so it needs a new sync
+with this build).
+
+Checks run on the last commit: `tsc --noEmit` clean, `vitest run` 269 passed, `npm run build` passes,
+`node tests/arena.mjs` (30 AI games, no unfinished game). Not checked: anything in a browser.
+
+### Systems added
+
+- **Costs and casting places**: cost changes by caster, by place, by turn ("the first … each turn"), timed cost
+  changes, casting from outside the hand (offers), spells only one card may cast (Omphalos, Runeling, Morgana).
+- **Turn history** for "this turn" conditions (attacked, cast, died, summoned).
+- **Silence** of units and sites; single-square auras; auras on borders (walls); auras with turn effects.
+- **Damage on its way**: multipliers, caps, guards, redirection, splash.
+- **Automatons** as minions that are artifacts; abilities an artifact or unit lends to others.
+- **Forced attacks**, site strikes with their riders, brawls between any two units.
+- **Free steps** ("moves freely"), leaps, joined edges, joined squares for a turn, void ports and tunnels.
+- **Artifacts with state**: level counters, facing, a held soul, a filled goblet; artifacts that move or wake.
+- **Choices for the other player**: a queued choice can belong to the player who is not acting (Interrogator).
+- **Searches**: opponent's collection as a zone, "A or B" card filters, artifacts conjured from a cemetery.
+
+### Still open after this pass (165 cards)
+
+- **Artifacts (16)**: 13 Treasures of Britain, Blasted Oak, Buried Treasure, Crave Golem, Doomsday Device, False Idol, I Am Colossus!, Kairos the Archivist, Kythera Mechanism, Lucky Charm, Orb of Ba'al Berith, Red Rock of Ravannis, Sunken Treasure, The Pallid Bust, The Rack, Undertaker Engine.
+- **Auras (1)**: Rite of Eruption.
+- **Avatars (10)**: Animist, Archimago, Avatar of Fire, Bladedancer, Deathspeaker, Dragonlord, Enchantress, Imposter, Lavamancer, Realm-Eater.
+- **Magic (36)**: Abyssal Assault, Assorted Animals, Ball Lightning, Bone Spear, Chaos Twister, Chaoswish, Chorus of Condemnation, Consecrate, Corpse Explosion, Day of Judgment, Demonic Contract, Desecrate, Dhol Chants, Dodge Roll, Dream-Quest, Earthquake, Flanking Maneuver, Grapple Shot, Grasping Ground, Howl from Beyond, Led Astray, Meteor Shower, Monstermorphosis, Scatter, Shapeshift, Snowball, Symmetric Suffering, Tactical Move, Terraform, The Flood, Twist of Fate, Valor, Wave of Eviction, When the Peaks Fell, Whirling Blades, Whirlwind.
+- **Minions (70)**: Aethermoeba, Aramos Mercenaries, Assimilator Snail, Atlas Wanderers, Awakened Mummies, Bearserker, Beast of Burden, Bitter Departed, Black Cat, Bodach Bogeyman, Book Burners, Bridge Troll, Bull Demons of Adum, Courtesan Thaïs, Dame Britomart, Evil Twin, Far East Assassin, Fine Courser, Frisky Red Squirrel, Gargantula, Giant Shark, Gnarled Wendigo, Grigori Rasputin, Grösse Poltergeist, Haast Eagle, Hyperparasite, Jormungand, Karkemish Chimera, Khamaseen Mummy, Lord of Greed, Maze Minotaur, Megalurker, Megamoeba, Mephistopheles, Mimic, Monastery Gargoyle, Moon Clan Werewolf, Moonsong Talagelum, Mountain Giant, Mover of Mountains, Nelly Longarms, Nightmare, Old Salt Anchorman, Pass-plug Serpent, Peace Offering, Phantom Steed, Pith Imp, Putrid Presence, Rat King, Regurgitator, Riddle Sphinx, Selfsame Simulacrum, Seraphim, Sir Gareth, Sir Perceval, Sir Tom Thumb, Sneak Thief, Stagecoach, Stitched Abomination, The Inquisition, Thieving Magpie, Tringh Constrictor, Unland Eel, Vengeful Heir, Vivien the Enchantress, War Horse, Wills-o'-the-Wisp, Witherwing Hero, Yog-Sothoth, Zephyranne Airship.
+- **Sites (32)**: Ancient Thaw, Avalanche, Baba Yaga's Hut, Bouldermaw, Darkest Dungeon, Dozmary Pool, Edge of the World, Ersatz Platz, Fields of Camlann, Free City, Gilman House, Heirloom Lost, Horns of Behemoth, Imperial Road, Infusion Factory, Island Leviathan, Merlin's Tower, Mirage, Mirror Realm, Mismanaged Mortuary, Permafrost, Rift Valley, River Rapids, Sinister Pond, Sold-out Cemetery, The Apex of Babel, The Base of Babel, The Void, Trade Encampment, Trapper's Rest, Troll Bridge, Vindictive Nation.
+
+Recurring reasons: oversized units and units that occupy several squares; copies of cards and spells; sites that
+move or are rearranged; units carrying units; reactions the other player answers while an attack is being
+declared (Dodge Roll, Valor, Witherwing Hero, Wills-o'-the-Wisp); cards that hand a random outcome to a player
+(Kythera Mechanism, Lucky Charm, Black Cat); Pick Up / Drop as basic abilities (rulebook p25) are still not
+actions, which blocks 13 Treasures of Britain, Thieving Magpie and Lord of Greed; damage patterns printed on the
+art (Rite of Eruption, Doomsday Device, Meteor Shower, Day of Judgment); Ancient Thaw (element symbol missing
+from the synced text).
+
+### No UI yet for these choices
+
+The engine accepts and tests them, and the AI uses the ones it can, but `CastModal` / `Table` have no controls for:
+a second unit (`chain`) for brawls, duels, Harpyon Urge, Lure, Joust!, Shatter Strike, Backstab; several squares
+(`cells`) for Waypoint Portal and Scorched Earth; a wall's far side (`to`); a lent ability's user (`by`); a
+redirected site attack; push / fly / throw destinations; an element to attune; Windblast's direction; Falling
+Star's card and square; cards named from the card list (Hyter Sprites, Feast for Crows); the Hemogoblet's fill /
+empty choice; offers (spells castable from outside the hand) and revealed top spells; the peek display.
+
+### Readings and limits recorded during the pass
+
+#### Readings made without a primary source (card text only)
+- Automatons (Artifact cards with subtype Automaton) play as minions that are also artifacts. Source: a search-result snippet of the Codex changelog ("an Automaton that is a minion and an artifact"); the page itself was not opened.
+- Royal Bodyguard, Queen of Midland, Bone Rabble, Scourge Zombies: their "may" is taken every time (no prompt).
+- Unseelie Court: each player's discards are chosen at random by the app.
+- Golden Harp "reduced to 2" = capped at 2; Panpipes of Pnom "increased to 2" = raised to at least 2.
+- None Survive the Sun: "westward" = toward the left edge as player 1 sees the board.
+- Rhongomyniad thrown: it comes to rest at the last square along its path.
+- Wildfire: an "adjacent location" may be a void square.
+- Mortal Soil banishes the cheapest dead minion.
+- Mask of Mayhem / Tvinnax Berserker / The Green Knight "must attack": the turn can't be ended while such an attack is open.
+- The Malleus Maleficarum: any magic from the collection is offered; "that targets an enemy Spellcaster, or their location or site" is not checked.
+- Sow the Earth doubles the printed threshold and the site's 1 mana. Atlantean Fate: a flooded site gives its printed water threshold, at least 1.
+- Walls act on a unit's own steps; pushes, pulls and teleports across a wall are not affected.
+- Jack the Ripper's kill is an ordinary kill (a Ward stops it).
+- Sturmgeist "strikes it if adjacent": at the same location or one orthogonal step away.
+- Balor's gaze uses the projectile path code (one unit per location, own location skipped) but is not a projectile.
+- Thing in the Ice: the three turns are counted at the end of each of its controller's turns.
+- Lord of Fear: a single defender is refused; two or more may defend.
+- Kill credit for "Crown of the Victor": any kill by damage it dealt.
+
+#### Not automated, with the reason
+- Rite of Eruption, Doomsday Device: their damage pattern is printed on the card art, which was not available.
+- Great Wall / Perilous Bridge: a site's "top border" is taken as the edge away from its controller (Codex "Forward").
+- Wizard's Den: the discarded spell is chosen at random by the app.
+- Iceberg: only water sites nearby are affected (submerge / surface are water moves).
+- Orpheus' Crossing: Death's Door lasts until the start of that player's next turn; life is unchanged.
+- Vaults of Zul: "draw three cards" draws three spells.
+- Kor Crematory: cards that reach a cemetery during an action are banished when the action ends.
+- Saintweald / The Geistwood: the extra trigger happens right after the ordinary one.
+- Temple of Moloch: the player whose turn it is sacrifices one of their own minions there.
+- Hellmouth: nearby Evil minions have Burrowing in any region.
+- Deathwish: an odd maximum is halved rounding up; life above the new maximum drops to it.
+- Star-seeds of Uhr: the app picks the voids (those next to the caster's sites first).
+- Windblast: units pushed off a site into the void are banished unless they have Voidwalk; Avatars and Immobile units stay.
+- Kiss of Judas: the card drawn is a spell. Unlikely Alliance / King's Council: the cards drawn are spells.
+- Gift of the Raven: the life gained is the damage that got through.
+- Powerwish: the Avatar's bonus is to its power only (it has no toughness of its own).
+- Landmass / Overflow: the extra site is played without tapping the Avatar, this turn only.
+- Bless on a site: any nearby site may be chosen.
+
+#### Artifacts batch (2026-12-14, later)
+- Blightstone "This site is disabled": read as the site losing its abilities (rulebook p33 "loses all abilities"); it still gives mana and threshold. No primary source says what a disabled site provides.
+- Black Obelisk / Nadir Seed: the bill goes to whoever controls the site the artifact sits on, on that player's own turn only.
+- Sentinel Trap starts facing forward (away from its controller's back row), then turns clockwise as that player sees the table. The starting facing is my choice; the card text does not give one.
+- Purge Juggernaut and Pendulum of Peril: the adjacent location is a queued choice (the Juggernaut's by its controller; the Pendulum's by the player whose turn is ending).
+- Land Deed: control of the site follows the bearer's controller while the bearer stands there, and returns when it leaves.
+- The Immortal Throne: "plays a card" counts spells cast (not sites played); the win is checked whenever an Avatar is the only unit on the throne's square at level 8+.
+- Omphalos / Runeling / Morgana / Gabriel: the drawn spells sit outside the hand as offers only that card can cast; an Omphalos casts with its controller's mana and threshold, from its own square.
+- Magellan Globe: all four edges wrap, for every unit's steps.
+- Clay Golem's site goes to a void or Rubble next to where it died.
+- Corpse Catapult damage = printed power of the banished minion.
+
+#### Artifacts and minions, third stretch (2026-12-14)
+- Tombstone Wardens: becomes a unit (5 power Angel Automaton, Airborne) as its controller's opponent's turn starts and an artifact again as its controller's turn starts; damage on it does not carry over.
+- Koschei's Egg: the three turns are counted at the end of the bearer's controller's turns after the soul is hidden.
+- Cage of Sidrak: "all minions" is read as the minions at the cage's location.
+- Hemogoblet: the choice between mana and life is made when it is emptied.
+- Arcade of Bones, East-West Dragon, Sir Pelleas, Outback Strider: "moves freely" steps cost no step (rulebook p34 as already recorded for other cards).
+- Ruler of Thul: "sites there" is read as sites in the top and bottom rows. No primary source.
+- Sir Yvain: "adjacent" counts the same location and the four bordering ones.
+- Great Old One: every square counts as water afterwards, voids included; nothing else about voids changes.
+- Hibernal Legion: a frozen site loses its abilities (same reading as Blightstone).
+- Ultimate Horror: dead Voidwalk minions of both cemeteries arrive under the caster's control, spread over the nearby squares by the app.
+- Unland Angler: an adjacent minion's step toward it ends at the Angler's site, on the surface.
+- Xeraphine Konrul: the first of the three chosen cards returns; the other two are banished.
+- Hyter Sprites: the name is chosen from the card list; it binds both players until the namer's next turn.
+- Nosferatu: needs a site on the starting square; otherwise he goes to the cemetery.
+- Locusts of Illyria: the copy is a token copy of the card.
+- Lord of the Void: units without Voidwalk on the banished site are banished with it (not Avatars: the ability can't be used on an Avatar's site).
+- Swiven Scout: marked only; hands are not hidden in hotseat play, and online play does not reveal them yet.
+- Legion of Gall / Kingswood Poachers: the opponent's collection / spellbook is offered first, then your own.
+
+#### Sites, second batch (2026-12-14)
+- Altar of Malachai: the "may" is taken automatically, with the weakest minion atop it.
+- Mount Ussar Sanctuary: the Avatar moves to the first such site the player controls.
+- Defiler Spire: counts every site the active player controls that an Evil unit occupies, anywhere in the realm.
+- Roots of Yggdrasil: "everything" = all minions, artifacts, auras and sites (sites leave Rubble); Avatars stay. The engine notices the destruction when the action that caused it settles.
+- Astral Alcazar: only units that can enter the void (Voidwalk) use the link.
+- Secret Tunnel: links the Tunnel underground to the controller's other land sites for Burrowing allies.
+- Watery Grave: "drowns" = dies of being underwater (rulebook p13).
+- Bureau of Occult Control: the (2) is paid as cards are chosen from a cemetery or collection; with less than 2 mana nothing is taken.
+- Haystack: an opponent's search of their own decks sees the top three cards.
+- Not read: Ancient Thaw (the element symbol is missing from the synced text: "an @ Beast").
+
+#### Magic, second batch (2026-12-14)
+- Marine Voyage / Minecart Madness / Waypoint Portal: the joined sites count as adjacent for steps until the turn ends; a unit still has to be able to enter the square.
+- Harpyon Urge, Lure, Joust!, Shatter Strike, Backstab: the ally (or second minion) is a second choice with the spell; the AI does not cast these yet.
+- Joust!: the two always pass each other, so they always fight; "adjacent" is the four bordering squares.
+- Slide: stops at the realm's edge, a void, a wall, or a site the unit can't enter.
+- Pact with the Devil: an Avatar caster can't be sacrificed, so it loses half its controller's life.
+- Accusation: with no Evil on the opponent's side the banished card is picked at random by the app; the card says the opponent picks. Not a primary-source reading.
+- Blasphemy: each minion's 1 damage is life lost by its site's controller; one artifact at its location is destroyed per minion, first found.
+- Necronomiconcert: "nearby" is measured from the caster; all the cards come from one deck.
+- Harvest Festival: the named Townsfolk come from the collection, or from the card list when the collection has none (Codex "Collection", casual play, as already used elsewhere).
+- Feast for Crows / Hyter Sprites: the name is chosen from the card list.
+
 ## Enforced by the engine (`src/engine/rules.ts`, tests in `tests/engine.test.ts` and `tests/rulebook.test.ts`)
 
 - 5×4 realm, Avatars start mid back row; 3 sites + 3 spells opening hand; one mulligan of up to 3

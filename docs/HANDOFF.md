@@ -72,6 +72,19 @@ The engine was written from the rulebook as read through a community reader, not
 - **How the table plays a card** is behind a small ⓘ button, closed by default: `HowItWorks` on the card sheet and cast pop-up, and the effects editor in Card library.
 - **Refresh reminder**: `vite.config.ts` stamps each build with an id and writes `version.json` beside the app; `useNewerBuild` in `App.tsx` asks for it on load, when the page becomes visible again, and every ten minutes, and shows a bar at the top with a Refresh button when the id is no longer its own. Checked against a local build by changing `version.json`.
 
+## State on 2026-12-14 (overnight card pass)
+
+- All of it is on branch `rules-2026-12-13`; `main` and the live site are unchanged.
+- 375 of the 540 cards that were open at the start of the pass now read completely; the 165 that do not are listed
+  by name in `docs/RULES_COVERAGE.md` ("Still open after this pass"), with the recurring reasons.
+- The engine is ahead of the UI: the list of choices with no controls yet is in the same section. Until those
+  exist, the cards that need them can be cast by the AI or in tests, not by hand at the table.
+- The stored card library keeps the effects computed at the last Card Sync. A Card Sync with this build is what
+  moves the new readings into the library and the per-card coverage numbers.
+- Readings made from card text alone, with no rulebook or Codex entry behind them, are listed card by card in
+  `docs/RULES_COVERAGE.md` ("Readings and limits recorded during the pass").
+- Not checked: any browser run of this branch; Google Drive art loading against Google.
+
 ## Picking up new cards (a new set, or wording the reader does not know)
 
 1. In the app: Card Sync (signed in). It writes every card to `public.card_catalog` and, when cards arrive that are not fully automated, adds a wishlist entry whose details are a ready-made Claude Code prompt.
