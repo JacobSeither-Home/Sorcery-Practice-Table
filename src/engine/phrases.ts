@@ -49,7 +49,7 @@ export const OP_CATEGORY: Record<Effect['op'], Category> = {
   moveSite: 'Movement & position',
   damage: 'Damage', destroy: 'Removal', banish: 'Removal', bounce: 'Removal', heal: 'Life', loseLife: 'Life',
   draw: 'Cards', discard: 'Cards', mana: 'Mana', buff: 'Power boosts', grant: 'Keyword grants', tap: 'Tap / untap', untap: 'Tap / untap', manual: 'Other',
-  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
+  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
 };
 
 /** Guess what an unautomated sentence is about, so the coverage report can group it. */
@@ -402,6 +402,36 @@ export const RULES: Rule[] = [
       }
       return out;
     } },
+  // "Your Evil, Spellcaster, and Spirit allies gain Airborne and +1 power this turn." — an ally that is any one of the listed kinds
+  { id: 'your-kinds-gain', label: 'Your <kind>, <kind>, and <kind> allies gain …', re: /^your ((?:\w+, )+(?:and |or )?\w+|\w+ (?:and|or) \w+) (allies|minions) (?:gain|get|have) (.+?)( this turn| until your next turn)?\.$/i,
+    build: (m, on) => {
+      const sub: string[] = [], orKw: string[] = [];
+      for (const w of m[1].split(/, (?:and |or )?| (?:and|or) /)) { const sb = subOf(w); const k = KEYWORDS.find((x) => x.toLowerCase() === w.toLowerCase()); if (sb) sub.push(sb); else if (k) orKw.push(k); else return null; }
+      const v = { who: (m[2].toLowerCase() === 'allies' ? 'allyUnits' : 'allyMinions') as Who, ...(sub.length ? { sub } : {}), ...(orKw.length ? { orKw } : {}) };
+      const out: Omit<Effect, 'on'>[] = [];
+      for (const it of m[3].split(/, and |, | and /).map((x) => x.trim())) {
+        const mm = it.match(/^([+\-−]\d+) power$/i);
+        if (mm) out.push({ op: 'buff', ...v, atk: num(mm[1]), def: num(mm[1]), until: until(m[4], on) });
+        else { const k = GRANTABLE.find((g) => g.toLowerCase() === it.toLowerCase()); if (!k) return null; out.push({ op: 'grant', ...v, keyword: k, until: until(m[4], on) }); }
+      }
+      return out;
+    } },
+  // Order of the Pale Worm
+  { id: 'nearby-lose-ward', label: 'Nearby sites and units lose Ward', re: /^nearby sites and units lose ward\.$/i,
+    build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'unitsNearby', keyword: 'Loses Ward', until: 'permanent', sitesToo: true }] : null) },
+  // Aria Wraith
+  { id: 'destroy-artifacts-disabled', label: 'Destroy all artifacts and disabled minions nearby', re: /^destroy all artifacts and disabled minions nearby\.$/i,
+    build: () => [{ op: 'destroy', who: 'unitsNearby', only: 'minion', disabledOnly: true }, { op: 'destroyPerms', who: 'unitsNearby', artifactsOnly: true }] },
+  // Man-made Ice Age
+  { id: 'affected-disabled', label: 'Minions and artifacts atop affected sites are disabled', re: /^minions( and artifacts)? atop affected sites are disabled\.$/i,
+    build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'affected', only: 'minion', keyword: 'Disabled', until: 'permanent', ...(m[1] ? { artifactsToo: true } : {}) }] : null) },
+  // Blizzard
+  { id: 'affected-safe', label: "Affected sites and units atop them can't be attacked or intercepted", re: /^affected sites and units atop them can'?t be attacked or intercepted\.$/i,
+    build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'affected', keyword: "Can't be attacked", until: 'permanent' }, { op: 'grant', who: 'affected', keyword: "Can't be intercepted", until: 'permanent' }, { op: 'grant', who: 'affectedSites', keyword: "Can't be attacked", until: 'permanent' }] : null) },
+  { id: 'dispel-this', label: 'Dispel this', re: /^dispel this\.$/i, build: (m, on, type) => (type === 'Aura' && on !== 'static' ? [{ op: 'dispel', who: 'self' }] : null) },
+  // Draconian Bonekite
+  { id: 'token-per-death', label: 'Summon a <token> there for each unit that died', re: /^summon an? (skeleton|foot soldier|frog) token there for each (?:unit|minion) that died\.$/i,
+    build: (m) => [{ op: 'summon', who: 'atTarget', refCell: true, token: m[1].replace(/\b\w/g, (c) => c.toUpperCase()), amount: 'died' }] },
   { id: 'give-power', label: 'Give … +N power', re: new RegExp(`^give (.+?) ([+\\-−]\\d+) power${UNTIL}\\.$`, 'i'),
     build: (m, on) => { const v = nounPhrase(m[1]); return v && on !== 'static' ? [{ op: 'buff', ...v, atk: num(m[2]), def: num(m[2]), until: until(m[3], on) }] : null; } },
   { id: 'grant', label: '… gains / has a keyword', re: new RegExp(`^(.+?) (?:gets?|gains?|has|have) (${KW}(?:(?:, | and |, and )${KW})*)${UNTIL}\\.$`, 'i'),
@@ -670,6 +700,8 @@ export const RULES: Rule[] = [
   { id: 'summon-token-each', label: 'Summon a token to each … site', re: new RegExp(`^summon ${NUM} (foot soldier|skeleton|frog)(?: tokens?)? (?:token )?to (each other adjacent site|each adjacent location|each (?:site you control|allied site) that borders an enemy site|each site near your avatar|an allied site|an allied minion)\\.$`, 'i'),
     build: (m) => { const w = m[3].toLowerCase(); const places = /adjacent location/.test(w) ? 'adjacentLocations' : /adjacent/.test(w) ? 'adjacentSites' : /borders/.test(w) ? 'bordersEnemy' : /avatar/.test(w) ? 'nearAvatar' : /allied minion/.test(w) ? 'allyMinion' : 'allySite';
       return [{ op: 'summon', ...amount(m[1]), token: m[2].replace(/\b\w/g, (c) => c.toUpperCase()), places, ...(places === 'allyMinion' ? { who: 'target' as const, only: 'allyMinion' as const, range: 'any' as const } : places === 'allySite' ? { who: 'atTarget' as const, range: 'any' as const } : { who: 'controller' as const }) }]; } },
+  // Codex "Outerbound": the engine reads the word from the card's text (isDisabled); this only marks the sentence as read
+  { id: 'outerbound', label: 'Outerbound', re: /^outerbound\.$/i, build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Outerbound', until: 'permanent' }] : null) },
   { id: 'lasts', label: 'Lasts N of your turns', re: /^lasts (\w+) of your turns\.$/i, build: (m, on) => (on === 'static' ? [{ op: 'lasts', who: 'self', n: WORDNUM[m[1].toLowerCase()] ?? +m[1] }] : null) },
   { id: 'affected-flooded', label: 'Affected sites are flooded', re: /^affected (?:\w+ )?sites are flooded\.$/i, build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'affectedSites', keyword: 'Flood', until: 'permanent' }] : null) },
   { id: 'first-damage', label: 'Prevent the first damage each turn', re: /^the first time .+? would take damage each turn, prevent that damage\.$/i,
@@ -678,7 +710,7 @@ export const RULES: Rule[] = [
     build: (m) => [{ op: 'destroySite', who: 'atTarget', range: (m[1]?.trim() || 'any') as Effect['range'], siteKind: undefined }] },
   { id: 'after-site-rubble', label: 'If you played an earth site, fill a void with Rubble', re: /^if you played an? (air|earth|fire|water) site, fill a void adjacent to you with rubble\.$/i,
     build: (m) => [{ op: 'rubble', who: 'atTarget', range: 'adjacent', afterSite: m[1].toLowerCase() as Element }] },
-  { id: 'replace-rubble', label: 'Replace an adjacent Rubble with your top site', re: /^replace an adjacent rubble with the top(?:most)? site of your atlas\.$/i,
+  { id: 'replace-rubble', label: 'Replace an adjacent Rubble with your top site', re: /^(?:replace an adjacent rubble with the top(?:most)? site of your atlas|play a site from the top of your atlas to an adjacent rubble)\.$/i,
     build: () => [{ op: 'replaceRubble', who: 'atTarget', range: 'adjacent' }] },
   { id: 'choose-location', label: 'Target a location', re: /^target (?:an? )?(nearby |adjacent )?location(?: up to (two|three) steps away)?\.$/i, build: (m) => [{ op: 'choose', who: 'atTarget', range: (m[1]?.trim() || m[2]?.toLowerCase() || 'any') as Effect['range'], targets: true }] },
   { id: 'damage-air-cast', label: 'Damage equal to the (A) on spells cast this turn', re: /^deal damage to another random unit there equal to the sum of \((A|E|F|W)\) on spells you'?ve cast this turn\.$/i,
@@ -828,7 +860,8 @@ function condOf(t0: string, unless = false, during = false): Cond | null {
   else if (/^(?:it'?s |this is )?stealthed$/.test(t)) w = { k: 'stealthed' };
   else if (/^(?:it'?s |this is )?attacking$/.test(t)) w = { k: 'attacking' };
   else if ((m = t.match(/^there are ([\w ]+?) in your cemetery$/))) { const kinds = m[1].split(/ or | and |, /).map((x) => x.trim()); const subs = kinds.map((x) => subOf(x)); const types = kinds.map((x) => ({ sites: 'Site', site: 'Site', minions: 'Minion', spells: 'spell' } as Record<string, string>)[x]);
-    if (kinds.every((x, i) => subs[i] || types[i])) w = { k: 'inCemetery', subs: subs.filter(Boolean) as string[], types: types.filter(Boolean) as string[] }; }
+    const names = kinds.filter((x, i) => !subs[i] && !types[i]).map((x) => cap(x.replace(/s$/, '')));
+    if (names.every((x) => /^[A-Z][a-z]+$/.test(x))) w = { k: 'inCemetery', subs: subs.filter(Boolean) as string[], types: types.filter(Boolean) as string[], ...(names.length ? { names } : {}) }; }
   else if (/^(?:there are )?no enemies are nearby$|^there are no enemies nearby$/.test(t)) w = { k: 'noEnemiesNearby' };
   else if (/^(?:you'?re|you are) on death'?s door$/.test(t)) w = { k: 'deathsDoor' };
   else if (/^you'?ve lost life this turn$/.test(t)) w = { k: 'lostLife' };
@@ -871,7 +904,7 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
     raw = raw.replace(/^(?:\([AEFW]\))+\s*(?:[—–]|-{1,2}|,)\s*/, '');
     const line = (name ? raw.replace(new RegExp(`\\b${esc}\\b(?! (?:an?|the|target|all|each|any|your|up)\\b)`, 'g'), 'this') : raw).replace(/(^|[.!→]\s+)this\b/g, (_, a) => a + 'This');
     const parts = line.replace(/\.$/, '').split(/,\s*/);
-    const PASSIVE: Record<string, string> = { "can't be disabled": "Can't be disabled", "can't defend": "Can't defend", "can't intercept": "Can't intercept", "can't attack sites": "Can't attack sites", "can't move to defend": "Can't move to defend", "can't attack or defend": "Can't attack", "immune to fire damage": 'Immune to fire damage' };
+    const PASSIVE: Record<string, string> = { "can't be disabled": "Can't be disabled", "can't defend": "Can't defend", "can't intercept": "Can't intercept", "can't attack sites": "Can't attack sites", "can't move to defend": "Can't move to defend", "can't attack or defend": "Can't attack", "immune to fire damage": 'Immune to fire damage', outerbound: 'Outerbound' };
     const readable = (x: string) => !KEYWORD_LINE.test(x.trim()) && !PASSIVE[x.trim().toLowerCase().replace('’', "'")] && !!matchSentence(cap(x.trim()) + '.', 'static', type);
     if (parts.length > 1 && type !== 'Magic' && parts.every((x) => KEYWORD_LINE.test(x.trim()) || readable(x)) && parts.some(readable)) {
       const fx = parts.filter(readable).flatMap((x) => matchSentence(cap(x.trim()) + '.', 'static', type)!.got.map((e) => ({ ...e, on: 'static' as const, line: lineNo, text: x.trim(), rule: 'keyword-line', auto: true })));
@@ -1005,7 +1038,8 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
       // "A, or B." / "X gains or loses N power": the player chooses one (both must read on their own)
       if (!hit) {
         const gl = sentence.match(/^(.+?) gains or loses (\d+) power( this turn)?\.$/i);
-        const pair = gl ? [`${gl[1]} gains +${gl[2]} power${gl[3] ?? ''}.`, `${gl[1]} gains -${gl[2]} power${gl[3] ?? ''}.`] : sentence.match(/^(.+), or (.+)\.$/) ? [sentence.match(/^(.+), or (.+)\.$/)![1] + '.', cap(sentence.match(/^(.+), or (.+)\.$/)![2]) + '.'] : null;
+        const un = sentence.match(/^(.+?) unless you (discard (?:a|one) (?:card|spell|site))\.$/i);
+        const pair = un ? [cap(un[2]) + '.', un[1] + '.'] : gl ? [`${gl[1]} gains +${gl[2]} power${gl[3] ?? ''}.`, `${gl[1]} gains -${gl[2]} power${gl[3] ?? ''}.`] : sentence.match(/^(.+), or (.+)\.$/) ? [sentence.match(/^(.+), or (.+)\.$/)![1] + '.', cap(sentence.match(/^(.+), or (.+)\.$/)![2]) + '.'] : null;
         const a = pair && matchSentence(pair[0], on, type), b0 = pair && matchSentence(cap(pair[1]), on, type);
         // in "gains or loses", the second half is about the same target as the first
         const b = gl && a && b0 ? { got: b0.got.map((e) => (e.who === 'target' && !e.ref ? { ...e, ref: true } : e)), rule: b0.rule } : b0;

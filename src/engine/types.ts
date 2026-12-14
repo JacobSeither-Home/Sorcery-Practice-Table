@@ -29,6 +29,8 @@ export interface EventFilter { self?: boolean; side?: 'enemy' | 'ally'; minion?:
 export type Op =
   /** an aura moves one step: to a neighbouring joint, chosen by its controller (Choice.cell = the new top-left square) */
   | 'moveAura'
+  /** the aura this ability is on is dispelled: it goes to its owner's cemetery (Codex "Dispel") */
+  | 'dispel'
   /** damage every unit on the card's damage grid (src/data/grids.ts; Codex "Damage Grid") */
   | 'grid'
   /** this site trades squares with an adjacent site, everything on both moving with them (Landslide) */
@@ -256,6 +258,14 @@ export interface Effect {
   sub?: string[];
   /** only units with this keyword ("target Spellcaster minion") */
   kw?: string;
+  /** together with `sub`: a unit with one of these keywords also counts ("Your Evil, Spellcaster, and Spirit allies") */
+  orKw?: string[];
+  /** only disabled units ("disabled minions nearby") */
+  disabledOnly?: boolean;
+  /** destroyPerms: artifacts only, at every nearby square instead of a chosen one ("Destroy all artifacts … nearby") */
+  artifactsOnly?: boolean;
+  /** static "Loses Ward" / "Disabled": nearby sites lose their Ward too / artifacts atop the affected sites are disabled too */
+  sitesToo?: boolean; artifactsToo?: boolean;
   /** only units on the surface ("aboveground", "on the surface") */
   surface?: boolean;
   /** only units with at most / at least this much power */
@@ -273,7 +283,8 @@ export interface Effect {
   /** the number comes from the game: the (A) on spells you cast this turn, or the (F) on dead minions banished for the cost */
   /** victimBody: each victim's own body of water's site count ("heals an amount equal to the number of sites in its body of water") */
   /** discardedCost: the mana cost of the card discarded to pay for this ability */
-  amount?: 'airCastThisTurn' | 'banishedElement' | 'victimBody' | 'discardedCost';
+  /** died: the units that died from the damage dealt earlier on this line ("for each unit that died") */
+  amount?: 'airCastThisTurn' | 'banishedElement' | 'victimBody' | 'discardedCost' | 'died';
   /** use the location chosen by the previous effect on the line ("… there") */
   refCell?: boolean;
   /** leave out units with this keyword ("minions without Submerge") */
@@ -561,6 +572,8 @@ export interface Cond {
   sub?: string; name?: string; other?: boolean; not?: boolean;
   /** inCemetery: any of these subtypes or card types ("Bears or sites") */
   subs?: string[]; types?: string[];
+  /** inCemetery: a card with this word in its name ("Bears": Polar Bears). No primary source defines it; it follows the way the Codex defines Royalty by a word in the name. */
+  names?: string[];
 }
 
 /** Which cards a "search / look at / return / summon from …" effect may pick. */

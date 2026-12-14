@@ -3,7 +3,7 @@
 // (SorceryRulebook.pdf on Google Drive, modified 2026-10-12); Codex entries are cited by name.
 import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
-import type { CardDef, GameState, PlayerId, Unit } from '../src/engine/types';
+import type { CardDef, Choice, GameState, PlayerId, Unit } from '../src/engine/types';
 import { makeCard } from '../src/engine/cards';
 import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics } from '../src/engine/rules';
 
@@ -964,5 +964,132 @@ describe('routes that matter: trail of fire and burning squares', () => {
     expect([s.units[onWay].damage, s.units[offWay].damage]).toEqual([2, 0]);
     s = apply(s, { t: 'endTurn' });
     expect(s.marks).toBeUndefined();
+  });
+});
+
+// Precon cards picked up on 2026-12-13. The sentences are the ones the reader has to match; the cards are test stand-ins.
+describe('Precon batch 2026-12-13', () => {
+  const read = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const unread = async (type: CardDef['type'], txt: string, name = 'Test Card') => (await import('../src/engine/phrases')).readRules(type, txt, name).manual;
+  const R = () => import('../src/engine/rules');
+
+  it('"Stealth, Outerbound" reads as a keyword line; the unit is disabled off the outer squares (Codex "Outerbound")', async () => {
+    const { isDisabled } = await R();
+    expect(await unread('Minion', 'Stealth, Outerbound')).toEqual([]);
+    const s = start(0); const yeti = await read('Minion', 'Test Yeti', 'Stealth, Outerbound', { keywords: ['Stealth'] });
+    site(s, 0, cell(0, 3)); site(s, 0, cell(1, 2));
+    expect(isDisabled(s, s.units[unit(s, 0, cell(0, 3), yeti)])).toBe(false);
+    expect(isDisabled(s, s.units[unit(s, 0, cell(1, 2), yeti)])).toBe(true);
+  });
+  it('"Has Charge if there are Bears or sites in your cemetery": a site, or a card with Bear in its name, in your own cemetery', async () => {
+    const { has } = await R();
+    const s = start(0); const nan = await read('Minion', 'Test Nanu', 'Has Charge if there are Bears or sites in your cemetery.');
+    site(s, 0, cell(2, 3)); const u = unit(s, 0, cell(2, 3), nan);
+    expect(has(s, s.units[u], 'Charge')).toBe(false);
+    s.inst['1dead'] = id('Cinder Field'); s.players[1].cemetery.push('1dead');
+    expect(has(s, s.units[u], 'Charge')).toBe(false);            // the opponent's cemetery does not count
+    s.inst['0dead'] = T('Snow Bears', 'Minion'); s.players[0].cemetery.push('0dead');
+    expect(has(s, s.units[u], 'Charge')).toBe(true);
+    s.players[0].cemetery = []; s.inst['0site'] = id('Cinder Field'); s.players[0].cemetery.push('0site');
+    expect(has(s, s.units[u], 'Charge')).toBe(true);
+  });
+  it('"Play a site from the top of your atlas to an adjacent Rubble" replaces the Rubble (rulebook p6 "Rubble")', async () => {
+    let s = start(0); const dryad = await read('Minion', 'Test Dryad', 'Genesis → Play a site from the top of your atlas to an adjacent Rubble.', { cost: 0 });
+    site(s, 0, cell(2, 3)); s.sites[cell(2, 2)] = { inst: null, owner: null };
+    const top = s.players[0].atlas[0];
+    s = apply(s, { t: 'cast', inst: give(s, 0, dryad), c: cell(2, 3), choices: [{ cell: cell(2, 2) }] });
+    expect(s.sites[cell(2, 2)]).toMatchObject({ inst: top, owner: 0 });
+  });
+  it('"Your Evil, Spellcaster, and Spirit allies gain Airborne and +1 power this turn": any one of the three kinds', async () => {
+    const { has, power } = await R();
+    let s = start(0); const hour = await read('Magic', 'Test Hour', 'Your Evil, Spellcaster, and Spirit allies gain Airborne and +1 power this turn.', { cost: 0 });
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0), 'Mill Pond');
+    const spirit = unit(s, 0, cell(2, 3), T('Test Spirit', 'Minion', { attack: 1, defense: 1, subtypes: ['Spirit'] }));
+    const undead = unit(s, 0, cell(2, 3), T('Test Undead', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] })); // Codex "Evil"
+    const caster = unit(s, 0, cell(2, 3), id('Tide Caller'));
+    const plain = unit(s, 0, cell(2, 3), id('Kiln Brute'));
+    const foe = unit(s, 1, cell(2, 0), T('Foe Spirit', 'Minion', { attack: 1, defense: 1, subtypes: ['Spirit'] }));
+    s = apply(s, { t: 'cast', inst: give(s, 0, hour) });
+    for (const u of [spirit, undead, caster]) { expect(has(s, s.units[u], 'Airborne')).toBe(true); }
+    expect(power(s, s.units[spirit])).toBe(2);
+    expect(has(s, s.units[plain], 'Airborne')).toBe(false); expect(power(s, s.units[plain])).toBe(4);
+    expect(has(s, s.units[foe], 'Airborne')).toBe(false);
+    s = apply(s, { t: 'endTurn' });
+    expect(has(s, s.units[spirit], 'Airborne')).toBe(false);
+  });
+  it('"Nearby sites and units lose Ward": Ward marks near it are gone, on either side', async () => {
+    let s = start(0); const worm = await read('Minion', 'Test Worm', 'Nearby sites and units lose Ward', { cost: 0 });
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); site(s, 1, cell(2, 0), 'Mill Pond');
+    s.sites[cell(2, 2)]!.ward = true; s.sites[cell(2, 0)]!.ward = true;
+    const near = unit(s, 1, cell(2, 2), id('Kiln Brute'), { ward: true });
+    const far = unit(s, 1, cell(2, 0), id('Kiln Brute'), { ward: true });
+    s = apply(s, { t: 'cast', inst: give(s, 0, worm), c: cell(2, 3) });
+    expect(s.units[near].ward).toBe(false); expect(s.sites[cell(2, 2)]!.ward).toBe(false);
+    expect(s.units[far].ward).toBe(true); expect(s.sites[cell(2, 0)]!.ward).toBe(true);
+  });
+  it('"Break Stealth → Destroy all artifacts and disabled minions nearby"', async () => {
+    let s = start(0); const wraith = await read('Minion', 'Test Wraith', 'Stealth\n\nBreak Stealth → Destroy all artifacts and disabled minions nearby.', { keywords: ['Stealth'] });
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');
+    const w = unit(s, 0, cell(2, 3), wraith);
+    const frozen = unit(s, 1, cell(2, 2), id('Kiln Brute'), { mods: [{ atk: 0, def: 0, kw: 'Disabled', from: 'test' }] });
+    const awake = unit(s, 1, cell(2, 2), id('Kiln Brute'));
+    s.inst['1art'] = id('Old Lantern'); s.perms.push({ id: 'pa', inst: '1art', owner: 1, c: cell(2, 2), kind: 'artifact' });
+    const fx = cards[wraith].effects.findIndex((e) => e.op === 'destroy');
+    s = apply(s, { t: 'ability', src: { unit: w }, fx });
+    expect(s.units[frozen]).toBeUndefined(); expect(s.units[awake]).toBeDefined();
+    expect(s.perms.length).toBe(0); expect(s.players[1].cemetery).toContain('1art');
+    expect(s.units[w].stealthLost).toBe(true);
+  });
+  it('"Minions and artifacts atop affected sites are disabled": the aura\'s four squares, not Avatars, and artifacts there do nothing', async () => {
+    const { isDisabled, sourcesOf } = await R();
+    const s = start(0); const ice = await read('Aura', 'Test Ice Age', 'Minions and artifacts atop affected sites are disabled.');
+    for (const c of [cell(1, 2), cell(2, 2), cell(1, 3), cell(2, 3), cell(3, 3)]) site(s, 0, c);
+    s.inst['0ice'] = ice; s.perms.push({ id: 'pi', inst: '0ice', owner: 0, c: cell(1, 2), kind: 'aura' });
+    const inside = unit(s, 1, cell(2, 2), id('Kiln Brute')); const outside = unit(s, 1, cell(3, 3), id('Kiln Brute'));
+    s.inst['0art'] = id('Old Lantern'); s.perms.push({ id: 'pa', inst: '0art', owner: 0, c: cell(1, 3), kind: 'artifact' });
+    expect(isDisabled(s, s.units[inside])).toBe(true); expect(isDisabled(s, s.units[outside])).toBe(false);
+    expect(isDisabled(s, s.units[s.players[0].avatar])).toBe(false); // the Avatar stands on an affected site
+    expect(sourcesOf(s, 0).some((x) => 'perm' in x.src && x.src.perm === 'pa')).toBe(false);
+  });
+  it('Blizzard wording: affected sites and the units atop them can\'t be attacked; the aura is dispelled at the start of its controller\'s turn', async () => {
+    const { attackTargets } = await R();
+    let s = start(0); const bliz = await read('Aura', 'Test Blizzard', "Affected sites and units atop them can't be attacked or intercepted.\n\nAt the start of your turn, dispel Test Blizzard.");
+    expect(await unread('Aura', "Affected sites and units atop them can't be attacked or intercepted.\n\nAt the start of your turn, dispel Test Blizzard.", 'Test Blizzard')).toEqual([]);
+    site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1), 'Mill Pond'); site(s, 1, cell(3, 1), 'Mill Pond'); site(s, 1, cell(2, 0), 'Mill Pond'); site(s, 1, cell(3, 0), 'Mill Pond');
+    s.inst['1bz'] = bliz; s.perms.push({ id: 'pb', inst: '1bz', owner: 1, c: cell(2, 0), kind: 'aura' }); // covers (2,0) (3,0) (2,1) (3,1)
+    const mine = unit(s, 0, cell(2, 2), id('Kiln Brute')); unit(s, 1, cell(2, 1), id('Ember Runner'));
+    expect(attackTargets(s, s.units[mine], { c: cell(2, 1), r: 'surface' })).toEqual([]);
+    s = apply(s, { t: 'endTurn' });                              // the Blizzard's controller's turn starts
+    while (s.queue?.length) s = apply(s, { t: 'trigger' });
+    expect(s.perms.length).toBe(0); expect(s.players[1].cemetery).toContain('1bz');
+    expect(attackTargets(s, s.units[mine], { c: cell(2, 1), r: 'surface' }).length).toBe(2);
+  });
+  it('"Strikes your Avatar unless you discard a card": the player picks one; discarding needs a card', async () => {
+    let s = start(0); const wing = await read('Minion', 'Test Dreadwing', 'Airborne\n\nGenesis → Strikes your Avatar unless you discard a card.', { cost: 0, attack: 4, keywords: ['Airborne'] });
+    site(s, 0, cell(2, 3));
+    const at = cards[wing].effects.findIndex((e) => e.alt);
+    const life = s.players[0].life;
+    const ch: Choice[] = []; ch[at] = { alt: 1 };
+    const a = apply(s, { t: 'cast', inst: give(s, 0, wing), c: cell(2, 3), choices: ch });
+    expect(a.players[0].life).toBe(life - 4);                    // struck by its own 4 power
+    const inst = give(s, 0, wing); const hand = s.players[0].hand.length; const ch2: Choice[] = []; ch2[at] = { alt: 0, card: s.players[0].hand[0] };
+    const b = apply(s, { t: 'cast', inst, c: cell(2, 3), choices: ch2 });
+    expect(b.players[0].hand.length).toBe(hand - 2); expect(b.players[0].life).toBe(life); // the Dreadwing and the discard left the hand
+    s.players[0].hand = [inst]; const ch3: Choice[] = []; ch3[at] = { alt: 0 };
+    expect(check(s, { t: 'cast', inst, c: cell(2, 3), choices: ch3 }).ok).toBe(false);   // nothing to discard: the discard can't be chosen
+  });
+  it('"Summon a Skeleton token there for each unit that died": counts the deaths from the damage on the same line', async () => {
+    let s = start(0); T('Skeleton', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] });
+    const kite = await read('Minion', 'Test Bonekite', 'Airborne\r\n\r\nTap → Deal 3 damage to each other unit at target nearby location. Summon a Skeleton token there for each unit that died.', { keywords: ['Airborne'] });
+    expect(await unread('Minion', 'Tap → Deal 3 damage to each other unit at target nearby location. Summon a Skeleton token there for each unit that died.')).toEqual([]);
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');
+    const k = unit(s, 0, cell(2, 3), kite);
+    unit(s, 1, cell(2, 2), id('Ember Runner')); unit(s, 1, cell(2, 2), id('Wind Sprite')); const tough = unit(s, 1, cell(2, 2), id('Hill Giant'));
+    const fx = cards[kite].effects.findIndex((e) => e.op === 'damage');
+    const ch: Choice[] = []; ch[fx] = { cell: cell(2, 2) };
+    s = apply(s, { t: 'ability', src: { unit: k }, fx, choices: ch });
+    const there = Object.values(s.units).filter((u) => u.c === cell(2, 2));
+    expect(s.units[tough]).toBeDefined();
+    expect(there.filter((u) => u.owner === 0 && s.cards[s.inst[u.inst]].name === 'Skeleton').length).toBe(2);
   });
 });
