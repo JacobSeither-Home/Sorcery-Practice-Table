@@ -118,6 +118,12 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** each player it reaches loses `n` life for each nearby site they control */
+  | 'drainSites'
+  /** banish every dead minion from both cemeteries; you heal `n` for each */
+  | 'purgeDead'
+  /** the units lose their Stealth mark ("Enemies lose Stealth") */
+  | 'unstealth'
   /** every site moves one step north or south (Choice.dir), the top and bottom edges joined; what is atop or under a site goes with it (rulebook p28 "When Sites Move") */
   | 'shiftRealm'
   /** teleport the chosen minion, artifact or aura one diagonal step (Choice.cell: where it lands; for an aura, its new top-left square) */
@@ -234,7 +240,7 @@ export interface Effect {
   /** summon restriction: "Must be cast to an allied site occupied by an enemy" */
   onEnemyOccupied?: boolean;
   /** castRule: where it must be cast ("to an outer column", "to a corner void", "submerged") */
-  castWhere?: 'outerColumn' | 'cornerVoid' | 'submerged' | 'noAlliesNearby';
+  castWhere?: 'outerColumn' | 'cornerVoid' | 'submerged' | 'noAlliesNearby' | 'noEnemies' | 'waterSite' | 'burrowed';
   /** silence: the site also provides no threshold meanwhile (Sinterfee) */
   noThreshold?: boolean;
   /** castRule: costs `n` less for each … at the square it is cast to */
@@ -278,6 +284,16 @@ export interface Effect {
   played?: boolean;
   /** who 'object': which kinds of card may be chosen; mine: only ones you control (artifacts and auras: own or control) */
   kinds?: ('minion' | 'artifact' | 'aura')[]; mine?: boolean;
+  /** static on a site (or a unit atop one): while its condition holds the site provides no mana and threshold ('all'), no threshold, or no mana */
+  barren?: 'all' | 'threshold' | 'mana';
+  /** static on a site: spells cost `n` less (negative: more) — only minions / these rarities; cast to this site, to a nearby site (its controller only), or anywhere by anyone */
+  castCost?: { n: number; rarity?: string[]; minion?: boolean; reach: 'here' | 'nearby' | 'all' };
+  /** only warded units */
+  wardedOnly?: boolean;
+  /** summon: the tokens enter submerged */
+  submerged?: boolean;
+  /** destroyPerms: one artifact in the realm, picked at random */
+  randomArtifact?: boolean;
   /** only units with this card name ("a Skeleton token") */
   named?: string;
   /** activated: the ability is used while the card is in your cemetery; banishSelf: and the card is banished as part of the cost */
@@ -306,7 +322,8 @@ export interface Effect {
   /** victimBody: each victim's own body of water's site count ("heals an amount equal to the number of sites in its body of water") */
   /** discardedCost: the mana cost of the card discarded to pay for this ability */
   /** died: the units that died from the damage dealt earlier on this line ("for each unit that died") */
-  amount?: 'airCastThisTurn' | 'banishedElement' | 'victimBody' | 'discardedCost' | 'died';
+  /** nearbyEnemySites: nearby sites with an enemy atop; minionsInVoid; adjacentSame: other adjacent sites with this card's name */
+  amount?: 'airCastThisTurn' | 'banishedElement' | 'victimBody' | 'discardedCost' | 'died' | 'nearbyEnemySites' | 'minionsInVoid' | 'adjacentSame';
   /** use the location chosen by the previous effect on the line ("… there") */
   refCell?: boolean;
   /** leave out units with this keyword ("minions without Submerge") */
@@ -591,7 +608,7 @@ export interface DeckMeta { author?: string; format?: string; updated?: string; 
 
 /** A condition on an ability ("while …", "if …", "unless …", "during …"), measured from the card that has it. */
 export interface Cond {
-  k: 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery';
+  k: 'occupied' | 'nextToVoid' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery';
   sub?: string; name?: string; other?: boolean; not?: boolean;
   /** inCemetery: any of these subtypes or card types ("Bears or sites") */
   subs?: string[]; types?: string[];

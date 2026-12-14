@@ -49,7 +49,7 @@ export const OP_CATEGORY: Record<Effect['op'], Category> = {
   moveSite: 'Movement & position',
   damage: 'Damage', destroy: 'Removal', banish: 'Removal', bounce: 'Removal', heal: 'Life', loseLife: 'Life',
   draw: 'Cards', discard: 'Cards', mana: 'Mana', buff: 'Power boosts', grant: 'Keyword grants', tap: 'Tap / untap', untap: 'Tap / untap', manual: 'Other',
-  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', shiftRealm: 'Sites & threshold', displace: 'Movement & position', silence: 'Sites & threshold', rise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
+  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', drainSites: 'Life', purgeDead: 'Removal', unstealth: 'Keyword grants', shiftRealm: 'Sites & threshold', displace: 'Movement & position', silence: 'Sites & threshold', rise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
 };
 
 /** Guess what an unautomated sentence is about, so the coverage report can group it. */
@@ -454,6 +454,53 @@ export const RULES: Rule[] = [
   // Polar Shift (Codex "As If Connected"; rulebook p28 "When Sites Move")
   { id: 'shift-realm', label: 'Shift the realm north or south, moving all sites one step', re: /^shift the realm north or south, moving all sites one step as if the top and bottom edges were connected\.$/i,
     build: () => [{ op: 'shiftRealm', who: 'controller' }] },
+  // ---- sites that provide nothing for a while
+  { id: 'barren-back-row', label: 'Only provides mana and threshold while in your back row', re: /^only provides mana and threshold while in your back row\.$/i,
+    build: (_m, on) => (on === 'static' ? [{ op: 'provide', who: 'controller', n: 0, barren: 'all', when: { k: 'backRow', not: true } }] : null) },
+  { id: 'barren-occupied', label: 'Provides no mana or threshold unless completely empty', re: /^provides no mana or threshold unless completely empty\.$/i,
+    build: (_m, on) => (on === 'static' ? [{ op: 'provide', who: 'controller', n: 0, barren: 'all', when: { k: 'occupied' } }] : null) },
+  { id: 'barren-no-void', label: 'Provides no mana or threshold if not adjacent to the void', re: /^provides no mana or threshold if not adjacent to the void\.$/i,
+    build: (_m, on) => (on === 'static' ? [{ op: 'provide', who: 'controller', n: 0, barren: 'all', when: { k: 'nextToVoid', not: true } }] : null) },
+  { id: 'barren-threshold', label: "This site doesn't provide threshold", re: /^this site doesn'?t provide threshold\.$/i,
+    build: (_m, on) => (on === 'static' ? [{ op: 'provide', who: 'controller', n: 0, barren: 'threshold' }] : null) },
+  { id: 'barren-mana', label: 'Provides no mana', re: /^provides no mana\.$/i, build: (_m, on, type) => (on === 'static' && type === 'Site' ? [{ op: 'provide', who: 'controller', n: 0, barren: 'mana' }] : null) },
+  // ---- sites that change what spells cost
+  { id: 'site-cost-less', label: '<Rarity> minions cost (N) less to cast to this site / nearby sites', re: new RegExp(`^(ordinary|exceptional|elite|unique) minions cost ${MANA} less to cast to (this site|nearby sites)\\.$`, 'i'),
+    build: (m, on, type) => (on === 'static' && type === 'Site' ? [{ op: 'castRule', who: 'controller', castCost: { n: manaOf(m[2]), rarity: [cap(m[1].toLowerCase())], minion: true, reach: /nearby/i.test(m[3]) ? 'nearby' : 'here' } }] : null) },
+  { id: 'site-cost-more', label: 'Ordinary minions cost an additional (N) to summon', re: new RegExp(`^(ordinary|exceptional|elite|unique) minions cost an additional ${MANA} to (?:summon|cast)\\.$`, 'i'),
+    build: (m, on, type) => (on === 'static' && type === 'Site' ? [{ op: 'castRule', who: 'controller', castCost: { n: -manaOf(m[2]), rarity: [cap(m[1].toLowerCase())], minion: true, reach: 'all' } }] : null) },
+  { id: 'site-cost-more-2', label: 'Elite spells cost an additional (N) to cast, and Uniques (M)', re: new RegExp(`^elite spells cost an additional ${MANA} to cast, and uniques ${MANA}\\.$`, 'i'),
+    build: (m, on, type) => (on === 'static' && type === 'Site' ? [{ op: 'castRule', who: 'controller', castCost: { n: -manaOf(m[1]), rarity: ['Elite'], reach: 'all' } }, { op: 'castRule', who: 'controller', castCost: { n: -manaOf(m[2]), rarity: ['Unique'], reach: 'all' } }] : null) },
+  // ---- strikes that heal
+  { id: 'strike-heals', label: "This's strike damage against units heals you", re: /^this'?s? strike damage against units heals you\.$/i,
+    build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Strike damage heals you', until: 'permanent' }] : null) },
+  // ---- where it may be cast
+  { id: 'cast-no-enemies', label: 'May be cast to any site without enemies', re: /^may be cast to any site without enemies\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'noEnemies' }] : null) },
+  { id: 'cast-water', label: 'Can and must be cast to any water site', re: /^can and must be cast to any water site\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'waterSite' }] : null) },
+  { id: 'cast-burrowed', label: 'Must be cast burrowed', re: /^must be cast burrowed(, but may be cast from the cemetery)?\.$/i,
+    build: (m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'burrowed' }, ...(m[1] ? [{ op: 'castRule' as const, who: 'self' as const, fromCemetery: true }] : [])] : null) },
+  // ---- small one-off wordings
+  { id: 'attacks-undefended', label: "Units attacked by this can't be defended", re: /^units attacked by this can'?t be defended\.$/i,
+    build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: "Its attacks can't be defended", until: 'permanent' }] : null) },
+  { id: 'fixes-site', label: "This's site can't be moved, destroyed, or modified", re: /^this'?s? site can'?t be moved, destroyed, or modified\.$/i,
+    build: (_m, on, type) => (on === 'static' && type === 'Minion' ? [{ op: 'grant', who: 'self', keyword: 'Fixes its site', until: 'permanent' }] : null) },
+  { id: 'drain-sites', label: 'Players lose N life for each nearby site they control', re: /^(players|enemy avatars|each player|your opponent) loses? (\d+) life for each nearby site they control\.$/i,
+    build: (m, on) => (on !== 'static' ? [{ op: 'drainSites', who: /enemy|opponent/i.test(m[1]) ? 'opponent' : 'allAvatars', n: +m[2] }] : null) },
+  { id: 'mana-per-enemy-site', label: 'Gain (N) for each nearby site with an enemy atop it', re: new RegExp(`^gain ${MANA} for each nearby site with an enemy atop it\\.$`, 'i'),
+    build: (m, on) => (on !== 'static' && manaOf(m[1]) === 1 ? [{ op: 'mana', who: 'controller', amount: 'nearbyEnemySites' }] : null) },
+  { id: 'draw-per-void-minion', label: 'Draw a spell for each minion in the void', re: /^draw a spell for each minion in the void\.$/i, build: (_m, on) => (on !== 'static' ? [{ op: 'draw', who: 'controller', deck: 'spellbook', amount: 'minionsInVoid' }] : null) },
+  { id: 'draw-per-same-site', label: 'Draw a spell for each other adjacent <this site>', re: /^draw a spell for each other adjacent this\.$/i, build: (_m, on, type) => (on !== 'static' && type === 'Site' ? [{ op: 'draw', who: 'controller', deck: 'spellbook', amount: 'adjacentSame' }] : null) },
+  { id: 'purge-dead', label: 'Banish all dead minions, and you heal N life for each', re: /^banish all dead minions, and you heal (\d+) life for each\.$/i, build: (m, on) => (on !== 'static' ? [{ op: 'purgeDead', who: 'controller', n: +m[1] }] : null) },
+  { id: 'lose-stealth-now', label: '… lose Stealth (once)', re: /^(.+?) loses? stealth\.$/i, build: (m, on) => { const v = nounPhrase(m[1]); return v && on !== 'static' && v.who !== 'target' ? [{ op: 'unstealth', ...v }] : null; } },
+  { id: 'give-keyword-to', label: 'Give a keyword to …', re: new RegExp(`^give (${KW}) to (.+?)${UNTIL}\\.$`, 'i'),
+    build: (m, on) => { const v = nounPhrase(m[2]); const k = GRANTABLE.find((g) => g.toLowerCase() === m[1].toLowerCase()); return v && k && on !== 'static' ? [{ op: 'grant', ...v, keyword: k, until: until(m[3], on) }] : null; } },
+  { id: 'sink-self', label: 'Burrow / submerge (itself)', re: /^(burrow|submerge)s?\.$/i, build: (m, on, type) => (on !== 'static' && type === 'Minion' ? [{ op: 'sink', who: 'self', under: /^submerge/i.test(m[1]) ? 'water' : 'land' }] : null) },
+  { id: 'summon-submerged', label: 'Summon N submerged Frog tokens here', re: new RegExp(`^summon ${NUM} submerged (frog)(?: token)?s?(?: tokens?)? here\\.$`, 'i'),
+    build: (m) => [{ op: 'summon', ...amount(m[1]), who: 'controller', token: 'Frog', submerged: true }] },
+  { id: 'destroy-random-artifact', label: 'Destroy a random artifact', re: /^destroy a random artifact\.$/i, build: (_m, on) => (on !== 'static' ? [{ op: 'destroyPerms', who: 'controller', randomArtifact: true }] : null) },
+  { id: 'banish-sub-or-aura', label: 'Banish target adjacent Demon, Spirit, or aura', re: /^banish target (adjacent |nearby )?((?:\w+, )*\w+),? or aura\.$/i,
+    build: (m) => { const subs = m[2].split(/, /).map((w) => subOf(w)); return subs.every(Boolean) ? [{ op: 'banish', who: 'object', kinds: ['minion', 'aura'], sub: subs as string[], range: (m[1]?.trim().toLowerCase() || 'any') as Effect['range'], targets: true }] : null; } },
+  { id: 'control-warded', label: 'Gain control of nearby Warded minions', re: /^gain control of nearby warded minions\.$/i, build: (_m, on) => (on !== 'static' ? [{ op: 'control', who: 'unitsNearby', only: 'minion', wardedOnly: true, until: 'permanent' }] : null) },
   { id: 'give-power', label: 'Give … +N power', re: new RegExp(`^give (.+?) ([+\\-−]\\d+) power${UNTIL}\\.$`, 'i'),
     build: (m, on) => { const v = nounPhrase(m[1]); return v && on !== 'static' ? [{ op: 'buff', ...v, atk: num(m[2]), def: num(m[2]), until: until(m[3], on) }] : null; } },
   { id: 'grant', label: '… gains / has a keyword', re: new RegExp(`^(.+?) (?:gets?|gains?|has|have) (${KW}(?:(?:, | and |, and )${KW})*)${UNTIL}\\.$`, 'i'),
@@ -758,7 +805,7 @@ export const RULES: Rule[] = [
       for (const w0 of m[2].split(/, or |, | or /)) {
         const w = w0.trim().toLowerCase(); const magic = !!m[3];
         const kw = w === 'targeted' ? (magic ? "Can't be targeted by magic" : null) : w === 'damaged' ? (magic ? "Can't be damaged by magic" : 'Immune to damage') : w === 'attacked' ? "Can't be attacked"
-          : w === 'moved by force' || w === 'moved' ? "Can't be moved by force" : w === 'destroyed' ? "Can't be destroyed" : w === 'banished' ? "Can't be banished" : null; // intercepted, modified, immobilized, disabled: not enforced yet, so the sentence stays by hand
+          : w === 'moved by force' || w === 'moved' ? "Can't be moved by force" : w === 'destroyed' ? "Can't be destroyed" : w === 'banished' ? "Can't be banished" : w === 'intercepted' ? "Can't be intercepted" : w === 'immobilized' ? "Can't be immobilized" : w === 'disabled' ? "Can't be disabled" : w === 'modified' && v.who === 'self' ? "Can't be modified" : null;
         if (kw === null) return null;
         out.push({ op: 'grant', ...v, keyword: siteToo ? 'Protects this site from attacks' : kw, until: 'permanent' });
       }
@@ -800,9 +847,9 @@ export const RULES: Rule[] = [
         const src = m[4].toLowerCase(); let mm: RegExpMatchArray | null;
         if ((mm = src.match(/^units with (\d+) or more power$/))) f.fromMinPower = +mm[1];
         else if ((mm = src.match(/^(fire|water|air|earth) spells$/))) { f.fromElement = mm[1]; f.fromMagic = true; }
-        else if (/^magic$|^spells$/.test(src)) f.fromMagic = true;
+        else if (/^magic(?: spells)?$|^spells$/.test(src)) f.fromMagic = true;
         else if ((mm = src.match(/^(deserts|rivers|towers|villages)$/))) f.fromSite = [mm[1].replace(/s$/, '').replace(/^./, (c) => c.toUpperCase())];
-        else { const subs = src.split(/, and |, | and | or /).map((w) => subOf(w.trim())); if (!subs.length || subs.some((x) => !x)) return null; f.fromSub = subs as string[]; }
+        else { const subs = src.replace(/ minions$/, '').split(/,? (?:and|or) |, /).map((w) => subOf(w.trim())); if (!subs.length || subs.some((x) => !x)) return null; f.fromSub = subs as string[]; }
       }
       return [{ op: 'prevent', ...v, ...f }];
     } },
@@ -899,6 +946,7 @@ function condOf(t0: string, unless = false, during = false): Cond | null {
   else if ((m = t.match(/^you control (another|an?) (\w+)$/))) { const sb = subOf(m[2]); if (sb) w = { k: 'control', sub: sb, ...(m[1] === 'another' ? { other: true } : {}) }; }
   else if ((m = t.match(/^there are dead (\w+)$/))) { const sb = subOf(m[1]); w = sb ? { k: 'dead', sub: sb } : { k: 'dead', name: cap(m[1]) }; }
   else if ((m = t.match(/^(?:this is |it'?s )?atop an? (\w+)$/))) { const sb = subOf(m[1]) ?? cap(m[1].replace(/s$/, '')); w = { k: 'atop', sub: sb }; }
+  else if ((m = t.match(/^adjacent to an? (\w+) ally$/)) && subOf(m[1])) w = { k: 'adjacentAlly', sub: subOf(m[1])! };
   else if ((m = t.match(/^adjacent to an allied (\w+)$/))) { const sb = subOf(m[1]) ?? KEYWORDS.find((k) => k.toLowerCase() === m![1]); if (sb) w = { k: 'adjacentAlly', sub: sb }; }
   if (w && unless) w.not = true;
   return w;
@@ -931,7 +979,7 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
     if (sym) { const t: Partial<Thresholds> = {}; for (const ch of sym[1].match(/[AEFW]/g)!) { const el = ({ A: 'air', E: 'earth', F: 'fire', W: 'water' } as const)[ch as 'A']; t[el] = (t[el] ?? 0) + 1; } needs.set(lineNo, t); }
     // the card's own name means "this" — unless the name is a word used as a verb ("Teleport an ally …")
     raw = raw.replace(/^(?:\([AEFW]\))+\s*(?:[—–]|-{1,2}|,)\s*/, '');
-    const line = (name ? raw.replace(new RegExp(`\\b${esc}\\b(?! (?:an?|the|target|all|each|any|your|up)\\b)`, 'g'), 'this') : raw).replace(/(^|[.!→]\s+)this\b/g, (_, a) => a + 'This');
+    const line = (name ? raw.replace(new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])(?! (?:an?|the|target|all|each|any|your|up)\\b)`, 'gu'), 'this') : raw).replace(/(^|[.!→]\s+)this\b/g, (_, a) => a + 'This');
     const parts = line.replace(/\.$/, '').split(/,\s*/);
     const PASSIVE: Record<string, string> = { "can't be disabled": "Can't be disabled", "can't defend": "Can't defend", "can't intercept": "Can't intercept", "can't attack sites": "Can't attack sites", "can't move to defend": "Can't move to defend", "can't attack or defend": "Can't attack", "immune to fire damage": 'Immune to fire damage', outerbound: 'Outerbound' };
     const readable = (x: string) => !KEYWORD_LINE.test(x.trim()) && !PASSIVE[x.trim().toLowerCase().replace('’', "'")] && !!matchSentence(cap(x.trim()) + '.', 'static', type);

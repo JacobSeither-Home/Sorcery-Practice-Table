@@ -1231,3 +1231,83 @@ describe('Precon batch 2026-12-13', () => {
     expect(s.perms[0].c).toBe(cell(2, 2));
   });
 });
+
+// Second pass on 2026-12-13: wordings shared by several cards across the pool (text from public.card_catalog).
+describe('Pool batch 2026-12-13', () => {
+  const read = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const R = () => import('../src/engine/rules');
+  const put = (s: GameState, p: PlayerId, c: number, card: string) => { const k = `${p}s${Object.keys(s.inst).length}`; s.inst[k] = card; s.sites[c] = { inst: k, owner: p }; return k; };
+
+  it('"Only provides mana and threshold while in your back row" / "This site doesn\'t provide threshold"', async () => {
+    const { thresholdOf, manaIncome } = await R();
+    const s = start(0); const tor = await read('Site', 'Test Tor', 'Only provides mana and threshold while in your back row.', { thresholds: { air: 0, earth: 2, fire: 0, water: 0 } });
+    const rats = await read('Minion', 'Test Rats', "This site doesn't provide threshold.");
+    put(s, 0, cell(2, 3), tor); put(s, 0, cell(2, 2), tor); site(s, 0, cell(1, 3));
+    expect(thresholdOf(s, 0)).toMatchObject({ earth: 2, fire: 1 }); expect(manaIncome(s, 0)).toBe(2); // the one in the second row gives nothing
+    unit(s, 0, cell(1, 3), rats);
+    expect(thresholdOf(s, 0).fire).toBe(0); expect(manaIncome(s, 0)).toBe(2);                         // the Rats' site still gives mana
+  });
+  it('sites that change costs: "Ordinary minions cost (1) less to cast to this site", "Elite spells cost an additional (1) to cast, and Uniques (2)"', async () => {
+    const { costOf } = await R();
+    const s = start(0); const hamlet = await read('Site', 'Test Hamlet', 'Ordinary minions cost (1) less to cast to this site.');
+    const court = await read('Site', 'Test Court', 'Elite spells cost an additional (1) to cast, and Uniques (2).');
+    const ord = cards[T('Ord Minion', 'Minion', { cost: 3, rarity: 'Ordinary' })], uniq = cards[T('Uniq Magic', 'Magic', { cost: 3, rarity: 'Unique' })];
+    put(s, 0, cell(2, 3), hamlet); site(s, 0, cell(1, 3));
+    expect([costOf(s, 0, ord, cell(2, 3)), costOf(s, 0, ord, cell(1, 3)), costOf(s, 1, ord, cell(2, 3))]).toEqual([2, 3, 3]);
+    put(s, 1, cell(2, 0), court);
+    expect([costOf(s, 0, uniq), costOf(s, 1, uniq), costOf(s, 0, ord, cell(1, 3))]).toEqual([5, 5, 3]);
+  });
+  it('"…\'s strike damage against units heals you": a strike heals by the damage dealt, an ability\'s damage does not', async () => {
+    let s = start(0); const bats = await read('Minion', 'Test Bats', "Airborne\r\n\r\nTest Bats' strike damage against units heals you.", { attack: 2, defense: 2, keywords: ['Airborne'] });
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');
+    const b = unit(s, 0, cell(2, 3), bats); const foe = unit(s, 1, cell(2, 2), id('Hill Giant')); s.players[0].life = 10;
+    s = apply(s, { t: 'move', unit: b, path: [{ c: cell(2, 2), r: 'surface' }], attack: { unit: foe } });
+    while (s.pending) s = apply(s, { t: 'respond', units: [] });
+    expect(s.units[foe].damage).toBe(2); expect(s.players[0].life).toBe(12);
+  });
+  it('where a minion may be cast: any site without enemies; burrowed under your own land site', async () => {
+    const { summonCells } = await R();
+    let s = start(0); const scout = await read('Minion', 'Test Scout', 'May be cast to any site without enemies.');
+    const tomb = await read('Minion', 'Test Entombed', 'Burrowing\r\n\r\nMust be cast burrowed.', { cost: 0, keywords: ['Burrowing'] });
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0), 'Mill Pond'); site(s, 1, cell(1, 0), 'Mill Pond');
+    expect(summonCells(s, 0, cards[scout]).sort((a, b) => a - b)).toEqual([cell(1, 0), cell(2, 3)]);   // not (2,0): the enemy Avatar is there
+    s = apply(s, { t: 'cast', inst: give(s, 0, tomb), c: cell(2, 3) });
+    expect(Object.values(s.units).find((u) => s.inst[u.inst] === tomb)!.r).toBe('under');
+  });
+  it('Genesis and Deathrite one-offs: life for nearby sites, mana for enemy-held sites, dead minions banished, Stealth lost', async () => {
+    const { hasStealth } = await R();
+    let s = start(0); const well = await read('Site', 'Test Well', 'Genesis → Enemy Avatars lose 1 life for each nearby site they control.');
+    const pillar = await read('Site', 'Test Pillar', 'Genesis → Banish all dead minions, and you heal 1 life for each.');
+    const lodge = await read('Site', 'Test Lodge', 'Genesis → Enemies lose Stealth.');
+    const beacon = await read('Site', 'Test Beacon', 'Genesis → Gain (1) for each nearby site with an enemy atop it.');
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 1), 'Mill Pond'); site(s, 1, cell(1, 1), 'Mill Pond'); site(s, 1, cell(2, 0), 'Mill Pond');
+    const sneak = unit(s, 1, cell(2, 1), id('Root Stalker'));
+    s.inst['1d'] = id('Kiln Brute'); s.players[1].cemetery.push('1d'); s.inst['0d'] = id('Kiln Brute'); s.players[0].cemetery.push('0d'); s.inst['0m'] = id('Firebolt'); s.players[0].cemetery.push('0m');
+    const play = (g: GameState, card: string) => { g.units[g.players[0].avatar].tapped = false; let n = apply(g, { t: 'playSite', inst: give(g, 0, card), c: cell(2, 2) }); while (n.queue?.length) n = apply(n, { t: 'trigger' }); return n; };
+    const life1 = s.players[1].life;
+    expect(play(s, well).players[1].life).toBe(life1 - 2);                                            // (2,1) and (1,1) are near (2,2); (2,0) is not
+    s.players[0].life = 10; const a = play(s, pillar);
+    expect(a.players[0].life).toBe(12); expect(a.players[0].cemetery).toEqual(['0m']); expect(a.players[1].cemetery).toEqual([]);
+    expect(hasStealth(s, s.units[sneak])).toBe(true); expect(hasStealth(play(s, lodge), s.units[sneak])).toBe(true);
+    const l = play(s, lodge); expect(hasStealth(l, l.units[sneak])).toBe(false);
+    const m0 = s.players[0].mana; expect(play(s, beacon).players[0].mana).toBe(m0 + 1 + 1);            // +1 for the site itself, +1 for the one site with an enemy atop
+  });
+  it('"Banish target adjacent Demon, Spirit, or aura", "Gain control of nearby Warded minions", "Destroy a random artifact"', async () => {
+    let s = start(0); const exo = await read('Minion', 'Test Exorcist', 'Spellcaster\r\n\r\nGenesis → Banish target adjacent Demon, Spirit, or aura.', { cost: 0 });
+    const bane = await read('Minion', 'Test Bane', 'Genesis → Gain control of nearby Warded minions.', { cost: 0 });
+    const imp = await read('Minion', 'Test Imp', 'Genesis → Destroy a random artifact.', { cost: 0 });
+    for (const c of [cell(2, 3), cell(3, 3), cell(2, 2), cell(3, 2)]) site(s, 0, c);
+    const demon = unit(s, 1, cell(2, 2), T('Test Demon', 'Minion', { attack: 2, defense: 2, subtypes: ['Demon'] })); const brute = unit(s, 1, cell(2, 2), id('Kiln Brute'), { ward: true });
+    s.inst['1aura'] = id('Chalk Circle'); s.perms.push({ id: 'au', inst: '1aura', owner: 1, c: cell(2, 2), kind: 'aura' });
+    s.inst['1art'] = id('Old Lantern'); s.perms.push({ id: 'pa', inst: '1art', owner: 1, c: cell(2, 2), kind: 'artifact' });
+    const e1 = give(s, 0, exo);
+    expect(check(s, { t: 'cast', inst: e1, c: cell(2, 3), choices: [{ target: brute }] }).ok).toBe(false);
+    expect(apply(s, { t: 'cast', inst: e1, c: cell(2, 3), choices: [{ target: demon }] }).units[demon]).toBeUndefined();
+    const a = apply(s, { t: 'cast', inst: e1, c: cell(2, 3), choices: [{ perm: 'au' }] });
+    expect(a.perms.map((m) => m.id)).toEqual(['pa']); expect(a.players[1].cemetery).not.toContain('1aura');   // banished, not buried
+    const b = apply(s, { t: 'cast', inst: give(s, 0, bane), c: cell(2, 3) });
+    expect(b.units[brute].owner).toBe(0); expect(b.units[demon].owner).toBe(1);
+    const c3 = apply(s, { t: 'cast', inst: give(s, 0, imp), c: cell(2, 3) });
+    expect(c3.perms.map((m) => m.id)).toEqual(['au']);
+  });
+});
