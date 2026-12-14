@@ -23,7 +23,7 @@ For whoever picks this up next. Read with `docs/RULES_COVERAGE.md`.
 
 ## How to check work
 
-- `npm test` (91 tests: engine, Codex rules, card-text reading, abilities and triggers, AI legality, art matching, official lists).
+- `npm test` (191 tests on 2026-12-13; the count below is older) (91 tests: engine, Codex rules, card-text reading, abilities and triggers, AI legality, art matching, official lists).
 - `node tests/arena.mjs 8 50` plays the tiers against each other on the fixture decks. Last run: medium beat easy 8/8, hard beat easy 8/8, hard beat medium 7/8.
 - UI: `npm run dev`, open `http://localhost:5173/?local`, Settings → Import cards.json. Headless Chromium via Python Playwright works in the cloud workspace for screenshots and drag tests. Under `npm run dev` the store is on `window.__store`; a script can `import('/tests/fixtures/practiceSet.ts')`, set `pool`, and call `newGame` to get a board without a Card Sync.
 - The cloud workspace's environment allows api.sorcerytcg.com and sorcerytcg.com (added 2026-11-12). Keep requests to the card API to a single download per working session (the API allows 30 per minute and asks consumers to keep their own copy); keep the file outside the repository (card text is never committed).
@@ -48,6 +48,12 @@ The engine was written from the rulebook as read through a community reader, not
 - The Beta lists were transcribed from the decklist images on the announcement page Jacob linked; names were checked against the API.
 - Art is never committed or hosted. It is read from the user's disk into IndexedDB.
 - Supabase and GitHub are Jacob's personal accounts, not the AMR work ones.
+
+## State on 2026-12-13
+
+- Work is on branch `rules-2026-12-13`, cut from `claude/confident-johnson-59bk32` (main plus the Valley / face-down trap reload fix). Not merged to main, so not on the live site.
+- The workspace could not reach api.sorcerytcg.com that day. Card text came from `public.card_catalog` (Supabase), which holds every card's text and the reader's status as of the last Card Sync (2026-11-15). The catalog's status column is stale until the next Card Sync with a build that has these changes.
+- Still open among precon cards (51): see the 2026-12-13 section of `docs/RULES_COVERAGE.md` for what was tried and left. The larger pieces are artifacts as targets (Shatter, Detonate, Displace), single-site auras (Wildfire, Hamlet's Ablaze!, Rite of Eruption), snow and water that carry units (Avalanche, When the Peaks Fell, Snowball, Wave of Eviction), sites that move (Earthquake, Polar Shift, Terraform, Lavamancer), and oversized units (Mountain Giant, Jormungand, Yog-Sothoth).
 
 ## Picking up new cards (a new set, or wording the reader does not know)
 

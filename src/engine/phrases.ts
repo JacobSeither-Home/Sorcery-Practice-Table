@@ -49,7 +49,7 @@ export const OP_CATEGORY: Record<Effect['op'], Category> = {
   moveSite: 'Movement & position',
   damage: 'Damage', destroy: 'Removal', banish: 'Removal', bounce: 'Removal', heal: 'Life', loseLife: 'Life',
   draw: 'Cards', discard: 'Cards', mana: 'Mana', buff: 'Power boosts', grant: 'Keyword grants', tap: 'Tap / untap', untap: 'Tap / untap', manual: 'Other',
-  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', rise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
+  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', silence: 'Sites & threshold', rise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
 };
 
 /** Guess what an unautomated sentence is about, so the coverage report can group it. */
@@ -627,6 +627,13 @@ export const RULES: Rule[] = [
     build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'bearer', keyword: 'Ranged', until: 'permanent' }, { op: 'grant', who: 'self', keyword: 'Arbalest strikes', until: 'permanent' }] : null) },
   { id: 'harbinger-setup', label: 'On setup, determine three random squares', re: /^on setup, determine three random squares\.$/i, build: (_m, on) => (on === 'static' ? [] : null) }, // createGame
   { id: 'harbinger-cast', label: 'Once on your turn, you can cast a minion to one of them and for (1) less', re: /^once on your turn, you can cast a minion to one of them and for \(1\) less\.$/i, build: (_m, on) => (on === 'static' ? [] : null) }, // summonCells, costOf
+  // Full-tilt Goliaths, Sinterfee (Codex "Silenced")
+  { id: 'silence-nearby', label: 'Cover nearby sites with silencing snow until your next turn', re: /^cover nearby sites with silencing snow until your next turn\.$/i,
+    build: () => [{ op: 'silence', who: 'controller' }] },
+  { id: 'silence-site', label: 'Target adjacent site is silenced (and provides no threshold) while this is in the realm', re: /^target (adjacent|nearby) site is silenced( and provides no threshold)? while this is in the realm\.$/i,
+    build: (m) => [{ op: 'silence', who: 'atTarget', range: m[1].toLowerCase() as Effect['range'], targets: true, ...(m[2] ? { noThreshold: true } : {}) }] },
+  // Lone Wolf
+  { id: 'cast-alone', label: 'Can and must be cast to any location without allies nearby', re: /^can and must be cast to any location without allies nearby\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'noAlliesNearby' }] : null) },
   { id: 'cast-outer', label: 'Must be cast to an outer column', re: /^must be cast to an outer column\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'outerColumn' }] : null) },
   { id: 'cast-corner-void', label: 'Must be cast to a corner void, costing (N) less for each unit in an adjacent square', re: /^must be cast to a corner void, costing \((\d+)\) less for each unit in an adjacent square\.$/i,
     build: (m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'cornerVoid', lessPer: { n: +m[1], kind: 'unitsAdjacent' } }] : null) },
@@ -721,7 +728,7 @@ export const RULES: Rule[] = [
   { id: 'after-site-rubble', label: 'If you played an earth site, fill a void with Rubble', re: /^if you played an? (air|earth|fire|water) site, fill a void adjacent to you with rubble\.$/i,
     build: (m) => [{ op: 'rubble', who: 'atTarget', range: 'adjacent', afterSite: m[1].toLowerCase() as Element }] },
   { id: 'replace-rubble', label: 'Replace an adjacent Rubble with your top site', re: /^(?:replace an adjacent rubble with the top(?:most)? site of your atlas|play a site from the top of your atlas to an adjacent rubble)\.$/i,
-    build: () => [{ op: 'replaceRubble', who: 'atTarget', range: 'adjacent' }] },
+    build: (m) => [{ op: 'replaceRubble', who: 'atTarget', range: 'adjacent', ...(/^play/i.test(m[0]) ? { played: true } : {}) }] },
   { id: 'choose-location', label: 'Target a location', re: /^target (?:an? )?(nearby |adjacent )?location(?: up to (two|three) steps away)?\.$/i, build: (m) => [{ op: 'choose', who: 'atTarget', range: (m[1]?.trim() || m[2]?.toLowerCase() || 'any') as Effect['range'], targets: true }] },
   { id: 'damage-air-cast', label: 'Damage equal to the (A) on spells cast this turn', re: /^deal damage to another random unit there equal to the sum of \((A|E|F|W)\) on spells you'?ve cast this turn\.$/i,
     build: (m) => (m[1] === 'A' ? [{ op: 'damage', who: 'atTarget', refCell: true, random: 1, other: true, amount: 'airCastThisTurn' }] : null) },

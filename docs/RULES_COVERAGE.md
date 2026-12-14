@@ -53,6 +53,39 @@ wording was checked against all 1,100 cards from GET https://api.sorcerytcg.com/
 - **Damage grids** (Codex "Damage Grid"): the area and numbers come from the card pictures, which the API does not carry. They are typed in by hand in `src/data/grids.ts` from the card images Jacob shared, so they are only as right as that reading: Cone of Flame, Craterize, Major Explosion, Hellstar, Fireball, Flame Wave, Frost Breath, Lava Flow, Southpaw Dyrodor, King Krakalak, Flame Strike, Holy Nova, Wreathed in Righteousness, Burning Hands, Firebreathing, Mester Stoor Worm. Meteor Shower, Doomsday Device and Rite of Eruption are not in yet. The pop-up shows the grid on a 5×4 preview and lets the player turn or mirror it.
 - **Frost Mage vs Lavamancer** cards: Slag Slug (damage where it leaves), Ground Slam, Thin Ice, Tundra / Scoria (equal thresholds), Highgate Guide, Iron Man Talus / Arctic Fox, Landslide, Tusslin' Trolls, Volcanic Eruption, Ash of Effort, Wuthering Heights / Springstem Meadow, and others. 38 of the product's 120 cards still have a sentence resolved by hand (measured with a scratch script that is not committed). The two decklists come from screenshots of the official deck pages that Jacob supplied on 2026-11-14 (the API lists the product's cards, not the decks).
 
+## Changed 2026-12-13 (tests in `tests/rulebook.test.ts`, "Precon batch 2026-12-13")
+
+Card text for this batch came from `public.card_catalog` (the copy Card Sync wrote on 2026-11-15); the card API could not be
+reached from the workspace, so `tests/coverage.mjs` was not re-run on the whole pool and the totals further down are still the
+2026-11-14 ones. Of the 68 precon cards the catalog listed as not fully automated, 17 now read in full and 51 are still open.
+
+- **Abilities used from the cemetery** (new kind of source, `{ grave }`): "(1), Sacrifice a Skeleton token → Summon this from your
+  cemetery there" (Bone Jumble, Fowl Bones: the token is sacrificed, the card rises where it stood and its Genesis runs) and
+  "(1), Banish this from your cemetery → An ally gains "Stealth, Can't be disabled."" (Arctic Fox). They show in the ✦ Abilities list.
+- **Silenced sites** (Codex "Silenced"): "Cover nearby sites with silencing snow until your next turn" (Full-tilt Goliaths) and
+  "Target adjacent site is silenced and provides no threshold while this is in the realm" (Sinterfee). The engine already honoured
+  a silenced site; nothing set one before. A site that can't be modified is left alone; an opponent's Ward on a targeted site breaks instead.
+- **Auras over their four squares**: "Minions and artifacts atop affected sites are disabled" (Man-made Ice Age: an artifact there has
+  no always-on text, abilities or triggers; Avatars are not minions) and "Affected sites and units atop them can't be attacked or
+  intercepted" + "At the start of your turn, dispel this" (Blizzard, Sandstorm).
+- **"Nearby sites and units lose Ward"** (Order of the Pale Worm): Ward marks near it are removed, on both sides, and a Ward gained
+  near it goes at once. No primary source read for whether the mark returns when the Worm leaves; here it does not (the same
+  choice as "lose Stealth").
+- **"Your Evil, Spellcaster, and Spirit allies gain Airborne and +1 power this turn"** (Witching Hour): an ally that is any one of
+  the three. "Allies" includes your Avatar (rulebook p32 "Ally"), and the engine counts an Avatar as a Spellcaster, so it gets
+  the bonus too. No primary source read for that last point.
+- **"Has Charge if there are Bears or sites in your cemetery"** (Nanurluk): "Bears" is no subtype in the API, so it is read as a
+  card with the word Bear(s) in its name (Polar Bears), the way the Codex defines Royalty. No primary source for that reading.
+- **"Strikes your Avatar unless you discard a card"** (Dreadwing): the player picks; the discard can't be picked with no other card in hand.
+- **"Summon a Skeleton token there for each unit that died"** (Draconian Bonekite): counts the deaths from the damage on the same line.
+- **"Destroy all artifacts and disabled minions nearby"** (Aria Wraith), **"Play a site from the top of your atlas to an adjacent
+  Rubble"** (Emberleaf Dryad: the site is played, so its Genesis runs and a Trap goes down face down; the Geomancer's "Replace an adjacent Rubble" still puts its site down without a Genesis), **"Can and must be cast to any
+  location without allies nearby"** (Lone Wolf: any site, whoever controls it; a void only with Voidwalk), **"Stealth, Outerbound"**
+  as a keyword line (A Yeti So Shy).
+- Looked at and left by hand: Shatter and Detonate (an artifact can't be chosen as a target yet), Toolbox (casting a non-minion
+  from the collection), Landmass (no effect plays a site from hand), Leadworks (its silence is ongoing for sites that arrive later,
+  unlike the snow), Ancient Thaw (the catalog text has "an @ Beast"; the symbol was not identified).
+
 ## Enforced by the engine (`src/engine/rules.ts`, tests in `tests/engine.test.ts` and `tests/rulebook.test.ts`)
 
 - 5×4 realm, Avatars start mid back row; 3 sites + 3 spells opening hand; one mulligan of up to 3

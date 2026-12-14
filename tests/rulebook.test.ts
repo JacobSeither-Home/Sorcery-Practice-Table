@@ -999,6 +999,13 @@ describe('Precon batch 2026-12-13', () => {
     const top = s.players[0].atlas[0];
     s = apply(s, { t: 'cast', inst: give(s, 0, dryad), c: cell(2, 3), choices: [{ cell: cell(2, 2) }] });
     expect(s.sites[cell(2, 2)]).toMatchObject({ inst: top, owner: 0 });
+    // the site is played, so its Genesis happens
+    let g = start(0); site(g, 0, cell(2, 3)); g.sites[cell(2, 2)] = { inst: null, owner: null };
+    const well = T('Test Well', 'Site', { effects: [{ on: 'genesis', op: 'heal', n: 2, who: 'controller' }] });
+    g.inst['0well'] = well; g.players[0].atlas.unshift('0well'); g.players[0].life = 10;
+    g = apply(g, { t: 'cast', inst: give(g, 0, dryad), c: cell(2, 3), choices: [{ cell: cell(2, 2) }] });
+    while (g.queue?.length) g = apply(g, { t: 'trigger' });
+    expect(g.sites[cell(2, 2)]?.inst).toBe('0well'); expect(g.players[0].life).toBe(12);
   });
   it('"Your Evil, Spellcaster, and Spirit allies gain Airborne and +1 power this turn": any one of the three kinds', async () => {
     const { has, power } = await R();
@@ -1126,5 +1133,37 @@ describe('Precon batch 2026-12-13', () => {
     expect(has(s, s.units[ally], 'Stealth')).toBe(true);
     s.units[ally].mods!.push({ atk: 0, def: 0, kw: 'Disabled', from: 'test' });
     expect(isDisabled(s, s.units[ally])).toBe(false);
+  });
+  it('"Cover nearby sites with silencing snow until your next turn" (Codex "Silenced"): nearby sites of both players, ending when your next turn starts', async () => {
+    const { siteSilenced } = await R();
+    let s = start(0); const gol = await read('Minion', 'Test Goliaths', 'Charge\n\nGenesis → Cover nearby sites with silencing snow until your next turn.', { cost: 0, keywords: ['Charge'] });
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); site(s, 1, cell(2, 0), 'Mill Pond');
+    s = apply(s, { t: 'cast', inst: give(s, 0, gol), c: cell(2, 3) });
+    expect([cell(2, 3), cell(2, 2), cell(2, 0)].map((c) => siteSilenced(s, c))).toEqual([true, true, false]);
+    s = apply(s, { t: 'endTurn' });
+    expect(siteSilenced(s, cell(2, 2))).toBe(true);              // still silenced on the opponent's turn
+    s = apply(apply(s, { t: 'draw', deck: 'spellbook' }), { t: 'endTurn' });
+    expect(siteSilenced(s, cell(2, 2))).toBe(false);
+  });
+  it('"Target adjacent site is silenced and provides no threshold while this is in the realm"', async () => {
+    const { siteSilenced, thresholdOf } = await R();
+    let s = start(0); const fee = await read('Minion', 'Test Sinterfee', 'Genesis -> Target adjacent site is silenced and provides no threshold while Test Sinterfee is in the realm.', { cost: 0 });
+    expect(await unread('Minion', 'Genesis -> Target adjacent site is silenced and provides no threshold while Test Sinterfee is in the realm.', 'Test Sinterfee')).toEqual([]);
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); site(s, 1, cell(2, 0), 'Mill Pond');
+    expect(thresholdOf(s, 1).water).toBe(2);
+    expect(check(s, { t: 'cast', inst: give(s, 0, fee), c: cell(2, 3), choices: [{ cell: cell(2, 0) }] }).ok).toBe(false); // not adjacent
+    s = apply(s, { t: 'cast', inst: s.players[0].hand[s.players[0].hand.length - 1], c: cell(2, 3), choices: [{ cell: cell(2, 2) }] });
+    expect(siteSilenced(s, cell(2, 2))).toBe(true); expect(thresholdOf(s, 1).water).toBe(1);
+    const u = Object.values(s.units).find((x) => s.inst[x.inst] === fee)!;
+    s = apply(s, { t: 'manual', op: 'destroy', unit: u.id });
+    expect(siteSilenced(s, cell(2, 2))).toBe(false); expect(thresholdOf(s, 1).water).toBe(2);
+  });
+  it('"Can and must be cast to any location without allies nearby": any site with none of your units near it, yours or not', async () => {
+    const { summonCells } = await R();
+    const s = start(0); const wolf = await read('Minion', 'Test Wolf', 'Stealth\n\nCan and must be cast to any location without allies nearby.', { keywords: ['Stealth'] });
+    site(s, 0, cell(2, 3)); site(s, 0, cell(0, 1)); site(s, 1, cell(2, 0), 'Mill Pond'); site(s, 1, cell(4, 1), 'Mill Pond');
+    unit(s, 0, cell(4, 0), id('Kiln Brute'));
+    // the Avatar stands at (2,3): its own site is out; (4,1) is next to the ally at (4,0); the far sites are in, the enemy's too
+    expect(summonCells(s, 0, cards[wolf]).sort((a, b) => a - b)).toEqual([cell(2, 0), cell(0, 1)].sort((a, b) => a - b));
   });
 });

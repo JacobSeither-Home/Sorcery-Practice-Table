@@ -118,6 +118,8 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** silence sites (Codex "Silenced"): every nearby site until your next turn, or a chosen site while this unit is in the realm */
+  | 'silence'
   /** sacrifice the chosen token and summon this card from your cemetery where it was ("Sacrifice a Skeleton token → Summon this from your cemetery there") */
   | 'rise'
   /** destroy the site at a chosen square (it leaves Rubble) */
@@ -224,7 +226,9 @@ export interface Effect {
   /** summon restriction: "Must be cast to an allied site occupied by an enemy" */
   onEnemyOccupied?: boolean;
   /** castRule: where it must be cast ("to an outer column", "to a corner void", "submerged") */
-  castWhere?: 'outerColumn' | 'cornerVoid' | 'submerged';
+  castWhere?: 'outerColumn' | 'cornerVoid' | 'submerged' | 'noAlliesNearby';
+  /** silence: the site also provides no threshold meanwhile (Sinterfee) */
+  noThreshold?: boolean;
   /** castRule: costs `n` less for each … at the square it is cast to */
   lessPer?: { n: number; kind: 'unitsAdjacent' | 'enemiesInBody' };
   /** shoot (piercing): damage at each of the first locations along the path, up to one unit at each (Ice Lance: 3, 2, 1) */
@@ -262,6 +266,8 @@ export interface Effect {
   kw?: string;
   /** together with `sub`: a unit with one of these keywords also counts ("Your Evil, Spellcaster, and Spirit allies") */
   orKw?: string[];
+  /** replaceRubble: the site is played ("Play a site from the top of your atlas to …"), so it enters as a played site does: face down if a Trap, with its Ward, and its Genesis runs */
+  played?: boolean;
   /** only units with this card name ("a Skeleton token") */
   named?: string;
   /** activated: the ability is used while the card is in your cemetery; banishSelf: and the card is banished as part of the cost */

@@ -3,7 +3,7 @@
 // rulebook reader (not fetched from sorcerytcg.com). Known simplifications are listed in docs/RULES_COVERAGE.md.
 import {
   type Action, type CardDef, type CardFilter, type Check, type Choice, type Zone, type DeckList, type Effect, type GameState, type Loc, type ManualOp,
-  type Element, type Permanent, type PlayerId, type PlayerState, type Queued, type Source, type Thresholds, type Trigger, type Unit, CELLS, COLS, ELEMENTS, ROWS,
+  type Element, type Permanent, type PlayerId, type PlayerState, type Queued, type Site, type Source, type Thresholds, type Trigger, type Unit, CELLS, COLS, ELEMENTS, ROWS,
 } from './types';
 import { GRIDS, gridSquares } from '../data/grids';
 
@@ -148,6 +148,8 @@ export function summonCells(s: GameState, p: PlayerId, d: CardDef): number[] {
     if (where === 'outerColumn' && ![0, COLS - 1].includes(xy(c)[0])) continue;
     if (where === 'cornerVoid') { if (!CORNERS.includes(c) || site) continue; out.push(c); continue; }
     if (where === 'submerged' && !(site?.owner === p && isWater(s, c))) continue;
+    // "Can and must be cast to any location without allies nearby": any site, whoever controls it (a void only with Voidwalk, since the void banishes the rest: rulebook p12)
+    if (where === 'noAlliesNearby') { if ((site || d.keywords.includes('Voidwalk')) && !Object.values(s.units).some((u) => u.owner === p && nearby(c).includes(u.c) && (u.r === 'surface' || !site))) out.push(c); continue; }
     if (d.type === 'Minion' && s.players[p].portals?.includes(c) && s.players[p].portalTurn !== s.turn && (site || d.keywords.includes('Voidwalk'))) { out.push(c); continue; } // Harbinger's squares
     if (site?.owner === p || (d.type === 'Minion' && ((site?.inst && allows(d, 'Summon to any site')) || (!site && d.keywords.includes('Voidwalk'))))) out.push(c);
   }
@@ -626,6 +628,7 @@ export function cellsFor(s: GameState, d: CardDef, i: number, origins0: Loc[], p
     if (e.op === 'rubble' && s.sites[c]) continue;
     if (e.op === 'replaceRubble' && !(s.sites[c] && !s.sites[c]!.inst)) continue;
     if (e.op === 'flood' && !s.sites[c]?.inst) continue;
+    if (e.op === 'silence' && !s.sites[c]?.inst) continue;
     if (e.op === 'flood' && e.until !== 'turn' && !nearby(c).some((x) => x !== c && isWater(s, x))) continue; // "near your body of water"
     if ((s.sites[c] || Object.values(s.units).some((u) => u.c === c) || e.op === 'rubble') && origins.some((o) => squareInRange(o.c, c, e.range))) out.push(c);
   }
@@ -1148,6 +1151,16 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         log(s, `${d.name} is summoned from the cemetery.`, p);
         resolve(s, d, effectsOn(d, 'genesis').filter((k) => !needsChoice(d.effects[k])), p, at, [], { unit: id });
         break; }
+      case 'silence': { // Codex "Silenced": the site's printed abilities don't work
+        const hush = (c0: number, z: NonNullable<Site['silenced']>) => {
+          const st = s.sites[c0]; if (!st?.inst) return;
+          if (siteFixed(s, c0)) { log(s, `${cardOf(s, st.inst).name} can't be modified.`, p); return; }
+          if (e.targets && st.ward && st.owner !== p) { st.ward = false; log(s, `The site's Ward breaks instead (${d.name}).`, p); return; }
+          st.silenced = z; log(s, `${d.name} silences ${cardOf(s, st.inst).name}.`, p);
+        };
+        if (e.who === 'atTarget') { if (c2?.cell !== undefined && self && s.units[self]) hush(c2.cell, { while: self, ...(e.noThreshold ? { noThreshold: true } : {}) }); }
+        else if (loc) for (const c0 of nearby(loc.c)) hush(c0, { next: p });
+        break; }
       case 'dispel': { const m = src && 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; // Codex "Dispel"
         if (m) { s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${d.name} is dispelled.`, p); }
         break; }
@@ -1300,7 +1313,17 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
       case 'replaceRubble': {
         const st = c2?.cell !== undefined ? s.sites[c2.cell] : null; const top = s.players[p].atlas[0];
         if (!st || st.inst || !top) break;
-        s.players[p].atlas.shift(); s.sites[c2!.cell!] = { inst: top, owner: p }; log(s, `${d.name} replaces the Rubble with ${cardOf(s, top).name}.`, p);
+        s.players[p].atlas.shift();
+        if (e.played) { // the site is played: a Trap goes face down (Codex "Trap"), a Ward site is warded, and its Genesis happens
+          const at = c2!.cell!;
+          if (isTrap(cardOf(s, top))) { const face = `${p}trapface${s.nextId++}`; s.inst[face] = trapFace(s, cardOf(s, top)); s.sites[at] = { inst: face, owner: p, trap: top }; }
+          else s.sites[at] = { inst: top, owner: p, ...(cardOf(s, top).keywords.includes('Ward') ? { ward: true } : {}) };
+          const shown = s.sites[at]!.inst!;
+          log(s, `${d.name}: ${pname(p)} plays ${s.sites[at]!.trap ? 'a site face down' : cardOf(s, top).name} onto the Rubble.`, p);
+          fire(s, shown, 'genesis', p, { c: at, r: 'surface' }, { site: at });
+          break;
+        }
+        s.sites[c2!.cell!] = { inst: top, owner: p }; log(s, `${d.name} replaces the Rubble with ${cardOf(s, top).name}.`, p);
         break;
       }
       case 'destroySite': {
