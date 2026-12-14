@@ -124,7 +124,7 @@ export type Op =
   | 'raise'
   /** artifacts, 2026-12-14 */
   | 'siteToll' | 'privateDraw' | 'ram' | 'sentinel' | 'levelUp' | 'goblet' | 'cage'
-  | 'floodAll' | 'freezeHere' | 'locusts' | 'voidSite' | 'resummon' | 'harpoon' | 'surfaceAt' | 'throwAlly' | 'companion' | 'shuffleSelf' | 'linger' | 'ward2' | 'horror' | 'angler' | 'xera' | 'dragIn' | 'reap' | 'nameSpell' | 'tie' | 'settle'
+  | 'sphinx' | 'floodAll' | 'freezeHere' | 'locusts' | 'voidSite' | 'resummon' | 'harpoon' | 'surfaceAt' | 'throwAlly' | 'companion' | 'shuffleSelf' | 'linger' | 'ward2' | 'horror' | 'angler' | 'xera' | 'dragIn' | 'reap' | 'nameSpell' | 'tie' | 'settle'
   /** avatars, 2026-12-14 */
   | 'goThere' | 'fly' | 'pathfind'
   /** magic, 2026-12-14: see the resolve cases */
@@ -629,6 +629,8 @@ export interface PlayerState {
   freeSite?: { turn: number; kind: 'land' | 'water' };
   /** Shield Wall: until this player's next turn, each ally takes 1 less damage for each other ally near it */
   shieldWall?: boolean;
+  /** Altar of Malachai: its once-per-game rescue is spent */
+  altarUsed?: boolean;
   /** Hyter Sprites: a spell name nobody may cast until this player's next turn */
   named?: string;
   /** Koschei's Egg: the artifact holding this player's soul */
@@ -728,6 +730,8 @@ export interface GameState {
   endNow?: boolean;
   /** what happened this turn and the two before it */
   hist?: Hist[];
+  /** Roots of Yggdrasil sites in the realm after the last action (instance ids), to notice when one is destroyed */
+  rootsIn?: string[];
   /** Great Old One: every square, voids included, is water for good */
   floodAll?: boolean;
   /** units not "at rest" while the current action resolves: the mover and its defenders (Codex "At Rest") */

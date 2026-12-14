@@ -2555,3 +2555,43 @@ describe('Minions, 2026-12-14 second batch', () => {
     expect(check(g, { t: 'cast', inst: theirs, c: cell(2, 0) }).ok).toBe(false); g = turn(g); expect(g.players[0].named).toBeUndefined(); expect(effectsFromText).toBeTruthy();
   });
 });
+
+describe('Sites, 2026-12-14 second batch', () => {
+  const st = async (name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Site', { rules: txt, thresholds: { air: 0, earth: 1, fire: 0, water: 0 }, effects: effectsFromText('Site', txt, name), ...extra }); };
+  const put = (s: GameState, p: PlayerId, c: number, card: string) => { const k = `${p}t${Object.keys(s.inst).length}`; s.inst[k] = card; s.sites[c] = { inst: k, owner: p }; };
+
+  it('an altar and a sanctuary at the end, a spire, a wedding, and the world tree', async () => {
+    const altar = await st('Test Altar', 'Once per game, if you would die, you may sacrifice a minion atop this Altar instead.'); const sanct = await st('Test Sanctuary', 'When your Avatar arrives at Death\'s Door, they flee here and gain Ward.');
+    const spire = await st('Test Spire', 'Sites occupied by Evil have "At the end of your turn, you lose 1 life."'); const hall = await st('Test Hall', 'Provides no mana, but if Arthur and Guinevere start your turn here, you win.'); const roots = await st('Test Roots', 'When the Roots of Yggdrasil are destroyed, destroy everything.');
+    const hit = T('Test Smite', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'damage', who: 'enemyAvatar', n: 30 }] });
+    let s = start(0); site(s, 0, cell(2, 3)); put(s, 1, cell(2, 0), altar); put(s, 1, cell(3, 0), sanct); const lamb = unit(s, 1, cell(2, 0), id('Kiln Brute')); const h1 = give(s, 0, hit); const h2 = give(s, 0, hit); const h3 = give(s, 0, hit); const h4 = give(s, 0, hit);
+    let g = apply(s, { t: 'cast', inst: h1 }); expect(g.players[1].deathsDoor).toBe(true); const av = g.units[g.players[1].avatar]; expect(av.c).toBe(cell(3, 0)); expect(av.ward).toBe(true);
+    g.players[1].ddTurn = -1; g = apply(g, { t: 'cast', inst: h2 }); expect(g.units[g.players[1].avatar].ward).toBeFalsy(); g = apply(g, { t: 'cast', inst: h3 }); expect(g.phase).not.toBe('over'); expect(g.units[lamb]).toBeUndefined(); expect(g.players[1].altarUsed).toBe(true);
+    g = apply(g, { t: 'cast', inst: h4 }); expect(g.phase).toBe('over'); expect(g.winner).toBe(0);
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); put(s, 1, cell(2, 0), spire); unit(s, 1, cell(1, 3), T('Test Ghast', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] })); const l0 = s.players[0].life;
+    g = apply(s, { t: 'endTurn' }); expect(g.players[0].life).toBe(l0 - 1);
+    s = start(1); put(s, 0, cell(2, 3), hall); site(s, 1, cell(2, 0)); unit(s, 0, cell(2, 3), T('King Arthur', 'Minion', { attack: 3, defense: 3 })); unit(s, 0, cell(2, 3), T('Queen Guinevere', 'Minion', { attack: 1, defense: 1 }));
+    g = apply(s, { t: 'endTurn' }); expect(g.phase).toBe('over'); expect(g.winner).toBe(0);
+    const quake = T('Test Raze', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'destroySite', who: 'atTarget', range: 'any' }] });
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); put(s, 1, cell(2, 0), roots); const bystander = unit(s, 1, cell(1, 3), id('Kiln Brute')); const qi = give(s, 0, quake); const fidget = unit(s, 0, cell(2, 3), id('Kiln Brute'), { enteredTurn: 0 });
+    g = apply(s, { t: 'move', unit: fidget, path: [{ c: cell(1, 3), r: 'surface' }] }); while (g.pending) g = apply(g, { t: 'respond', units: [] }); expect(g.rootsIn?.length).toBe(1); // any action lets the engine notice the Roots are in the realm
+    g = apply(g, { t: 'cast', inst: qi, choices: [{ cell: cell(2, 0) }] }); expect(g.units[bystander]).toBeUndefined(); expect(g.sites[cell(2, 3)]!.inst).toBeNull(); expect(g.sites[cell(1, 3)]!.inst).toBeNull();
+  });
+  it('ways through: a void port, a tunnel, a fence; and decks and cemeteries that are harder to reach', async () => {
+    const { pickOptions } = await import('../src/engine/rules');
+    const port = await st('Test Alcazar', 'Units can move between this site and any void as if they were adjacent.'); const tunnel = await st('Test Tunnel', 'Burrowed allies can move as if this were adjacent to your other sites.'); const fence = await st('Test Fence', 'Minions can\'t enter this span of land from the void.');
+    const hay = await st('Test Haystack', 'If an opponent would search a deck, they search the top three cards instead.'); const tump = await st('Test Tump', 'Opponents can\'t affect cards in your cemetery.'); const shrine = await st('Test Shrine', 'Ward. When a minion leaves here, transfer this site\'s Ward to it.');
+    let s = start(0); put(s, 0, cell(2, 3), port); const ghost = unit(s, 0, cell(2, 3), T('Test Ghost', 'Minion', { attack: 1, defense: 1, keywords: ['Voidwalk'] }), { enteredTurn: 0 }); const walker = unit(s, 0, cell(2, 3), id('Kiln Brute'), { enteredTurn: 0 });
+    expect(check(s, { t: 'move', unit: ghost, path: [{ c: cell(0, 0), r: 'surface' }] }).ok).toBe(true); expect(check(s, { t: 'move', unit: walker, path: [{ c: cell(0, 0), r: 'surface' }] }).ok).toBe(false);
+    s = start(0); put(s, 0, cell(2, 3), tunnel); site(s, 0, cell(0, 3)); site(s, 0, cell(1, 3)); const mole = unit(s, 0, cell(2, 3), T('Test Mole', 'Minion', { attack: 1, defense: 1, keywords: ['Burrowing'] }), { enteredTurn: 0, r: 'under' });
+    expect(check(s, { t: 'move', unit: mole, path: [{ c: cell(0, 3), r: 'under' }] }).ok).toBe(true);
+    s = start(0); site(s, 0, cell(2, 3)); put(s, 0, cell(2, 2), fence); const g2 = unit(s, 1, cell(2, 1), T('Test Ghost B', 'Minion', { attack: 1, defense: 1, keywords: ['Voidwalk'] }), { enteredTurn: 0 }); s.active = 1;
+    expect(check(s, { t: 'move', unit: g2, path: [{ c: cell(2, 2), r: 'surface' }] }).ok).toBe(false);
+    s = start(0); site(s, 0, cell(2, 3)); put(s, 1, cell(2, 0), hay); const search: CardDef = { ...cards[id('Kiln Brute')], effects: [{ on: 'genesis', op: 'pick', who: 'controller', pick: { zones: ['spellbook'], take: 1, to: 'hand' } }] };
+    expect(pickOptions(s, 0, search, search.effects[0]).length).toBe(3); expect(pickOptions(s, 1, search, search.effects[0]).length).toBe(s.players[1].spellbook.length);
+    s = start(0); site(s, 0, cell(2, 3)); put(s, 1, cell(2, 0), tump); s.inst['1dd'] = id('Kiln Brute'); s.players[1].cemetery.push('1dd'); const rob: CardDef = { ...cards[id('Kiln Brute')], effects: [{ on: 'genesis', op: 'pick', who: 'controller', pick: { zones: ['anyCemetery'], take: 1, to: 'banish' } }] };
+    expect(pickOptions(s, 0, rob, rob.effects[0]).length).toBe(0);
+    s = start(0); put(s, 0, cell(2, 3), shrine); site(s, 0, cell(2, 2)); s.sites[cell(2, 3)]!.ward = true; const pil = unit(s, 0, cell(2, 3), id('Kiln Brute'), { enteredTurn: 0 });
+    const g = apply(s, { t: 'move', unit: pil, path: [{ c: cell(2, 2), r: 'surface' }] }); expect(g.units[pil].ward).toBe(true); expect(g.sites[cell(2, 3)]!.ward).toBe(false);
+  });
+});
