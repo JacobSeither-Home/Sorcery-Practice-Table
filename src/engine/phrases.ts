@@ -33,7 +33,7 @@ export type Category =
   | 'Combat rules' | 'Reactions (whenever …)' | 'Conditions (if …)' | 'Protection & restrictions' | 'Other';
 
 export const OP_CATEGORY: Record<Effect['op'], Category> = {
-  rollForward: 'Damage', grid: 'Damage', push: 'Movement & position', swoop: 'Movement & position', lilith: 'Summons & tokens', brawl: 'Damage', stealWard: 'Keyword grants', rollFor: 'Cards', mutate: 'Keyword grants', wrapStep: 'Movement & position', pounce: 'Movement & position', stepSelf: 'Movement & position', endNow: 'Other', capLife: 'Life', eachPlayer: 'Cards', throwSelf: 'Damage', drawBurn: 'Cards', peekCast: 'Cards', millOffer: 'Cards', dropAll: 'Movement & position', crit: 'Damage', ironBite: 'Damage', attachSelf: 'Movement & position', playTop: 'Sites & threshold', starfall: 'Summons & tokens', drown: 'Removal', cull: 'Removal', sunset: 'Damage', creep: 'Movement & position', costMod: 'Mana', castAnySite: 'Mana',
+  rollForward: 'Damage', grid: 'Damage', conjureToken: 'Summons & tokens', raiseAll: 'Movement & position', attune: 'Sites & threshold', banishCemeteries: 'Removal', hushCourts: 'Sites & threshold', feignDeath: 'Life', siteToHand: 'Sites & threshold', push: 'Movement & position', swoop: 'Movement & position', lilith: 'Summons & tokens', brawl: 'Damage', stealWard: 'Keyword grants', rollFor: 'Cards', mutate: 'Keyword grants', wrapStep: 'Movement & position', pounce: 'Movement & position', stepSelf: 'Movement & position', endNow: 'Other', capLife: 'Life', eachPlayer: 'Cards', throwSelf: 'Damage', drawBurn: 'Cards', peekCast: 'Cards', millOffer: 'Cards', dropAll: 'Movement & position', crit: 'Damage', ironBite: 'Damage', attachSelf: 'Movement & position', playTop: 'Sites & threshold', starfall: 'Summons & tokens', drown: 'Removal', cull: 'Removal', sunset: 'Damage', creep: 'Movement & position', costMod: 'Mana', castAnySite: 'Mana',
   swapSites: 'Movement & position', groundSlam: 'Damage', thinIce: 'Movement & position',
   destroyPerms: 'Removal',
   swap: 'Movement & position', gather: 'Movement & position', transform: 'Other', discountHere: 'Mana',
@@ -106,6 +106,26 @@ function spellKind(t0: string): import('./types').SpellFilter | null {
 }
 /** Sentences that are an always-on mark the engine acts on by name. */
 const MARKS: [RegExp, string][] = [
+  [/^(?:this )?provides mana and threshold for everyone\.$/i, 'Provides for everyone'],
+  [/^whenever another site is played to an adjacent square, summon a skeleton token there\.$/i, 'Bones rise beside it'],
+  [/^whenever another site is played nearby, its controller loses (\d+) life\.$/i, 'Curses sites played nearby'],
+  [/^the first attack out of this site each turn can'?t be defended\.$/i, 'First attack out of it each turn is undefended'],
+  [/^players can'?t draw more than one spell each turn\.$/i, 'One spell draw each turn'],
+  [/^enemy units can'?t move through this site'?s top border on the ground\.$/i, 'Top border stops enemy ground units'],
+  [/^units can'?t traverse this site'?s top border on the ground\.$/i, 'Top border stops ground units'],
+  [/^minions occupying nearby sites can'?t submerge or surface\.$/i, 'Freezes nearby waters'],
+  [/^projectiles can'?t enter this site from the outside\.$/i, 'Projectiles stop at its edge'],
+  [/^players lose 1 life whenever they cast an elite spell, and 2 for uniques\.$/i, 'Elite and Unique spells cost life'],
+  [/^(?:this )?enters the realm under an opponent'?s control\.$/i, "Enters under the opponent's control"],
+  [/^all healing is halved, rounded down\.$/i, 'Healing is halved'],
+  [/^minions below nearby sites die\.$/i, 'Kills what is below nearby sites'],
+  [/^other nearby sites lose their abilities\.$/i, 'Silences other nearby sites'],
+  [/^beasts here can'?t be targeted by enemies\.$/i, "Beasts here can't be targeted by enemies"],
+  [/^discard a spell when this site is first attacked successfully\.$/i, 'Costs a spell when first attacked'],
+  [/^if a card would be placed in a cemetery, banish it instead\.$/i, 'Cemeteries are closed'],
+  [/^deathrite abilities here are also genesis abilities\.$/i, 'Deathrites here are also Genesis'],
+  [/^genesis abilities here are also deathrite abilities\.$/i, 'Genesis here are also Deathrites'],
+  [/^the first time an avatar stops here, they draw three cards and skip their next turn\.$/i, 'Vault'],
   [/^enemies can'?t defend alone\.$/i, "Enemies can't defend alone"],
   [/^your opponent can'?t destroy nearby sites\.$/i, "Opponent can't destroy nearby sites"],
   [/^no minion is evil, but all enter the realm tapped\.$/i, 'No minion is Evil'],
@@ -571,6 +591,21 @@ export const RULES: Rule[] = [
   { id: 'vanguard', label: 'Has +N power if it alone is the furthest forward of your units', re: /^this (?:has|have) \+(\d+) power if (?:they|it) alone (?:are|is) the furthest forward of your units\.$/i, build: (m, on) => (on === 'static' ? [{ op: 'buff', who: 'self', atk: +m[1], def: +m[1], until: 'permanent', when: { k: 'furthestForward' } }] : null) },
   { id: 'gorgons', label: 'Other minions at rest at adjacent locations are disabled', re: /^other minions at rest at adjacent locations are disabled\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'restAdjacent', keyword: 'Disabled', until: 'permanent' }] : null) },
   { id: 'root-spider', label: 'While this is burrowed, minions directly above it are disabled', re: /^while this is burrowed, minions directly above it are disabled\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'minionsAbove', keyword: 'Disabled', until: 'permanent' }] : null) },
+  { id: 'hellmouth', label: 'Evil minions nearby or being summoned nearby have Burrowing', re: /^evil minions nearby or being summoned nearby have (\w+)\.$/i, build: (m, on) => { const k = KEYWORDS.find((x) => x.toLowerCase() === m[1].toLowerCase()); return k && on === 'static' ? [{ op: 'grant', who: 'nearbyAnyRegion', only: 'minion', evil: true, keyword: k, until: 'permanent' }] : null; } },
+  { id: 'trophy-room', label: "Provides an additional (1) for each Unique minion in an opponent's cemetery", re: new RegExp(`^(?:this )?provides an additional ${MANA} for each unique minion in an opponent'?s cemetery\\.$`, 'i'), build: (m, on) => (on === 'static' ? [{ op: 'provide', who: 'controller', n: manaOf(m[1]), per: { kind: 'oppUniqueDead' } }] : null) },
+  { id: 'empyrean', label: 'Provides (A)(E)(F)(W) if you control a nearby Angel or Ward', re: /^(?:this )?provides \(A\)\(E\)\(F\)\(W\) if you control a nearby angel or ward\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'provide', who: 'controller', el: { air: 1, earth: 1, fire: 1, water: 1 }, when: { k: 'nearbyAngelOrWard' } }] : null) },
+  { id: 'site-to-hand', label: 'Return this site to hand, leaving Rubble behind', re: /^return this site to hand, leaving rubble behind\.$/i, build: (_m, on, type) => (on !== 'static' && type === 'Site' ? [{ op: 'siteToHand', who: 'controller' }] : null) },
+  { id: 'feign-death', label: "You're on Death's Door until your next turn", re: /^you'?re on death'?s door until your next turn\.$/i, build: (_m, on) => (on !== 'static' ? [{ op: 'feignDeath', who: 'controller' }] : null) },
+  { id: 'hush-courts', label: 'Other Courts are disabled until your next turn', re: /^other courts are disabled until your next turn\.$/i, build: (_m, on) => (on !== 'static' ? [{ op: 'hushCourts', who: 'controller' }] : null) },
+  { id: 'banish-cemeteries', label: 'If there are three or more dead minions, banish all cemeteries', re: /^if there are (\w+) or more dead minions, banish all cemeteries\.$/i, build: (m, on) => (on !== 'static' ? [{ op: 'banishCemeteries', who: 'controller', n: WORDNUM[m[1].toLowerCase()] ?? +m[1] }] : null) },
+  { id: 'attune', label: 'Choose one: (A), (E), (F), (W)', re: /^choose one: \(A\), \(E\), \(F\), \(W\)\.$/i, build: (_m, on) => (on !== 'static' ? [{ op: 'attune', who: 'controller', until: 'permanent' }] : null) },
+  { id: 'attune-2', label: 'This site provides that permanently', re: /^this site provides that permanently\.$/i, build: (_m, on) => (on !== 'static' ? [] : null) },
+  { id: 'attune-turn', label: 'Gain (A), (E), (F), or (W) this turn', re: /^gain \(A\), \(E\), \(F\), or \(W\) this turn\.$/i, build: (_m, on) => (on !== 'static' ? [{ op: 'attune', who: 'controller', until: 'turn' }] : null) },
+  { id: 'raise-all', label: 'Surface or unburrow each minion occupying target site nearby', re: /^surface or unburrow each minion occupying target site nearby\.$/i, build: (_m, on) => (on !== 'static' ? [{ op: 'raiseAll', who: 'atTarget', range: 'nearby' }] : null) },
+  { id: 'conjure-token', label: 'Conjure a Lance token here', re: /^conjure an? (lance) token here\.$/i, build: (m, on) => (on !== 'static' ? [{ op: 'conjureToken', who: 'controller', token: cap(m[1].toLowerCase()) }] : null) },
+  { id: 'banish-three-cards', label: 'Banish (up to) three cards from one cemetery', re: /^banish (up to )?(\w+) cards from one cemetery\.$/i, build: (m, on) => (on !== 'static' ? [pickFx({ zones: ['anyCemetery'], take: WORDNUM[m[2].toLowerCase()] ?? +m[2], to: 'banish' }, !!m[1])] : null) },
+  { id: 'moloch', label: 'Sacrifice a minion here to gain mana', re: new RegExp(`^sacrifice a minion here to gain ${MANA}\\.$`, 'i'), build: (m, on) => (on !== 'static' ? [{ op: 'mana', who: 'controller', n: manaOf(m[1]) }] : null) },
+  { id: 'bog', label: 'Until your next turn, units are Immobile while atop target nearby site', re: /^until your next turn, units are immobile while atop target nearby site\.$/i, build: (_m, on) => (on !== 'static' ? [{ op: 'ongoing', who: 'atTarget', range: 'nearby', fx: [{ op: 'grant', who: 'unitsHere', surface: true, keyword: 'Immobile', until: 'permanent' }] }] : null) },
   { id: 'gains-dead-power', label: 'This permanently gains its power', re: /^this permanently gains its power\.$/i, build: (_m, on) => (on === 'dies' ? [{ op: 'buff', who: 'self', atk: 1, def: 1, amount: 'deadPower', until: 'permanent' }] : null) },
   { id: 'drops-everything', label: "It drops everything it's carrying", re: /^it drops everything it'?s carrying\.$/i, build: (_m, on) => (on !== 'static' ? [{ op: 'dropAll', who: 'target', ref: true }] : null) },
   // ---- damage on its way: doubled, capped, raised, sent elsewhere
@@ -605,7 +640,7 @@ export const RULES: Rule[] = [
     build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'bearer', keyword: 'Spellcaster', until: 'permanent' }, { op: 'buff', who: 'bearer', atk: +m[1], def: +m[1], until: 'permanent', per: { kind: 'bearerMagicCast' } }] : null) },
   { id: 'truesight', label: 'Bearer has Ranged and can see stealthed enemies', re: /^bearer has ranged and can see stealthed enemies\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'bearer', keyword: 'Ranged', until: 'permanent' }, { op: 'grant', who: 'bearer', keyword: 'Sees Stealth', until: 'permanent' }] : null) },
   { id: 'bearer-strikes-first', label: 'Bearer strikes first', re: /^bearer strikes first\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'bearer', keyword: 'Strikes first', until: 'permanent' }] : null) },
-  { id: 'damage-for-life', label: 'Deal N damage to … to have you gain M life', re: /^deal (\d+) damage to (.+?) to have you gain (\d+) life\.$/i, build: (m, on) => { const v = nounPhrase(m[2]); return v && on !== 'static' ? [{ op: 'damage', ...v, n: +m[1] }, { op: 'heal', who: 'controller', n: +m[3], ifPrev: true }] : null; } },
+  { id: 'damage-for-life', label: 'Deal N damage to … to have you gain M life', re: /^deal (\d+) damage to (.+?) to (?:have you gain (\d+) life|heal you (\d+))\.$/i, build: (m, on) => { const v = nounPhrase(m[2]); return v && on !== 'static' ? [{ op: 'damage', ...v, n: +m[1] }, { op: 'heal', who: 'controller', n: +(m[3] ?? m[4]), ifPrev: true }] : null; } },
   { id: 'nearby-ordinary-allies', label: 'Nearby Ordinary allies have +N power', re: /^nearby ordinary allies have \+(\d+) power\.$/i, build: (m, on) => (on === 'static' ? [{ op: 'buff', who: 'alliesNearby', atk: +m[1], def: +m[1], until: 'permanent', rarityOnly: 'Ordinary', fromBearer: true } as Omit<Effect, 'on'>] : null) },
   { id: 'mill-offer', label: 'Its controller discards their topmost spell(s); you may cast them this turn, ignoring threshold', re: new RegExp(`^(?:its controller|the defending player) discards their topmost (?:(${Object.keys(WORDNUM).join('|')}) )?spells?\\.$`, 'i'),
     build: (m, on) => (on !== 'static' ? [{ op: 'millOffer', who: /^its/i.test(m[0]) ? 'subjectController' : 'opponent', n: m[1] ? WORDNUM[m[1].toLowerCase()] : 1 }] : null) },
@@ -1319,7 +1354,7 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
       const fx = parts.map((x) => x.trim().match(LIMITED_SC)).filter(Boolean).map((mm) => ({ on: 'static' as const, op: 'grant' as const, who: 'self' as const, keyword: limitedSpellcaster(mm![1])!, until: 'permanent' as const, line: lineNo, text: mm![0], rule: 'limited-spellcaster', auto: true }));
       out.lines.push({ text: raw, on: fx.length ? 'static' : 'keywords', effects: fx, manual: [] }); out.effects.push(...fx); return;
     }
-    const extra: Effect[] = []; let lineWhen: Cond | undefined; let costFirst = false;
+    const extra: Effect[] = []; let lineWhen: Cond | undefined; let costFirst = false; let lentAll: Effect['lent'] | undefined; let sacUser = false;
     let on: Trigger; let body = line; let cost = 0; let repeat = false; let m: RegExpMatchArray | null; let ev: EventFilter | null = null; let sac = false; let banishDead: Element | undefined; let both = false; let eachTurn = false; let discardCost = ''; let tapBearer = false; let tapAlly: '' | 'other' | 'any' = ''; let roll = 0; let holyWater = false; let thorns: number[] | null = null; let breakSt = false; let sacHere = false; let oncePerGame = false; let banishOne = false; let slag = 0; let rise = ''; let graveBanish = false;
     if ((m = line.match(/^Genesis\s*&\s*Deathrite\s*→\s*(.+)$/i))) { on = 'genesis'; body = m[1]; both = true; }
     else if ((m = line.match(/^(Genesis|Deathrite)\s*→\s*(.+)$/i))) { on = m[1].toLowerCase() as Trigger; body = m[2]; }
@@ -1337,6 +1372,9 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
     else if ((m = line.match(/^Discard an? (air|earth|fire|water) (spell|site|card)\s*→\s*(.+?)(?: Use only once per turn\.)?$/i))) { on = 'activated'; body = m[3]; repeat = !/use only once per turn/i.test(line); extra.push({ on: 'activated', op: 'discard', who: 'controller', n: 1, ofEl: m[1].toLowerCase() as Element, ...(m[2] === 'site' ? { deck: 'atlas' as const } : m[2] === 'spell' ? { deck: 'spellbook' as const } : {}), isCost: true, ...(repeat ? { repeat: true } : {}), line: lineNo, text: `Discard a ${m[1]} ${m[2]}`, rule: 'discard-cost', auto: true }); costFirst = true; }
     else if ((m = line.match(/^After this casts a magic spell,\s*(.+)$/i))) { on = 'casts'; ev = { self: true, magic: true }; body = cap(m[1]); }
     else if ((m = line.match(/^Whenever an enemy casts magic,\s*(.+)$/i))) { on = 'casts'; ev = { side: 'enemy', magic: true }; body = cap(m[1]); }
+    else if ((m = line.match(/^Once on each player'?s turn, they may (sacrifice a minion here to gain .+)$/i))) { on = 'activated'; body = cap(m[1]); lentAll = 'minionsHere'; sacUser = true; }
+    else if ((m = line.match(/^Tap an allied (\w+) here\s*→\s*(.+)$/i)) && subOf(m[1])) { on = 'activated'; repeat = true; body = m[2]; extra.push({ on: 'activated', op: 'tap', who: 'target', only: 'ally', sub: [subOf(m[1])!], range: 'here', targets: false, isCost: true, repeat: true, line: lineNo, text: `Tap an allied ${m[1]} here`, rule: 'tap-ally-cost', auto: true }); costFirst = true; }
+    else if ((m = line.match(/^When a minion enters here,\s*(.+)$/i))) { on = 'enters'; ev = { minion: true, range: 'here' }; body = cap(m[1]); }
     else if ((m = line.match(/^When the star falls,\s*(.+)$/i))) { on = 'expires'; body = cap(m[1]); }
     else if ((m = line.match(/^Artifacts here can'?t be dropped and each deals (\d+) damage to its bearer at the end of each turn\.$/i))) { on = 'endTurn'; eachTurn = true; body = `Each artifact here deals ${m[1]} damage to its bearer.`; extra.push({ on: 'static', op: 'grant', who: 'affected', keyword: "Artifacts here can't be dropped", until: 'permanent', line: lineNo, text: "Artifacts here can't be dropped", rule: 'cursed-iron', auto: true }); }
     else if ((m = line.match(/^At the end of each player'?s turn, if this is abandoned, that player attaches it to a nearby minion\.$/i))) { on = 'endTurn'; eachTurn = true; body = 'Attach this to a nearby minion.'; }
@@ -1398,6 +1436,7 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
         }
       }
       // an always-on sentence at the end of a triggered line ("Whenever you cast a Beast …, draw a spell. Dispel if an affected site is successfully attacked.")
+      if (on !== 'static' && on !== 'cast') { const mk0 = MARKS.find(([re]) => re.test(sentence)); if (mk0) { const w0 = sentence.match(mk0[0])!; rl.effects.push({ on: 'static', op: 'grant', who: 'self', keyword: mk0[1], until: 'permanent', ...(w0[1] && /^\d+$/.test(w0[1]) ? { n: +w0[1] } : {}), line: lineNo, text: sentence, rule: 'mark', auto: true }); continue; } }
       if (on !== 'static' && /^dispel if /i.test(sentence)) { const r0 = matchSentence(sentence, 'static', type); if (r0) { rl.effects.push(...r0.got.map((e) => ({ ...e, on: 'static' as const, line: lineNo, text: sentence, rule: r0.rule, auto: true }))); continue; } }
       if (/^reveal your topmost spell and draw it\.$/i.test(sentence) && /^bearer takes damage equal to that card'?s cost\.$/i.test(ss[k + 1] ?? '')) { rl.effects.push({ on, op: 'drawBurn', who: 'controller', line: lineNo, text: `${sentence} ${ss[k + 1]}`, rule: 'draw-burn', auto: true }); k++; continue; }
       if (/^shoot a projectile\.$/i.test(sentence) && /^if a unit is hit, drag it here, and bearer may fight it when it arrives\.$/i.test(ss[k + 1] ?? '')) { rl.effects.push({ on, op: 'shoot', who: 'controller', n: 0, drag: true, line: lineNo, text: `${sentence} ${ss[k + 1]}`, rule: 'shoot-drag', auto: true }, { on, op: 'fight', who: 'bearer', optional: true, line: lineNo, text: 'Bearer may fight it when it arrives', rule: 'fight-dragged', auto: true }); k++; continue; }
@@ -1514,6 +1553,7 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
     // abilities used from the cemetery
     if (lineWhen) rl.effects.forEach((e) => { e.when ??= lineWhen; });
     if (costFirst) rl.effects.unshift(...extra); else rl.effects.push(...extra);
+    if (lentAll) rl.effects.forEach((e) => { e.lent = lentAll; if (sacUser) e.sacUser = true; });
     if (rise) rl.effects.push({ on, op: 'rise', who: 'target', only: 'allyMinion', range: 'any', targets: false, named: rise, fromGrave: true, repeat: true, line: lineNo, text: raw, rule: 'rise', auto: true, ...(cost ? { cost } : {}) });
     if (graveBanish) rl.effects.forEach((e) => { e.fromGrave = true; e.banishSelf = true; });
     if (oncePerGame) rl.effects.forEach((e) => { e.oncePerGame = true; });

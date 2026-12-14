@@ -122,6 +122,8 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** sites, 2026-12-14: see the resolve cases */
+  | 'siteToHand' | 'feignDeath' | 'hushCourts' | 'banishCemeteries' | 'attune' | 'raiseAll' | 'conjureToken'
   /** small one-card effects (2026-12-14): see the resolve cases */
   | 'eachPlayer' | 'capLife' | 'endNow' | 'stepSelf' | 'pounce' | 'wrapStep' | 'mutate' | 'rollFor' | 'stealWard' | 'brawl' | 'lilith' | 'swoop' | 'push'
   /** a player discards their top n spells; the controller may cast each once this turn, ignoring threshold (Sea Raider) */
@@ -200,6 +202,8 @@ export type Who =
   | 'restHereFront'
   /** other minions at rest at adjacent locations (Stone-gaze Gorgons); minions directly above this while it is under its site (Root Spider) */
   | 'restAdjacent' | 'minionsAbove'
+  /** minions at nearby squares, whatever region they are in (Hellmouth) */
+  | 'nearbyAnyRegion'
   /** the units the effect before it brought into the realm ("They gain Charge this turn") */
   | 'summoned'
   /** the controller of the unit the reaction is about ("its controller loses 1 life") */
@@ -319,6 +323,8 @@ export interface Effect {
   ifPrev?: boolean;
   /** the ability is one this card gives to other units ("Minions here have 'Tap → Gain (1)'"): any unit in that scope may use it, for its own controller */
   lent?: 'minionsHere' | 'unitsHere' | 'othersHere' | 'avatarsNearby';
+  /** a lent ability whose cost is to sacrifice the minion using it (Temple of Moloch) */
+  sacUser?: boolean;
   noEnter?: { minPower?: number; side?: 'ally' | 'enemy'; ground?: boolean; occupied?: boolean };
   /** castRule: mana off the cost; may be cast from the cemetery (and is banished afterwards); may be cast by any ally (of these subtypes) */
   less2?: number; fromCemetery?: boolean; banishAfter?: boolean; byAlly?: boolean; bySub?: string[];
@@ -421,7 +427,7 @@ export interface Effect {
   /** atTarget: only land or water sites ("target land site") */
   siteKind?: 'land' | 'water';
   /** buff: multiply by a count ("+1 power for each adjacent site") */
-  per?: { kind: 'bearerElements' | 'bearerMagicCast' | 'subHere' | 'sameNearby' | 'adjacentSites' | 'wards' | 'deadSub' | 'sameInCemetery' | 'voidsInRow' | 'nearbySites' | 'bodySites'; sub?: string; el?: Element; /** bodySites: which kind of body */ body?: 'water' | 'land' };
+  per?: { kind: 'oppUniqueDead' | 'bearerElements' | 'bearerMagicCast' | 'subHere' | 'sameNearby' | 'adjacentSites' | 'wards' | 'deadSub' | 'sameInCemetery' | 'voidsInRow' | 'nearbySites' | 'bodySites'; sub?: string; el?: Element; /** bodySites: which kind of body */ body?: 'water' | 'land' };
   /** prevent: damage removed (undefined = all of it), and which sources it applies to */
   less?: number; fromMinPower?: number; fromSub?: string[]; fromMagic?: boolean; fromElement?: string; fromSite?: string[];
   /** the number comes from the game: the (A) on spells you cast this turn, or the (F) on dead minions banished for the cost */
@@ -565,7 +571,7 @@ export interface Unit {
 }
 export interface Mod { atk: number; def: number; kw?: string; /** extra steps (Movement +N) */ move?: number; /** ends when the unit takes damage */ hurt?: boolean; turn?: number; /** lasts until the start of this player's next turn */ next?: PlayerId; /** ends when the unit leaves the void (Planar Gate) */ void?: boolean; /** ends when an adjacent Spellcaster taps to release it */ release?: boolean; from: string }
 
-export interface Site { inst: string | null; owner: PlayerId | null; tapped?: boolean; ward?: boolean; /** flooded for good (Rubble left by The Great Drowning of Men) */ flooded?: boolean; /** a face-down trap: the real card; `inst` is then the Ordinary draft site it counts as (Codex "Trap") */ trap?: string; /** silenced (Codex "Silenced"): its printed abilities don't work, until `next`'s turn starts or while unit `while` is in the realm; `noThreshold`: it provides no threshold meanwhile */ silenced?: { next?: PlayerId; while?: string; noThreshold?: boolean } } // inst null = rubble
+export interface Site { inst: string | null; owner: PlayerId | null; tapped?: boolean; ward?: boolean; /** an element the site was told to provide for good (Valley of Delight) */ attuned?: Element; /** it has been attacked successfully before (Wizard's Den) */ struck?: boolean; /** flooded for good (Rubble left by The Great Drowning of Men) */ flooded?: boolean; /** a face-down trap: the real card; `inst` is then the Ordinary draft site it counts as (Codex "Trap") */ trap?: string; /** silenced (Codex "Silenced"): its printed abilities don't work, until `next`'s turn starts or while unit `while` is in the realm; `noThreshold`: it provides no threshold meanwhile */ silenced?: { next?: PlayerId; while?: string; noThreshold?: boolean } } // inst null = rubble
 export interface Permanent { id: string; inst: string; owner: PlayerId; /** an aura conjured to a single square (Wildfire, Salt the Earth) */ one?: boolean; /** an aura on the border between its square `c` and this one (Wall of Ice) */ wall?: number; /** sites it has stopped at (Flame of the First Ones) */ visited?: number[]; /** artifact: its square; aura: the top-left square of its 2×2 area */ c: number; kind: 'artifact' | 'aura'; /** "Lasts N of your turns": end-of-turn counters so far */ turns?: number; /** unit id of the bearer, when a unit carries this artifact */ carrier?: string; tapped?: boolean }
 
 export interface PlayerState {
@@ -601,6 +607,10 @@ export interface PlayerState {
   crit?: number;
   /** the top card of this player's spellbook that they have looked at this turn (Merlin, Cradle of Etherrum) */
   peek?: { inst: string; turn: number };
+  /** Orpheus' Crossing: on Death's Door only until this player's next turn */
+  feigned?: boolean;
+  /** Vaults of Zul: this player's next turn is skipped */
+  skipTurn?: boolean;
   /** Hemogoblin: maximum life was set to this */
   lifeCap?: number;
   /** timed changes to what this player's spells cost */
@@ -759,7 +769,7 @@ export interface DeckMeta { author?: string; format?: string; updated?: string; 
 
 /** A condition on an ability ("while …", "if …", "unless …", "during …"), measured from the card that has it. */
 export interface Cond {
-  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery' | 'died' | 'bearerPower' | 'bearerKilled' | 'allElements' | 'bearerRarity' | 'attackedThisTurn' | 'castThisTurn' | 'carrying' | 'royaltyNearby' | 'furthestForward' | 'enemyAvatarNearby';
+  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery' | 'died' | 'bearerPower' | 'bearerKilled' | 'allElements' | 'bearerRarity' | 'attackedThisTurn' | 'castThisTurn' | 'carrying' | 'royaltyNearby' | 'furthestForward' | 'enemyAvatarNearby' | 'nearbyAngelOrWard' | 'deadMinions';
   /** both must hold */
   and?: Cond;
   /** castThisTurn: a spell without this element */
