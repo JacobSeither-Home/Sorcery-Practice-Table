@@ -21,7 +21,7 @@ export interface Online { role: 'host' | 'guest'; code: string; status: 'waiting
 
 interface Store {
   ready: boolean;
-  view: 'play' | 'decks' | 'library' | 'settings';
+  view: 'play' | 'decks' | 'library' | 'tracker' | 'settings';
   apiRaw: unknown;
   syncedAt: string | null;
   overlays: Record<string, Effect[]>;

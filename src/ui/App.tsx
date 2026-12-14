@@ -8,8 +8,9 @@ import { Inspector, Table } from './Table';
 import { StatusPop, ZoomCard } from './CardFace';
 import { VoidBackdrop } from './VoidBackdrop';
 import { Decks, Library, Settings, Setup } from './Screens';
+import { Tracker } from './Tracker';
 
-const NAV = [['play', 'Table'], ['decks', 'Decks'], ['library', 'Card library'], ['settings', 'Settings']] as const;
+const NAV = [['play', 'Table'], ['decks', 'Decks'], ['library', 'Card library'], ['tracker', 'Tracker'], ['settings', 'Settings']] as const;
 
 export function App() {
   const { ready, view, setView, game, toasts, init, artJob } = useStore();
@@ -28,7 +29,7 @@ export function App() {
           {artJob && <button className="jobchip" onClick={() => setView('settings')} data-tip="Open Settings">Loading art. {artJob}</button>}
           <span className="unofficial">Unofficial fan project, not affiliated with Erik's Curiosa</span>
         </header>
-        {view === 'play' ? (game ? <Table /> : <Setup />) : view === 'decks' ? <Decks /> : view === 'library' ? <Library /> : <Settings />}
+        {view === 'play' ? (game ? <Table /> : <Setup />) : view === 'decks' ? <Decks /> : view === 'library' ? <Library /> : view === 'tracker' ? <Tracker /> : <Settings />}
         <Inspector />
         <ZoomCard />
         <StatusPop />
