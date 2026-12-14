@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, Reorder, motion } from 'motion/react';
 import {
   type Action, type CardDef, type Choice, type Effect, type GameState, type Loc, type PlayerId, type Source, type Trigger,
-  type ManualOp, KEYWORDS, KEYWORD_HELP, RULE_TERMS, actor, codexUrl, auraArea, auraSteps, cardOf, casterOrigins, castersFor, cellsFor, pickOptions, projectileCandidates, shotDirs, siteMoveCells, chainBase, chainNext, orthAdjacent, cell, teleportCells, forwardCells, check, effectsOn, graveSources, needsChoice, other, sourceOf, targetsFor, unitCard, xy,
+  type ManualOp, KEYWORDS, KEYWORD_HELP, RULE_TERMS, actor, codexUrl, auraArea, auraSteps, cardOf, casterOrigins, castersFor, cellsFor, pickOptions, projectileCandidates, shotDirs, siteMoveCells, chainBase, chainNext, objectsFor, displaceCells, permCells, orthAdjacent, cell, teleportCells, forwardCells, check, effectsOn, graveSources, needsChoice, other, sourceOf, targetsFor, unitCard, xy,
 } from '../engine';
 import { type Game, useStore } from '../store';
 import { CardFace, clearZoom, hoverProps, mainElement } from './CardFace';
@@ -35,6 +35,7 @@ function locCells(s: GameState, pl: Plan, i: number, c?: Choice): number[] | nul
   if (c?.skip) return null;
   if (e.who === 'atTarget' && !e.refCell) return cellsFor(s, pl.d, i, pl.origins);
   if (e.op === 'moveSite' && pl.origins[0]) return siteMoveCells(s, pl.origins[0].c);
+  if (e.op === 'displace') return c?.target || c?.perm ? displaceCells(s, c) : null;
   if (e.op === 'teleport' && (c?.target || e.who === 'self') && (!e.dest || ['nearby', 'site', 'adjacent', 'toward', 'away', 'closestEvil'].includes(e.dest))) {
     const mover = c?.target ? s.units[c.target] : pl.self ? s.units[pl.self] : undefined; return teleportCells(s, e, mover, pl.origins[0]);
   }
@@ -136,6 +137,7 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
   const allMay = pl.idx.every((i) => d.effects[i].optional || d.effects[i].op === 'manual');
   const stuck = pl.idx.some((i) => { const e = d.effects[i]; if (e.optional) return false;
     if (e.who === 'target' && !e.ref) return !targetsFor(s, pl.p, d, i, pl.origins, pl.self).length;
+    if (e.who === 'object') { const o = objectsFor(s, pl.p, d, i, pl.origins, pl.self); return !o.units.length && !o.perms.length; }
     if (e.who === 'atTarget' && !e.refCell) return !cellsFor(s, d, i, pl.origins).length; return false; });
   const canPass = allMay || stuck;
   const docked = req.k !== 'hand' && (casters.length > 1 || pl.idx.some((i) => needsChoice(d.effects[i])));
@@ -299,6 +301,11 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard }: { s: GameState; 
           return <button key={id} className={`chip p${u.owner} ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set({ target: id })} onPointerEnter={() => focus(id)} onPointerLeave={() => focus(null)}>
             {unitCard(s, u).name}<small> {u.owner === pl.p ? 'yours' : 'enemy'} · {sq(u.c)}{u.r === 'under' ? ' below' : ''}</small></button>;
         })}</div> : <small className="none"> — nothing in range to target</small>)}
+        {e.who === 'object' && (() => { const o = objectsFor(s, pl.p, pl.d, i, pl.origins, pl.self); const sqs = (m: { id: string }) => permCells(s, s.perms.find((x) => x.id === m.id)!);
+          return o.units.length + o.perms.length ? <div className="chips targets">
+            {o.units.map((id) => { const u = s.units[id]; const on = c?.target === id; return <button key={id} className={`chip p${u.owner} ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set({ target: id, perm: undefined, cell: undefined })} onPointerEnter={() => focus(id)} onPointerLeave={() => focus(null)}>{unitCard(s, u).name}<small> {u.owner === pl.p ? 'yours' : 'enemy'} · {sq(u.c)}{u.r === 'under' ? ' below' : ''}</small></button>; })}
+            {o.perms.map((id) => { const m = s.perms.find((x) => x.id === id)!; const on = c?.perm === id; return <button key={id} className={`chip p${m.owner} ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set({ perm: id, target: undefined, cell: undefined })}>{cardOf(s, m.inst).name}<small> {m.kind} · {m.owner === pl.p ? 'yours' : 'enemy'} · {sq(sqs(m)[0])}{m.carrier ? ' (carried)' : ''}</small></button>; })}
+          </div> : <small className="none"> — nothing in range to choose</small>; })()}
         {e.x && <span className="xpick"><button onClick={() => set({ n: Math.max(0, (c?.n ?? 1) - 1) })} aria-label="Less">−</button><b>X = {c?.n ?? 1}</b><button onClick={() => set({ n: (c?.n ?? 1) + 1 })} aria-label="More">+</button></span>}
         {e.op === 'draw' && !e.deck && <span className="xpick">{(['spellbook', 'atlas'] as const).map((k) => <button key={k} className={(c?.deck ?? 'spellbook') === k ? 'on' : ''} onClick={() => set({ deck: k })}>{k === 'spellbook' ? 'Spellbook' : 'Atlas'}</button>)}</span>}
       </div>

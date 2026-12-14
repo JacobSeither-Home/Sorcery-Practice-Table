@@ -172,6 +172,26 @@ function wardChain(s: GameState, p: PlayerId, ids?: string[]): string[] { return
 export function chainBase(d: CardDef, idx: number[], i: number): number | undefined {
   return idx.slice(0, idx.indexOf(i)).reverse().find((k) => d.effects[k].op === 'damage' && d.effects[k].who === 'target' && !d.effects[k].ref);
 }
+/** The squares an artifact or aura is at (an aura: its four). */
+export function permCells(s: GameState, m: Permanent): number[] { return m.kind === 'aura' ? auraArea(m.c) : [m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c]; }
+/** What effect `i` (who 'object') may choose: minions as for a target, and artifacts / auras in range. */
+export function objectsFor(s: GameState, p: PlayerId, d: CardDef, i: number, origins: Loc[], self?: string): { units: string[]; perms: string[] } {
+  const e = d.effects[i]; if (!e || e.who !== 'object') return { units: [], perms: [] };
+  const kinds = e.kinds ?? ['minion'];
+  const asTarget = { ...d, effects: d.effects.map((x, j) => (j === i ? { ...x, who: 'target' as const, only: (e.mine ? 'allyMinion' : 'minion') as Effect['only'] } : x)) };
+  const units = kinds.includes('minion') ? targetsFor(s, p, asTarget, i, origins, self) : [];
+  const perms = s.perms.filter((m) => kinds.includes(m.kind) && (!e.mine || m.owner === p || Number(m.inst[0]) === p) && origins.some((o) => permCells(s, m).some((c) => squareInRange(o.c, c, e.range)))).map((m) => m.id);
+  const foeFirst = <X,>(xs: X[], mine: (x: X) => boolean) => [...xs.filter((x) => !mine(x)), ...xs.filter(mine)];
+  return { units: e.mine ? units : foeFirst(units, (id) => s.units[id].owner === p), perms: e.mine ? perms : foeFirst(perms, (id) => s.perms.find((m) => m.id === id)!.owner === p) };
+}
+/** Where a displaced thing may land: one diagonal step (Codex "Teleport"). An aura's square is its top-left one. */
+export function displaceCells(s: GameState, c?: Choice | null): number[] {
+  const u = c?.target ? s.units[c.target] : undefined; const m = c?.perm ? s.perms.find((x) => x.id === c.perm) : undefined;
+  const from = u ? u.c : m ? (m.kind === 'aura' ? m.c : permCells(s, m)[0]) : undefined; if (from === undefined) return [];
+  const [x, y] = xy(from);
+  return [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) => [x + dx, y + dy]).filter(([a, b]) => a >= 0 && b >= 0 && a < COLS && b < ROWS && (m?.kind !== 'aura' || (a <= COLS - 2 && b <= ROWS - 2)))
+    .map(([a, b]) => cell(a, b)).filter((cl) => (u ? !!s.sites[cl] || !u.avatar : m?.kind === 'artifact' ? !!s.sites[cl] : true));
+}
 /** Units a chain may add next: valid targets nearby the previous one, not hit already. */
 export function chainNext(s: GameState, p: PlayerId, d: CardDef, i: number, prev: string | undefined, used: (string | undefined)[]): string[] {
   const u = prev ? s.units[prev] : undefined; if (!u) return [];
@@ -596,7 +616,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.who === 'object' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -744,6 +764,13 @@ function checkChoices(s: GameState, p: PlayerId, d: CardDef, idx: number[], ch: 
       if (!ok.length) return no(`${d.name} has no valid target in range. A spell that says "target" needs a legal target when it is cast, in range and in the same region as the caster.`, 'Target');
       if (!c?.target || !ok.includes(c.target)) return no('Choose a valid target: in range and in the same region as a spellcaster you control (or the card using the ability), and not a stealthed or otherwise protected enemy.', 'Target');
     }
+    if (e.who === 'object') {
+      const o = objectsFor(s, p, d, i, origins, self); const words = (e.kinds ?? ['minion']).join(', ').replace(/, ([^,]+)$/, ' or $1');
+      if (!o.units.length && !o.perms.length) return no(`${d.name} has no ${words} to choose in range.`, 'Target');
+      const okU = !!c?.target && o.units.includes(c.target), okP = !!c?.perm && o.perms.includes(c.perm);
+      if (okU === okP) return no(`Choose one ${words} in range.`, 'Target');
+      if (e.op === 'displace' && (c?.cell === undefined || !displaceCells(s, okU ? { target: c!.target } : { perm: c!.perm }).includes(c.cell))) return no('Choose the square one diagonal step away where it lands.', 'Teleport');
+    }
     if (e.x && c?.n !== undefined && (!Number.isInteger(c.n) || c.n < 0 || c.n > 99)) return no('Choose a number from 0 up.');
     if (e.who === 'atTarget' && !e.refCell) { const ok = cellsFor(s, d, i, origins, p); if (!ok.length) return no(`${d.name} has no location in range.`); if (c?.cell === undefined || !ok.includes(c.cell)) return no('Choose a location in range.'); }
     if (e.op === 'shoot' && (!c?.dir || Math.abs(c.dir[0]) + Math.abs(c.dir[1]) !== 1)) return no('Choose a direction to shoot.');
@@ -877,6 +904,8 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
   let lastHit: string | undefined; // the unit a projectile on this line hit
   let hitAt: Loc | undefined; // where it hit
   let died = 0; // units that died from damage dealt on this line ("for each unit that died")
+  let objAt: Loc | undefined; // where the minion, artifact or aura chosen on this line was ("each unit at its location")
+  const dropPerm = (m: Permanent, verb: string) => { const k = s.perms.indexOf(m); if (k < 0) return; s.perms.splice(k, 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${d.name} ${verb} ${cardOf(s, m.inst).name}.`, p); };
   for (const i of idx) {
     const e = d.effects[i]; const c = ch[i] ?? undefined;
     if (s.phase === 'over') return;
@@ -898,7 +927,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
     // Rulebook p33 "Here & There": when a site is referenced, here means both its surface and subsurface.
     const here = (u: Unit) => !!loc && (auraSrc ? u.r === 'surface' && auraArea(loc.c).includes(u.c) : u.c === loc.c && (u.r === loc.r || (!!src && 'site' in src)));
     const near = (u: Unit) => !!loc && sameRegion(s, u, loc) && nearby(loc.c).includes(u.c);
-    let victims: Unit[] = [];
+    let victims: Unit[] = []; let objPerm: Permanent | undefined;
     switch (e.who) {
       case 'target': {
         if (e.ref) { const prev = idx.slice(0, idx.indexOf(i)).reverse().find((k) => d.effects[k].who === 'target' && !d.effects[k].ref); const pt = prev !== undefined ? ch[prev]?.target : subject; const t = pt ? s.units[pt] : undefined; if (t && !shielded.has(t.id)) victims = [t]; break; }
@@ -907,6 +936,14 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         if (t && e.targets !== false && t.owner !== p && warded(s, t)) { breakWard(s, t, `${d.name} targeted it`); shielded.add(t.id); break; }
         if (t) victims = [t]; break;
       }
+      case 'object': {
+        const t = c?.target ? s.units[c.target] : undefined; objPerm = c?.perm ? s.perms.find((x) => x.id === c.perm) : undefined;
+        if (t && e.targets !== false && t.owner !== p && warded(s, t)) { breakWard(s, t, `${d.name} targeted it`); shielded.add(t.id); break; }
+        if (t) { victims = [t]; objAt = { c: t.c, r: t.r }; }
+        else if (objPerm) { const b = objPerm.carrier ? s.units[objPerm.carrier] : undefined; objAt = { c: b ? b.c : objPerm.c, r: b ? b.r : 'surface' }; }
+        break;
+      }
+      case 'atObject': { const at = objAt; victims = at ? all.filter((u) => u.c === at.c && u.r === at.r) : []; break; }
       case 'enemyAvatar': victims = [s.units[s.players[other(p)].avatar]]; break;
       case 'ownAvatar': victims = [s.units[s.players[p].avatar]]; break;
       case 'allAvatars': victims = [s.units[s.players[p].avatar], s.units[s.players[other(p)].avatar]]; break;
@@ -1023,7 +1060,9 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
       }
       case 'destroy': for (const v of victims) if (!v.avatar && s.units[v.id]) {
         if (e.isCost) { log(s, `${pname(p)} sacrifices ${nm(v)} (${d.name}).`, p); killUnit(s, v, true); continue; } // Codex "Sacrifice": it dies; a Ward does not stop it
-        log(s, `${d.name} destroys ${nm(v)}.`, p); killUnit(s, v); } break;
+        log(s, `${d.name} destroys ${nm(v)}.`, p); killUnit(s, v); }
+        if (objPerm) dropPerm(objPerm, 'destroys');
+        break;
       case 'banish': for (const v of victims) if (!v.avatar && s.units[v.id] && !has(s, v, "Can't be banished")) removeUnit(s, v, 'banish', d.name); break;
       case 'bounce':
         if (e.who === 'self' && src && 'perm' in src) { const i = s.perms.findIndex((m) => m.id === src.perm); if (i >= 0) { const [m] = s.perms.splice(i, 1); s.players[Number(m.inst[0]) as PlayerId].hand.push(m.inst); log(s, `${d.name} returns to its owner's hand.`, p); } break; }
@@ -1160,6 +1199,17 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         };
         if (e.who === 'atTarget') { if (c2?.cell !== undefined && self && s.units[self]) hush(c2.cell, { while: self, ...(e.noThreshold ? { noThreshold: true } : {}) }); }
         else if (loc) for (const c0 of nearby(loc.c)) hush(c0, { next: p });
+        break; }
+      case 'displace': { // Codex "Teleport": put one diagonal step away; not a step, so Immobile does not stop it
+        const to = c2?.cell; if (to === undefined) break;
+        if (objPerm) { if (objPerm.carrier) delete objPerm.carrier; objPerm.c = to; log(s, `${d.name} teleports ${cardOf(s, objPerm.inst).name} one diagonal step.`, p); break; }
+        for (const v of victims) {
+          if (!s.units[v.id]) continue;
+          if (has(s, v, "Can't be moved by force")) { log(s, `${nm(v)} can't be moved by force.`, p); continue; }
+          v.c = to; v.r = 'surface'; log(s, `${nm(v)} teleports one diagonal step (${d.name}).`, p);
+          if (!s.sites[v.c] && !v.avatar && !has(s, v, 'Voidwalk')) removeUnit(s, v, 'banish', 'the void');
+          react(s, 'enters', v);
+        }
         break; }
       case 'dispel': { const m = src && 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; // Codex "Dispel"
         if (m) { s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${d.name} is dispelled.`, p); }
@@ -2286,6 +2336,11 @@ function choiceSets(s: GameState, p: PlayerId, d: CardDef, idx: number[], origin
   for (const i of idx) {
     const e = d.effects[i];
     if (e.who === 'target' && !e.ref) { const t = targetsFor(s, p, d, i, origins, self); if (!t.length) return []; if (spread < 0) spread = i; base[i] = { target: t[0] }; }
+    if (e.who === 'object') {
+      const o = objectsFor(s, p, d, i, origins, self); const pick: Choice | null = o.units.length ? { target: o.units[0] } : o.perms.length ? { perm: o.perms[0] } : null; if (!pick) return [];
+      if (e.op === 'displace') { const cl = displaceCells(s, pick); if (!cl.length) return []; pick.cell = cl[0]; }
+      base[i] = pick; continue;
+    }
     if (e.x) base[i] = { ...(base[i] ?? {}), n: 1 };
     if (e.op === 'draw' && !e.deck) base[i] = { ...(base[i] ?? {}), deck: 'spellbook' };
     if (e.op === 'pull' && e.dest !== 'body') { const cl = cellsFor(s, d, i, origins, p).find((x) => Object.values(s.units).some((u) => u.owner !== p && u.r === 'surface' && orthAdjacent(x).includes(u.c))); if (cl === undefined) return []; base[i] = { cell: cl, target: Object.values(s.units).find((u) => u.owner !== p && u.r === 'surface' && orthAdjacent(cl).includes(u.c))!.id }; continue; }

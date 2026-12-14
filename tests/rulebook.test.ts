@@ -1166,4 +1166,53 @@ describe('Precon batch 2026-12-13', () => {
     // the Avatar stands at (2,3): its own site is out; (4,1) is next to the ally at (4,0); the far sites are in, the enemy's too
     expect(summonCells(s, 0, cards[wolf]).sort((a, b) => a - b)).toEqual([cell(2, 0), cell(0, 1)].sort((a, b) => a - b));
   });
+  it('Shatter wording: "Destroy a nearby target artifact or disabled minion" can choose an artifact', async () => {
+    const { objectsFor } = await R();
+    let s = start(0); const shatter = await read('Magic', 'Test Shatter', 'Destroy a nearby target artifact or disabled minion.', { cost: 0 });
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); site(s, 1, cell(2, 0), 'Mill Pond');
+    const frozen = unit(s, 1, cell(2, 2), id('Kiln Brute'), { mods: [{ atk: 0, def: 0, kw: 'Disabled', from: 'test' }] });
+    const awake = unit(s, 1, cell(2, 2), id('Kiln Brute'));
+    s.inst['1art'] = id('Old Lantern'); s.perms.push({ id: 'pa', inst: '1art', owner: 1, c: cell(2, 2), kind: 'artifact' });
+    s.inst['1far'] = id('Old Lantern'); s.perms.push({ id: 'pf', inst: '1far', owner: 1, c: cell(2, 0), kind: 'artifact' });
+    const o = objectsFor(s, 0, cards[shatter], 0, [{ c: cell(2, 3), r: 'surface' }]);
+    expect(o).toEqual({ units: [frozen], perms: ['pa'] });       // not the minion that is awake, not the artifact out of range
+    const inst = give(s, 0, shatter);
+    expect(check(s, { t: 'cast', inst, choices: [{ target: awake }] }).ok).toBe(false);
+    expect(check(s, { t: 'cast', inst, choices: [{ target: frozen, perm: 'pa' }] }).ok).toBe(false); // one thing, not two
+    const a = apply(s, { t: 'cast', inst, choices: [{ perm: 'pa' }] });
+    expect(a.perms.map((m) => m.id)).toEqual(['pf']); expect(a.players[1].cemetery).toContain('1art'); expect(a.units[frozen]).toBeDefined();
+    const b = apply(s, { t: 'cast', inst, choices: [{ target: frozen }] });
+    expect(b.units[frozen]).toBeUndefined(); expect(b.perms.length).toBe(2);
+  });
+  it('Detonate wording: destroy your own minion or artifact; it deals 3 damage to each unit where it was', async () => {
+    let s = start(0); const det = await read('Magic', 'Test Detonate', 'Destroy a minion or artifact you own or control. It explodes, dealing 3 damage to each unit at its location.', { cost: 0 });
+    expect(await unread('Magic', 'Destroy a minion or artifact you own or control. It explodes, dealing 3 damage to each unit at its location.')).toEqual([]);
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');
+    const bomb = unit(s, 0, cell(2, 2), id('Wind Sprite')); const foe = unit(s, 1, cell(2, 2), id('Ember Runner')); const tough = unit(s, 1, cell(2, 2), id('Hill Giant')); const away = unit(s, 1, cell(2, 3), id('Ember Runner'));
+    s.inst['0art'] = id('Old Lantern'); s.perms.push({ id: 'pa', inst: '0art', owner: 0, c: cell(2, 2), kind: 'artifact' });
+    const inst = give(s, 0, det);
+    expect(check(s, { t: 'cast', inst, choices: [{ target: foe }] }).ok).toBe(false);               // not the opponent's
+    const a = apply(s, { t: 'cast', inst, choices: [{ target: bomb }] });
+    expect(a.units[bomb]).toBeUndefined(); expect(a.units[foe]).toBeUndefined(); expect(a.units[tough].damage).toBe(3); expect(a.units[away]).toBeDefined();
+    const b = apply(s, { t: 'cast', inst, choices: [{ perm: 'pa' }] });
+    expect(b.perms.length).toBe(0); expect(b.units[foe]).toBeUndefined(); expect(b.units[bomb]).toBeUndefined(); // the artifact's square: everything there takes 3
+  });
+  it('Displace wording: a minion, artifact or aura goes one diagonal step (Codex "Teleport")', async () => {
+    const { displaceCells } = await R();
+    let s = start(0); const disp = await read('Magic', 'Test Displace', 'Teleport target minion, artifact, or aura one diagonal step.', { cost: 0 });
+    for (const c of [cell(2, 3), cell(1, 2), cell(2, 2), cell(3, 2)]) site(s, 0, c);
+    const u = unit(s, 1, cell(2, 3), id('Kiln Brute'));
+    s.inst['1aura'] = id('Chalk Circle'); s.perms.push({ id: 'au', inst: '1aura', owner: 1, c: cell(3, 2), kind: 'aura' });
+    s.inst['1art'] = id('Old Lantern'); s.perms.push({ id: 'pa', inst: '1art', owner: 1, c: cell(2, 3), kind: 'artifact', carrier: u });
+    expect(displaceCells(s, { target: u }).sort((a, b) => a - b)).toEqual([cell(1, 2), cell(3, 2)]);
+    expect(displaceCells(s, { perm: 'au' }).sort((a, b) => a - b)).toEqual([cell(2, 1), cell(2, 3)].filter((c) => c >= 0 && c % 5 <= 3 && Math.floor(c / 5) <= 2).sort((a, b) => a - b));
+    const inst = give(s, 0, disp);
+    expect(check(s, { t: 'cast', inst, choices: [{ target: u, cell: cell(2, 2) }] }).ok).toBe(false); // straight ahead is not diagonal
+    const a = apply(s, { t: 'cast', inst, choices: [{ target: u, cell: cell(1, 2) }] });
+    expect(a.units[u].c).toBe(cell(1, 2));
+    const b = apply(s, { t: 'cast', inst, choices: [{ perm: 'pa', cell: cell(3, 2) }] });
+    expect(b.perms.find((m) => m.id === 'pa')).toMatchObject({ c: cell(3, 2) }); expect(b.perms.find((m) => m.id === 'pa')!.carrier).toBeUndefined(); // it leaves its bearer
+    const c2 = apply(s, { t: 'cast', inst, choices: [{ perm: 'au', cell: cell(2, 1) }] });
+    expect(c2.perms.find((m) => m.id === 'au')!.c).toBe(cell(2, 1));
+  });
 });

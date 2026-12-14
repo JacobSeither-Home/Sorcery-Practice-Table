@@ -118,6 +118,8 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** teleport the chosen minion, artifact or aura one diagonal step (Choice.cell: where it lands; for an aura, its new top-left square) */
+  | 'displace'
   /** silence sites (Codex "Silenced"): every nearby site until your next turn, or a chosen site while this unit is in the realm */
   | 'silence'
   /** sacrifice the chosen token and summon this card from your cemetery where it was ("Sacrifice a Skeleton token → Summon this from your cemetery there") */
@@ -151,7 +153,11 @@ export type Who =
   /** the controller of the site this card is at */
   | 'siteController'
   /** an aura's area (Codex "Casting Auras": the four squares around its intersection): the units atop them, or the sites */
-  | 'affected' | 'affectedSites';
+  | 'affected' | 'affectedSites'
+  /** one minion, artifact or aura the player chooses (Effect.kinds): Choice.target for a minion, Choice.perm for an artifact or aura */
+  | 'object'
+  /** the units where the thing chosen earlier on the line was ("each unit at its location") */
+  | 'atObject';
 
 /** Data-driven ability. Most cards are data entries, not code. */
 export interface Effect {
@@ -268,6 +274,8 @@ export interface Effect {
   orKw?: string[];
   /** replaceRubble: the site is played ("Play a site from the top of your atlas to …"), so it enters as a played site does: face down if a Trap, with its Ward, and its Genesis runs */
   played?: boolean;
+  /** who 'object': which kinds of card may be chosen; mine: only ones you control (artifacts and auras: own or control) */
+  kinds?: ('minion' | 'artifact' | 'aura')[]; mine?: boolean;
   /** only units with this card name ("a Skeleton token") */
   named?: string;
   /** activated: the ability is used while the card is in your cemetery; banishSelf: and the card is banished as part of the cost */
@@ -345,7 +353,7 @@ export interface Effect {
 }
 
 /** One choice made in the cast pop-up for the effect at the same index. */
-export interface Choice { /** cards chosen from a zone: instance ids, or "card:<id>" for a named card from the collection */ cards?: string[]; /** a card in hand (discard by choice) */ card?: string; target?: string; n?: number; deck?: 'spellbook' | 'atlas'; skip?: boolean; /** scry: put the card on the bottom */ bottom?: boolean; /** "put them back in any order": instance ids of the looked-at cards that go back, nearest the top first */ order?: string[]; /** a chosen square (who: 'atTarget') */ cell?: number; /** a projectile's direction */ dir?: [number, number]; /** which unit the projectile hits when several are where it lands (rulebook p34) */ hit?: string; /** op chain: the extra targets, in order */ chain?: string[]; /** either/or: which option (0 or 1) */ alt?: number; /** shots aimed one by one */ dirs?: [number, number][]; /** grid: mirrored (or, for Flame Wave, from the right edge) */ flip?: boolean }
+export interface Choice { /** cards chosen from a zone: instance ids, or "card:<id>" for a named card from the collection */ cards?: string[]; /** a card in hand (discard by choice) */ card?: string; target?: string; /** who 'object': the chosen artifact or aura (a Permanent id) */ perm?: string; n?: number; deck?: 'spellbook' | 'atlas'; skip?: boolean; /** scry: put the card on the bottom */ bottom?: boolean; /** "put them back in any order": instance ids of the looked-at cards that go back, nearest the top first */ order?: string[]; /** a chosen square (who: 'atTarget') */ cell?: number; /** a projectile's direction */ dir?: [number, number]; /** which unit the projectile hits when several are where it lands (rulebook p34) */ hit?: string; /** op chain: the extra targets, in order */ chain?: string[]; /** either/or: which option (0 or 1) */ alt?: number; /** shots aimed one by one */ dirs?: [number, number][]; /** grid: mirrored (or, for Flame Wave, from the right edge) */ flip?: boolean }
 
 /** Normalized card definition the engine plays with. Built from CardAPIDTO, the practice set, or custom entries. */
 export interface CardDef {

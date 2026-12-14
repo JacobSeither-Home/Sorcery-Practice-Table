@@ -49,7 +49,7 @@ export const OP_CATEGORY: Record<Effect['op'], Category> = {
   moveSite: 'Movement & position',
   damage: 'Damage', destroy: 'Removal', banish: 'Removal', bounce: 'Removal', heal: 'Life', loseLife: 'Life',
   draw: 'Cards', discard: 'Cards', mana: 'Mana', buff: 'Power boosts', grant: 'Keyword grants', tap: 'Tap / untap', untap: 'Tap / untap', manual: 'Other',
-  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', silence: 'Sites & threshold', rise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
+  prevent: 'Protection & restrictions', control: 'Movement & position', moveAura: 'Movement & position', dispel: 'Removal', castRule: 'Costs & mana rules', lasts: 'Other', pick: 'Search & reveal', unward: 'Protection & restrictions', raise: 'Summons & tokens', displace: 'Movement & position', silence: 'Sites & threshold', rise: 'Summons & tokens', destroySite: 'Sites & threshold', choose: 'Other', rubble: 'Sites & threshold', replaceRubble: 'Sites & threshold', flood: 'Sites & threshold', noUntap: 'Tap / untap', provide: 'Mana', summon: 'Summons & tokens', shoot: 'Damage', strike: 'Damage', mill: 'Cards', scry: 'Search & reveal', sink: 'Movement & position', teleport: 'Movement & position',
 };
 
 /** Guess what an unautomated sentence is about, so the coverage report can group it. */
@@ -442,6 +442,15 @@ export const RULES: Rule[] = [
       }
       return out;
     } },
+  // Shatter, Detonate, Displace: an artifact or aura can be the thing chosen
+  { id: 'destroy-artifact-or-disabled', label: 'Destroy a nearby target artifact or disabled minion', re: /^destroy (?:a |an )?(nearby |adjacent )?target artifact or disabled minion\.$/i,
+    build: (m) => [{ op: 'destroy', who: 'object', kinds: ['artifact', 'minion'], disabledOnly: true, range: (m[1]?.trim().toLowerCase() || 'any') as Effect['range'], targets: true }] },
+  { id: 'destroy-own-thing', label: 'Destroy a minion or artifact you own or control', re: /^destroy a minion or artifact you (?:own or )?control\.$/i,
+    build: () => [{ op: 'destroy', who: 'object', kinds: ['minion', 'artifact'], mine: true, range: 'any', targets: false }] },
+  { id: 'it-explodes', label: 'It explodes, dealing N damage to each unit at its location', re: /^it explodes, dealing (\d+) damage to each (unit|minion) at its location\.$/i,
+    build: (m) => [{ op: 'damage', who: 'atObject', n: +m[1], ...(m[2].toLowerCase() === 'minion' ? { only: 'minion' as const } : {}) }] },
+  { id: 'displace', label: 'Teleport target minion, artifact, or aura one diagonal step', re: /^teleport target minion, artifact,? or aura one diagonal step\.$/i,
+    build: () => [{ op: 'displace', who: 'object', kinds: ['minion', 'artifact', 'aura'], range: 'any', targets: true }] },
   { id: 'give-power', label: 'Give … +N power', re: new RegExp(`^give (.+?) ([+\\-−]\\d+) power${UNTIL}\\.$`, 'i'),
     build: (m, on) => { const v = nounPhrase(m[1]); return v && on !== 'static' ? [{ op: 'buff', ...v, atk: num(m[2]), def: num(m[2]), until: until(m[3], on) }] : null; } },
   { id: 'grant', label: '… gains / has a keyword', re: new RegExp(`^(.+?) (?:gets?|gains?|has|have) (${KW}(?:(?:, | and |, and )${KW})*)${UNTIL}\\.$`, 'i'),
