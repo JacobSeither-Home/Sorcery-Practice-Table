@@ -9,7 +9,7 @@ import { type Game, useStore } from '../store';
 import { type CardDef } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
-import { CardFace, Pips, STATUSES, clearZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect } from './CardFace';
+import { CardFace, ElementSign, Pips, RulesText, STATUSES, clearZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect } from './CardFace';
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
@@ -709,7 +709,7 @@ function PlayerPanel({ g, p, manual }: { g: Game; p: PlayerId; manual: boolean }
       <div className="stats">
         <div data-tip="Avatar life"><Num n={pl.life} className="big" /><small>life</small>{manual && <span className="pm"><button onClick={() => adj('life', -1)}>−</button><button onClick={() => adj('life', 1)}>+</button></span>}</div>
         <div data-tip="Mana this turn. Each site gives 1 at the start of your turn."><Num n={Math.max(0, pl.mana)} className="big" /><small>mana</small>{manual && <span className="pm"><button onClick={() => adj('mana', -1)}>−</button><button onClick={() => adj('mana', 1)}>+</button></span>}</div>
-        <div className="thr" data-tip="Threshold: element symbols on sites you control">{ELEMENTS.map((e) => <span key={e} className={t[e] ? '' : 'zero'}><i className={`pip ${e}`} />{t[e]}</span>)}</div>
+        <div className="thr" data-tip="Threshold: element symbols on sites you control">{ELEMENTS.map((e) => <span key={e} className={t[e] ? '' : 'zero'}><ElementSign el={e} />{t[e]}</span>)}</div>
       </div>
       <footer>
         <span data-tip="Cards in hand">Hand {pl.hand.length}</span><span data-tip="Spellbook">Spells {pl.spellbook.length}</span><span data-tip="Atlas">Sites {pl.atlas.length}</span>
@@ -735,7 +735,7 @@ function PlayerStrip({ g, p, manual, onLog, near }: { g: Game; p: PlayerId; manu
       {pl.deathsDoor && <span className="tag danger">death's door</span>}
       <span className="stat-l"><i className="sym" aria-hidden>♥</i><Num n={pl.life} /><small>life</small>{manual && <><button onClick={() => act({ t: 'manual', op: 'life', p, n: -1 })}>−</button><button onClick={() => act({ t: 'manual', op: 'life', p, n: 1 })}>+</button></>}</span>
       <span className="stat-m"><i className="sym" aria-hidden>✦</i><Num n={Math.max(0, pl.mana)} /><small>mana</small>{manual && <><button onClick={() => act({ t: 'manual', op: 'mana', p, n: -1 })}>−</button><button onClick={() => act({ t: 'manual', op: 'mana', p, n: 1 })}>+</button></>}</span>
-      <span className="thr-s">{ELEMENTS.map((e) => t[e] ? <span key={e}><i className={`pip ${e}`} />{t[e]}</span> : null)}</span>
+      <span className="thr-s">{ELEMENTS.map((e) => t[e] ? <span key={e}><ElementSign el={e} />{t[e]}</span> : null)}</span>
       <button className="counts" onClick={onLog} aria-label="Open the game log">✋{pl.hand.length} · 📖{pl.spellbook.length} · 🗺{pl.atlas.length} · 🪦{pl.cemetery.length}</button>
     </section>
   );
@@ -862,9 +862,9 @@ export function Preview({ card: given }: { card?: CardDef }) {
     <div className="preview">
       <CardFace card={card} size="lg" />
       {card.type !== 'Site' && card.type !== 'Avatar' && <p className="meta">Cost {card.cost}{card.type === 'Minion' ? `, power ${card.attack === card.defense ? card.attack : `${card.attack} attack / ${card.defense} defense`}` : ''}</p>}
-      {card.rules && <p className="rules">{card.rules}</p>}
+      {card.rules && <p className="rules"><RulesText text={card.rules} /></p>}
       {card.source === 'custom' && <p className="meta">Custom card</p>}
-      <HowItWorks key={card.id} card={card} open={!!given} />
+      <HowItWorks key={card.id} card={card} />
     </div>
   );
 }

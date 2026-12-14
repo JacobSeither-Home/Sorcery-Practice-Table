@@ -66,6 +66,12 @@ The engine was written from the rulebook as read through a community reader, not
 - Not verified against Google (no Google account in the build workspace). Tested with a stand-in for `fetch` (`tests/driveArt.test.ts`) and the return from sign-in in headless Chromium. Open questions for the first real run: whether Drive answers Range requests to a browser with CORS headers for a multi-gigabyte file, and how iOS Safari's storage limit copes with the full image set.
 - The plain file input still works on a phone too (iOS shows Google Drive as a location in the Files picker when the Drive app is installed); that route downloads the whole zip to the phone first.
 
+## Card faces, notes and the refresh reminder (2026-12-13)
+
+- **Stand-in card face** (`CardFace.tsx`, used when a card has no art cached): laid out like a printed card from memory, not checked against card images: cost and threshold signs top left, power top right (life and power for an Avatar), picture window, then name, type line and text. Tinted by element, or by card type when the card has no element. Threshold signs are the classical alchemical triangles drawn in code (`ElementSign`), also used in card text (`RulesText` turns `(A)`, `(1)`, `①` into signs), the table's threshold strips and the tracker.
+- **How the table plays a card** is behind a small ⓘ button, closed by default: `HowItWorks` on the card sheet and cast pop-up, and the effects editor in Card library.
+- **Refresh reminder**: `vite.config.ts` stamps each build with an id and writes `version.json` beside the app; `useNewerBuild` in `App.tsx` asks for it on load, when the page becomes visible again, and every ten minutes, and shows a bar at the top with a Refresh button when the id is no longer its own. Checked against a local build by changing `version.json`.
+
 ## Picking up new cards (a new set, or wording the reader does not know)
 
 1. In the app: Card Sync (signed in). It writes every card to `public.card_catalog` and, when cards arrive that are not fully automated, adds a wishlist entry whose details are a ready-made Claude Code prompt.

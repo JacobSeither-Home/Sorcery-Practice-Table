@@ -2,7 +2,7 @@
 // curve by card type, and a practice opening hand drawn the way a game starts. Nothing here is used in play.
 import { useMemo, useState } from 'react';
 import { type CardDef, type DeckList, ELEMENTS } from '../engine';
-import { CardFace, hoverProps } from './CardFace';
+import { ElementSign, CardFace, hoverProps } from './CardFace';
 
 const TYPES = ['Minion', 'Magic', 'Aura', 'Artifact'] as const;
 // categorical slots 1-4 of the chart palette (dark steps), checked for colour-blind separation and contrast on the panel
@@ -37,7 +37,7 @@ function Elements({ spells, sites }: { spells: CardDef[]; sites: CardDef[] }) {
         const none = !need.length && !give.length;
         return (
           <div key={e} className={`el-stat ${none ? 'none' : ''}`}>
-            <i className={`pip ${e}`} aria-hidden /> <b>{e[0].toUpperCase() + e.slice(1)}</b>
+            <ElementSign el={e} /> <b>{e[0].toUpperCase() + e.slice(1)}</b>
             <p data-tip={`Spells: share of the spellbook's cards whose threshold includes ${e}. Cost: share of the spellbook's total mana cost carried by those spells.`}>{pct(need.length, spells.length)}% spells · {pct(need.reduce((n, c) => n + c.cost, 0), totalCost)}% cost</p>
             <p data-tip={`Sites: share of the atlas's sites that provide ${e}. Output: share of all the element symbols the atlas provides that are ${e}.`}>{pct(give.length, sites.length)}% sites · {pct(out, totalOut)}% output</p>
           </div>

@@ -40,7 +40,7 @@ export function HowItWorks({ card, open: start = false }: { card: CardDef; open?
   if (!groups.length && !terms.length) return null;
   return (
     <div className={`howto ${open ? 'open' : ''}`}>
-      <button className="ghost howto-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '▾' : '▸'} How this card works</button>
+      <button className="ghost howto-toggle" aria-expanded={open} onClick={() => setOpen(!open)} data-tip="How the table plays this card, and the rules terms on it" aria-label="How the table plays this card">ⓘ{open ? ' How the table plays this card' : ''}</button>
       {open && <>
         {groups.length > 0 && <ul className="howto-lines">{groups.map((g, i) => (
           <li key={i}>

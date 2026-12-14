@@ -49,27 +49,57 @@ export function mainElement(c: CardDef): string {
   const e = ELEMENTS.filter((x) => c.thresholds[x] > 0);
   return e.length === 1 ? e[0] : e.length > 1 ? 'multi' : 'none';
 }
+/** The classical alchemical signs for the four elements, drawn as plain triangles: fire points up, water points down,
+ *  air and earth are the same two with a bar across. Drawn here, not taken from the cards' artwork. */
+export function ElementSign({ el, className = '' }: { el: 'air' | 'earth' | 'fire' | 'water'; className?: string }) {
+  const up = el === 'fire' || el === 'air'; const bar = el === 'air' || el === 'earth';
+  return (
+    <svg className={`elsign ${el} ${className}`} viewBox="0 0 24 24" role="img" aria-label={el} focusable="false">
+      <path d={up ? 'M12 3.5 21.5 20.5H2.5Z' : 'M12 20.5 2.5 3.5H21.5Z'} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinejoin="round" />
+      {bar && <path d={up ? 'M5.2 13.2H18.8' : 'M5.2 10.8H18.8'} stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />}
+    </svg>
+  );
+}
 export function Pips({ t }: { t: CardDef['thresholds'] }) {
-  return <span className="pips">{ELEMENTS.flatMap((e) => Array.from({ length: t[e] }, (_, i) => <i key={e + i} className={`pip ${e}`} aria-label={e} />))}</span>;
+  return <span className="pips">{ELEMENTS.flatMap((e) => Array.from({ length: t[e] }, (_, i) => <ElementSign key={e + i} el={e} />))}</span>;
+}
+const SYM: Record<string, 'air' | 'earth' | 'fire' | 'water'> = { A: 'air', E: 'earth', F: 'fire', W: 'water' };
+/** Card text with its symbols drawn: (A) (E) (F) (W) as element signs, (1) / ① as a mana number. */
+export function RulesText({ text }: { text: string }) {
+  const parts = text.replace(/\r/g, '').split(/(\([AEFW]\)|\(\d+\)|\(X\)|[\u2460-\u2473])/g);
+  return <>{parts.map((p, i) => {
+    let m: RegExpMatchArray | null;
+    if ((m = p.match(/^\(([AEFW])\)$/))) return <ElementSign key={i} el={SYM[m[1]]} className="inline" />;
+    if ((m = p.match(/^\((\d+|X)\)$/))) return <span key={i} className="manasym">{m[1]}</span>;
+    if (/^[\u2460-\u2473]$/.test(p)) return <span key={i} className="manasym">{p.charCodeAt(0) - 0x245f}</span>;
+    return <span key={i}>{p}</span>;
+  })}</>;
 }
 
-/** A card. Shows the user's locally synced art when there is some, otherwise a drawn placeholder frame. */
+/** A card. Shows the user's locally synced art when there is some; otherwise a drawn stand-in laid out like a printed card:
+ *  cost and threshold at the top left, power at the top right, a picture window, then the name, type line and text.
+ *  The stand-in is tinted by element, or by card type when the card has no element. */
 export function CardFace({ card, size = 'md' }: { card: CardDef; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' }) {
   const art = useStore((s) => s.art[card.id]);
   const wide = card.type === 'Site';
   if (art) return <div className={`card ${size} art ${wide ? 'wide' : ''}`}><img src={art} alt={card.name} draggable={false} /></div>;
-  const unit = card.type === 'Minion' || card.type === 'Avatar';
+  const el = mainElement(card); const signs = ELEMENTS.filter((e) => card.thresholds[e] > 0);
+  const power = card.type === 'Minion' || card.type === 'Avatar' ? (card.attack === card.defense ? `${card.attack}` : `${card.attack}/${card.defense}`) : '';
   return (
-    <div className={`card ${size} frame el-${mainElement(card)} ${wide ? 'wide' : ''}`}>
-      <div className="card-top">
-        {card.type !== 'Site' && card.type !== 'Avatar' && <span className="cost">{card.cost}</span>}
-        <span className="card-name">{card.name}</span>
+    <div className={`card ${size} frame el-${el} t-${card.type.toLowerCase()} ${wide ? 'wide' : ''}`}>
+      <div className="cf-head">
+        {card.type !== 'Site' && card.type !== 'Avatar' && <span className="cost" aria-label={`Cost ${card.cost}`}>{card.cost}</span>}
         <Pips t={card.thresholds} />
+        <span className="cf-gap" />
+        {card.type === 'Avatar' && <span className="cf-life" aria-label={`Life ${card.life}`}>♥{card.life}</span>}
+        {power && <span className="cf-power" aria-label={`Power ${power}`}>{power}</span>}
       </div>
-      <div className="card-well"><span>{card.type}</span></div>
-      {size !== 'xs' && <div className="card-type">{card.typeline || card.type}{card.subtypes.length ? ` — ${card.subtypes.join(' ')}` : ''}{size === 'xl' && card.type === 'Avatar' ? `, power ${card.attack}, life ${card.life}` : ''}</div>}
-      {(size === 'md' || size === 'lg' || size === 'xl') && <div className="card-rules">{card.rules}</div>}
-      {unit && !(size === 'xl' && card.type === 'Avatar') && <span className="stat">{card.type === 'Avatar' ? `${card.attack} · ♥${card.life}` : card.attack === card.defense ? card.attack : `${card.attack}/${card.defense}`}</span>}
+      <div className="cf-art" aria-hidden>{signs.length === 1 ? <ElementSign el={signs[0]} /> : <span>{card.type}</span>}</div>
+      <div className="cf-box">
+        <div className="card-name">{card.name}</div>
+        {size !== 'xs' && <div className="card-type">{card.typeline || card.type}{card.subtypes.length && !(card.typeline ?? '').includes(card.subtypes[0]) ? ` — ${card.subtypes.join(' ')}` : ''}</div>}
+        {(size === 'md' || size === 'lg' || size === 'xl') && card.rules && <div className="card-rules"><RulesText text={card.rules} /></div>}
+      </div>
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { artDb } from '../data/db';
 import { type DriveZip, connectDrive, driveRedirectUri, driveSource, driveToken, forgetDrive, listDriveZips, takeDriveAnswer } from '../data/driveArt';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
-import { CardFace, STATUS_CARDS, hoverProps, useInspect } from './CardFace';
+import { CardFace, ElementSign, STATUS_CARDS, hoverProps, useInspect } from './CardFace';
 import { type AccessRow, LOCAL_ONLY, addAccess, feedbackRemote, listAccess, removeAccess, uploadCatalog, useAuth } from '../cloud/cloud';
 import { Preview, TableOptions } from './Table';
 import { DeckInsights, DeckVisual } from './DeckInsights';
@@ -269,7 +269,7 @@ export function Library() {
               <label className="field"><span>Defense</span><input type="number" min={0} value={draft.defense} onChange={(e) => setDraft({ ...draft, defense: num(e.target.value) })} /></label>
               <label className="field"><span>Life</span><input type="number" min={0} value={draft.life} onChange={(e) => setDraft({ ...draft, life: num(e.target.value) })} /></label>
             </div>
-            <div className="cols four">{ELEMENTS.map((el) => <label key={el} className="field"><span><i className={`pip ${el}`} /> {el}</span><input type="number" min={0} max={9} value={draft.thresholds[el]} onChange={(e) => setDraft({ ...draft, thresholds: { ...draft.thresholds, [el]: num(e.target.value) } })} /></label>)}</div>
+            <div className="cols four">{ELEMENTS.map((el) => <label key={el} className="field"><span><ElementSign el={el} /> {el}</span><input type="number" min={0} max={9} value={draft.thresholds[el]} onChange={(e) => setDraft({ ...draft, thresholds: { ...draft.thresholds, [el]: num(e.target.value) } })} /></label>)}</div>
             <p className="note">For a site, the element numbers are what it provides. For anything else, they are the threshold it needs.</p>
             <fieldset><legend>Keywords</legend><div className="chips">{KEYWORDS.map((k) => <button type="button" key={k} className={draft.keywords.includes(k) ? 'chip on' : 'chip'} data-tip={KEYWORD_HELP[k].text} onClick={() => setDraft({ ...draft, keywords: draft.keywords.includes(k) ? draft.keywords.filter((x) => x !== k) : [...draft.keywords, k] })}>{k}</button>)}</div></fieldset>
             <label className="field"><span>Rules text (write "Movement +2" or "Ranged 2" here to set the number)</span><textarea rows={3} value={draft.rules} onChange={(e) => setDraft({ ...draft, rules: e.target.value })} /></label>
@@ -278,6 +278,7 @@ export function Library() {
         ) : card ? (<>
           <div className="row"><b>{card.name}</b><button className="ghost" onClick={() => useInspect.getState().open(card)}>Read card</button><button className="ghost" onClick={() => setId(null)} aria-label="Close panel">✕</button>{card.source === 'custom' && <><button onClick={() => setDraft(card)}>Edit</button><button onClick={() => { if (confirm(`Delete ${card.name}?`)) { deleteCustom(card.id); setId(null); } }}>Delete</button></>}</div>
           <ArtChooser card={card} />
+          <details className="fx-notes"><summary data-tip="How the table plays this card: the effects read from its text, which you can change">ⓘ</summary>
           <h3>Automated effects</h3>
           <p className="note">Keywords run on their own. Each sentence of the card text the reader knows becomes an effect below; sentences it does not know are marked “by hand” and the cast pop-up offers the hand tools for them. Changes here apply to every copy of this card.</p>
           {(<>
@@ -306,6 +307,7 @@ export function Library() {
               <button className="ghost" onClick={() => setFx(effectsFromText(card.type, card.rules, card.name))} data-tip="Throw away hand-made changes and read the card text again">Read from card text</button>
             </div>
           </>)}
+          </details>
         </>) : null}
       </aside>
     </div>

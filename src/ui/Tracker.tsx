@@ -6,6 +6,7 @@
 // The sheet is kept in this browser only (src/data/tracker.ts).
 import { useEffect, useState } from 'react';
 import { useStore } from '../store';
+import { ElementSign } from './CardFace';
 import { TRACK_ELEMENTS, loadTracker, saveTracker, track, type Seat, type TrackOp, type Tracker as Sheets } from '../data/tracker';
 
 const EL_NAME = { air: 'Air', earth: 'Earth', fire: 'Fire', water: 'Water' } as const;
@@ -22,25 +23,13 @@ function useAwake() {
   }, []);
 }
 
-/** The classical alchemical signs for the four elements, drawn here as plain triangles: fire points up, water points down,
- *  and air and earth are the same two with a bar across. */
-export function ElementSign({ el }: { el: 'air' | 'earth' | 'fire' | 'water' }) {
-  const up = el === 'fire' || el === 'air'; const bar = el === 'air' || el === 'earth';
-  return (
-    <svg className="trk-sign" viewBox="0 0 24 24" aria-hidden focusable="false">
-      <path d={up ? 'M12 3.5 21.5 20.5H2.5Z' : 'M12 20.5 2.5 3.5H21.5Z'} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" />
-      {bar && <path d={up ? 'M5.2 13.2H18.8' : 'M5.2 10.8H18.8'} stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />}
-    </svg>
-  );
-}
-
 /** One element's threshold: tap the sign to add one, the minus to take one away. */
 function Threshold({ el, value, onStep }: { el: 'air' | 'earth' | 'fire' | 'water'; value: number; onStep: (by: number) => void }) {
   return (
     <div className={`trk-el ${el} ${value ? 'has' : ''}`}>
       <button className="trk-el-less" onClick={() => onStep(-1)} disabled={value <= 0} aria-label={`${EL_NAME[el]} threshold: one less`}>−</button>
       <button className="trk-el-add" onClick={() => onStep(1)} aria-label={`${EL_NAME[el]} threshold ${value}: tap to add one`}>
-        <ElementSign el={el} /><b>{value}</b><small>{EL_NAME[el]}</small>
+        <ElementSign el={el} className="trk-sign" /><b>{value}</b><small>{EL_NAME[el]}</small>
       </button>
     </div>
   );

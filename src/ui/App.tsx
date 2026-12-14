@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { KEYWORD_HELP, RULE_TERMS, codexUrl } from '../engine';
 import { useStore } from '../store';
@@ -12,7 +12,23 @@ import { Tracker } from './Tracker';
 
 const NAV = [['play', 'Table'], ['decks', 'Decks'], ['library', 'Card library'], ['tracker', 'Tracker'], ['settings', 'Settings']] as const;
 
+declare const __BUILD_ID__: string;
+/** True once a newer build than this page's has been deployed (version.json beside the app carries the newest build's id). */
+function useNewerBuild(): boolean {
+  const [newer, setNewer] = useState(false);
+  useEffect(() => {
+    if (__BUILD_ID__ === 'dev') return;
+    let gone = false;
+    const look = async () => { try { const r = await fetch(`./version.json?t=${Date.now()}`, { cache: 'no-store' }); if (!r.ok) return; const j = (await r.json()) as { build?: string }; if (!gone && j.build && j.build !== __BUILD_ID__) setNewer(true); } catch { /* offline: ask again later */ } };
+    const seen = () => { if (document.visibilityState === 'visible') void look(); };
+    void look(); const iv = window.setInterval(look, 10 * 60 * 1000); document.addEventListener('visibilitychange', seen);
+    return () => { gone = true; clearInterval(iv); document.removeEventListener('visibilitychange', seen); };
+  }, []);
+  return newer;
+}
+
 export function App() {
+  const newer = useNewerBuild(); const [later, setLater] = useState(false);
   const { ready, view, setView, game, toasts, init, artJob } = useStore();
   const auth = useAuth();
   const pace = useStore((s) => s.settings.pace ?? 1);
@@ -21,11 +37,18 @@ export function App() {
     try { if (sessionStorage.getItem('drive:return')) { sessionStorage.removeItem('drive:return'); setView('settings'); } } catch { /* private mode */ }
   }); }, [init, setView]);
   if (!ready || auth.status === 'loading') return <><VoidBackdrop /><div className="boot">Opening the table…</div></>;
-  if (!auth.member) return <><VoidBackdrop /><SignIn /></>;
+  const bar = newer && !later ? (
+    <div className="updatebar" role="status">
+      <span>The table has been updated. Refresh to get the new version; a game in progress is saved.</span>
+      <button className="primary" onClick={() => location.reload()}>Refresh</button>
+      <button className="ghost" onClick={() => setLater(true)} aria-label="Not now">Later</button>
+    </div>) : null;
+  if (!auth.member) return <><VoidBackdrop />{bar}<SignIn /></>;
   return (
     <MotionConfig reducedMotion="user" transition={{ duration: 0.3 * pace }}>
       <VoidBackdrop />
       <div className="app" style={{ '--pace': pace } as React.CSSProperties}>
+        {bar}
         <header className="topbar">
           <span className="brand"><span className="sigil" aria-hidden>✦</span><span className="full">Sorcery Practice Table</span></span>
           <nav>{NAV.map(([v, n]) => <button key={v} className={view === v ? 'on' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>{n}{v === 'play' && game && game.state.phase !== 'over' ? <i className="live" /> : null}</button>)}</nav>
