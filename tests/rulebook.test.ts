@@ -1364,7 +1364,7 @@ describe('Pool batch 2026-12-13', () => {
     s.perms = []; const drums = await read('Artifact', 'Test Drums', 'Damage dealt to minions nearby is lethal.');
     s.inst['0dr'] = drums; s.perms.push({ id: 'dr', inst: '0dr', owner: 0, c: cell(2, 3), kind: 'artifact' });
     const giant = unit(s, 1, cell(2, 2), id('Hill Giant'));
-    s.players[0].mana = 5; const hit = apply(s, { t: 'cast', inst: give(s, 0, id('Gust Strike')), choices: [{ target: giant }] });
+    s.players[0].mana = 5; const hit = apply(s, { t: 'cast', inst: give(s, 0, id('Firebolt')), choices: [{ target: giant }] });
     expect(hit.units[giant]).toBeUndefined();
   });
 });
