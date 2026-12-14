@@ -124,6 +124,7 @@ export type Op =
   | 'raise'
   /** artifacts, 2026-12-14 */
   | 'siteToll' | 'privateDraw' | 'ram' | 'sentinel' | 'levelUp' | 'goblet' | 'cage'
+  | 'link' | 'harvest' | 'urge' | 'tempt' | 'joust' | 'shatter' | 'backstab' | 'slideUnit' | 'pact' | 'legacy' | 'replicate' | 'scorch' | 'feast' | 'banName' | 'band' | 'blasphemy' | 'knight' | 'accuse'
   | 'sphinx' | 'floodAll' | 'freezeHere' | 'locusts' | 'voidSite' | 'resummon' | 'harpoon' | 'surfaceAt' | 'throwAlly' | 'companion' | 'shuffleSelf' | 'linger' | 'ward2' | 'horror' | 'angler' | 'xera' | 'dragIn' | 'reap' | 'nameSpell' | 'tie' | 'settle'
   /** avatars, 2026-12-14 */
   | 'goThere' | 'fly' | 'pathfind'
@@ -325,7 +326,7 @@ export interface Effect {
   /** shoot: the artifact itself is the projectile and leaves its bearer's hands */
   thrown?: boolean;
   /** destroy: a sacrifice (Wards and "can't be destroyed" don't stop it); only tapped units may be chosen; shoot: not a projectile, an evil eye */
-  forced?: boolean; tappedOnly?: boolean; gaze?: boolean; /** control: until this unit leaves the realm */ bySelf?: boolean; /** static buff: only units on sites of the top and bottom rows */ edgeRows?: boolean; /** static buff: this unit and its chosen companion, while adjacent */ companion?: boolean; /** control: while the bearer of this artifact stays in the realm */ byBearer?: boolean; /** pathfind: the Avatar does not move there; measured from this card */ stay?: boolean; /** pathfind: the unit using it moves there and can't use it again (Frontier Settlers) */ settle?: boolean; /** destroySite: the site the chosen unit stands on, and the artifacts there */ atVictim?: boolean; /** destroyPerms: every artifact at the chosen square */ artifactsHere?: boolean; /** the target must be near one of your units */ nearAllyOnly?: boolean; /** destroyPerms: the artifacts and auras where this card is */ atSelf?: boolean;
+  forced?: boolean; tappedOnly?: boolean; gaze?: boolean; /** control: until this unit leaves the realm */ bySelf?: boolean; /** link: what is joined */ linkOf?: 'water' | 'land' | 'pair'; /** harvest: the named cards */ cardNames?: string[]; /** static buff: only units on sites of the top and bottom rows */ edgeRows?: boolean; /** static buff: this unit and its chosen companion, while adjacent */ companion?: boolean; /** control: while the bearer of this artifact stays in the realm */ byBearer?: boolean; /** pathfind: the Avatar does not move there; measured from this card */ stay?: boolean; /** pathfind: the unit using it moves there and can't use it again (Frontier Settlers) */ settle?: boolean; /** destroySite: the site the chosen unit stands on, and the artifacts there */ atVictim?: boolean; /** destroyPerms: every artifact at the chosen square */ artifactsHere?: boolean; /** the target must be near one of your units */ nearAllyOnly?: boolean; /** destroyPerms: the artifacts and auras where this card is */ atSelf?: boolean;
   /** happens only if the effect before it on the line happened (it was not declined) */
   ifPrev?: boolean;
   /** the ability is one this card gives to other units ("Minions here have 'Tap → Gain (1)'"): any unit in that scope may use it, for its own controller */
@@ -495,7 +496,7 @@ export interface Effect {
 }
 
 /** One choice made in the cast pop-up for the effect at the same index. */
-export interface Choice { /** cards chosen from a zone: instance ids, or "card:<id>" for a named card from the collection */ cards?: string[]; /** a card in hand (discard by choice) */ card?: string; target?: string; /** who 'object': the chosen artifact or aura (a Permanent id) */ perm?: string; n?: number; deck?: 'spellbook' | 'atlas'; skip?: boolean; /** scry: put the card on the bottom */ bottom?: boolean; /** "put them back in any order": instance ids of the looked-at cards that go back, nearest the top first */ order?: string[]; /** a chosen square (who: 'atTarget') */ cell?: number; /** a projectile's direction */ dir?: [number, number]; /** which unit the projectile hits when several are where it lands (rulebook p34) */ hit?: string; /** op chain: the extra targets, in order */ chain?: string[]; /** either/or: which option (0 or 1) */ alt?: number; /** shots aimed one by one */ dirs?: [number, number][]; /** grid: mirrored (or, for Flame Wave, from the right edge) */ flip?: boolean }
+export interface Choice { /** several chosen squares (Waypoint Portal, Scorched Earth) */ cells?: number[]; /** cards chosen from a zone: instance ids, or "card:<id>" for a named card from the collection */ cards?: string[]; /** a card in hand (discard by choice) */ card?: string; target?: string; /** who 'object': the chosen artifact or aura (a Permanent id) */ perm?: string; n?: number; deck?: 'spellbook' | 'atlas'; skip?: boolean; /** scry: put the card on the bottom */ bottom?: boolean; /** "put them back in any order": instance ids of the looked-at cards that go back, nearest the top first */ order?: string[]; /** a chosen square (who: 'atTarget') */ cell?: number; /** a projectile's direction */ dir?: [number, number]; /** which unit the projectile hits when several are where it lands (rulebook p34) */ hit?: string; /** op chain: the extra targets, in order */ chain?: string[]; /** either/or: which option (0 or 1) */ alt?: number; /** shots aimed one by one */ dirs?: [number, number][]; /** grid: mirrored (or, for Flame Wave, from the right edge) */ flip?: boolean }
 
 /** Normalized card definition the engine plays with. Built from CardAPIDTO, the practice set, or custom entries. */
 export interface CardDef {
@@ -730,6 +731,8 @@ export interface GameState {
   endNow?: boolean;
   /** what happened this turn and the two before it */
   hist?: Hist[];
+  /** squares joined for a turn: units (of player p, or anyone) move between them as if adjacent */
+  links?: { turn: number; cells: number[]; p?: PlayerId }[];
   /** Roots of Yggdrasil sites in the realm after the last action (instance ids), to notice when one is destroyed */
   rootsIn?: string[];
   /** Great Old One: every square, voids included, is water for good */

@@ -2595,3 +2595,56 @@ describe('Sites, 2026-12-14 second batch', () => {
     const g = apply(s, { t: 'move', unit: pil, path: [{ c: cell(2, 2), r: 'surface' }] }); expect(g.units[pil].ward).toBe(true); expect(g.sites[cell(2, 3)]!.ward).toBe(false);
   });
 });
+
+describe('Magic, 2026-12-14 second batch', () => {
+  const sp = async (name: string, txt: string) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Magic', { rules: txt, cost: 0, effects: effectsFromText('Magic', txt, name) }); };
+  const ix = (card: string, op: string) => cards[card].effects.findIndex((e) => e.op === op);
+  const ch = (i: number, c: Choice) => { const a: Choice[] = []; a[i] = c; return a; };
+
+  it('squares joined for a turn: a body of water, and two chosen sites', async () => {
+    const voyage = await sp('Test Voyage', 'This turn, your units can move between any sites in a chosen body of water as if they were adjacent.'); const portal = await sp('Test Portal', 'Choose two different sites. This turn, units can move between them as if they were adjacent.');
+    let s = start(0); site(s, 0, cell(2, 3)); for (const x of [0, 1, 2, 3]) site(s, 0, cell(x, 2), 'Mill Pond'); const boat = unit(s, 0, cell(0, 2), id('Kiln Brute'), { enteredTurn: 0 }); const vi = give(s, 0, voyage);
+    expect(check(s, { t: 'move', unit: boat, path: [{ c: cell(3, 2), r: 'surface' }] }).ok).toBe(false);
+    let g = apply(s, { t: 'cast', inst: vi, choices: ch(ix(voyage, 'link'), { cell: cell(1, 2) }) }); expect(check(g, { t: 'move', unit: boat, path: [{ c: cell(3, 2), r: 'surface' }] }).ok).toBe(true);
+    g = apply(g, { t: 'endTurn' }); expect(g.links).toBeUndefined();
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); const walker = unit(s, 0, cell(2, 3), id('Kiln Brute'), { enteredTurn: 0 }); const pi = give(s, 0, portal);
+    g = apply(s, { t: 'cast', inst: pi, choices: ch(ix(portal, 'link'), { cells: [cell(2, 3), cell(2, 0)] }) }); expect(check(g, { t: 'move', unit: walker, path: [{ c: cell(2, 0), r: 'surface' }] }).ok).toBe(true);
+  });
+  it('two units at a time: an urge, a temptation, a joust, a shattering, a backstab, a slide', async () => {
+    const urge = await sp('Test Urge', 'An ally flies to target weaker minion and strikes it upon arrival.'); const lure = await sp('Test Lure', 'An ally tempts an enemy minion at a nearby site into taking a step closer.'); const joust = await sp('Test Joust', 'An ally targets an enemy they’re adjacent to, then they both take a step to swap places. If they pass each other, they fight.');
+    const shatter = await sp('Test Shatter', 'An ally targets an enemy adjacent to them, destroying an artifact they\'re carrying and then striking them.'); const stab = await sp('Test Stab', 'Target minion moves to an adjacent location, if needed, to strike another target tapped minion there.'); const slide = await sp('Test Slide', 'Slide an ally or disabled enemy as far as possible in a cardinal direction. Draw a spell.');
+    const big = T('Test Roc', 'Minion', { attack: 5, defense: 5 }); const small = T('Test Vole', 'Minion', { attack: 2, defense: 2 });
+    const board = () => { const s = start(0); for (const y of [0, 1, 2, 3]) site(s, y < 2 ? 1 : 0, cell(2, y)); site(s, 0, cell(3, 3)); return s; };
+    let s = board(); let a = unit(s, 0, cell(2, 3), big); let e = unit(s, 1, cell(2, 0), small); let k = give(s, 0, urge);
+    let g = apply(s, { t: 'cast', inst: k, choices: ch(ix(urge, 'urge'), { target: e, chain: [a] }) }); expect(g.units[a].c).toBe(cell(2, 0)); expect(g.units[e]).toBeUndefined();
+    s = board(); a = unit(s, 0, cell(2, 3), big); e = unit(s, 1, cell(2, 2), small); k = give(s, 0, lure); s.sites[cell(2, 2)]!.owner = 1;
+    g = apply(s, { t: 'cast', inst: k, choices: ch(ix(lure, 'tempt'), { target: e, chain: [a] }) }); expect(g.units[e].c).toBe(cell(2, 3));
+    s = board(); a = unit(s, 0, cell(2, 2), big); e = unit(s, 1, cell(2, 1), small); k = give(s, 0, joust);
+    g = apply(s, { t: 'cast', inst: k, choices: ch(ix(joust, 'joust'), { target: e, chain: [a] }) }); expect(g.units[a].c).toBe(cell(2, 1)); expect(g.units[e]).toBeUndefined(); expect(g.units[a].damage).toBe(2);
+    s = board(); a = unit(s, 0, cell(2, 2), small); e = unit(s, 1, cell(2, 1), big); k = give(s, 0, shatter); s.inst['1art'] = id('Old Lantern'); s.perms.push({ id: 'pa', inst: '1art', owner: 1, c: cell(2, 1), kind: 'artifact', carrier: e });
+    g = apply(s, { t: 'cast', inst: k, choices: ch(ix(shatter, 'shatter'), { target: e, chain: [a] }) }); expect(g.perms.length).toBe(0); expect(g.units[e].damage).toBe(2); expect(g.units[a].damage).toBe(0);
+    s = board(); a = unit(s, 0, cell(2, 2), big); e = unit(s, 1, cell(2, 1), small, { tapped: true }); k = give(s, 0, stab);
+    g = apply(s, { t: 'cast', inst: k, choices: ch(ix(stab, 'backstab'), { target: a, chain: [e] }) }); expect(g.units[a].c).toBe(cell(2, 1)); expect(g.units[e]).toBeUndefined(); expect(g.units[a].damage).toBe(0);
+    s = board(); a = unit(s, 0, cell(2, 3), small); k = give(s, 0, slide); const hand = s.players[0].hand.length;
+    g = apply(s, { t: 'cast', inst: k, choices: ch(ix(slide, 'slideUnit'), { target: a, dir: [0, -1] }) }); expect(g.units[a].c).toBe(cell(2, 0)); expect(g.players[0].hand.length).toBe(hand);
+  });
+  it('cards and costs: a pact, a legacy, a feast, a band, a blasphemy, a scorching, a knighting and a copy', async () => {
+    const pact = await sp('Test Pact', 'Sacrifice the caster or lose half your life, rounding up. If you do, draw three cards.'); const legacy = await sp('Test Legacy', 'Shuffle any number of Unique cards from your cemetery into your decks. Draw a card.');
+    const feast = await sp('Test Feast', 'Name a spell. Search an opponent\'s hand, spellbook and cemetery for cards with that name, and banish them. They shuffle.'); const blas = await sp('Test Blasphemy', 'Each minion deals 1 damage to its site, destroys an artifact there, then taps. They don\'t untap the next time they would.');
+    const scorch = await sp('Test Scorch', 'Choose any number of sites you control. Destroy each of those sites and everything there.'); const knight = await sp('Test Knighting', 'If you control an Ordinary Mortal, you may summon a Knight, Sir, or Dame from your hand to their location.'); const rep = await sp('Test Replication', 'Conjure a copy of an artifact carried by the caster.');
+    let s = start(0); site(s, 0, cell(2, 3)); s.players[0].life = 15; let k = give(s, 0, pact); const hand = s.players[0].hand.length;
+    let g = apply(s, { t: 'cast', inst: k, choices: ch(ix(pact, 'pact'), { alt: 1 }) }); expect(g.players[0].life).toBe(7); expect(g.players[0].hand.length).toBe(hand - 1 + 3);
+    s = start(0); site(s, 0, cell(2, 3)); k = give(s, 0, legacy); const uq = T('Test Relic Knight', 'Minion', { rarity: 'Unique', attack: 1, defense: 1 }); s.inst['0uq'] = uq; s.players[0].cemetery.push('0uq'); const size = s.players[0].spellbook.length;
+    g = apply(s, { t: 'cast', inst: k, choices: ch(ix(legacy, 'legacy'), { cards: ['0uq'] }) }); expect(g.players[0].cemetery).not.toContain('0uq'); expect(g.players[0].spellbook.length + g.players[0].hand.filter((x) => !s.players[0].hand.includes(x)).length).toBe(size + 1);
+    s = start(0); site(s, 0, cell(2, 3)); k = give(s, 0, feast); const h = give(s, 1, id('Kiln Brute')); s.inst['1c'] = id('Kiln Brute'); s.players[1].cemetery.push('1c');
+    g = apply(s, { t: 'cast', inst: k, choices: ch(ix(feast, 'nameSpell'), { cards: ['card:' + id('Kiln Brute')] }) }); expect(g.players[1].hand).not.toContain(h); expect(g.players[1].cemetery).toEqual([]); expect(g.players[1].spellbook.some((x) => cards[g.inst[x]].name === 'Kiln Brute')).toBe(false); expect(g.players[0].named).toBeUndefined();
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); k = give(s, 0, blas); const m1 = unit(s, 1, cell(2, 0), id('Kiln Brute')); const l1 = s.players[1].life;
+    g = apply(s, { t: 'cast', inst: k }); expect(g.players[1].life).toBe(l1 - 1); expect(g.units[m1].tapped).toBe(true); expect(g.units[m1].noUntap).toBe(true);
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); k = give(s, 0, scorch); const doomed = unit(s, 1, cell(1, 3), id('Kiln Brute'));
+    g = apply(s, { t: 'cast', inst: k, choices: ch(ix(scorch, 'scorch'), { cells: [cell(1, 3)] }) }); expect(g.sites[cell(1, 3)]!.inst).toBeNull(); expect(g.units[doomed]).toBeUndefined(); expect(g.sites[cell(2, 3)]!.inst).not.toBeNull();
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); k = give(s, 0, knight); unit(s, 0, cell(1, 3), T('Test Squire', 'Minion', { attack: 1, defense: 1, subtypes: ['Mortal'], rarity: 'Ordinary' })); const sir = give(s, 0, T('Sir Test', 'Minion', { attack: 4, defense: 4, cost: 9 }));
+    g = apply(s, { t: 'cast', inst: k, choices: ch(ix(knight, 'knight'), { cards: [sir], cell: cell(1, 3) }) }); expect(Object.values(g.units).some((u) => u.inst === sir && u.c === cell(1, 3))).toBe(true);
+    s = start(0); site(s, 0, cell(2, 3)); k = give(s, 0, rep); s.inst['0art'] = id('Old Lantern'); s.perms.push({ id: 'pa', inst: '0art', owner: 0, c: cell(2, 3), kind: 'artifact', carrier: s.players[0].avatar });
+    g = apply(s, { t: 'cast', inst: k }); expect(g.perms.filter((m) => cards[g.inst[m.inst]].name === 'Old Lantern' && m.carrier === g.players[0].avatar).length).toBe(2);
+  });
+});
