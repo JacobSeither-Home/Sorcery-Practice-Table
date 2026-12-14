@@ -77,8 +77,9 @@ The engine was written from the rulebook as read through a community reader, not
 - All of it is on branch `rules-2026-12-13`; `main` and the live site are unchanged.
 - 375 of the 540 cards that were open at the start of the pass now read completely; the 165 that do not are listed
   by name in `docs/RULES_COVERAGE.md` ("Still open after this pass"), with the recurring reasons.
-- The engine is ahead of the UI: the list of choices with no controls yet is in the same section. Until those
-  exist, the cards that need them can be cast by the AI or in tests, not by hand at the table.
+- The engine is ahead of the UI: `docs/RULES_COVERAGE.md` ("Choices and the table UI") lists the controls added
+  to `CastModal` in this pass (not tried by hand in a browser) and the choices that still have none. Cards that need
+  the latter can be cast by the AI or in tests, not by hand at the table.
 - The stored card library keeps the effects computed at the last Card Sync. A Card Sync with this build is what
   moves the new readings into the library and the per-card coverage numbers.
 - Readings made from card text alone, with no rulebook or Codex entry behind them, are listed card by card in

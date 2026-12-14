@@ -178,14 +178,19 @@ actions, which blocks 13 Treasures of Britain, Thieving Magpie and Lord of Greed
 art (Rite of Eruption, Doomsday Device, Meteor Shower, Day of Judgment); Ancient Thaw (element symbol missing
 from the synced text).
 
-### No UI yet for these choices
+### Choices and the table UI
 
-The engine accepts and tests them, and the AI uses the ones it can, but `CastModal` / `Table` have no controls for:
-a second unit (`chain`) for brawls, duels, Harpyon Urge, Lure, Joust!, Shatter Strike, Backstab; several squares
-(`cells`) for Waypoint Portal and Scorched Earth; a wall's far side (`to`); a lent ability's user (`by`); a
-redirected site attack; push / fly / throw destinations; an element to attune; Windblast's direction; Falling
-Star's card and square; cards named from the card list (Hyter Sprites, Feast for Crows); the Hemogoblet's fill /
-empty choice; offers (spells castable from outside the hand) and revealed top spells; the peek display.
+Controls added to `CastModal` in this pass, type-checked and loaded without errors, but **not tried by hand in a
+browser**: a second unit for brawls, duels, Harpyon Urge, Lure, Joust!, Shatter Strike and Backstab; Pact with the
+Devil's and the Interrogator's two options; the Hemogoblet's fill / empty; harpoon targets; Slide's direction;
+throw / fly destinations; several squares for Scorched Earth and Waypoint Portal; cards from a cemetery for
+Xeraphine Konrul, Pendragon Legacy and Sphinx Sarcophagus; a card name for Hyter Sprites and Feast for Crows;
+Knighthood's card and square.
+
+Still no controls (the engine accepts and tests them; the AI uses the ones it can): a wall's far side (`to`); a
+lent ability's user (`by`); a redirected site attack; push destinations; an element to attune; Windblast's
+direction; Falling Star's card and square; offers (spells castable from outside the hand), revealed top spells
+and the peek display; Accusation's pick; which artifact Replication copies.
 
 ### Readings and limits recorded during the pass
 

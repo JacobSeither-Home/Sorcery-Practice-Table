@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, Reorder, motion } from 'motion/react';
 import {
   type Action, type CardDef, type Choice, type Effect, type GameState, type Loc, type PlayerId, type Source, type Trigger,
-  type ManualOp, KEYWORDS, KEYWORD_HELP, RULE_TERMS, actor, codexUrl, auraArea, auraSteps, cardOf, casterOrigins, castersFor, cellsFor, pickOptions, projectileCandidates, shotDirs, siteMoveCells, chainBase, chainNext, objectsFor, displaceCells, permCells, orthAdjacent, cell, teleportCells, forwardCells, check, effectsOn, graveSources, needsChoice, other, sourceOf, targetsFor, unitCard, xy,
+  type ManualOp, type Unit, nearby, sitesOf, power, isWater, KEYWORDS, KEYWORD_HELP, RULE_TERMS, actor, codexUrl, auraArea, auraSteps, cardOf, casterOrigins, castersFor, cellsFor, pickOptions, projectileCandidates, shotDirs, siteMoveCells, chainBase, chainNext, objectsFor, displaceCells, permCells, orthAdjacent, cell, teleportCells, forwardCells, check, effectsOn, graveSources, needsChoice, other, sourceOf, targetsFor, unitCard, xy,
 } from '../engine';
 import { type Game, useStore } from '../store';
 import { CardFace, clearZoom, hoverProps, mainElement } from './CardFace';
@@ -193,6 +193,7 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard }: { s: GameState; 
   const cells = e.who === 'atTarget' && !e.refCell ? cellsFor(s, pl.d, i, pl.origins) : [];
   const dirs = e.op === 'shoot' ? shotDirs(s, pl.p, pl.origins[0] ?? { c: 0, r: 'surface' }) : [];
   const DIR: Record<string, string> = { '0,-1': '↑ Up', '0,1': '↓ Down', '-1,0': '← Left', '1,0': '→ Right' };
+  const unitChip = (u: Unit, on: boolean, pick: () => void) => <button key={u.id} className={`chip p${u.owner} ${on ? 'on' : ''}`} aria-pressed={on} onClick={pick} onPointerEnter={() => focus(u.id)} onPointerLeave={() => focus(null)}>{unitCard(s, u).name}<small> {u.owner === pl.p ? 'yours' : 'enemy'} · {sq(u.c)}{u.r === 'under' ? ' below' : ''} · {power(s, u)}</small></button>;
   return (
     <li className={e.op === 'manual' ? 'by-hand' : needsChoice(e) ? 'choose' : 'auto'}>
       <span className="glyph" aria-hidden>{e.op === 'manual' ? '✋' : needsChoice(e) ? '◈' : '✓'}</span>
@@ -297,6 +298,42 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard }: { s: GameState; 
         {e.op === 'shoot' && !e.pierce && c?.dir && pl.origins[0] && (() => { const there = projectileCandidates(s, pl.p, pl.origins[0], c.dir[0], c.dir[1], 9, pl.self); return there.length > 1 ? <div className="chips targets"><small>It lands where {there.length} units are — you choose which it hits:</small>{there.map((u) => {
           const on = (c.hit ?? there[0].id) === u.id;
           return <button key={u.id} className={`chip p${u.owner} ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set({ hit: u.id })} onPointerEnter={() => focus(u.id)} onPointerLeave={() => focus(null)}>{unitCard(s, u).name}</button>; })}</div> : null; })()}
+        {['brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab'].includes(e.op) && (() => {
+          const first = c?.target ? s.units[c.target] : undefined;
+          const ok = (u: Unit) => u.id !== first?.id && (e.op === 'brawl' ? !!first && u.c === first.c && u.r === first.r && u.id !== pl.self
+            : e.op === 'backstab' ? !u.avatar && u.tapped && !!first && (u.c === first.c || orthAdjacent(first.c).includes(u.c))
+            : u.owner === pl.p && (!first || e.op === 'urge' || (e.op === 'tempt' ? nearby(u.c).includes(first.c) && u.c !== first.c : u.c === first.c || orthAdjacent(u.c).includes(first.c))));
+          const opts = Object.values(s.units).filter(ok); const on = c?.chain?.[0];
+          return <div className="chips targets"><small>{e.op === 'brawl' ? 'It fights:' : e.op === 'backstab' ? 'The tapped minion it strikes:' : 'Your ally:'}</small>{opts.length ? opts.map((u) => unitChip(u, on === u.id, () => set({ chain: [u.id] }))) : <small className="none"> — choose the first unit, then one in reach of it</small>}</div>;
+        })()}
+        {(e.op === 'pact' || e.op === 'ransom') && <span className="xpick">{(e.op === 'pact' ? ['Sacrifice the caster', 'Lose half your life'] : [`Pay ${e.n ?? 0} life`, 'Let them draw a spell']).map((t, k) => <button key={k} className={c?.alt === k ? 'on' : ''} onClick={() => set({ alt: k })}>{t}</button>)}</span>}
+        {e.op === 'goblet' && (() => {
+          const m = s.perms.find((x) => cardOf(s, x.inst).id === pl.d.id && pl.origins.some((o) => o.c === (x.carrier && s.units[x.carrier] ? s.units[x.carrier].c : x.c)));
+          if (m?.full !== undefined) return <span className="xpick">{[`Empty it: gain ${m.full} mana`, `Empty it: heal ${m.full} life`].map((t, k) => <button key={k} className={c?.alt === k ? 'on' : ''} onClick={() => set({ alt: k })}>{t}</button>)}</span>;
+          const here = Object.values(s.units).filter((u) => !u.avatar && u.owner === pl.p && pl.origins.some((o) => o.c === u.c));
+          return <div className="chips targets"><small>Sacrifice to fill it:</small>{here.length ? here.map((u) => unitChip(u, c?.target === u.id, () => set({ target: u.id }))) : <small className="none"> — no minion of yours here</small>}</div>;
+        })()}
+        {e.op === 'harpoon' && (() => { const opts = Object.values(s.units).filter((u) => !u.avatar && pl.origins.some((o) => orthAdjacent(o.c).includes(u.c)) && isWater(s, u.c) && !!s.sites[u.c]?.inst);
+          return <div className="chips targets">{opts.length ? opts.map((u) => unitChip(u, c?.target === u.id, () => set({ target: u.id }))) : <small className="none"> — no minion above or below an adjacent water site</small>}</div>; })()}
+        {e.op === 'slideUnit' && <span className="xpick">{([[0, -1], [0, 1], [-1, 0], [1, 0]] as [number, number][]).map((dv) => <button key={dv.join()} className={c?.dir?.join() === dv.join() ? 'on' : ''} onClick={() => set({ dir: dv })}>{DIR[dv.join()]}</button>)}</span>}
+        {(e.op === 'throwAlly' || e.op === 'fly') && pl.origins[0] && <div className="chips targets"><small>To:</small>{nearby(pl.origins[0].c).filter((x) => x !== pl.origins[0].c && !!s.sites[x]?.inst).map((x) => <button key={x} className={`chip ${c?.cell === x ? 'on' : ''}`} aria-pressed={c?.cell === x} onClick={() => set({ cell: x })}>{sq(x)}<small> {locName(x)}</small></button>)}</div>}
+        {(e.op === 'scorch' || (e.op === 'link' && e.linkOf === 'pair')) && (() => { const opts = e.op === 'scorch' ? sitesOf(s, pl.p) : s.sites.flatMap((st, x) => (st?.inst ? [x] : [])); const on = c?.cells ?? [];
+          return <div className="chips targets"><small>{e.op === 'scorch' ? 'Sites to destroy (any number):' : 'Two sites to join:'}</small>{opts.map((x) => <button key={x} className={`chip ${on.includes(x) ? 'on' : ''}`} aria-pressed={on.includes(x)} onClick={() => set({ cells: on.includes(x) ? on.filter((y) => y !== x) : e.op === 'link' ? [...on, x].slice(-2) : [...on, x] })}>{sq(x)}<small> {cardOf(s, s.sites[x]!.inst!).name}</small></button>)}</div>; })()}
+        {(e.op === 'xera' || e.op === 'legacy' || e.op === 'sphinx') && (() => {
+          const mine = s.players[pl.p].cemetery; const all2 = e.op === 'sphinx' ? [...s.players[0].cemetery, ...s.players[1].cemetery].filter((k) => cardOf(s, k).type !== 'Site') : e.op === 'xera' ? mine.filter((k) => cardOf(s, k).type === 'Minion') : mine.filter((k) => cardOf(s, k).rarity === 'Unique');
+          const max = e.op === 'xera' ? 3 : e.op === 'sphinx' ? 2 : 99; const on = c?.cards ?? [];
+          return <div className="chips targets"><small>{e.op === 'xera' ? 'Three dead minions; the first one chosen returns to hand:' : e.op === 'sphinx' ? 'Two identical spells:' : 'Unique cards to shuffle back:'}</small>
+            {all2.length ? all2.map((k) => <button key={k} className={`chip ${on.includes(k) ? 'on' : ''}`} aria-pressed={on.includes(k)} onClick={() => set({ cards: on.includes(k) ? on.filter((y) => y !== k) : [...on, k].slice(-max), skip: false })}>{on.includes(k) ? `${on.indexOf(k) + 1}. ` : ''}{cardOf(s, k).name}</button>) : <small className="none"> — nothing to choose</small>}
+            {e.optional && <button className={`chip ${c?.skip ? 'on' : ''}`} onClick={() => set({ skip: true, cards: [] })}>Don't</button>}</div>;
+        })()}
+        {e.op === 'nameSpell' && (() => { const named = c?.cards?.[0]?.replace(/^card:/, ''); const listId = `names-${i}`;
+          return <span className="xpick"><input list={listId} placeholder="Card name" defaultValue={named ? s.cards[named]?.name ?? '' : ''} onChange={(ev) => { const hit = Object.values(s.cards).find((x) => x.type !== 'Site' && x.type !== 'Avatar' && x.name.toLowerCase() === ev.target.value.trim().toLowerCase()); set({ cards: hit ? ['card:' + hit.id] : [] }); }} />
+            <datalist id={listId}>{[...new Set(Object.values(s.cards).filter((x) => x.type !== 'Site' && x.type !== 'Avatar').map((x) => x.name))].sort().map((n) => <option key={n} value={n} />)}</datalist>
+            <small>{named && s.cards[named] ? ` ✓ ${s.cards[named].name}` : ' — type a card name'}</small></span>; })()}
+        {e.op === 'knight' && (() => { const hand = s.players[pl.p].hand.filter((k) => { const cd = cardOf(s, k); return cd.type === 'Minion' && (cd.subtypes.includes('Knight') || /^(Sir|Dame)\b/.test(cd.name)); });
+          const spots = [...new Set(Object.values(s.units).filter((u) => u.owner === pl.p && !u.avatar && cardOf(s, u.inst).rarity === 'Ordinary' && unitCard(s, u).subtypes.includes('Mortal')).map((u) => u.c))];
+          return <div className="chips targets col"><div className="chips targets"><small>From hand:</small>{hand.length ? hand.map((k) => <button key={k} className={`chip ${c?.cards?.[0] === k ? 'on' : ''}`} onClick={() => set({ cards: [k], skip: false })}>{cardOf(s, k).name}</button>) : <small className="none"> — no Knight, Sir or Dame in hand</small>}</div>
+            <div className="chips targets"><small>Where an Ordinary Mortal of yours stands:</small>{spots.length ? spots.map((x) => <button key={x} className={`chip ${c?.cell === x ? 'on' : ''}`} onClick={() => set({ cell: x, skip: false })}>{sq(x)}<small> {locName(x)}</small></button>) : <small className="none"> — none</small>}<button className={`chip ${c?.skip ? 'on' : ''}`} onClick={() => set({ skip: true })}>Don't</button></div></div>; })()}
         {e.who === 'target' && !e.ref && (targets.length ? <div className="chips targets">{targets.map((id) => {
           const u = s.units[id]; const on = c?.target === id;
           return <button key={id} className={`chip p${u.owner} ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set({ target: id })} onPointerEnter={() => focus(id)} onPointerLeave={() => focus(null)}>
