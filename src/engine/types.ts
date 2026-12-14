@@ -6,7 +6,7 @@ export type CardType = 'Avatar' | 'Minion' | 'Magic' | 'Aura' | 'Artifact' | 'Si
 export type Thresholds = Record<Element, number>;
 export type PlayerId = 0 | 1;
 export type Region = 'surface' | 'under';
-export interface Loc { c: number; r: Region; /** an aura's location: its 2×2 area */ aura?: boolean; /** a site's location: "here" is its surface and subsurface (rulebook p33) */ site?: boolean }
+export interface Loc { c: number; r: Region; /** an aura's location: its 2×2 area */ aura?: boolean; /** an aura on a single square */ one?: boolean; /** a site's location: "here" is its surface and subsurface (rulebook p33) */ site?: boolean }
 
 /** When an ability happens.
  *  cast      — a magic spell resolves
@@ -21,13 +21,15 @@ export type Trigger = 'cast' | 'genesis' | 'deathrite' | 'tap' | 'activated' | '
   | 'dies' | 'damaged' | 'attacks' | 'enters' | 'kills' | 'casts'
   /** a minion comes into the realm (cast or summoned): "Whenever you summon a Spirit here" */
   | 'summons'
+  /** a "Lasts N of your turns" card runs out: "When the star falls, …" */
+  | 'expires'
   /** the unit (or the bearer) ends a move: "Whenever the flame stops at a new site" */
   | 'stops'
   /** Trap (X) → …: a face-down trap site is flipped, paying X, and this resolves (Codex "Trap") */
   | 'trap';
 export const TRIGGERS: Trigger[] = ['cast', 'genesis', 'deathrite', 'tap', 'activated', 'startTurn', 'endTurn', 'static', 'dies', 'damaged', 'attacks', 'enters', 'kills', 'casts', 'stops', 'trap'];
 /** Which events a reaction listens to, relative to the card that has it. */
-export interface EventFilter { self?: boolean; side?: 'enemy' | 'ally'; minion?: boolean; range?: 'here' | 'nearby'; sub?: string[]; other?: boolean; /** units without this keyword ("a non-Airborne minion") */ notKw?: string; /** casts: only magic */ magic?: boolean; /** enters: a corner of the realm it has not entered before */ corner?: boolean; /** enters: a water site in the aura's area */ affectedWater?: boolean; /** stops: at a site this artifact has not stopped at before */ newSite?: boolean; /** enters: only the first unit ever to do so (Dark Alley) */ first?: boolean; /** the event's unit is an Avatar */ avatar?: boolean; /** a Knight, Sir or Dame */ knightly?: boolean; /** or a minion with one of these names */ names?: string[] }
+export interface EventFilter { self?: boolean; side?: 'enemy' | 'ally'; minion?: boolean; range?: 'here' | 'nearby'; sub?: string[]; other?: boolean; /** units without this keyword ("a non-Airborne minion") */ notKw?: string; /** casts: only magic */ magic?: boolean; /** enters: a corner of the realm it has not entered before */ corner?: boolean; /** enters: a water site in the aura's area */ affectedWater?: boolean; /** stops: at a site this artifact has not stopped at before */ newSite?: boolean; /** enters: only the first unit ever to do so (Dark Alley) */ first?: boolean; /** the event's unit is an Avatar */ avatar?: boolean; /** a Knight, Sir or Dame */ knightly?: boolean; /** summons: only a minion cast from hand */ cast?: boolean; /** or a minion with one of these names */ names?: string[] }
 export type Op =
   /** an aura moves one step: to a neighbouring joint, chosen by its controller (Choice.cell = the new top-left square) */
   | 'moveAura'
@@ -120,6 +122,22 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** a single-square aura moves to an adjacent location it has not been at (Choice.cell); with none left it is dispelled (Wildfire) */
+  | 'creep'
+  /** None Survive the Sun: surface minions burn (20 here, 1 elsewhere), then the aura moves one step west or is dispelled */
+  | 'sunset'
+  /** the weakest / strongest minion atop affected sites dies (Choice.target on a tie); dispelled if none die */
+  | 'cull'
+  /** destroy affected sites, flood the Rubble, submerge what was atop them, dispel this */
+  | 'drown'
+  /** summon a minion from hand (Choice.card) atop an affected site (Choice.cell); it strikes each other unit there */
+  | 'starfall'
+  /** play the top site of your atlas to this aura's square */
+  | 'playTop'
+  /** an abandoned artifact is attached to a nearby minion the turn player chooses */
+  | 'attachSelf'
+  /** each carried artifact in the area deals n damage to its bearer */
+  | 'ironBite'
   /** put a timed cost change on a player (Effect.costMod) */
   | 'costMod'
   /** this turn, minions with `maxPower` or less power may be cast to any site */
@@ -206,7 +224,9 @@ export interface Effect {
   /** startTurn / endTurn: on every player's turn, not just yours ("At the end of each turn") */
   eachTurn?: boolean;
   /** summon: where the tokens go (one at the source by default) */
-  places?: 'adjacentSites' | 'adjacentLocations' | 'bordersEnemy' | 'nearAvatar' | 'allyMinion' | 'allySite' | 'whereDied';
+  places?: 'adjacentSites' | 'adjacentLocations' | 'bordersEnemy' | 'nearAvatar' | 'allyMinion' | 'allySite' | 'whereDied' | 'affectedEnemyEmpty';
+  /** cull: which end dies */
+  extreme?: 'weakest' | 'strongest';
   /** static on a site: units that can't enter it */
   /** occupied: only while a minion is already atop ("if there's already a minion atop") */
   /** the ability needs this threshold ("(A)(A)(A) — …", rulebook p18) */
@@ -258,7 +278,7 @@ export interface Effect {
   /** summon restriction: "Must be cast to an allied site occupied by an enemy" */
   onEnemyOccupied?: boolean;
   /** castRule: where it must be cast ("to an outer column", "to a corner void", "submerged") */
-  castWhere?: 'outerColumn' | 'cornerVoid' | 'submerged' | 'noAlliesNearby' | 'noEnemies' | 'waterSite' | 'burrowed' | 'eliteSite' | 'avatar' | 'backRow' | 'underAny' | 'corner';
+  castWhere?: 'outerColumn' | 'cornerVoid' | 'submerged' | 'noAlliesNearby' | 'noEnemies' | 'waterSite' | 'burrowed' | 'eliteSite' | 'avatar' | 'backRow' | 'underAny' | 'corner' | 'anyMinion' | 'anyCarrier' | 'onMortal';
   /** silence: the site also provides no threshold meanwhile (Sinterfee) */
   noThreshold?: boolean;
   /** castRule: costs `n` less for each … at the square it is cast to */
@@ -315,6 +335,16 @@ export interface Effect {
     set?: number };
   /** static: who may cast which spells to where this card is ("Anyone may cast minions here", "You may cast Evil minions to affected sites"),
    *  or who may not (`block`). less / noThreshold: what such a cast saves; stealth / voidwalk: what the minion enters with. */
+  /** reader only: this part of an always-on sentence happens at another time ("Conjure to a single site, destroying it": the destroying is a Genesis) */
+  trigger?: Trigger;
+  /** where an aura is conjured, when not on a 2×2 area: a single site of some kind, a single void, a single site near the caster, or a site's border */
+  auraAt?: 'eliteSite' | 'plainSite' | 'site' | 'void' | 'siteNearby' | 'border';
+  /** static grant to affected sites: only sites that are not Ordinary */
+  nonOrdinary?: boolean;
+  /** static grant: the subtype filter looks at the printed card (Bower of Bliss turns Mortals into Beasts, and still finds them) */
+  rawSub?: boolean;
+  /** a choice made by the player whose turn it is, not by the card's controller (Magnetic Muzzle) */
+  chooser?: 'active';
   /** static buff / grant: only minions with this element */
   ofEl?: Element;
   /** dispel: back to its owner's hand instead of the cemetery */
@@ -359,7 +389,7 @@ export interface Effect {
   /** atTarget: only land or water sites ("target land site") */
   siteKind?: 'land' | 'water';
   /** buff: multiply by a count ("+1 power for each adjacent site") */
-  per?: { kind: 'sameNearby' | 'adjacentSites' | 'wards' | 'deadSub' | 'sameInCemetery' | 'voidsInRow' | 'nearbySites' | 'bodySites'; sub?: string; el?: Element; /** bodySites: which kind of body */ body?: 'water' | 'land' };
+  per?: { kind: 'subHere' | 'sameNearby' | 'adjacentSites' | 'wards' | 'deadSub' | 'sameInCemetery' | 'voidsInRow' | 'nearbySites' | 'bodySites'; sub?: string; el?: Element; /** bodySites: which kind of body */ body?: 'water' | 'land' };
   /** prevent: damage removed (undefined = all of it), and which sources it applies to */
   less?: number; fromMinPower?: number; fromSub?: string[]; fromMagic?: boolean; fromElement?: string; fromSite?: string[];
   /** the number comes from the game: the (A) on spells you cast this turn, or the (F) on dead minions banished for the cost */
@@ -491,8 +521,8 @@ export interface Unit {
 }
 export interface Mod { atk: number; def: number; kw?: string; /** extra steps (Movement +N) */ move?: number; /** ends when the unit takes damage */ hurt?: boolean; turn?: number; /** lasts until the start of this player's next turn */ next?: PlayerId; /** ends when the unit leaves the void (Planar Gate) */ void?: boolean; /** ends when an adjacent Spellcaster taps to release it */ release?: boolean; from: string }
 
-export interface Site { inst: string | null; owner: PlayerId | null; tapped?: boolean; ward?: boolean; /** a face-down trap: the real card; `inst` is then the Ordinary draft site it counts as (Codex "Trap") */ trap?: string; /** silenced (Codex "Silenced"): its printed abilities don't work, until `next`'s turn starts or while unit `while` is in the realm; `noThreshold`: it provides no threshold meanwhile */ silenced?: { next?: PlayerId; while?: string; noThreshold?: boolean } } // inst null = rubble
-export interface Permanent { id: string; inst: string; owner: PlayerId; /** sites it has stopped at (Flame of the First Ones) */ visited?: number[]; /** artifact: its square; aura: the top-left square of its 2×2 area */ c: number; kind: 'artifact' | 'aura'; /** "Lasts N of your turns": end-of-turn counters so far */ turns?: number; /** unit id of the bearer, when a unit carries this artifact */ carrier?: string; tapped?: boolean }
+export interface Site { inst: string | null; owner: PlayerId | null; tapped?: boolean; ward?: boolean; /** flooded for good (Rubble left by The Great Drowning of Men) */ flooded?: boolean; /** a face-down trap: the real card; `inst` is then the Ordinary draft site it counts as (Codex "Trap") */ trap?: string; /** silenced (Codex "Silenced"): its printed abilities don't work, until `next`'s turn starts or while unit `while` is in the realm; `noThreshold`: it provides no threshold meanwhile */ silenced?: { next?: PlayerId; while?: string; noThreshold?: boolean } } // inst null = rubble
+export interface Permanent { id: string; inst: string; owner: PlayerId; /** an aura conjured to a single square (Wildfire, Salt the Earth) */ one?: boolean; /** an aura on the border between its square `c` and this one (Wall of Ice) */ wall?: number; /** sites it has stopped at (Flame of the First Ones) */ visited?: number[]; /** artifact: its square; aura: the top-left square of its 2×2 area */ c: number; kind: 'artifact' | 'aura'; /** "Lasts N of your turns": end-of-turn counters so far */ turns?: number; /** unit id of the bearer, when a unit carries this artifact */ carrier?: string; tapped?: boolean }
 
 export interface PlayerState {
   life: number;
@@ -644,7 +674,7 @@ export type Action =
   | { t: 'playSite'; inst: string; c: number }
   | { t: 'drawSite' }
   /** `caster`: which of your spellcasters casts it (rulebook p17); default the Avatar, else the first that can */
-  | { t: 'cast'; inst: string; c?: number; target?: string; choices?: Choice[]; caster?: string }
+  | { t: 'cast'; inst: string; c?: number; target?: string; choices?: Choice[]; caster?: string; /** a wall: the square on the other side of the border */ to?: number }
   /** use an activated ability (Tap → … or similar) of a unit, site or permanent you control */
   | { t: 'ability'; src: Source; fx: number; choices?: Choice[] }
   /** resolve (or skip) the first triggered ability in the queue; `id` picks another of the same player's

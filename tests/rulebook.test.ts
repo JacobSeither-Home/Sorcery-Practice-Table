@@ -1588,3 +1588,246 @@ describe('Costs, casting places and turn history (2026-12-14)', () => {
     expect(summonCells(sp, 0, cards[id('Ember Runner')])).toContain(cell(2, 0)); expect(summonCells(sp, 0, cards[id('Kiln Brute')])).not.toContain(cell(2, 0));
   });
 });
+
+describe('Silence, and auras on one square, on borders and with turn effects (2026-12-14)', () => {
+  const read = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const R = () => import('../src/engine/rules');
+  const put = (s: GameState, p: PlayerId, c: number, card: string) => { const k = `${p}s${Object.keys(s.inst).length}`; s.inst[k] = card; s.sites[c] = { inst: k, owner: p }; return k; };
+  const aura = (s: GameState, p: PlayerId, card: string, c: number, extra: Record<string, unknown> = {}) => { const k = `${p}r${Object.keys(s.inst).length}`; s.inst[k] = card; s.perms.push({ id: 'p' + k, inst: k, owner: p, c, kind: 'aura', ...extra }); return 'p' + k; };
+  const pass = (g: GameState) => { let x = apply(g, { t: 'endTurn' }); while (x.queue?.length) x = apply(x, { t: 'trigger' }); if (x.phase === 'draw') x = apply(x, { t: 'draw', deck: 'spellbook' }); return x; };
+
+  it('Codex "Silenced": a silenced minion loses its printed abilities and cannot cast; what other cards give it stays', async () => {
+    const { has, casterKinds, power, silenced, unitCard } = await R();
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 2)); site(s, 0, cell(2, 2));
+    const hush = await read('Aura', 'Test Hush', 'Minions occupying affected sites are silenced.');
+    const sister = await read('Minion', 'Test Sisters', 'Other nearby minions are silenced.', { attack: 1, defense: 1 });
+    const roc = unit(s, 0, cell(1, 2), id('Storm Roc')); const seer = unit(s, 0, cell(2, 2), id('Tide Caller')); const far = unit(s, 0, cell(2, 3), id('Storm Roc'));
+    aura(s, 1, hush, cell(1, 1));                                         // covers (1,1) (2,1) (1,2) (2,2)
+    expect([silenced(s, s.units[roc]), silenced(s, s.units[far]), silenced(s, s.units[s.players[0].avatar])]).toEqual([true, false, false]);
+    expect([has(s, s.units[roc], 'Airborne'), has(s, s.units[far], 'Airborne'), power(s, s.units[roc])]).toEqual([false, true, 4]);
+    expect(casterKinds(s, s.units[seer])).toEqual([]); expect(unitCard(s, s.units[roc]).name).toBe('Storm Roc');
+    s.units[roc].mods = [{ atk: 0, def: 0, kw: 'Charge', from: 'test' }];
+    expect(has(s, s.units[roc], 'Charge')).toBe(true);                    // given by another card: kept
+    s.perms = [];
+    const sis = unit(s, 1, cell(2, 3), sister);
+    expect([silenced(s, s.units[far]), silenced(s, s.units[sis]), silenced(s, s.units[roc])]).toEqual([true, false, true]);
+  });
+  it('a silenced minion: no Deathrite, no Genesis reaction, no ability; Tabula Rasa-style artifact cast to any minion; "Silence target nearby minion this turn and tap it"', async () => {
+    const { silenced, legalActions: la } = await R();
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');
+    const mourner = await read('Minion', 'Test Mourner', 'Deathrite → Draw a spell.', { attack: 1, defense: 1, keywords: ['Deathrite'] });
+    const slate = await read('Artifact', 'Test Slate', "May be cast to any minion.\n\nBearer is silenced, can't be modified otherwise, and can't drop Test Slate.", { cost: 1 });
+    const insult = await read('Magic', 'Test Insult', 'May be cast by any ally. Silence target nearby minion this turn and tap it. Draw a spell.', { cost: 1 });
+    const foe = unit(s, 1, cell(2, 2), mourner); s.players[0].mana = 5;
+    let g = apply(s, { t: 'cast', inst: give(s, 0, slate), c: cell(2, 2), target: foe });
+    expect(silenced(g, g.units[foe])).toBe(true); expect(g.perms[0].carrier).toBe(foe);
+    const hand1 = g.players[1].hand.length;
+    g = apply(g, { t: 'manual', op: 'carry', perm: g.perms[0].id });      // it can't be dropped
+    expect(g.perms[0].carrier).toBe(foe);
+    g = apply(g, { t: 'manual', op: 'destroy', unit: foe });
+    expect(g.players[1].hand.length).toBe(hand1);                         // its Deathrite did not happen
+    let i = apply(s, { t: 'cast', inst: give(s, 0, insult), choices: [, { target: foe }] as Choice[] });
+    expect(silenced(i, i.units[foe])).toBe(true); expect(i.units[foe].tapped).toBe(true);
+    i = apply(i, { t: 'endTurn' });
+    expect(silenced(i, i.units[foe])).toBe(false);                        // this turn only
+    expect(la(s).some((a) => a.t === 'cast' && a.target === foe && s.inst[a.inst] === slate)).toBe(true);   // offered as a move: the slate onto the other player's minion
+  });
+  it('sites: "The site directly in front is silenced", "Mortals in the realm become Beasts and are silenced", "Until your next turn, sites are silenced while nearby"', async () => {
+    const { siteSilenced, silenced, unitCard, thresholdOf } = await R();
+    let s = start(0); site(s, 0, cell(2, 3));
+    const phyxis = await read('Site', 'Test Phyxis', 'The site directly in front is silenced.');
+    const bower = await read('Site', 'Test Bower', 'Mortals in the realm become Beasts and are silenced.');
+    const works = await read('Site', 'Test Works', 'Genesis → Until your next turn, sites are silenced while nearby.');
+    const peasant = T('Test Peasant', 'Minion', { cost: 1, attack: 1, defense: 1, subtypes: ['Mortal'], keywords: ['Charge'] });
+    put(s, 0, cell(1, 3), phyxis); site(s, 1, cell(1, 2), 'Mill Pond'); site(s, 0, cell(1, 1));
+    expect([siteSilenced(s, cell(1, 2)), siteSilenced(s, cell(1, 1)), siteSilenced(s, cell(1, 3))]).toEqual([true, false, false]);
+    const pz = unit(s, 1, cell(1, 2), peasant);
+    expect(silenced(s, s.units[pz])).toBe(false);
+    put(s, 0, cell(3, 3), bower);
+    expect(silenced(s, s.units[pz])).toBe(true); expect(unitCard(s, s.units[pz]).subtypes).toEqual(['Beast']); expect(unitCard(s, s.units[pz]).keywords).toEqual([]);
+    let w = start(0); site(w, 0, cell(2, 3)); site(w, 1, cell(2, 2), 'Mill Pond');
+    w = apply(w, { t: 'playSite', inst: give(w, 0, works), c: cell(1, 3) }); while (w.queue?.length) w = apply(w, { t: 'trigger' });
+    expect([siteSilenced(w, cell(2, 2)), siteSilenced(w, cell(2, 0))]).toEqual([true, false]);
+    w = pass(pass(w));
+    expect(siteSilenced(w, cell(2, 2))).toBe(false);                      // until player 0's next turn
+    expect(thresholdOf(w, 1).water).toBeGreaterThan(0);
+  });
+  it('Jack the Ripper-style: cast to any Mortal, silencing then killing it', async () => {
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0), 'Mill Pond');
+    const jack = await read('Minion', 'Test Ripper', 'Stealth\n\nMay be cast to any Mortal, silencing then killing them, without breaking Stealth.', { cost: 1, attack: 3, defense: 3, keywords: ['Stealth'] });
+    const widow = await read('Minion', 'Test Widow', 'Deathrite → Draw a spell.', { attack: 1, defense: 1, keywords: ['Deathrite'], subtypes: ['Mortal'] });
+    const v = unit(s, 1, cell(2, 0), widow); s.players[0].mana = 1; const hand = s.players[1].hand.length;
+    expect(check(s, { t: 'cast', inst: give(s, 0, jack), c: cell(2, 0) }).ok).toBe(false);   // on another's site it needs the Mortal
+    const g = apply(s, { t: 'cast', inst: s.players[0].hand[s.players[0].hand.length - 1], c: cell(2, 0), target: v });
+    expect(g.units[v]).toBeUndefined(); expect(g.players[1].hand.length).toBe(hand);
+    expect(Object.values(g.units).some((u) => g.inst[u.inst] === jack && u.c === cell(2, 0))).toBe(true);
+  });
+  it('auras on a single site: an Elite site burns down at the start of the turn; salted ground; a sown site gives double', async () => {
+    const { auraPlaces, manaIncome, thresholdOf, playableSiteCells } = await R();
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0), 'Mill Pond');
+    const keep = T('Test Keep', 'Site', { rarity: 'Elite' }); put(s, 1, cell(3, 0), keep);
+    const ablaze = await read('Aura', "Castle's Aflame!", "Conjure atop an Elite or Unique site.\n\nAt the start of your turn, destroy this site, minions atop it, and Castle's Aflame.", { cost: 1 });
+    const salt = await read('Aura', 'Test Salt', "Conjure Test Salt to a single site, destroying it.\n\nSites can't be played here.", { cost: 1 });
+    const sow = await read('Aura', 'Test Sow', 'Conjure Test Sow to a single void square, playing your top site there.\n\nThis site provides double mana and threshold.', { cost: 1 });
+    expect(auraPlaces(s, 0, cards[ablaze])).toEqual([cell(3, 0)]);
+    const guard = unit(s, 1, cell(3, 0), id('Kiln Brute')); s.players[0].mana = 5;
+    let g = apply(s, { t: 'cast', inst: give(s, 0, ablaze), c: cell(3, 0) });
+    expect(g.perms[0]).toMatchObject({ one: true, c: cell(3, 0) });
+    g = pass(pass(g));                                                    // player 0's next turn starts
+    expect(g.sites[cell(3, 0)]?.inst).toBeNull(); expect(g.units[guard]).toBeUndefined(); expect(g.perms.length).toBe(0);
+    // salt
+    site(s, 0, cell(1, 3));
+    let t2 = apply(s, { t: 'cast', inst: give(s, 0, salt), c: cell(1, 3) });
+    expect(t2.sites[cell(1, 3)]?.inst).toBeNull(); expect(playableSiteCells(t2, 0)).not.toContain(cell(1, 3)); expect(playableSiteCells(t2, 0)).toContain(cell(3, 3));
+    // sow
+    const top = s.players[0].atlas[0]; const before = manaIncome(s, 0);
+    let t3 = apply(s, { t: 'cast', inst: give(s, 0, sow), c: cell(3, 3) });
+    expect(t3.sites[cell(3, 3)]?.inst).toBe(top); expect(manaIncome(t3, 0)).toBe(before + 2);
+    const el = (['air', 'earth', 'fire', 'water'] as const).find((e) => cards[s.inst[top]].thresholds[e] > 0)!;
+    expect(thresholdOf(t3, 0)[el]).toBe(thresholdOf(s, 0)[el] + 2 * cards[s.inst[top]].thresholds[el]);
+  });
+  it('walls on a border: ice stops ground movement, air stops small and Airborne minions, fire burns whoever passes, brambles hurt enemies on the ground', async () => {
+    const { auraPlaces } = await R();
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 0, cell(1, 3)); site(s, 0, cell(3, 3));
+    const ice = await read('Aura', 'Wall of Test Ice', "Conjure atop the border of a site you control.\n\nUnits can't traverse Wall of Test Ice on the ground.", { cost: 1 });
+    const air = await read('Aura', 'Wall of Test Air', "Conjure atop the border of a site you control.\n\nMinions with Airborne or 2 or less power can't traverse Wall of Test Air.", { cost: 1 });
+    const fire = await read('Aura', 'Wall of Test Fire', 'Conjure atop the border of a site you control.\n\nWhenever a unit passes through Wall of Test Fire, it takes 3 damage.', { cost: 1 });
+    const thorn = await read('Aura', 'Wall of Test Brambles', 'Conjure atop the border of an allied site.\n\nWhenever an enemy traverses this wall\non the ground, it takes 2 damage.', { cost: 1 });
+    expect(auraPlaces(s, 0, cards[ice]).sort((a, b) => a - b)).toEqual([cell(2, 2), cell(1, 3), cell(2, 3), cell(3, 3)].sort((a, b) => a - b));
+    s.players[0].mana = 9;
+    expect(check(s, { t: 'cast', inst: give(s, 0, ice), c: cell(2, 3) }).ok).toBe(false);                 // which border?
+    let g = apply(s, { t: 'cast', inst: s.players[0].hand[s.players[0].hand.length - 1], c: cell(2, 3), to: cell(2, 2) });
+    expect(g.perms[0]).toMatchObject({ wall: cell(2, 2), c: cell(2, 3) });
+    const brute = unit(g, 0, cell(2, 3), id('Kiln Brute')); const roc = unit(g, 0, cell(2, 3), id('Storm Roc')); const sprite = unit(g, 0, cell(2, 3), id('Wind Sprite'));
+    const step = (x: GameState, u: string, to: number) => check(x, { t: 'move', unit: u, path: [{ c: to, r: 'surface' }] }).ok;
+    expect([step(g, brute, cell(2, 2)), step(g, roc, cell(2, 2)), step(g, brute, cell(1, 3))]).toEqual([false, true, true]);
+    g.perms = []; g = apply(g, { t: 'cast', inst: give(g, 0, air), c: cell(2, 3), to: cell(2, 2) });
+    expect([step(g, brute, cell(2, 2)), step(g, roc, cell(2, 2)), step(g, sprite, cell(2, 2))]).toEqual([true, false, false]);
+    g.perms = []; g = apply(g, { t: 'cast', inst: give(g, 0, fire), c: cell(2, 3), to: cell(2, 2) });
+    let f = apply(g, { t: 'move', unit: brute, path: [{ c: cell(2, 2), r: 'surface' }] });
+    expect(f.units[brute].damage).toBe(3);
+    f = apply(g, { t: 'move', unit: sprite, path: [{ c: cell(2, 2), r: 'surface' }] });
+    expect(f.units[sprite]).toBeUndefined();
+    g.perms = []; g = apply(g, { t: 'cast', inst: give(g, 0, thorn), c: cell(2, 3), to: cell(2, 2) });
+    const foe = unit(g, 1, cell(2, 2), id('Kiln Brute')); g.active = 1;
+    const b = apply(g, { t: 'move', unit: foe, path: [{ c: cell(2, 3), r: 'surface' }] });
+    expect(b.units[foe].damage).toBe(2);
+    g.active = 0; expect(apply(g, { t: 'move', unit: brute, path: [{ c: cell(2, 2), r: 'surface' }] }).units[brute].damage).toBe(0); // its own side passes freely
+  });
+  it('auras that change sites: drought, a flood that leaves only water, acid rain; Mortals asleep among Faeries; the restless buried', async () => {
+    const { isWater, thresholdOf, siteSilenced, power, isDisabled, regionOf: reg } = await R();
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 1), 'Mill Pond'); const keep = T('Test Keep', 'Site', { rarity: 'Elite', thresholds: { air: 0, earth: 2, fire: 0, water: 0 } }); put(s, 0, cell(2, 1), keep);
+    const drought = await read('Aura', 'Test Drought', "Affected sites aren't water sites, and provide no water threshold.");
+    const fate = await read('Aura', 'Test Fate', 'Affected non-Ordinary sites are flooded. They are water sites, only provide Water threshold, and lose all other abilities.\n\nGenesis → Submerge all minions and artifacts atop affected sites.');
+    const acid = await read('Aura', 'Test Acid', 'Silence affected sites and artifacts there.');
+    const dream = await read('Aura', 'Test Dream', 'Mortals here are disabled and each give +1 power to all Faeries here. Dispel if there are no Faeries here.');
+    const rip = await read('Aura', 'Test Rest', 'Whenever a Spirit or Undead minion occupies affected land sites, burrow it.');
+    expect([isWater(s, cell(1, 1)), thresholdOf(s, 0)]).toEqual([true, { air: 0, earth: 2, fire: 1, water: 1 }]);
+    const a1 = aura(s, 0, drought, cell(1, 0));
+    expect([isWater(s, cell(1, 1)), thresholdOf(s, 0).water]).toEqual([false, 0]);
+    s.perms = []; aura(s, 0, fate, cell(1, 0));
+    expect([isWater(s, cell(2, 1)), thresholdOf(s, 0), siteSilenced(s, cell(2, 1)), siteSilenced(s, cell(1, 1))]).toEqual([true, { air: 0, earth: 0, fire: 1, water: 2 }, true, false]);
+    s.perms = []; aura(s, 0, acid, cell(1, 0));
+    expect([siteSilenced(s, cell(2, 1)), siteSilenced(s, cell(2, 3))]).toEqual([true, false]);
+    s.perms = []; void a1;
+    const pix = T('Test Pixie', 'Minion', { attack: 1, defense: 1, subtypes: ['Faerie'] }); const man = T('Test Peasant', 'Minion', { attack: 1, defense: 1, subtypes: ['Mortal'] }); const ghost = T('Test Ghost', 'Minion', { attack: 2, defense: 2, subtypes: ['Spirit'] });
+    const f = unit(s, 0, cell(1, 1), pix); const m1 = unit(s, 1, cell(2, 1), man); const m2 = unit(s, 1, cell(1, 1), man);
+    const dp = aura(s, 0, dream, cell(1, 0));
+    expect([power(s, s.units[f]), isDisabled(s, s.units[m1]), isDisabled(s, s.units[f])]).toEqual([3, true, false]);
+    let g = apply(s, { t: 'manual', op: 'destroy', unit: f });            // the last Faerie goes: the dream ends
+    expect(g.perms.find((x) => x.id === dp)).toBeUndefined(); void m2;
+    s.perms = []; aura(s, 0, rip, cell(1, 0)); const gh = unit(s, 1, cell(2, 1), ghost); const gw = unit(s, 1, cell(1, 1), ghost);
+    g = apply(s, { t: 'manual', op: 'note', text: 'look' });
+    expect(g.units[gh]).toBeUndefined();                                  // burrowed on land, and it can't live underground (p13)
+    expect(reg(g, g.units[gw])).toBe('surface');                          // a water site is not a land site
+  });
+  it('auras with turn effects: wildfire spreads, the plague takes the weakest, an invasion lands, the sun moves west, a star falls, the great drowning', async () => {
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1), 'Mill Pond'); site(s, 1, cell(3, 1), 'Mill Pond'); site(s, 1, cell(2, 0), 'Mill Pond');
+    const wild = await read('Aura', 'Test Wildfire', "Conjure Test Wildfire atop a single site nearby.\n\nAt the end of each turn, each unit here takes 3 damage, then move Test Wildfire to an adjacent location it hasn't visited before. If none remain, dispel Test Wildfire.", { cost: 1 });
+    const plague = await read('Aura', 'Test Plague', 'At the end of your turn, the weakest minion occupying affected sites dies. If tied, choose one. Dispel if none die.');
+    const inv = await read('Aura', 'Test Invasion', 'At the end of your turn, summon a\nFoot Soldier token to each affected enemy site with no units. Lasts 3 of your turns.');
+    const sun = await read('Aura', 'None Survive the Test', 'At the end of each turn, minions on the surface burn. Those here take 20 damage, those elsewhere take 1. Then the sun moves one step westward, or it is dispelled.');
+    const star = await read('Aura', 'Test Star', 'Lasts 3 of your turns. When the star falls, you may summon a minion from your hand atop an affected site. It strikes each other unit where it lands.');
+    const drown = await read('Aura', 'The Test Drowning', 'At the start of your turn, destroy affected sites and flood the resulting Rubble. Submerge everything atop them and dispel The Test Drowning.');
+    T('Foot Soldier', 'Minion', { attack: 1, defense: 1, category: 'Token' } as Partial<CardDef>);
+    // wildfire
+    s.players[0].mana = 5; const b = unit(s, 1, cell(2, 2), id('Kiln Brute'));
+    let g = apply(s, { t: 'cast', inst: give(s, 0, wild), c: cell(2, 2) });
+    g = apply(g, { t: 'endTurn' });
+    const ans = (card: string, op: string, c: Choice) => { const a: Choice[] = []; a[cards[card].effects.findIndex((e) => e.op === op)] = c; return a; };
+    expect(g.queue?.length).toBe(1);                                      // several squares to spread to: its controller chooses
+    g = apply(g, { t: 'trigger', choices: ans(wild, 'creep', { cell: cell(2, 1) }) });
+    expect(g.units[b].damage).toBe(3);
+    expect(g.perms[0].c).toBe(cell(2, 1)); expect(g.perms[0].visited).toEqual([cell(2, 2), cell(2, 1)]);
+    // plague
+    let p2 = start(0); for (const c of [cell(2, 3), cell(1, 2), cell(2, 2)]) site(p2, 0, c);
+    const pp = aura(p2, 0, plague, cell(1, 1)); const weak = unit(p2, 1, cell(1, 2), id('Wind Sprite')); const strong = unit(p2, 0, cell(2, 2), id('Kiln Brute'));
+    p2 = apply(p2, { t: 'endTurn' });
+    expect(p2.units[weak]).toBeUndefined(); expect(p2.units[strong]).toBeDefined(); expect(p2.perms.some((m) => m.id === pp)).toBe(true);
+    // invasion
+    let i2 = start(0); site(i2, 0, cell(2, 3)); site(i2, 1, cell(1, 1), 'Mill Pond'); site(i2, 1, cell(2, 1), 'Mill Pond'); unit(i2, 1, cell(2, 1), id('Wind Sprite'));
+    aura(i2, 0, inv, cell(1, 0)); i2 = apply(i2, { t: 'endTurn' });
+    expect(Object.values(i2.units).filter((u) => cards[i2.inst[u.inst]].name === 'Foot Soldier').map((u) => [u.c, u.owner])).toEqual([[cell(1, 1), 0]]);
+    // the sun
+    let s2 = start(0); for (const c of [cell(2, 3), cell(1, 2), cell(4, 2)]) site(s2, 0, c);
+    const sp = aura(s2, 0, sun, cell(1, 1)); const under = unit(s2, 1, cell(1, 2), id('Hill Giant')); const away = unit(s2, 1, cell(4, 2), id('Hill Giant')); const tiny = unit(s2, 1, cell(4, 2), id('Wind Sprite'));
+    s2 = apply(s2, { t: 'endTurn' });
+    expect([s2.units[under], s2.units[tiny]]).toEqual([undefined, undefined]); expect(s2.units[away]).toBeDefined();
+    expect(s2.perms.find((m) => m.id === sp)!.c).toBe(cell(0, 1));
+    s2 = apply(s2.phase === 'draw' ? apply(s2, { t: 'draw', deck: 'spellbook' }) : s2, { t: 'endTurn' });
+    expect(s2.perms.find((m) => m.id === sp)).toBeUndefined();            // nowhere further west
+    // a falling star
+    let f2 = start(0); for (const c of [cell(2, 3), cell(1, 2)]) site(f2, 0, c);
+    aura(f2, 0, star, cell(1, 1), { turns: 2 }); const victim = unit(f2, 1, cell(1, 2), id('Wind Sprite')); const giant = give(f2, 0, id('Hill Giant'));
+    f2 = apply(f2, { t: 'endTurn' });
+    expect(f2.queue?.length).toBe(1);
+    f2 = apply(f2, { t: 'trigger', choices: ans(star, 'starfall', { card: giant, cell: cell(1, 2) }) });
+    expect(f2.units[victim]).toBeUndefined(); expect(Object.values(f2.units).some((u) => u.inst === giant && u.c === cell(1, 2))).toBe(true);
+    // the great drowning
+    let d2 = start(1); site(d2, 0, cell(2, 3)); site(d2, 1, cell(1, 1), 'Mill Pond'); const dry = unit(d2, 1, cell(1, 1), id('Kiln Brute')); const wet = unit(d2, 1, cell(1, 1), id('Reed Lurker'));
+    aura(d2, 0, drown, cell(1, 0));
+    d2 = pass(d2);                                                         // player 0's turn starts
+    const { isWater } = await R();
+    expect(d2.sites[cell(1, 1)]).toMatchObject({ inst: null, flooded: true }); expect(isWater(d2, cell(1, 1))).toBe(true);
+    expect(d2.units[dry]).toBeUndefined(); expect(d2.units[wet].r).toBe('under'); expect(d2.perms.length).toBe(0);
+  });
+  it('Mortal Soil, Sphere of Animosity, Cursed Iron and Sylvan Splendor', async () => {
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1), 'Mill Pond');
+    const soil = await read('Aura', 'Test Soil', "Whenever an affected site takes damage, banish a minion from your cemetery to prevent it. If you can't, dispel this.");
+    const sphere = await read('Aura', 'Test Sphere', "Avatars here can't leave, heal, or be defended.");
+    const iron = await read('Aura', 'Test Iron', "Artifacts here can't be dropped and each deals 1 damage to its bearer at the end of each turn.");
+    const splendor = await read('Aura', 'Test Splendor', 'Whenever you cast a Beast or Faerie to an affected site, draw a spell. Dispel if an affected site is successfully attacked.');
+    const fox = T('Test Fox', 'Minion', { cost: 1, attack: 1, defense: 1, subtypes: ['Beast'] });
+    // soil: the site at (2,1) belongs to player 1, whose aura covers it
+    const sp = aura(s, 1, soil, cell(1, 0)); s.inst['1dead'] = id('Wind Sprite'); s.players[1].cemetery.push('1dead');
+    const raider = unit(s, 0, cell(2, 2), id('Kiln Brute')); const life = s.players[1].life;
+    let g = apply(s, { t: 'move', unit: raider, path: [{ c: cell(2, 1), r: 'surface' }], attack: { site: true } }); while (g.pending) g = apply(g, { t: 'respond', units: [] });
+    expect(g.players[1].life).toBe(life); expect(g.players[1].cemetery).not.toContain('1dead');
+    g.units[raider].tapped = false; g.units[raider].c = cell(2, 2);
+    g = apply(g, { t: 'move', unit: raider, path: [{ c: cell(2, 1), r: 'surface' }], attack: { site: true } }); while (g.pending) g = apply(g, { t: 'respond', units: [] });
+    expect(g.players[1].life).toBe(life - 4); expect(g.perms.find((m) => m.id === sp)).toBeUndefined();
+    // sphere
+    let h = start(0); site(h, 0, cell(2, 3)); site(h, 0, cell(2, 2)); site(h, 0, cell(1, 3)); aura(h, 1, sphere, cell(2, 2));     // covers (2,2) (3,2) (2,3) (3,3)
+    const av = h.players[0].avatar;
+    expect(check(h, { t: 'move', unit: av, path: [{ c: cell(1, 3), r: 'surface' }] }).ok).toBe(false);
+    expect(check(h, { t: 'move', unit: av, path: [{ c: cell(2, 2), r: 'surface' }] }).ok).toBe(true);
+    h.players[0].life = 10; const heal = apply(h, { t: 'cast', inst: give(h, 0, T('Test Balm', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'heal', n: 3, who: 'controller' }] })) });
+    expect(heal.players[0].life).toBe(10);
+    // cursed iron
+    let c = start(0); site(c, 0, cell(2, 3)); aura(c, 1, iron, cell(2, 2)); const b = unit(c, 0, cell(2, 3), id('Kiln Brute'));
+    c.inst['0lan'] = id('Old Lantern'); c.perms.push({ id: 'plan', inst: '0lan', owner: 0, c: cell(2, 3), kind: 'artifact', carrier: b });
+    c = apply(c, { t: 'manual', op: 'carry', perm: 'plan' });
+    expect(c.perms.find((m) => m.id === 'plan')!.carrier).toBe(b);
+    c = apply(c, { t: 'endTurn' });
+    expect(c.log.some((l) => /Old Lantern deals 1 damage to Kiln Brute/.test(l.text))).toBe(true);
+    // splendor
+    let y = start(0); site(y, 0, cell(2, 3)); site(y, 0, cell(2, 2)); const yp = aura(y, 0, splendor, cell(2, 2)); y.players[0].mana = 3;
+    const n0 = y.players[0].hand.length;
+    y = apply(y, { t: 'cast', inst: give(y, 0, fox), c: cell(2, 2) }); while (y.queue?.length) y = apply(y, { t: 'trigger' });
+    expect(y.players[0].hand.length).toBe(n0 + 1);                        // the Fox left the hand, a spell came in
+    const foe = unit(y, 1, cell(2, 1), id('Kiln Brute')); site(y, 1, cell(2, 1), 'Mill Pond'); y.active = 1;
+    y = apply(y, { t: 'move', unit: foe, path: [{ c: cell(2, 2), r: 'surface' }], attack: { site: true } }); while (y.pending) y = apply(y, { t: 'respond', units: [] });
+    expect(y.perms.find((m) => m.id === yp)).toBeUndefined();
+  });
+});
+
