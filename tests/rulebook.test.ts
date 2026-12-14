@@ -2444,6 +2444,42 @@ describe('Artifacts, 2026-12-14 batch', () => {
     g = apply(s, { t: 'endTurn' }); if (g.queue?.length) { const fx = cards[pend].effects; const i = fx.findIndex((e) => e.who === 'atTarget'); const a: Choice[] = []; a[i] = { cell: cell(2, 2) }; g = apply(g, { t: 'trigger', choices: a }); }
     expect(g.units[here]).toBeUndefined(); expect(g.units[there]).toBeUndefined();
   });
+  it('free steps, a cage, a goblet, an egg, a blessing book and a monument that wakes', async () => {
+    const { stepCost, isDisabled, has, power, unitCard } = await import('../src/engine/rules'); const { effectsFromText } = await import('../src/engine/cards');
+    const mk = (name: string, txt: string, extra: Partial<CardDef> = {}) => T(name, 'Minion', { rules: txt, attack: 2, defense: 2, effects: effectsFromText('Minion', txt, name), ...extra });
+    const dragon = mk('Test Dragon', 'Moves freely sideways.'); const arcade = await read('Test Arcade', 'While in this row, Undead move freely and can\'t be targeted or damaged by magic.');
+    let s = start(0); for (let x = 0; x < 5; x++) site(s, 0, cell(x, 3)); site(s, 0, cell(2, 2)); const dr = unit(s, 0, cell(0, 3), dragon); const sk = unit(s, 0, cell(1, 3), T('Test Bones', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] }));
+    expect(stepCost(s, s.units[dr], { c: cell(0, 3), r: 'surface' }, { c: cell(1, 3), r: 'surface' })).toBe(0); expect(stepCost(s, s.units[dr], { c: cell(2, 3), r: 'surface' }, { c: cell(2, 2), r: 'surface' })).toBe(1);
+    expect(has(s, s.units[sk], "Can't be targeted by magic")).toBe(false); drop(s, 0, cell(4, 3), arcade);
+    expect(has(s, s.units[sk], "Can't be targeted by magic")).toBe(true); expect(stepCost(s, s.units[sk], { c: cell(1, 3), r: 'surface' }, { c: cell(2, 3), r: 'surface' })).toBe(0); expect(stepCost(s, s.units[sk], { c: cell(2, 3), r: 'surface' }, { c: cell(2, 2), r: 'surface' })).toBe(1);
+    // the cage
+    const cage = await read('Test Cage', 'Genesis → Lock all minions with 2 or less power in this cage, tapped and disabled.');
+    s = start(0); site(s, 0, cell(2, 3)); const weak = unit(s, 1, cell(2, 3), T('Test Imp', 'Minion', { attack: 2, defense: 2 })); const big = unit(s, 1, cell(2, 3), T('Test Brute', 'Minion', { attack: 3, defense: 3 })); const ci = give(s, 0, cage); s.players[0].mana = 9;
+    let g = apply(s, { t: 'cast', inst: ci, c: cell(2, 3) }); expect(isDisabled(g, g.units[weak])).toBe(true); expect(g.units[weak].tapped).toBe(true); expect(isDisabled(g, g.units[big])).toBe(false);
+    g.perms = []; g = apply(g, { t: 'endTurn' }); expect(g.units[weak].caged).toBeUndefined();
+    // the goblet: fill, then empty for mana
+    const gob = await read('Test Goblet', 'Once on your turn, you may fill the goblet by sacrificing a minion here, or empty it if it\'s full. When you empty the goblet, you gain mana or heal life equal to that minion\'s power.');
+    s = start(0); site(s, 0, cell(2, 3)); const pm = drop(s, 0, cell(2, 3), gob); const food = unit(s, 0, cell(2, 3), T('Test Calf', 'Minion', { attack: 3, defense: 3 })); const mana = s.players[0].mana;
+    g = apply(s, { t: 'ability', src: { perm: pm }, fx: 0, choices: [{ target: food }] }); expect(g.units[food]).toBeUndefined(); expect(g.perms[0].full).toBe(3);
+    expect(check(g, { t: 'ability', src: { perm: pm }, fx: 0, choices: [{ alt: 0 }] }).ok).toBe(false); // once on your turn
+    g = apply(g, { t: 'endTurn' }); if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' }); g = apply(g, { t: 'endTurn' }); if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' });
+    const m0 = g.players[0].mana; g = apply(g, { t: 'ability', src: { perm: pm }, fx: 0, choices: [{ alt: 0 }] }); expect(g.players[0].mana).toBe(m0 + 3); expect(g.perms[0].full).toBeUndefined(); expect(mana).toBeGreaterThanOrEqual(0);
+    // the egg: no death blow, then the third turn
+    const egg = await read('Test Egg', 'Genesis → Avatar bearer hides its soul in Test Egg, becoming immune to death blows. After three of your turns, or if the Egg leaves the realm, you lose.');
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); const eg = drop(s, 0, cell(2, 3), egg, s.players[0].avatar); g = apply(s, { t: 'endTurn' }); expect(g.players[0].egg).toBe(eg); expect(g.perms[0].turns).toBe(0); // dropped by hand here: the soul is hidden as this action settles
+    const lost = structuredClone(g); lost.perms = []; if (lost.phase === 'draw') { const l2 = apply(lost, { t: 'draw', deck: 'spellbook' }); expect(l2.winner).toBe(1); }
+    for (let k = 0; k < 3; k++) { if (g.phase === 'over') break; if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' }); g = apply(g, { t: 'endTurn' }); if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' }); if (g.phase !== 'over') g = apply(g, { t: 'endTurn' }); }
+    expect(g.phase).toBe('over'); expect(g.winner).toBe(1);
+    // the book
+    const book = await read('Test Book', 'Whenever bearer casts magic that chooses a single allied minion, Ward that ally.'); const bless = T('Test Mend', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'buff', who: 'target', only: 'allyMinion', range: 'any', atk: 1, def: 1, until: 'turn' }] });
+    s = start(0); site(s, 0, cell(2, 3)); drop(s, 0, cell(2, 3), book, s.players[0].avatar); const pal = unit(s, 0, cell(2, 3), id('Kiln Brute')); const bi = give(s, 0, bless);
+    g = apply(s, { t: 'cast', inst: bi, choices: [{ target: pal }] }); expect(g.units[pal].ward).toBe(true);
+    // the wardens
+    const ward = await read('Test Wardens', 'During your opponent\'s turn, this is a 5 power Angel Automaton with Airborne.');
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); drop(s, 0, cell(2, 3), ward); g = apply(s, { t: 'endTurn' });
+    const w = Object.values(g.units).find((u) => u.warden)!; expect(w).toBeDefined(); expect(power(g, w)).toBe(5); expect(unitCard(g, w).subtypes).toContain('Angel'); expect(has(g, w, 'Airborne')).toBe(true); expect(g.perms.length).toBe(0);
+    if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' }); g = apply(g, { t: 'endTurn' }); expect(Object.values(g.units).some((u) => u.warden)).toBe(false); expect(g.perms.length).toBe(1);
+  });
   it('an Omphalos draws a spell only it can cast, and its minions arrive where it stands', async () => {
     const omph = await read('Test Omphalos', 'Earth and Fire Spellcaster\n\nAt the end of your turn, this Omphalos draws a spell, which only it can cast. Minions it casts must be summoned here.');
     let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); site(s, 0, cell(0, 3)); site(s, 1, cell(2, 0)); const o = drop(s, 0, cell(0, 3), omph);
@@ -2452,5 +2488,70 @@ describe('Artifacts, 2026-12-14 batch', () => {
     if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' }); g = pass(g); expect(g.active).toBe(0); g.players[0].mana = 9;
     expect(check(g, { t: 'cast', inst: brute, c: cell(2, 3) }).ok).toBe(false); expect(check(g, { t: 'cast', inst: brute, c: cell(0, 3) }).ok).toBe(true);
     g = apply(g, { t: 'cast', inst: brute, c: cell(0, 3) }); expect(Object.values(g.units).some((u) => u.inst === brute && u.c === cell(0, 3))).toBe(true); expect(g.offers?.some((x) => x.inst === brute) ?? false).toBe(false);
+  });
+});
+
+describe('Minions, 2026-12-14 second batch', () => {
+  const mk = async (name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Minion', { rules: txt, attack: 3, defense: 3, effects: effectsFromText('Minion', txt, name), ...extra }); };
+  const ch = (i: number, c: Choice) => { const a: Choice[] = []; a[i] = c; return a; };
+  const turn = (s: GameState) => { let g = apply(s, { t: 'endTurn' }); return g; };
+
+  it('edges joined for allies, a flat realm, a leap, and a realm under water', async () => {
+    const { isWater } = await import('../src/engine/rules');
+    const polar = await mk('Test Polar', 'Allied units here can move as if the top and bottom edges of the realm were connected.'); const flat = await mk('Test Flat', 'Stealth\n\nEdges of the realm can\'t be connected, crossed, or shifted.');
+    const frog = await mk('Test Frog', 'Can leap entirely over adjacent sites in one step.'); const old = await mk('Test Old One', 'Submerge\n\nGenesis → Permanently flood the entire realm, including voids.');
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 0)); const ex = unit(s, 0, cell(2, 3), polar); const pal = unit(s, 0, cell(2, 3), id('Kiln Brute'));
+    expect(check(s, { t: 'move', unit: pal, path: [{ c: cell(2, 0), r: 'surface' }] }).ok).toBe(true); unit(s, 1, cell(2, 0), flat);
+    expect(check(s, { t: 'move', unit: pal, path: [{ c: cell(2, 0), r: 'surface' }] }).ok).toBe(false); expect(ex).toBeTruthy();
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 0, cell(2, 1)); const f = unit(s, 0, cell(2, 3), frog, { enteredTurn: 0 });
+    expect(check(s, { t: 'move', unit: f, path: [{ c: cell(2, 1), r: 'surface' }] }).ok).toBe(true); s.sites[cell(2, 2)] = null; expect(check(s, { t: 'move', unit: f, path: [{ c: cell(2, 1), r: 'surface' }] }).ok).toBe(false);
+    s = start(0); site(s, 0, cell(2, 3)); const oi = give(s, 0, old); s.players[0].mana = 9; expect(isWater(s, cell(0, 0))).toBe(false); const g = apply(s, { t: 'cast', inst: oi, c: cell(2, 3) }); expect(isWater(g, cell(0, 0))).toBe(true); expect(isWater(g, cell(2, 3))).toBe(true);
+  });
+  it('a puppet master, a frozen site, locusts, a harpoon, a thrown ally and a companion', async () => {
+    const { isDisabled, siteSilenced, power } = await import('../src/engine/rules');
+    const puppet = await mk('Test Puppeteer', 'Airborne\n\nGenesis → Gain control of all tapped minions here until Test Puppeteer leaves the realm.');
+    let s = start(0); site(s, 0, cell(2, 3)); const t1 = unit(s, 1, cell(2, 3), id('Kiln Brute'), { tapped: true }); const t2 = unit(s, 1, cell(2, 3), id('Kiln Brute')); const pi = give(s, 0, puppet); s.players[0].mana = 9;
+    let g = apply(s, { t: 'cast', inst: pi, c: cell(2, 3) }); expect(g.units[t1].owner).toBe(0); expect(g.units[t2].owner).toBe(1);
+    const pu = Object.values(g.units).find((u) => u.inst === pi)!; delete g.units[pu.id]; g = turn(g); expect(g.units[t1].owner).toBe(1);
+    const legion = await mk('Test Legion', 'At the end of your turn, freeze this site and other minions here. They\'re disabled until the Legion leaves the realm.');
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); const lg = unit(s, 0, cell(2, 3), legion); const cold = unit(s, 1, cell(2, 3), id('Kiln Brute')); g = turn(s);
+    expect(isDisabled(g, g.units[cold])).toBe(true); expect(isDisabled(g, g.units[lg])).toBe(false); expect(siteSilenced(g, cell(2, 3))).toBe(true);
+    delete g.units[lg]; if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' }); g = turn(g); expect(isDisabled(g, g.units[cold])).toBe(false); expect(siteSilenced(g, cell(2, 3))).toBe(false);
+    const loc = await mk('Test Locusts', 'Airborne\n\nAt the end of your turn, if no new Locusts have been summoned this turn, summon a tapped copy of this nearby.');
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 0)); unit(s, 0, cell(2, 3), loc, { enteredTurn: 0 }); g = turn(s);
+    if (g.queue?.length) g = apply(g, { t: 'trigger', choices: ch(cards[loc].effects.findIndex((e) => e.op === 'locusts'), { cell: cell(2, 2) }) });
+    const copies = Object.values(g.units).filter((u) => cards[g.inst[u.inst]]?.name === 'Test Locusts'); expect(copies.length).toBe(2); expect(copies.some((u) => u.tapped && u.c === cell(2, 2))).toBe(true);
+    const harp = await mk('Test Harpooneer', 'Tap → Deal 1 damage to target minion above or below an adjacent water site and pull that minion to this location.');
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); const h = unit(s, 0, cell(2, 3), harp, { enteredTurn: 0 }); const fish = unit(s, 1, cell(2, 2), id('Kiln Brute'), { r: 'under' }); const hi = cards[harp].effects.findIndex((e) => e.op === 'harpoon');
+    g = apply(s, { t: 'ability', src: { unit: h }, fx: hi, choices: ch(hi, { target: fish }) }); expect(g.units[fish].c).toBe(cell(2, 3)); expect(g.units[fish].r).toBe('surface'); expect(g.units[fish].damage).toBe(1);
+    const giant = await mk('Test Giant', 'Once on your turn, Test Giant may throw a weaker ally here through the air to a nearby location.', { attack: 6, defense: 6 });
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(3, 2)); const gi = unit(s, 0, cell(2, 3), giant, { enteredTurn: 0 }); const small = unit(s, 0, cell(2, 3), id('Kiln Brute')); const ti = cards[giant].effects.findIndex((e) => e.op === 'throwAlly');
+    g = apply(s, { t: 'ability', src: { unit: gi }, fx: ti, choices: ch(ti, { target: small, cell: cell(3, 2) }) }); expect(g.units[small].c).toBe(cell(3, 2));
+    const yvain = await mk('Test Yvain', 'Lance. Genesis → Choose an allied Beast.\n\nTest Yvain and his Beast companion have +2 power while adjacent to each other.');
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 0, cell(2, 1)); const lion = unit(s, 0, cell(2, 2), T('Test Lion', 'Minion', { attack: 2, defense: 2, subtypes: ['Beast'] })); const yi = give(s, 0, yvain); s.players[0].mana = 9; const ci = cards[yvain].effects.findIndex((e) => e.op === 'companion');
+    g = apply(s, { t: 'cast', inst: yi, c: cell(2, 3), choices: ch(ci, { target: lion }) }); const y = Object.values(g.units).find((u) => u.inst === yi)!; expect(power(g, g.units[lion])).toBe(4); expect(power(g, y)).toBe(5);
+    g.units[lion].c = cell(2, 1); expect(power(g, g.units[lion])).toBe(2); expect(power(g, y)).toBe(3);
+  });
+  it('the dead: a ghoul that lingers, a keeper, a reaper, a second death, three for one, and a name nobody may cast', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    T('Skeleton', 'Minion', { attack: 1, defense: 1, category: 'Token' } as Partial<CardDef>);
+    const army = await mk('Test Army', 'Whenever this Army moves or takes damage, it leaves a Skeleton token behind.');
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const a = unit(s, 0, cell(2, 3), army, { enteredTurn: 0 });
+    let g = apply(s, { t: 'move', unit: a, path: [{ c: cell(2, 2), r: 'surface' }] }); expect(Object.values(g.units).some((u) => cards[g.inst[u.inst]]?.name === 'Skeleton' && u.c === cell(2, 3))).toBe(true);
+    const nos = await mk('Test Nosferatu', 'Airborne, Burrowing\n\nDeathrite → Resummon Test Nosferatu beneath your starting square. If he dies again this turn, banish him instead.'); const zap = T('Test Zap', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'destroy', who: 'target', only: 'minion', range: 'any' }] });
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); const n1 = unit(s, 1, cell(2, 3), nos); const z1 = give(s, 0, zap); const z2 = give(s, 0, zap);
+    g = apply(s, { t: 'cast', inst: z1, choices: [{ target: n1 }] }); const back = Object.values(g.units).find((u) => u.inst === s.units[n1].inst)!; expect(back.c).toBe(cell(2, 0)); expect(back.r).toBe('under');
+    g.units[back.id].r = 'surface'; g = apply(g, { t: 'cast', inst: z2, choices: [{ target: back.id }] }); expect(Object.values(g.units).some((u) => u.inst === back.inst)).toBe(false); expect(g.players[1].cemetery).not.toContain(back.inst);
+    const reaper = await mk('Test Reaper', 'Lethal\n\nWhenever Test Reaper kills a minion, banish that minion and all copies. Search its owner\'s cemetery, hand, and spellbook and banish any copies. They shuffle.', { keywords: ['Lethal'], attack: 9, defense: 9 });
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); const r = unit(s, 0, cell(2, 3), reaper, { enteredTurn: 0 }); const v = unit(s, 1, cell(2, 2), id('Kiln Brute')); const twin = unit(s, 1, cell(2, 2), id('Kiln Brute')); const spare = give(s, 1, id('Kiln Brute'));
+    g = apply(s, { t: 'move', unit: r, path: [{ c: cell(2, 2), r: 'surface' }], attack: { unit: v } }); while (g.pending) g = apply(g, { t: 'respond', units: [] });
+    expect(g.units[v]).toBeUndefined(); expect(g.units[twin]).toBeUndefined(); expect(g.players[1].hand).not.toContain(spare); expect(g.players[1].cemetery.some((k) => cards[g.inst[k]].name === 'Kiln Brute')).toBe(false);
+    const xera = await mk('Test Konrul', 'Airborne\n\nAt the end of your turn, you may choose three of your dead minions. Banish two to return the remaining one to hand.');
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); unit(s, 0, cell(2, 3), xera); const dead = [0, 1, 2].map((k) => { const i = `0dead${k}`; s.inst[i] = id('Kiln Brute'); s.players[0].cemetery.push(i); return i; });
+    g = turn(s); expect(g.queue?.length).toBe(1); g = apply(g, { t: 'trigger', choices: ch(cards[xera].effects.findIndex((e) => e.op === 'xera'), { cards: dead }) }); expect(g.players[0].hand).toContain(dead[0]); expect(g.players[0].cemetery).toEqual([]);
+    const sprite = await mk('Test Sprites', 'Genesis → Name a spell. Spells with that name can’t be cast until your next turn.');
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); const si = give(s, 0, sprite); s.players[0].mana = 9; const ni = cards[sprite].effects.findIndex((e) => e.op === 'nameSpell'); const theirs = give(s, 1, id('Kiln Brute'));
+    g = apply(s, { t: 'cast', inst: si, c: cell(2, 3), choices: ch(ni, { cards: ['card:' + id('Kiln Brute')] }) }); expect(g.players[0].named).toBe('Kiln Brute'); g = turn(g); if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' }); g.players[1].mana = 9;
+    expect(check(g, { t: 'cast', inst: theirs, c: cell(2, 0) }).ok).toBe(false); g = turn(g); expect(g.players[0].named).toBeUndefined(); expect(effectsFromText).toBeTruthy();
   });
 });

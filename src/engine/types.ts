@@ -123,7 +123,8 @@ export type Op =
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
   /** artifacts, 2026-12-14 */
-  | 'siteToll' | 'privateDraw' | 'ram' | 'sentinel' | 'levelUp'
+  | 'siteToll' | 'privateDraw' | 'ram' | 'sentinel' | 'levelUp' | 'goblet' | 'cage'
+  | 'floodAll' | 'freezeHere' | 'locusts' | 'voidSite' | 'resummon' | 'harpoon' | 'surfaceAt' | 'throwAlly' | 'companion' | 'shuffleSelf' | 'linger' | 'ward2' | 'horror' | 'angler' | 'xera' | 'dragIn' | 'reap' | 'nameSpell' | 'tie' | 'settle'
   /** avatars, 2026-12-14 */
   | 'goThere' | 'fly' | 'pathfind'
   /** magic, 2026-12-14: see the resolve cases */
@@ -324,7 +325,7 @@ export interface Effect {
   /** shoot: the artifact itself is the projectile and leaves its bearer's hands */
   thrown?: boolean;
   /** destroy: a sacrifice (Wards and "can't be destroyed" don't stop it); only tapped units may be chosen; shoot: not a projectile, an evil eye */
-  forced?: boolean; tappedOnly?: boolean; gaze?: boolean; /** control: while the bearer of this artifact stays in the realm */ byBearer?: boolean; /** pathfind: the Avatar does not move there; measured from this card */ stay?: boolean; /** destroySite: the site the chosen unit stands on, and the artifacts there */ atVictim?: boolean; /** destroyPerms: every artifact at the chosen square */ artifactsHere?: boolean; /** the target must be near one of your units */ nearAllyOnly?: boolean; /** destroyPerms: the artifacts and auras where this card is */ atSelf?: boolean;
+  forced?: boolean; tappedOnly?: boolean; gaze?: boolean; /** control: until this unit leaves the realm */ bySelf?: boolean; /** static buff: only units on sites of the top and bottom rows */ edgeRows?: boolean; /** static buff: this unit and its chosen companion, while adjacent */ companion?: boolean; /** control: while the bearer of this artifact stays in the realm */ byBearer?: boolean; /** pathfind: the Avatar does not move there; measured from this card */ stay?: boolean; /** pathfind: the unit using it moves there and can't use it again (Frontier Settlers) */ settle?: boolean; /** destroySite: the site the chosen unit stands on, and the artifacts there */ atVictim?: boolean; /** destroyPerms: every artifact at the chosen square */ artifactsHere?: boolean; /** the target must be near one of your units */ nearAllyOnly?: boolean; /** destroyPerms: the artifacts and auras where this card is */ atSelf?: boolean;
   /** happens only if the effect before it on the line happened (it was not declined) */
   ifPrev?: boolean;
   /** the ability is one this card gives to other units ("Minions here have 'Tap → Gain (1)'"): any unit in that scope may use it, for its own controller */
@@ -544,6 +545,11 @@ export interface Unit {
   ice?: number;
   /** it dies at the end of this turn (Warp Spasm) */
   doomed?: number;
+  /** Sir Yvain's Beast */ companion?: string; /** it leaves a Skeleton token when it dies (Those Who Linger's Ghoul) */ linger?: boolean; /** it can't die while this unit is nearby (Young Master Damion) */ keeper?: string; /** banished when this unit leaves the realm (Apostles of Thamariel) */ tiedTo?: string; /** banished if it dies on this turn (Nosferatu) */ banishTurn?: number; /** this unit's "lose this ability" abilities already used (card effect indices) */ spent?: number[];
+  /** locked in this artifact, tapped and disabled, while it stays (Cage of Sidrak) */
+  caged?: string;
+  /** Tombstone Wardens: an artifact that is a minion for now */
+  warden?: boolean;
   /** the turn it last fought (Sir Lancelot) */
   foughtTurn?: number;
   /** it has killed a minion at some point (Crown of the Victor) */
@@ -579,8 +585,8 @@ export interface Unit {
 }
 export interface Mod { atk: number; def: number; kw?: string; /** extra steps (Movement +N) */ move?: number; /** ends when the unit takes damage */ hurt?: boolean; turn?: number; /** lasts until the start of this player's next turn */ next?: PlayerId; /** ends when the unit leaves the void (Planar Gate) */ void?: boolean; /** ends when an adjacent Spellcaster taps to release it */ release?: boolean; from: string }
 
-export interface Site { inst: string | null; owner: PlayerId | null; tapped?: boolean; ward?: boolean; /** an element the site was told to provide for good (Valley of Delight) */ attuned?: Element; /** Land Deed: who controlled it before the deed's bearer stood here */ deed?: PlayerId; /** it has been attacked successfully before (Wizard's Den) */ struck?: boolean; /** flooded for good (Rubble left by The Great Drowning of Men) */ flooded?: boolean; /** a face-down trap: the real card; `inst` is then the Ordinary draft site it counts as (Codex "Trap") */ trap?: string; /** silenced (Codex "Silenced"): its printed abilities don't work, until `next`'s turn starts or while unit `while` is in the realm; `noThreshold`: it provides no threshold meanwhile */ silenced?: { next?: PlayerId; while?: string; noThreshold?: boolean } } // inst null = rubble
-export interface Permanent { id: string; inst: string; owner: PlayerId; /** level counters (The Immortal Throne) */ level?: number; /** Sentinel Trap: 0 forward, then clockwise */ facing?: number; /** an aura conjured to a single square (Wildfire, Salt the Earth) */ one?: boolean; /** an aura on the border between its square `c` and this one (Wall of Ice) */ wall?: number; /** sites it has stopped at (Flame of the First Ones) */ visited?: number[]; /** artifact: its square; aura: the top-left square of its 2×2 area */ c: number; kind: 'artifact' | 'aura'; /** "Lasts N of your turns": end-of-turn counters so far */ turns?: number; /** unit id of the bearer, when a unit carries this artifact */ carrier?: string; tapped?: boolean }
+export interface Site { inst: string | null; owner: PlayerId | null; tapped?: boolean; ward?: boolean; /** an element the site was told to provide for good (Valley of Delight) */ attuned?: Element; /** frozen by this unit until it leaves the realm (Hibernal Legion) */ frozenBy?: string; /** Land Deed: who controlled it before the deed's bearer stood here */ deed?: PlayerId; /** it has been attacked successfully before (Wizard's Den) */ struck?: boolean; /** flooded for good (Rubble left by The Great Drowning of Men) */ flooded?: boolean; /** a face-down trap: the real card; `inst` is then the Ordinary draft site it counts as (Codex "Trap") */ trap?: string; /** silenced (Codex "Silenced"): its printed abilities don't work, until `next`'s turn starts or while unit `while` is in the realm; `noThreshold`: it provides no threshold meanwhile */ silenced?: { next?: PlayerId; while?: string; noThreshold?: boolean } } // inst null = rubble
+export interface Permanent { id: string; inst: string; owner: PlayerId; /** Koschei's Egg: the player whose Avatar's soul is in it */ soul?: PlayerId; /** Hemogoblet: the power of the minion it holds */ full?: number; /** level counters (The Immortal Throne) */ level?: number; /** Sentinel Trap: 0 forward, then clockwise */ facing?: number; /** an aura conjured to a single square (Wildfire, Salt the Earth) */ one?: boolean; /** an aura on the border between its square `c` and this one (Wall of Ice) */ wall?: number; /** sites it has stopped at (Flame of the First Ones) */ visited?: number[]; /** artifact: its square; aura: the top-left square of its 2×2 area */ c: number; kind: 'artifact' | 'aura'; /** "Lasts N of your turns": end-of-turn counters so far */ turns?: number; /** unit id of the bearer, when a unit carries this artifact */ carrier?: string; tapped?: boolean }
 
 export interface PlayerState {
   life: number;
@@ -623,6 +629,10 @@ export interface PlayerState {
   freeSite?: { turn: number; kind: 'land' | 'water' };
   /** Shield Wall: until this player's next turn, each ally takes 1 less damage for each other ally near it */
   shieldWall?: boolean;
+  /** Hyter Sprites: a spell name nobody may cast until this player's next turn */
+  named?: string;
+  /** Koschei's Egg: the artifact holding this player's soul */
+  egg?: string;
   /** Hemogoblin: maximum life was set to this */
   lifeCap?: number;
   /** timed changes to what this player's spells cost */
@@ -718,6 +728,8 @@ export interface GameState {
   endNow?: boolean;
   /** what happened this turn and the two before it */
   hist?: Hist[];
+  /** Great Old One: every square, voids included, is water for good */
+  floodAll?: boolean;
   /** units not "at rest" while the current action resolves: the mover and its defenders (Codex "At Rest") */
   busy?: string[];
   /** effects abilities left behind for a while (Codex "Ongoing Effect"): applied like static text from `loc`, ending at the start of `next`'s turn */
@@ -801,8 +813,9 @@ export interface Cond {
 export interface CardFilter {
   type?: CardType[]; minion?: boolean; sub?: string[]; name?: string; same?: boolean; maxCost?: number;
   rarity?: string[]; kw?: string; diedThisTurn?: boolean; notType?: CardType[];
+  /** any one of these fits ("a Mortal or artifact") */ anyOf?: CardFilter[];
 }
-export type Zone = 'spellbook' | 'atlas' | 'hand' | 'cemetery' | 'anyCemetery' | 'collection' | 'oppHand' | 'oppSpellbook';
+export type Zone = 'spellbook' | 'atlas' | 'hand' | 'cemetery' | 'anyCemetery' | 'collection' | 'oppHand' | 'oppSpellbook' | 'oppCollection';
 /** One "choose cards from a zone" step: search, look at, reveal, return, summon or cast from a zone. */
 export interface ZonePick {
   zones: Zone[];

@@ -30,8 +30,10 @@ const blankCache = new WeakMap<CardDef, CardDef>(); const beastCache = new WeakM
 const silencerCache = new WeakMap<object, boolean>();
 /** A unit's card as it is right now: a silenced unit has lost its printed abilities (Codex "Silenced"), and a card may have
  *  turned it into another kind of minion ("Mortals in the realm become Beasts"). Its name, power and type stay. */
+const wardenCache = new WeakMap<CardDef, CardDef>();
 export function unitCard(s: GameState, u: Unit): CardDef {
-  const d = cardOf(s, u.inst);
+  const d0 = cardOf(s, u.inst); let d = d0;
+  if (u.warden) { let w = wardenCache.get(d0); if (!w) { w = { ...d0, type: 'Minion', artifact: true, attack: 5, defense: 5, subtypes: ['Angel', 'Automaton'], keywords: ['Airborne'], effects: d0.effects.filter((e) => e.keyword !== 'Warden') } as CardDef; wardenCache.set(d0, w); } d = w; }
   if (!u.mods && !silencers(s) && !d.effects.some((e) => e.keyword === 'Has all elements and types')) return d;
   let out = d;
   if (silenced(s, u)) { let b = blankCache.get(d); if (!b) { b = { ...d, keywords: [], effects: [], rules: '', ranged: 0, movement: 0 } as CardDef; blankCache.set(d, b); } out = b; }
@@ -93,6 +95,7 @@ export function siteMark(s: GameState, c: number, kw: string): boolean {
   return s.perms.some((m) => m.kind === 'aura' && m.wall === undefined && auraArea(m.c, m.one).includes(c) && cardOf(s, m.inst).effects.some((e) => e.on === 'static' && e.op === 'grant' && e.keyword === kw && e.who === 'affectedSites' && (!e.nonOrdinary || (!!st?.inst && cardOf(s, st.inst).rarity !== 'Ordinary'))));
 }
 export function isWater(s: GameState, c: number): boolean {
+  if (s.floodAll) return true; // Great Old One
   const site = s.sites[c];
   if (site?.flooded) return true;
   if (!site || !site.inst) return false;
@@ -378,6 +381,8 @@ function staticReaches(s: GameState, e: Effect, p: PlayerId, at: Loc, u: Unit, s
   if (e.only === 'avatar' && !u.avatar) return false;
   if (e.sub?.length && (e.op === 'buff' || e.op === 'grant') && !(e.rawSub ? e.sub.some((x) => cardOf(s, u.inst).subtypes.some((y) => y.toLowerCase() === x.toLowerCase())) : subMatch(s, u, e.sub, p))) return false;
   if (e.other && u.id === self) return false;
+  if (e.edgeRows && !([0, ROWS - 1].includes(xy(u.c)[1]) && !!s.sites[u.c]?.inst)) return false; // Ruler of Thul
+  if (e.companion) { const me = self ? s.units[self] : undefined; const pal = me?.companion ? s.units[me.companion] : undefined; if (!me || !pal || (u.id !== me.id && u.id !== pal.id) || !(me.c === pal.c || orthAdjacent(me.c).includes(pal.c))) return false; }
   if (e.surface && u.r !== 'surface') return false; // "atop"
   if (e.evil && !isEvil(s, u)) return false;
   if (e.ofEl && !(unitCard(s, u).thresholds[e.ofEl] > 0)) return false;
@@ -479,6 +484,7 @@ export function isDisabled(s: GameState, u: Unit): boolean {
   if (u.mods?.some((m) => m.kw === "Can't be disabled") || txt.never) { if (!k.includes('Disabled')) return false; }
   if ((k.includes('Disabled') && !u.released) || (!u.released && txt.shackled) || (u.mods?.some((m) => m.kw === 'Disabled') && !unmodifiable(card))) return true;
   if (u.belly && s.units[u.belly]) return true; // swallowed
+  if (u.caged) return true; // Cage of Sidrak
   if (u.ice) return true;
   if (!u.released && card.effects.some((e) => e.keyword === 'Sleeps until a Mortal or Beast dies nearby')) return true; // Hollow One
   if (txt.outerbound && !isOuter(u.c)) return true; // Codex "Outerbound"
@@ -513,6 +519,7 @@ export function kindAllows(kind: string, d: CardDef): boolean {
 }
 export function has(s: GameState, u: Unit, kw: string): boolean {
   if (u.ice && (kw === "Can't be targeted by magic" || kw === "Can't be damaged by magic")) return true; // Thing in the Ice
+  if ((kw === "Can't be targeted by magic" || kw === "Can't be damaged by magic") && inArcade(s, u)) return true; // Arcade of Bones
   if (kw === 'Spellcaster') return casterKinds(s, u).length > 0;
   if (kw === 'Immobile' && (u.mods?.some((m) => m.kw === "Can't be immobilized") || unitCard(s, u).effects.some((e) => e.on === 'static' && e.who === 'self' && e.keyword === "Can't be immobilized"))) return false;
   if (isDisabled(s, u)) return false;
@@ -658,6 +665,10 @@ export function actor(s: GameState): PlayerId {
 
 function startTurn(s: GameState, p: PlayerId) {
   s.turn++; s.active = p;
+  delete s.players[p].named;
+  if (poolHasKw(s, 'Warden')) { // Tombstone Wardens: a minion on its controller's opponent's turns, an artifact on its controller's own
+    for (const m of s.perms.filter((x) => x.kind === 'artifact' && !x.carrier && x.owner !== p && cardOf(s, x.inst).effects.some((e) => e.keyword === 'Warden'))) { s.perms.splice(s.perms.indexOf(m), 1); const id = `u${s.nextId++}`; s.units[id] = { id, inst: m.inst, owner: m.owner, c: m.c, r: 'surface', tapped: false, damage: 0, enteredTurn: s.turn - 1, avatar: false, stealthLost: false, lance: false, warden: true }; log(s, `${cardOf(s, m.inst).name} wakes: a 5 power Angel Automaton with Airborne this turn.`, null); }
+    for (const u of Object.values(s.units).filter((x) => x.warden && x.owner === p)) { delete s.units[u.id]; for (const m of s.perms) if (m.carrier === u.id) { delete m.carrier; m.c = u.c; } s.perms.push({ id: `p${s.nextId++}`, inst: u.inst, owner: u.owner, c: u.c, kind: 'artifact' }); log(s, `${cardOf(s, u.inst).name} is a monument again.`, null); } }
   delete s.players[p].shieldWall;
   if (s.players[p].feigned) { delete s.players[p].feigned; if (s.players[p].life > 0) { s.players[p].deathsDoor = false; log(s, `${pname(p)} is no longer on Death's Door.`, p); } }
   if (s.players[p].skipTurn) { delete s.players[p].skipTurn; log(s, `Turn ${s.turn} — ${pname(p)} skips this turn.`, p); startTurn(s, other(p)); return; }
@@ -688,6 +699,7 @@ function damageAvatar(s: GameState, p: PlayerId, n: number) {
   const pl = s.players[p];
   if (pl.deathsDoor) {
     if (pl.ddTurn === s.turn) { log(s, `${pname(p)}'s Avatar is at death's door and immune to damage this turn.`, null); return; }
+    if (pl.egg && s.perms.some((m) => m.id === pl.egg)) { log(s, `${pname(p)}'s soul is hidden: the death blow does nothing.`, null); return; }
     log(s, `Death blow to ${pname(p)}'s Avatar.`, null); win(s, other(p)); return;
   }
   pl.life = Math.max(0, pl.life - n); pl.lostTurn = s.turn;
@@ -744,6 +756,7 @@ function breakWard(s: GameState, u: Unit, why: string) { u.ward = false; log(s, 
 function killUnit(s: GameState, u: Unit, force = false) {
   if (!s.units[u.id] || u.avatar) return;
   if (u.undying && !force) { log(s, `${unitCard(s, u).name} doesn't die until it's done.`, null); return; }
+  if (u.keeper && !force) { const k = s.units[u.keeper]; if (k && !isDisabled(s, k) && nearby(k.c).includes(u.c)) { log(s, `${unitCard(s, u).name} can't die while ${unitCard(s, k).name} is nearby.`, null); return; } }
   { const aegis = s.perms.find((m) => m.carrier === u.id && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Aegis')); // "If bearer is a minion and would die, instead fully heal it and banish [this]"
     if (aegis) { s.perms.splice(s.perms.indexOf(aegis), 1); u.damage = 0; log(s, `${cardOf(s, aegis.inst).name} is banished instead: ${unitCard(s, u).name} is fully healed.`, null); return; }
     const saver = Object.values(s.units).find((x) => x.id !== u.id && x.owner === u.owner && !isDisabled(s, x) && unitCard(s, x).effects.some((e) => e.on === 'static' && e.keyword === 'Saves nearby allies') && sameRegion(s, x, u) && nearby(x.c).includes(u.c)); // Lady Iseult
@@ -766,11 +779,22 @@ function killUnit(s: GameState, u: Unit, force = false) {
   if (!mute && effectsOn(d, 'genesis').length && s.sites[u.c]?.inst && !siteSilenced(s, u.c) && cardOf(s, s.sites[u.c]!.inst!).effects.some((e) => e.keyword === 'Genesis here are also Deathrites')) { log(s, `${cardOf(s, s.sites[u.c]!.inst!).name}: ${d.name}'s Genesis happens as a Deathrite.`, null); fire(s, u.inst, 'genesis', u.owner, { c: u.c, r: u.r }); }
   const waiting = (s.queue?.length ?? 0) > before ? s.queue![s.queue!.length - 1] : undefined;
   if (d.category === 'Token') log(s, `${d.name} is a token and is banished.`, null); // Codex "Token"
-  else if (u.banishOnDeath) log(s, `${d.name} is banished.`, null);
+  else if (u.banishOnDeath || u.banishTurn === s.turn) log(s, `${d.name} is banished.`, null);
+  else if (!mute && d.effects.some((e) => e.on === 'deathrite' && e.op === 'resummon')) { // Nosferatu
+    const home = cell(Math.floor(COLS / 2), u.owner === 0 ? ROWS - 1 : 0);
+    if (s.sites[home]?.inst) { const id = `u${s.nextId++}`; s.units[id] = { id, inst: u.inst, owner: u.owner, c: home, r: 'under', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: false, banishTurn: s.turn }; log(s, `${d.name} is resummoned beneath ${pname(u.owner)}'s starting square.`, null); }
+    else toCemetery(s, u.inst); }
   else if (!mute && d.effects.some((e) => e.on === 'deathrite' && e.op === 'bounce' && e.who === 'self')) { s.players[Number(u.inst[0]) as PlayerId].hand.push(u.inst); log(s, `${d.name} returns to its owner's hand.`, null); } // "Deathrite → Return to hand."
   else if (waiting) waiting.cemetery = u.inst;
   else toCemetery(s, u.inst);
+  if (u.linger && s.sites[u.c]?.inst) spawnToken(s, 'Skeleton', u.owner, u.c);
   react(s, 'dies', u);
+}
+function spawnToken(s: GameState, name: string, p: PlayerId, c: number, tapped = false): string | undefined {
+  const t = Object.values(s.cards).find((x) => x.name.toLowerCase() === name.toLowerCase()); if (!t) return undefined;
+  const inst = `${p}tok${s.nextId}`; s.inst[inst] = t.id; const id = `u${s.nextId++}`;
+  s.units[id] = { id, inst, owner: p, c, r: 'surface', tapped, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: t.keywords.includes('Lance'), ...(t.keywords.includes('Ward') ? { ward: true } : {}) };
+  log(s, `${pname(p)} gets a ${t.name}${t.category === 'Token' ? ' token' : ''}.`, p); return id;
 }
 function toCemetery(s: GameState, inst: string) {
   const own = s.players[Number(inst[0]) as PlayerId]; own.cemetery.push(inst);
@@ -837,6 +861,7 @@ function damageUnit(s: GameState, u: Unit, n0: number, lethal = false, from?: Dm
   const killer = from?.unit;
   if (n0 <= 0 || !s.units[u.id]) return;
   if (killer && s.units[killer.id]) killer.stealthLost = true; // Codex "Interact": dealing damage (even if prevented) ends Stealth
+  if (!u.avatar && poolHasKw(s, 'Leaves skeletons') && !isDisabled(s, u) && unitCard(s, u).effects.some((e) => e.keyword === 'Leaves skeletons') && s.sites[u.c]?.inst) spawnToken(s, 'Skeleton', u.owner, u.c); // Army of the Dead
   const strike = !!killer && (!from?.card || !!from?.strike);
   // Royal Bodyguard: "If a nearby Avatar or royalty would take damage, [it] may take that damage instead" (taken whenever it can)
   if (!from?.redirected && poolHasKw(s, 'Takes damage for allies') || !from?.redirected && poolHasKw(s, 'Takes damage for adjacent allies') || !from?.redirected && poolHasKw(s, 'Guards its Avatar')) {
@@ -967,6 +992,8 @@ export function cellsFor(s: GameState, d: CardDef, i: number, origins0: Loc[], p
     // chosen as it is cast (a Genesis): the steps the card itself could take from where it arrives
     return o ? (d.keywords.includes('Airborne') ? nearby(o.c) : orthAdjacent(o.c)).filter((c0) => c0 !== o.c && (!!s.sites[c0] || d.keywords.includes('Voidwalk'))) : []; }
   if (e.op === 'regenesis') return origins0[0] ? nearby(origins0[0].c).filter((c0) => { const st = s.sites[c0]; return !!st?.inst && (!e.sub?.length || e.sub.some((x) => cardOf(s, st.inst!).subtypes.some((y) => y.toLowerCase() === x.toLowerCase()))); }) : [];
+  if (e.op === 'voidSite') return origins0[0] ? orthAdjacent(origins0[0].c).filter((c0) => !!s.sites[c0]?.inst && !Object.values(s.units).some((u) => u.avatar && u.c === c0)) : [];
+  if (e.op === 'locusts') return origins0[0] ? nearby(origins0[0].c).filter((c0) => !!s.sites[c0]?.inst) : [];
   if (e.op === 'pathfind' && e.stay) return origins0[0] ? orthAdjacent(origins0[0].c).filter((c0) => (!s.sites[c0] || !s.sites[c0]!.inst) && !siteMark(s, c0, 'No sites here')) : [];
   if (e.op === 'pathfind') { const av = p !== undefined ? s.units[s.players[p].avatar] : undefined; return av ? orthAdjacent(av.c).filter((c0) => (!s.sites[c0] || !s.sites[c0]!.inst) && !siteMark(s, c0, 'No sites here')) : []; }
   if (e.op === 'starfall') return origins0[0] ? auraArea(origins0[0].c, origins0[0].one).filter((c0) => !!s.sites[c0]?.inst) : [];
@@ -1607,7 +1634,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
           react(s, 'enters', v);
         }
         break; }
-      case 'shiftRealm': { // every site one step north (up the board) or south, wrapping top to bottom; a site that can't be moved stays, and so does a site it blocks
+      case 'shiftRealm': { if (flatRealm(s)) { log(s, `${d.name}: the edges of the realm can't be shifted (Flat Realm Society).`, p); break; } // every site one step north (up the board) or south, wrapping top to bottom; a site that can't be moved stays, and so does a site it blocks
         const dy = c?.dir?.[1]; if (dy !== 1 && dy !== -1) break;
         const dest = (c0: number) => { const [x, y] = xy(c0); return cell(x, (y + dy + ROWS) % ROWS); };
         const stay = new Set<number>(); for (let c0 = 0; c0 < CELLS; c0++) if (s.sites[c0] && siteFixed(s, c0)) stay.add(c0);
@@ -1817,7 +1844,8 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
       case 'pathfind': { const pl = s.players[p]; const top = pl.atlas[0]; const at = c2?.cell; const av = s.units[pl.avatar]; if (!top || at === undefined || !av) { log(s, `${d.name}: no site is played.`, p); break; }
         pl.atlas.shift(); if (isTrap(cardOf(s, top))) { const face = `${p}trapface${s.nextId++}`; s.inst[face] = trapFace(s, cardOf(s, top)); s.sites[at] = { inst: face, owner: p, trap: top }; } else s.sites[at] = { inst: top, owner: p, ...(cardOf(s, top).keywords.includes('Ward') ? { ward: true } : {}) };
         log(s, `${pname(p)} plays ${s.sites[at]!.trap ? 'a site face down' : cardOf(s, top).name} to an adjacent square (${d.name}).`, p); sitePlayed(s, at, p); fire(s, s.sites[at]!.inst!, 'genesis', p, { c: at, r: 'surface' }, { site: at });
-        if (!e.stay) { av.c = at; av.r = 'surface'; react(s, 'enters', av); } break; }
+        if (!e.stay) { av.c = at; av.r = 'surface'; react(s, 'enters', av); }
+        if (e.settle && self && s.units[self]) { const me = s.units[self]; me.c = at; me.r = 'surface'; (me.spent ??= []).push(d.effects.indexOf(e)); react(s, 'enters', me); } break; }
       case 'siteToll': { const owner = loc ? s.sites[loc.c]?.owner : undefined; if (owner === undefined || owner === null || owner !== s.active) break; // only on that player's own turn
         if (e.amount === 'unspentMana') { const k = Math.max(0, s.players[owner].mana); if (k) { log(s, `${d.name}: ${pname(owner)} loses ${k} life for unspent mana.`, owner); loseLife(s, owner, k); } break; }
         log(s, `${d.name}: ${pname(owner)} loses ${n} life and gains ${e.atk ?? 0} mana this turn.`, owner); loseLife(s, owner, n); s.players[owner].mana += e.atk ?? 0; break; }
@@ -1825,6 +1853,40 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         for (let k = 0; k < n; k++) { const top = s.players[q].spellbook.shift(); if (!top) break; (s.offers ??= []).push({ inst: top, p: q, turn: s.turn, keep: true, from: m ? d.name : nm(who!), ...(m ? { perm: m.id } : { by: who!.id }) }); }
         log(s, `${m ? d.name : nm(who!)} draws ${n === 1 ? 'a spell' : `${n} spells`} only it can cast.`, q); break; }
       case 'ram': if (objPerm) dropPerm(objPerm, 'destroys'); break;
+      case 'floodAll': s.floodAll = true; log(s, `${d.name} floods the whole realm, voids included, for good.`, p); break;
+      case 'freezeHere': { if (!self || !loc) break; const st = s.sites[loc.c]; if (st?.inst) { st.frozenBy = self; log(s, `${d.name} freezes ${cardOf(s, st.inst).name}.`, p); } for (const v of victims) if (!v.avatar && v.id !== self) { v.caged = self; log(s, `${nm(v)} is frozen: disabled until ${d.name} leaves the realm.`, p); } break; }
+      case 'locusts': { if (c2?.cell === undefined || !s.sites[c2.cell]?.inst) break; if (Object.values(s.units).some((u) => u.owner === p && u.enteredTurn === s.turn && cardOf(s, u.inst).id === d.id)) { log(s, `${d.name}: new ${d.name} were summoned this turn already.`, p); break; }
+        const inst = `${p}tok${s.nextId}`; s.inst[inst] = d.id; const id = `u${s.nextId++}`; s.units[id] = { id, inst, owner: p, c: c2.cell, r: 'surface', tapped: true, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: false }; log(s, `${pname(p)} summons a tapped copy of ${d.name} nearby.`, p); react(s, 'enters', s.units[id]); break; }
+      case 'voidSite': { const at = c2?.cell; if (at === undefined || c2?.skip || !s.sites[at]?.inst) break; if (Object.values(s.units).some((u) => u.avatar && u.c === at)) { log(s, `${d.name}: there's an Avatar there.`, p); break; }
+        const st = s.sites[at]!; log(s, `${d.name} banishes ${cardOf(s, st.inst!).name}.`, p); s.sites[at] = null; for (const v of Object.values(s.units)) if (v.c === at && !has(s, v, 'Voidwalk') && !v.avatar) { log(s, `${nm(v)} is lost to the void.`, p); removeUnit(s, v, 'banish', 'the void'); } break; }
+      case 'resummon': break; // done as the minion dies (killUnit)
+      case 'harpoon': { const v = c2?.target ? s.units[c2.target] : undefined; if (!v || v.avatar || !loc || !orthAdjacent(loc.c).includes(v.c) || !isWater(s, v.c) || !s.sites[v.c]?.inst) { log(s, `${d.name}: no minion above or below an adjacent water site.`, p); break; }
+        log(s, `${d.name} harpoons ${nm(v)}.`, p); damageUnit(s, v, n, false, { card: d, ...(self && s.units[self] ? { unit: s.units[self] } : {}) }); if (s.units[v.id]) { v.c = loc.c; v.r = loc.r; log(s, `${nm(v)} is pulled in.`, p); react(s, 'enters', v); } break; }
+      case 'throwAlly': { const v = victims[0]; const me = self ? s.units[self] : undefined; const to = c?.cell; if (!v || !me || to === undefined || !nearby(me.c).includes(to) || !s.sites[to]?.inst || power(s, v) >= power(s, me)) { log(s, `${d.name}: no weaker ally is thrown.`, p); break; }
+        v.c = to; v.r = 'surface'; log(s, `${d.name} throws ${nm(v)} to a nearby location.`, p); react(s, 'enters', v); break; }
+      case 'companion': { const me = self ? s.units[self] : undefined; if (me && victims[0]) { me.companion = victims[0].id; log(s, `${nm(victims[0])} is ${d.name}'s companion.`, p); } break; }
+      case 'shuffleSelf': { const me = self ? s.units[self] : undefined; if (!me || !lastPicked.length) break; delete s.units[me.id]; for (const m of s.perms) if (m.carrier === me.id) { delete m.carrier; m.c = me.c; } const own = s.players[Number(me.inst[0]) as PlayerId]; own.spellbook.push(me.inst); shuffle(s, own.spellbook); log(s, `${d.name} is shuffled into its owner's spellbook.`, p); break; }
+      case 'linger': for (const k of lastNew) if (s.units[k]) s.units[k].linger = true; break;
+      case 'ward2': if (self) for (const k of lastNew) if (s.units[k]) s.units[k].keeper = self; break;
+      case 'tie': if (self) for (const k of lastNew) if (s.units[k]) s.units[k].tiedTo = self; break;
+      case 'horror': { if (!loc) break; const spots = nearby(loc.c).filter((c0) => c0 !== loc!.c); let k = 0;
+        for (const q of [p, other(p)] as PlayerId[]) for (const inst of s.players[q].cemetery.slice()) { const cd = cardOf(s, inst); if (cd.type !== 'Minion' || !cd.keywords.includes('Voidwalk') || !spots.length) continue;
+          s.players[q].cemetery.splice(s.players[q].cemetery.indexOf(inst), 1); const at = spots[k++ % spots.length]; const id = `u${s.nextId++}`; s.units[id] = { id, inst, owner: p, c: at, r: 'surface', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: cd.keywords.includes('Lance') }; log(s, `${d.name} summons ${cd.name} from the dead.`, p); }
+        break; }
+      case 'angler': { const me = self ? s.units[self] : undefined; if (!me || me.r !== 'under') break; for (const v of Object.values(s.units)) if (!v.avatar && v.owner !== p && v.r === 'surface' && orthAdjacent(me.c).includes(v.c) && s.sites[v.c]?.inst && !has(s, v, 'Immobile')) { v.c = me.c; log(s, `${d.name} lures ${nm(v)} one step closer.`, p); react(s, 'enters', v); } break; }
+      case 'xera': { const ks = c?.cards ?? []; const pl2 = s.players[p]; if (c?.skip || ks.length !== 3 || new Set(ks).size !== 3 || !ks.every((k) => pl2.cemetery.includes(k) && cardOf(s, k).type === 'Minion')) break;
+        for (const k of ks) pl2.cemetery.splice(pl2.cemetery.indexOf(k), 1); pl2.hand.push(ks[0]); log(s, `${d.name}: ${pname(p)} banishes ${cardOf(s, ks[1]).name} and ${cardOf(s, ks[2]).name} to return ${cardOf(s, ks[0]).name} to hand.`, p); break; }
+      case 'dragIn': { const v = victims[0]; const me = self ? s.units[self] : undefined; if (!v || !me) break; v.c = me.c; v.r = me.r; log(s, `${d.name} drags in ${nm(v)}.`, p); react(s, 'enters', v); if (s.units[v.id] && s.units[me.id] && !c?.skip) { log(s, `${d.name} strikes ${nm(v)}.`, p); damageUnit(s, v, power(s, me), has(s, me, 'Lethal'), { unit: me, strike: true }); } break; }
+      case 'reap': { const dead = subjectNow; if (!dead || dead.avatar) break; const cid = cardOf(s, dead.inst).id; const q = Number(dead.inst[0]) as PlayerId; const own = s.players[q]; let nb = 0;
+        for (const z of ['cemetery', 'hand', 'spellbook'] as const) { const keep = own[z].filter((i) => cardOf(s, i).id !== cid); nb += own[z].length - keep.length; own[z] = keep; }
+        for (const v of Object.values(s.units)) if (!v.avatar && v.id !== dead.id && cardOf(s, v.inst).id === cid) { removeUnit(s, v, 'banish', d.name); nb++; }
+        shuffle(s, own.spellbook); log(s, `${d.name} banishes ${cardOf(s, dead.inst).name} and ${nb} cop${nb === 1 ? 'y' : 'ies'}; ${pname(q)} shuffles.`, p); break; }
+      case 'nameSpell': { const k = c?.cards?.[0]; const cd = k ? (s.cards[k.replace(/^card:/, '')] ?? (s.inst[k] ? cardOf(s, k) : undefined)) : undefined; if (!cd) { log(s, `${d.name}: no spell is named.`, p); break; } s.players[p].named = cd.name; log(s, `${pname(p)} names ${cd.name}: it can't be cast until their next turn (${d.name}).`, p); break; }
+      case 'cage': { const m = src && 'perm' in src ? src.perm : undefined; if (!m) break; for (const v of victims) if (!v.avatar && power(s, v) <= n) { v.caged = m; v.tapped = true; log(s, `${nm(v)} is locked in ${d.name}, tapped and disabled.`, p); } break; }
+      case 'goblet': { const m = src && 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; if (!m) break;
+        if (m.full === undefined) { const v = c2?.target ? s.units[c2.target] : undefined; if (!v || v.avatar || v.owner !== p || v.c !== (loc?.c ?? m.c)) break; m.full = power(s, v); log(s, `${pname(p)} fills ${d.name} with ${nm(v)} (power ${m.full}).`, p); sacrifice(s, { unit: v.id }); }
+        else { const k = m.full; delete m.full; if (c2?.alt === 1) { log(s, `${pname(p)} empties ${d.name} and heals ${k}.`, p); gainLife(s, p, k); } else { s.players[p].mana += k; log(s, `${pname(p)} empties ${d.name} and gains ${k} mana.`, p); } }
+        break; }
       case 'sentinel': { const m = src && 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; if (!m) break; const f = m.facing ?? 0; const fwd = m.owner === 0 ? -1 : 1;
         const [dx, dy] = [[0, fwd], [-fwd, 0], [0, -fwd], [fwd, 0]][f]; const [x, y] = xy(m.c); const at = cell(x + dx, y + dy);
         if (at >= 0) for (const v of Object.values(s.units).filter((u) => u.c === at && u.r === 'surface')) { log(s, `${d.name} deals ${n} damage to ${nm(v)}.`, p); damageUnit(s, v, n, false, { card: d }); }
@@ -1949,8 +2011,8 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
       }
       case 'choose': break;
       case 'control': for (const v of victims) {
-        if (v.avatar || v.owner === p) continue;
-        v.ctrl = { was: v.owner, ...(e.until === 'turn' ? { turn: s.turn } : {}), ...(e.byBearer && bearer ? { by: bearer } : {}) }; v.owner = p;
+        if (v.avatar || v.owner === p || (e.tappedOnly && !v.tapped)) continue;
+        v.ctrl = { was: v.owner, ...(e.until === 'turn' ? { turn: s.turn } : {}), ...(e.byBearer && bearer ? { by: bearer } : e.bySelf && self ? { by: self } : {}) }; v.owner = p;
         log(s, `${pname(p)} gains control of ${nm(v)}${e.until === 'turn' ? ' this turn' : ''} (${d.name}).`, p);
       } break;
       case 'pick': { const was = new Set(Object.keys(s.units)); resolvePick(s, d, e, p, loc, c2, src); lastNew = Object.keys(s.units).filter((k) => !was.has(k)); break; }
@@ -2057,6 +2119,7 @@ function sacrifice(s: GameState, src: Source) {
 export interface PickOption { key: string; inst?: string; cardId: string; zone: Zone; owner: PlayerId }
 function matchesFilter(s: GameState, f: CardFilter | undefined, d: CardDef, self: CardDef, p: PlayerId, inst?: string): boolean {
   if (!f) return true;
+  if (f.anyOf && !f.anyOf.some((g) => matchesFilter(s, g, d, self, p, inst))) return false;
   if (f.same && d.name !== self.name) return false;
   if (f.name && d.name.toLowerCase() !== f.name.toLowerCase()) return false;
   if (f.type && !f.type.includes(d.type)) return false;
@@ -2080,6 +2143,7 @@ export function pickOptions(s: GameState, p: PlayerId, d: CardDef, e: Effect): P
     else if (z === 'oppSpellbook') (pk.top ? opp.spellbook.slice(0, pk.top) : opp.spellbook).forEach((i) => add(i, z, other(p)));
     else if (z === 'hand') me.hand.forEach((i) => add(i, z, p));
     else if (z === 'oppHand') opp.hand.forEach((i) => add(i, z, other(p)));
+    else if (z === 'oppCollection') (opp.collection ?? []).forEach((i) => add(i, z, other(p)));
     else if (z === 'cemetery') me.cemetery.forEach((i) => add(i, z, p));
     else if (z === 'anyCemetery') { me.cemetery.forEach((i) => add(i, 'cemetery', p)); opp.cemetery.forEach((i) => add(i, 'cemetery', other(p))); }
     else if (z === 'collection') {
@@ -2127,6 +2191,7 @@ function resolvePick(s: GameState, d: CardDef, e: Effect, p: PlayerId, loc: Loc 
     switch (pk.to) {
       case 'hand': s.players[p].hand.push(inst); log(s, `${pname(p)} puts ${pk.reveal || o.zone === 'cemetery' ? cd.name : 'a card'} into their hand (${d.name}).`, p); break;
       case 'summon': case 'cast': {
+        if (summonAt && cd.type === 'Artifact') { s.perms.push({ id: `p${s.nextId++}`, inst, owner: p, c: summonAt.c, kind: 'artifact' }); log(s, `${pname(p)} conjures ${cd.name} (${d.name}).`, p); break; }
         if (!summonAt || cd.type !== 'Minion') { s.players[Number(inst[0]) as PlayerId].cemetery.push(inst); break; }
         const id = `u${s.nextId++}`;
         s.units[id] = { id, inst, owner: p, c: summonAt.c, r: s.sites[summonAt.c] ? (pk.under && isWater(s, summonAt.c) ? 'under' : 'surface') : summonAt.r, tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: cd.keywords.includes('Lance'), ...(cd.keywords.includes('Ward') ? { ward: true } : {}) };
@@ -2224,10 +2289,12 @@ function stepOk(s: GameState, u: Unit, from: Loc, to: Loc): boolean {
     return canOperate(s, u, rf === 'surface' ? rt : rf);
   }
   const [x1, y1] = xy(from.c), [x2, y2] = xy(to.c);
-  const allEdges = has(s, u, 'Wraps all edges');
+  const flat = flatRealm(s); const allEdges = !flat && has(s, u, 'Wraps all edges');
   const dx = allEdges && Math.abs(x1 - x2) === COLS - 1 ? 1 : Math.abs(x1 - x2);
   // Codex "As If Connected": a unit that moves as if the top and bottom edges were connected steps from one to the other
-  const dy = (allEdges || has(s, u, 'Wraps top and bottom')) && Math.abs(y1 - y2) === ROWS - 1 ? 1 : Math.abs(y1 - y2);
+  const dy = (allEdges || (!flat && has(s, u, 'Wraps top and bottom'))) && Math.abs(y1 - y2) === ROWS - 1 ? 1 : Math.abs(y1 - y2);
+  // Felbog Frog Men: "Can leap entirely over adjacent sites in one step"
+  if (((Math.abs(x1 - x2) === 2 && y1 === y2) || (Math.abs(y1 - y2) === 2 && x1 === x2)) && from.r === 'surface' && to.r === 'surface' && !!s.sites[cell((x1 + x2) / 2, (y1 + y2) / 2)]?.inst && has(s, u, 'Leaps')) return !!s.sites[to.c] ? !entryBlocked(s, u, to.c) : has(s, u, 'Voidwalk');
   if (dx > 1 || dy > 1) return false;
   if (has(s, u, 'Moves only sideways') && dy !== 0) return false; // Sedge Crabs
   // Codex "Forward": away from your starting edge, relative to the controller (Dalcean Phalanx)
@@ -2269,6 +2336,7 @@ export function releasers(s: GameState, p: PlayerId, u: Unit): Unit[] {
 let phyxis: number[] = [];
 export function siteSilenced(s: GameState, c: number): boolean {
   if (siteMark(s, c, 'Silenced') || siteMark(s, c, 'Drowned')) return true; // Acid Rain; Atlantean Fate: "lose all other abilities"
+  if (s.sites[c]?.frozenBy) return true; // Hibernal Legion
   if (poolHasKw(s, 'Disables its site') && s.perms.some((m) => m.kind === 'artifact' && (m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c) === c && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Disables its site'))) return true; // Blightstone
   if (s.ongoing?.some((o) => o.fx.some((e) => e.keyword === 'Silenced' && e.who === 'affectedSites') && nearby(o.loc.c).includes(c))) return true; // Leadworks: "Until your next turn, sites are silenced while nearby"
   // Fields of Phyxis: "The site directly in front is silenced" (in front as its controller sees it; Codex "Forward")
@@ -2293,8 +2361,17 @@ function trapFace(s: GameState, trap: CardDef): string {
 }
 /** What a step costs against the unit's steps: 0 when it "moves freely" (rulebook p34 "Moves Freely": the step's
  *  start and end satisfy the condition), e.g. an Airborne minion leaving a site that lets it move freely away. */
+const flatRealm = (s: GameState): boolean => poolHasKw(s, 'Flat realm') && Object.values(s.units).some((u) => cardOf(s, u.inst).effects.some((e) => e.keyword === 'Flat realm') && !isDisabled(s, u));
+const arcadeRows = (s: GameState): number[] => (poolHasKw(s, 'Arcade') ? s.perms.filter((m) => !m.carrier && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Arcade')).map((m) => xy(m.c)[1]) : []);
+const inArcade = (s: GameState, u: Unit, c = u.c): boolean => !u.avatar && poolHasKw(s, 'Arcade') && cardOf(s, u.inst).subtypes.includes('Undead') && arcadeRows(s).includes(xy(c)[1]);
 export function stepCost(s: GameState, u: Unit, from: Loc, to: Loc): number {
-  if (from.c === to.c || from.r !== 'surface' || u.avatar) return 1;
+  if (from.c === to.c) return 1;
+  if (!u.avatar) { const mk = (k: string) => poolHasKw(s, k) && unitCard(s, u).effects.some((e) => e.keyword === k) && !isDisabled(s, u); const land = (c: number) => !!s.sites[c]?.inst && !isWater(s, c);
+    if (mk('Moves freely sideways') && xy(from.c)[1] === xy(to.c)[1]) return 0;
+    if (mk('Moves freely on water') && isWater(s, from.c) && isWater(s, to.c)) return 0;
+    if (mk('Moves freely on empty land') && land(from.c) && land(to.c) && !Object.values(s.units).some((x) => x.id !== u.id && (x.c === from.c || x.c === to.c))) return 0;
+    if (inArcade(s, u, from.c) && inArcade(s, u, to.c)) return 0; }
+  if (from.r !== 'surface' || u.avatar) return 1;
   const st = s.sites[from.c]; if (!st?.inst) return 1;
   return cardOf(s, st.inst).effects.some((e) => e.on === 'static' && e.keyword === 'Moves freely away' && (!e.kw || has(s, u, e.kw))) ? 0 : 1;
 }
@@ -2323,9 +2400,10 @@ export function reach(s: GameState, u: Unit): Map<string, Loc[]> {
   const queue: { at: Loc; path: Loc[]; cost: number }[] = [{ at: start, path: [], cost: 0 }];
   while (queue.length) {
     const { at: from, path, cost } = queue.shift()!;
-    const [fx0, fy0] = xy(from.c); const all4 = has(s, u, 'Wraps all edges');
-    const wrap = all4 || has(s, u, 'Wraps top and bottom') ? [cell(fx0, (fy0 + 1) % ROWS), cell(fx0, (fy0 + ROWS - 1) % ROWS), ...(all4 ? [cell((fx0 + 1) % COLS, fy0), cell((fx0 + COLS - 1) % COLS, fy0)] : [])] : [];
-    const cands: Loc[] = [{ c: from.c, r: from.r === 'surface' ? 'under' : 'surface' }, ...[...new Set([...nearby(from.c), ...wrap])].filter((c) => c !== from.c).flatMap((c) => [{ c, r: 'surface' as const }, { c, r: 'under' as const }])];
+    const [fx0, fy0] = xy(from.c); const flat = flatRealm(s); const all4 = !flat && has(s, u, 'Wraps all edges');
+    const leaps = has(s, u, 'Leaps') ? [cell(fx0 + 2, fy0), cell(fx0 - 2, fy0), cell(fx0, fy0 + 2), cell(fx0, fy0 - 2)].filter((c) => c >= 0) : [];
+    const wrap = all4 || (!flat && has(s, u, 'Wraps top and bottom')) ? [cell(fx0, (fy0 + 1) % ROWS), cell(fx0, (fy0 + ROWS - 1) % ROWS), ...(all4 ? [cell((fx0 + 1) % COLS, fy0), cell((fx0 + COLS - 1) % COLS, fy0)] : [])] : [];
+    const cands: Loc[] = [{ c: from.c, r: from.r === 'surface' ? 'under' : 'surface' }, ...[...new Set([...nearby(from.c), ...wrap, ...leaps])].filter((c) => c !== from.c).flatMap((c) => [{ c, r: 'surface' as const }, { c, r: 'under' as const }])];
     for (const to of cands) {
       if (!stepOk(s, u, from, to)) continue;
       const c2 = cost + stepCost(s, u, from, to); const k = locKey(to);
@@ -2723,6 +2801,7 @@ function check0(s: GameState, a: Action): Check {
     }
     case 'cast': {
       const fromCem = !pl.hand.includes(a.inst) && pl.cemetery.includes(a.inst);
+      { const nm0 = cardOf(s, a.inst).name; if (s.players.some((q) => q.named === nm0)) return no(`${nm0} was named: it can't be cast until the naming player's next turn (Hyter Sprites).`); }
       if (curOffer?.perm) { const m = s.perms.find((x) => x.id === curOffer!.perm); const cd = cardOf(s, a.inst); const kinds = m ? cardOf(s, m.inst).effects.filter((e) => e.keyword?.startsWith('Spellcaster')).map((e) => e.keyword!) : [];
         if (!m) return no('The artifact that drew that spell is gone.');
         if (kinds.length && !kinds.some((k) => kindAllows(k, cd))) return no(`${cardOf(s, m.inst).name} can't cast ${cd.name}: it is a ${kinds.join(' / ').replace(/Spellcaster \((.+)\)/g, '$1 Spellcaster').replace(/\+/g, ' and ')}.`, 'Spellcaster');
@@ -2769,6 +2848,7 @@ function check0(s: GameState, a: Action): Check {
       const src = lentTo ? { ...src0!, owner: p, loc: { c: lentTo.c, r: lentTo.r }, unit: lentTo, tapped: lentTo.tapped } : src0;
       if (!src || src.owner !== p) return no('That is not yours.');
       const d = cardOf(s, src.inst); const e = d.effects[a.fx];
+      if (src.unit?.spent && d.effects.some((x, k) => x.line === e?.line && src.unit!.spent!.includes(k))) return no(`${d.name} has lost that ability.`);
       if (e?.lent && !lentTo) return no(`${d.name} gives that ability to other units: choose the unit that uses it.`);
       if (!e || (e.on !== 'tap' && e.on !== 'activated' && e.on !== 'trap') || e.afterSite) return no(`${d.name} has no ability to use there.`);
       if (!lentTo && src.unit && silenced(s, src.unit)) return no(`${d.name} is silenced: it has lost its abilities.`, 'Silenced');
@@ -2987,7 +3067,10 @@ export function apply(state: GameState, a: Action): GameState {
       } else {
         log(s, `${pname(p)} casts ${d.name}.${hand}`);
         castBy = offer?.perm ? undefined : caster?.id; const om = offer?.perm ? s.perms.find((x) => x.id === offer.perm) : undefined;
-        try { resolve(s, d, idx, p, om ? { c: om.c, r: 'surface' } : caster ? { c: caster.c, r: caster.r } : null, ch); } finally { castBy = undefined; } // the spell happens where its caster is (rulebook p17)
+        try { resolve(s, d, idx, p, om ? { c: om.c, r: 'surface' } : caster ? { c: caster.c, r: caster.r } : null, ch); } finally { castBy = undefined; }
+        if (d.type === 'Magic' && caster && poolHasKw(s, 'Blesses') && s.perms.some((m) => m.carrier === caster.id && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Blesses'))) { // Book of Blessings
+          const picked = [...new Set([a.target, ...(ch ?? []).map((x) => x?.target)].filter((x): x is string => !!x))]; const v = picked.length === 1 ? s.units[picked[0]] : undefined;
+          if (v && !v.avatar && v.owner === p && !isEvil(s, v) && !v.ward) { v.ward = true; log(s, `${unitCard(s, v).name} gains Ward (Book of Blessings).`, p); } } // the spell happens where its caster is (rulebook p17)
         if ((fromCem && castRules(d).some((e) => e.banishAfter)) || offer?.banish) log(s, `${d.name} is banished.`); else s.players[Number(a.inst[0]) as PlayerId].cemetery.push(a.inst);
       }
       curOffer = undefined;
@@ -3046,6 +3129,7 @@ export function apply(state: GameState, a: Action): GameState {
         // Slag Slug: "Whenever the Slug leaves a site, it deals 2 damage to units there."
         { const burn = unitCard(s, u).effects.find((e) => e.keyword === 'Burns where it leaves'); if (burn && s.sites[from.c] && to.c !== from.c) markFire(s, from.c, unitCard(s, u).name); if (burn && s.sites[from.c] && to.c !== from.c) for (const v of Object.values(s.units).filter((x) => x.id !== u.id && x.c === from.c)) { log(s, `${unitCard(s, u).name} burns ${unitCard(s, v).name} for ${burn.n ?? 2} as it leaves.`); damageUnit(s, v, burn.n ?? 2, false, { unit: u }); } }
         u.c = to.c; u.r = to.r; took++; passed.push({ ...to });
+        if (to.c !== from.c && s.sites[from.c]?.inst && poolHasKw(s, 'Leaves skeletons') && unitCard(s, u).effects.some((e) => e.keyword === 'Leaves skeletons')) spawnToken(s, 'Skeleton', u.owner, from.c);
         crossWalls(s, u, from, to); if (!s.units[u.id]) break;
         enteredFromVoid = !s.sites[from.c]; try { if (to.c !== from.c) react(s, 'enters', u); } finally { enteredFromVoid = false; }
       }
@@ -3116,6 +3200,7 @@ export function apply(state: GameState, a: Action): GameState {
     }
     case 'endTurn': {
       fireAll(s, p, 'endTurn');
+      if (pl.egg) { const m = s.perms.find((x) => x.id === pl.egg); if (m) { m.turns = (m.turns ?? 0) + 1; if (m.turns >= 3 && s.phase !== 'over') { log(s, `Three of ${pname(p)}'s turns have passed since the soul was hidden.`, null); win(s, other(p)); return s; } } }
       for (const u of Object.values(s.units)) if (u.doomed === s.turn && s.units[u.id]) { log(s, `${unitCard(s, u).name} dies at the end of the turn.`, null); killUnit(s, u, true); }
       for (const u of Object.values(s.units)) if (u.ice && u.owner === p) { u.ice -= 1; if (!u.ice) { delete u.ice; log(s, `${unitCard(s, u).name}'s ice melts.`, null); } }
       for (const u of Object.values(s.units)) if (u.ctrl?.turn !== undefined) { log(s, `${unitCard(s, u).name} returns to ${pname(u.ctrl.was)}'s control.`, null); u.owner = u.ctrl.was; delete u.ctrl; }
@@ -3148,11 +3233,17 @@ export function apply(state: GameState, a: Action): GameState {
   }
   if (poolHasKw(s, 'Kills what is below nearby sites')) for (let c0 = 0; c0 < CELLS; c0++) { const st = s.sites[c0]; if (!st?.inst || st.trap || siteSilenced(s, c0) || !cardOf(s, st.inst).effects.some((e) => e.keyword === 'Kills what is below nearby sites')) continue;
     for (const u of Object.values(s.units)) if (!u.avatar && u.r === 'under' && nearby(c0).includes(u.c) && s.units[u.id]) { log(s, `${unitCard(s, u).name} is below a site near ${cardOf(s, st.inst).name} and dies.`, null); killUnit(s, u); } }
+  if (poolHasKw(s, 'Soul egg') && s.phase !== 'over') { for (const m of s.perms) { if (m.soul !== undefined || !cardOf(s, m.inst).effects.some((e) => e.keyword === 'Soul egg')) continue; const b = m.carrier ? s.units[m.carrier] : undefined;
+      if (b?.avatar) { m.soul = b.owner; m.turns = 0; s.players[b.owner].egg = m.id; log(s, `${pname(b.owner)}'s Avatar hides its soul in ${cardOf(s, m.inst).name}: no death blows, and three turns left.`, null); } else m.soul = -1 as unknown as PlayerId; }
+    for (const q of [0, 1] as PlayerId[]) { const eg = s.players[q].egg; if (eg && !s.perms.some((m) => m.id === eg) && (s.phase as string) !== 'over') { log(s, `The egg holding ${pname(q)}'s soul has left the realm.`, null); delete s.players[q].egg; win(s, other(q)); } } }
   if (poolHasKw(s, 'Throne')) for (const m of s.perms) { const t = cardOf(s, m.inst).effects.find((e) => e.keyword === 'Throne'); if (!t || (m.level ?? 0) < (t.n ?? 8) || s.phase === 'over') continue; const here = Object.values(s.units).filter((u) => u.c === m.c); if (here.length === 1 && here[0].avatar) { log(s, `${cardOf(s, m.inst).name}: ${pname(here[0].owner)}'s Avatar sits alone on the throne at level ${m.level} and wins the game.`, null); win(s, here[0].owner); } }
   if (poolHasKw(s, 'Deed')) for (let c0 = 0; c0 < CELLS; c0++) { const st = s.sites[c0]; if (!st?.inst || st.owner === null) continue; // Land Deed: its bearer's controller controls the site the bearer stands on
     const holder = s.perms.find((m) => m.carrier && s.units[m.carrier]?.c === c0 && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Deed')); const hp = holder ? s.units[holder.carrier!].owner : undefined;
     if (hp !== undefined && st.owner !== hp) { st.deed = st.deed ?? st.owner; st.owner = hp; log(s, `${cardOf(s, holder!.inst).name}: ${pname(hp)} controls ${cardOf(s, st.inst).name}.`, null); }
     else if (hp === undefined && st.deed !== undefined) { st.owner = st.deed; delete st.deed; log(s, `${cardOf(s, st.inst).name} returns to ${pname(st.owner)}'s control.`, null); } }
+  for (const u of Object.values(s.units)) if (u.tiedTo && !s.units[u.tiedTo]) { delete u.tiedTo; log(s, `${unitCard(s, u).name} is banished: what it was tied to has left the realm.`, null); removeUnit(s, u, 'banish', 'its summoner'); }
+  for (let c0 = 0; c0 < CELLS; c0++) { const st = s.sites[c0]; if (st?.frozenBy && !s.units[st.frozenBy]) delete st.frozenBy; }
+  for (const u of Object.values(s.units)) if (u.caged && !s.perms.some((m) => m.id === u.caged) && !s.units[u.caged]) { delete u.caged; log(s, `${unitCard(s, u).name} is free of the cage.`, null); }
   for (const u of Object.values(s.units)) if (u.ctrl?.stealth && !hasStealth(s, u)) { const was = u.ctrl.was; delete u.ctrl; if (u.owner !== was) { u.owner = was; log(s, `${unitCard(s, u).name} has lost its Stealth and returns to ${pname(was)}'s control.`, null); } }
   for (const u of Object.values(s.units)) if (u.home !== undefined && u.c !== u.home && s.units[u.id]) { log(s, `${unitCard(s, u).name} left its summoning site.`, u.owner); killUnit(s, u); }
   for (const u of Object.values(s.units)) if (!u.avatar && unitCard(s, u).effects.some((e) => e.keyword === 'Follows its Avatar') && !silenced(s, u)) { const av = s.units[s.players[u.owner].avatar]; if (av && (u.c !== av.c || u.r !== av.r)) { u.c = av.c; u.r = av.r; log(s, `${unitCard(s, u).name} follows its Avatar.`, u.owner); } }
@@ -3236,6 +3327,12 @@ function choiceSets(s: GameState, p: PlayerId, d: CardDef, idx: number[], origin
     if ((e.op === 'brawl' || e.op === 'duel') && base[i]?.target && s.units[base[i]!.target!]) { const v = s.units[base[i]!.target!]; const mate = Object.values(s.units).find((u) => u.id !== v.id && u.id !== self && (e.op === 'duel' ? u.owner === p && [v.c, ...orthAdjacent(v.c)].includes(u.c) : u.c === v.c && u.r === v.r && (e.only !== 'enemyMinion' || (u.owner !== p && !u.avatar)))); if (!mate) return []; base[i] = { ...base[i], chain: [mate.id] }; }
     if (e.op === 'draw' && !e.deck) base[i] = { ...(base[i] ?? {}), deck: 'spellbook' };
     if (e.op === 'pull' && e.dest !== 'body') { const cl = cellsFor(s, d, i, origins, p).find((x) => Object.values(s.units).some((u) => u.owner !== p && u.r === 'surface' && orthAdjacent(x).includes(u.c))); if (cl === undefined) return []; base[i] = { cell: cl, target: Object.values(s.units).find((u) => u.owner !== p && u.r === 'surface' && orthAdjacent(cl).includes(u.c))!.id }; continue; }
+    if (e.op === 'harpoon') { const v = Object.values(s.units).find((u) => !u.avatar && u.owner !== p && origins.some((o) => orthAdjacent(o.c).includes(u.c)) && isWater(s, u.c) && !!s.sites[u.c]?.inst); if (!v) return []; base[i] = { target: v.id }; continue; }
+    if (e.op === 'throwAlly') { const cl = origins[0] ? nearby(origins[0].c).filter((c0) => c0 !== origins[0].c && !!s.sites[c0]?.inst) : []; if (!cl.length) return []; base[i] = { ...(base[i] ?? {}), cell: cl[0] }; continue; }
+    if (e.op === 'xera') { const dead = s.players[p].cemetery.filter((k) => cardOf(s, k).type === 'Minion').sort((a, b) => cardOf(s, b).cost - cardOf(s, a).cost); base[i] = dead.length >= 3 ? { cards: dead.slice(0, 3) } : { skip: true }; continue; }
+    if (e.op === 'voidSite') { const cl = origins[0] ? orthAdjacent(origins[0].c).filter((c0) => !!s.sites[c0]?.inst && s.sites[c0]!.owner !== p && !Object.values(s.units).some((u) => u.c === c0 && (u.avatar || u.owner === p))) : []; base[i] = cl.length ? { cell: cl[0] } : { skip: true }; continue; }
+    if (e.op === 'goblet') { const m = s.perms.find((x) => cardOf(s, x.inst).id === d.id && origins.some((o) => o.c === (x.carrier && s.units[x.carrier] ? s.units[x.carrier].c : x.c))); if (!m) return []; if (m.full !== undefined) { base[i] = { alt: 0 }; continue; }
+      const here = Object.values(s.units).filter((u) => !u.avatar && u.owner === p && origins.some((o) => o.c === u.c)).sort((a, b) => power(s, a) - power(s, b)); if (!here.length) return []; base[i] = { target: here[0].id }; continue; }
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }
     if (e.op === 'grid') { const g = GRIDS[e.gridOf ?? d.name]; if (g?.arms) base[i] = { dirs: [[0, p === 0 ? -1 : 1], [1, 0]] }; else if (g && g.turn !== 'fixed') base[i] = { dir: [0, p === 0 ? -1 : 1] }; }
