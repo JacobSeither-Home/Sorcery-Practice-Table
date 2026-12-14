@@ -57,7 +57,7 @@ export function track(tr: Tracker, op: TrackOp): Tracker {
   if (op.t === 'mode') now = { ...now, mode: op.mode };
   else if (op.t === 'facing') now = { ...now, facing: op.facing };
   else if (op.t === 'newGame') now = { ...now, seats: [seat(now.seats[0].name, now.seats[0].maxLife), seat(now.seats[1].name, now.seats[1].maxLife)] };
-  else { const z = change(now.seats[op.seat], op); if (z === now.seats[op.seat]) return tr; const seats = now.seats.slice() as [Seat, Seat]; seats[op.seat] = z; now = { ...now, seats }; }
+  else { const z = change(now.seats[op.seat], op); if (z === now.seats[op.seat] || JSON.stringify(z) === JSON.stringify(now.seats[op.seat])) return tr; const seats = now.seats.slice() as [Seat, Seat]; seats[op.seat] = z; now = { ...now, seats }; }
   if (op.t === 'name' || op.t === 'mode' || op.t === 'facing') return { now, past: tr.past };
   return { now, past: [...tr.past, tr.now].slice(-PAST_MAX) };
 }
