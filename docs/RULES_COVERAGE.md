@@ -57,7 +57,8 @@ wording was checked against all 1,100 cards from GET https://api.sorcerytcg.com/
 
 Card text for this batch came from `public.card_catalog` (the copy Card Sync wrote on 2026-11-15); the card API could not be
 reached from the workspace, so `tests/coverage.mjs` was not re-run on the whole pool and the totals further down are still the
-2026-11-14 ones. Of the 68 precon cards the catalog listed as not fully automated, 17 now read in full and 51 are still open.
+2026-11-14 ones. Of the 68 precon cards the catalog listed as not fully automated, 16 were read in full by this batch, Hotwheel had already been done after
+the catalog was written, and 51 are still open.
 
 - **Abilities used from the cemetery** (new kind of source, `{ grave }`): "(1), Sacrifice a Skeleton token → Summon this from your
   cemetery there" (Bone Jumble, Fowl Bones: the token is sacrificed, the card rises where it stood and its Genesis runs) and
