@@ -2022,3 +2022,69 @@ describe('Abilities given to other units, and casting from outside the hand (202
   });
 });
 
+describe('Minions with marks the engine acts on (2026-12-14)', () => {
+  const read = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const board = () => { const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1), 'Mill Pond'); return s; };
+  const hit = (s: GameState, a: string, t: { unit?: string; site?: boolean }, to?: number) => { let g = apply(s, { t: 'move', unit: a, path: to === undefined || to === s.units[a].c ? [] : [{ c: to, r: 'surface' }], attack: t }); while (g.pending) g = apply(g, { t: 'respond', units: [] }); return g; };
+
+  it('guards: the Goat takes damage for allies anywhere, Sir Gawain for adjacent allies (and draws if it kills him), Sawbones heals survivors, the Earl ignores the Ordinary', async () => {
+    const goat = await read('Minion', 'Test Goat', 'Takes damage for other allies.', { attack: 1, defense: 9 });
+    const gaw = await read('Minion', 'Sir Test', 'Sir Test takes damage for other adjacent allies. If he dies from damage taken this way, draw a card.', { attack: 2, defense: 2 });
+    const saw = await read('Minion', 'Test Sawbones', 'If a nearby allied minion survives damage, fully heal it.', { attack: 1, defense: 1 });
+    const earl = await read('Minion', 'Test Earl', "Non-Ordinary Spellcaster\n\nCan't be targeted or damaged by the Ordinary.", { attack: 2, defense: 2, rarity: 'Elite' });
+    let s = board(); const g1 = unit(s, 1, cell(4, 0), goat); const d = unit(s, 1, cell(2, 1), id('Wind Sprite')); s.units[d].r = 'surface'; const a = unit(s, 0, cell(2, 2), id('Storm Roc'));
+    let g = hit(s, a, { unit: d }, cell(2, 1)); expect(g.units[d]).toBeDefined(); expect(g.units[g1].damage).toBe(4);
+    s = board(); const gw = unit(s, 1, cell(2, 1), gaw); const d2 = unit(s, 1, cell(2, 1), id('Kiln Brute')); const a2 = unit(s, 0, cell(2, 2), id('Kiln Brute')); const n = s.players[1].hand.length;
+    g = hit(s, a2, { unit: d2 }, cell(2, 1)); expect(g.units[gw]).toBeUndefined(); expect(g.units[d2].damage).toBe(0); expect(g.players[1].hand.length).toBe(n + 1);
+    s = board(); unit(s, 1, cell(2, 1), saw); const d3 = unit(s, 1, cell(2, 1), id('Hill Giant')); const a3 = unit(s, 0, cell(2, 2), id('Kiln Brute'));
+    g = hit(s, a3, { unit: d3 }, cell(2, 1)); expect(g.units[d3].damage).toBe(0);
+    s = board(); const e = unit(s, 1, cell(2, 2), earl); s.players[0].mana = 5;
+    expect(targetsFor(s, 0, cards[id('Firebolt')], 0, [{ c: cell(2, 3), r: 'surface' }])).not.toContain(e);
+    const a4 = unit(s, 0, cell(2, 2), id('Kiln Brute')); g = hit(s, a4, { unit: e }); expect(g.units[e].damage).toBe(0);   // an Ordinary minion's strike
+  });
+  it('strikes: the Mammoth tramples, the Lord of Destruction razes, Men of Leng make an Avatar discard, Mordric Druids answer, Boudicca leads, Blunderbore feasts, the Albatross curses', async () => {
+    const { power } = await import('../src/engine/rules');
+    const mam = await read('Minion', 'Test Mammoth', "While attacking, the Mammoth's excess damage is dealt to its site.", { attack: 6, defense: 6 });
+    const lod = await read('Minion', 'Test Destroyer', 'Destroys sites it strikes and other minions there.', { attack: 3, defense: 3 });
+    const leng = await read('Minion', 'Men of Test', 'Whenever Men of Test strike an Avatar, that Avatar discards a random card.', { attack: 2, defense: 2 });
+    const druid = await read('Minion', 'Test Druids', "Whenever you lose life due to an undefended attack nearby, the attacker's controller also loses that much life.", { attack: 1, defense: 1 });
+    const boud = await read('Minion', 'Test Boudicca', 'Other allies have +3 power while successfully attacking sites.', { attack: 2, defense: 2 });
+    const blun = await read('Minion', 'Test Blunderbore', 'Allied Giants banish the minions they kill to permanently gain +1 power.', { attack: 2, defense: 2 });
+    const alb = await read('Minion', 'Test Albatross', "Airborne\n\nWhen a unit kills Test Albatross, kill that unit's other allied minions it's nearby.", { attack: 1, defense: 1 });
+    let s = board(); const m = unit(s, 0, cell(2, 2), mam); const d = unit(s, 1, cell(2, 1), id('Ember Runner')); s.units[d].tapped = true; const life = s.players[1].life;
+    let g = hit(s, m, { unit: d }, cell(2, 1)); expect(g.units[d]).toBeUndefined(); expect(g.players[1].life).toBe(life - 4);
+    s = board(); const l = unit(s, 0, cell(2, 2), lod); const by = unit(s, 1, cell(2, 1), id('Hill Giant')); s.units[by].tapped = true;
+    g = hit(s, l, { site: true }, cell(2, 1)); expect(g.sites[cell(2, 1)]?.inst).toBeNull(); expect(g.units[by]).toBeUndefined(); expect(g.players[1].life).toBe(life - 3);
+    s = board(); const ml = unit(s, 0, cell(2, 2), leng); s.units[s.players[1].avatar].c = cell(2, 1); const hand = s.players[1].hand.length;
+    g = hit(s, ml, { unit: s.players[1].avatar }, cell(2, 1)); expect(g.players[1].hand.length).toBe(hand - 1);
+    s = board(); const a = unit(s, 0, cell(2, 2), id('Kiln Brute')); const dr = unit(s, 1, cell(1, 1), druid); site(s, 1, cell(1, 1), 'Mill Pond'); s.units[dr].tapped = true; const mine = s.players[0].life;
+    g = hit(s, a, { site: true }, cell(2, 1)); expect(g.players[1].life).toBe(life - 4); expect(g.players[0].life).toBe(mine - 4);
+    s = board(); unit(s, 0, cell(2, 3), boud); const a2 = unit(s, 0, cell(2, 2), id('Kiln Brute'));
+    g = hit(s, a2, { site: true }, cell(2, 1)); expect(g.players[1].life).toBe(life - 7);
+    s = board(); unit(s, 0, cell(2, 3), blun); const giant = T('Test Ettin', 'Minion', { attack: 5, defense: 5, subtypes: ['Giant'] }); const ge = unit(s, 0, cell(2, 2), giant); const prey = unit(s, 1, cell(2, 1), id('Ember Runner')); s.units[prey].tapped = true; const pi = s.units[prey].inst;
+    g = hit(s, ge, { unit: prey }, cell(2, 1)); expect(power(g, g.units[ge])).toBe(6); expect(g.players[1].cemetery).not.toContain(pi);
+    s = board(); const roc = unit(s, 0, cell(2, 2), id('Storm Roc')); const pal = unit(s, 0, cell(2, 2), id('Kiln Brute')); const al = unit(s, 1, cell(2, 1), alb); s.units[al].tapped = true;
+    g = hit(s, roc, { unit: al }, cell(2, 1)); expect(g.units[al]).toBeUndefined(); expect(g.units[pal]).toBeUndefined(); expect(g.units[roc]).toBeDefined();
+  });
+  it('Sir Lancelot untaps after his first fight; Tvinnax must attack and untaps when he kills; Redcaps die if they did not attack; a Squirming Mass grows; Sir Pellinore draws', async () => {
+    const { power } = await import('../src/engine/rules');
+    const lance = await read('Minion', 'Sir Test Lake', 'Whenever Sir Test Lake fights for the first time each turn, untap him.', { attack: 3, defense: 5 });
+    const tvin = await read('Minion', 'Test Berserker', 'Whenever Test Berserker can attack a unit, he must.\n\nUntap Test Berserker whenever he attacks and kills an enemy minion.', { attack: 4, defense: 4 });
+    const red = await read('Minion', 'Test Powries', "Charge\n\nIf Test Powries haven't attacked by the end of your turn, they die.", { attack: 2, defense: 2, keywords: ['Charge'] });
+    const mass = await read('Minion', 'Test Mass', 'Whenever another nearby minion dies, Test Mass permanently gains its power.', { attack: 1, defense: 1 });
+    const pell = await read('Minion', 'Sir Test Pell', 'Whenever Sir Test Pell kills the strongest enemy minion, draw a card.', { attack: 6, defense: 6 });
+    let s = board(); const k = unit(s, 0, cell(2, 2), lance); const d = unit(s, 1, cell(2, 1), id('Ember Runner')); s.units[d].tapped = true;
+    let g = hit(s, k, { unit: d }, cell(2, 1)); expect(g.units[k].tapped).toBe(false);
+    const d2 = unit(g, 1, cell(2, 1), id('Ember Runner')); g = hit(g, k, { unit: d2 }); expect(g.units[k].tapped).toBe(true);     // only the first fight of the turn
+    s = board(); const b = unit(s, 0, cell(2, 2), tvin); const p1 = unit(s, 1, cell(2, 1), id('Ember Runner')); s.units[p1].tapped = true;
+    expect(check(s, { t: 'endTurn' }).ok).toBe(false);
+    g = hit(s, b, { unit: p1 }, cell(2, 1)); expect(g.units[b].tapped).toBe(false); expect(check(g, { t: 'endTurn' }).ok).toBe(true);
+    s = board(); const r = unit(s, 0, cell(2, 2), red); g = apply(s, { t: 'endTurn' }); expect(g.units[r]).toBeUndefined();
+    s = board(); const r2 = unit(s, 0, cell(2, 2), red); g = hit(s, r2, { site: true }, cell(2, 1)); g = apply(g, { t: 'endTurn' }); expect(g.units[r2]).toBeDefined();
+    s = board(); const sm = unit(s, 0, cell(2, 2), mass); const other = unit(s, 0, cell(2, 2), id('Kiln Brute'));
+    g = apply(s, { t: 'manual', op: 'destroy', unit: other }); expect(power(g, g.units[sm])).toBe(5);
+    s = board(); const sp = unit(s, 0, cell(2, 2), pell); const big = unit(s, 1, cell(2, 1), id('Kiln Brute')); unit(s, 1, cell(4, 0), id('Ember Runner')); s.units[big].tapped = true; const n = s.players[0].hand.length;
+    g = hit(s, sp, { unit: big }, cell(2, 1)); expect(g.queue?.length).toBe(1); g = apply(g, { t: 'trigger', choices: [{ deck: 'spellbook' }] }); expect(g.players[0].hand.length).toBe(n + 1);
+  });
+});
+

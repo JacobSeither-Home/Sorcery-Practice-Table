@@ -211,6 +211,9 @@ export function condHolds(s: GameState, w: Effect['when'], p: PlayerId, at: Loc 
     case 'bearerKilled': r = !!me?.killed; break;
     case 'bearerRarity': r = !!me && cardOf(s, me.inst).rarity === w.name; break;
     case 'allElements': r = !!me && ELEMENTS.every((el) => cardOf(s, me.inst).thresholds[el] > 0); break;
+    case 'attackedThisTurn': r = !!me && happened(s, 'attack').some((h) => h.unit === me.id); break;
+    case 'castThisTurn': r = happened(s, 'cast').some((h) => h.p === p && !!h.card && (w.notEl ? !(s.cards[h.card].thresholds[w.notEl] > 0) : s.cards[h.card].thresholds[w.sub as Element] > 0)); break;
+    case 'carrying': r = !!me && s.perms.some((m) => m.carrier === me.id); break;
     case 'adjacentWard': r = !!at && (Object.values(s.units).some((u) => u.owner === p && u.id !== self && warded(s, u) && sameRegion(s, u, at) && [at.c, ...orthAdjacent(at.c)].includes(u.c)) || [at.c, ...orthAdjacent(at.c)].some((c) => s.sites[c]?.owner === p && !!s.sites[c]?.ward)); break;
   }
   return w.not ? !r : r;
@@ -555,6 +558,8 @@ function leaveZone(s: GameState, inst: string) {
   for (const pl of s.players) { for (const z of ['hand', 'cemetery', 'spellbook', 'atlas'] as const) { const i = pl[z].indexOf(inst); if (i >= 0) { pl[z].splice(i, 1); return; } }
     const ci = pl.collection?.indexOf(inst) ?? -1; if (ci >= 0) { pl.collection!.splice(ci, 1); return; } }
 }
+let enteredFromVoid = false; // the unit whose entering is being reacted to came out of the void
+let subjectNow: Unit | undefined; // the other unit of the event being reacted to (the victim of a kill)
 let arrivedCast = false; // the minion whose arrival is being reacted to was cast from hand
 let killerNow: Unit | undefined; // the unit whose damage is killing, while killUnit runs (Codex "Kill Credit")
 function log(s: GameState, text: string, p: PlayerId | null = s.active, manual = false) {
@@ -794,6 +799,11 @@ function damageUnit(s: GameState, u: Unit, n0: number, lethal = false, from?: Dm
   if (killer && s.units[killer.id]) killer.stealthLost = true; // Codex "Interact": dealing damage (even if prevented) ends Stealth
   const strike = !!killer && (!from?.card || !!from?.strike);
   // Royal Bodyguard: "If a nearby Avatar or royalty would take damage, [it] may take that damage instead" (taken whenever it can)
+  if (!from?.redirected && poolHasKw(s, 'Takes damage for allies') || !from?.redirected && poolHasKw(s, 'Takes damage for adjacent allies') || !from?.redirected && poolHasKw(s, 'Guards its Avatar')) {
+    const g = Object.values(s.units).find((x) => { if (x.id === u.id || x.owner !== u.owner || isDisabled(s, x)) return false; const fx = unitCard(s, x).effects;
+      return fx.some((e) => e.keyword === 'Takes damage for allies') || (fx.some((e) => e.keyword === 'Takes damage for adjacent allies') && sameRegion(s, x, u) && [x.c, ...orthAdjacent(x.c)].includes(u.c)) || (u.avatar && fx.some((e) => e.keyword === 'Guards its Avatar') && sameRegion(s, x, u) && nearby(x.c).includes(u.c)); });
+    if (g) { log(s, `${unitCard(s, g).name} takes the damage for ${unitCard(s, u).name}.`, null); const draws = unitCard(s, g).effects.some((e) => e.keyword === 'Draws when it dies guarding'); damageUnit(s, g, n0, lethal, { ...from, redirected: true });
+      if (draws && !s.units[g.id]) { log(s, `${pname(g.owner)} draws a card.`, null); drawCard(s, g.owner, 'spellbook'); } return; } }
   if (!from?.redirected && (u.avatar || /\b(?:king|queen|prince|princess)\b/i.test(unitCard(s, u).name) || unitCard(s, u).subtypes.includes('Royalty'))) {
     const g = Object.values(s.units).find((x) => x.id !== u.id && x.owner === u.owner && !isDisabled(s, x) && unitCard(s, x).effects.some((e) => e.on === 'static' && e.keyword === 'Bodyguard') && sameRegion(s, x, u) && nearby(x.c).includes(u.c));
     if (g) { log(s, `${unitCard(s, g).name} takes the damage for ${unitCard(s, u).name}.`, null); damageUnit(s, g, n0, lethal, { ...from, redirected: true }); return; } }
@@ -801,6 +811,7 @@ function damageUnit(s: GameState, u: Unit, n0: number, lethal = false, from?: Dm
   // Goswhit Helmet: "If bearer would take strike damage, prevent it and return this helmet to hand."
   if (strike) { const helm = s.perms.find((m) => m.carrier === u.id && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Helmet')); if (helm) { s.perms.splice(s.perms.indexOf(helm), 1); s.players[Number(helm.inst[0]) as PlayerId].hand.push(helm.inst); log(s, `${cardOf(s, helm.inst).name} prevents the strike on ${unitCard(s, u).name} and returns to its owner's hand.`, null); return; } }
   if (strike && killer && s.players[killer.owner].crit === s.turn) { delete s.players[killer.owner].crit; log(s, `Critical strike: ${n0} damage becomes ${n0 * 2}.`, null); n0 *= 2; }
+  if (from && unitCard(s, u).effects.some((e) => e.keyword === 'Untouchable by the Ordinary') && (from.unit ? cardOf(s, from.unit.inst) : from.card)?.rarity === 'Ordinary' && !silenced(s, u)) { log(s, `${unitCard(s, u).name} can't be damaged by the Ordinary.`, null); return; }
   n0 = modifiedDamage(s, u, n0, from, strike);
   if (n0 <= 0) { log(s, `${unitCard(s, u).name} takes no damage.`, null); return; }
   // Flaming Sword: "its strikes splash full damage to each other enemy at a struck unit's location"
@@ -830,13 +841,22 @@ function damageUnit(s: GameState, u: Unit, n0: number, lethal = false, from?: Dm
   if (n < n0) log(s, `${unitCard(s, u).name} takes ${n} instead of ${n0}.`, null);
   // "Its strike damage against units heals you": a strike (not an ability's damage), by the damage that got through
   if (killer && !from?.card && s.units[killer.id] && has(s, killer, 'Strike damage heals you')) { log(s, `${unitCard(s, killer).name}'s strike heals ${pname(killer.owner)} ${n}.`, null); gainLife(s, killer.owner, n); }
+  if (u.avatar && strike && killer && s.units[killer.id]) { const kf = unitCard(s, killer).effects;
+    if (kf.some((e) => e.keyword === 'Struck Avatars discard')) { const h = s.players[u.owner].hand; if (h.length) { const i = Math.floor(rand(s) * h.length); const [x] = h.splice(i, 1); s.players[u.owner].cemetery.push(x); log(s, `${pname(u.owner)} discards ${cardOf(s, x).name} at random (${unitCard(s, killer).name}).`, null); } }
+    if (kf.some((e) => e.keyword === 'Ruins the site of Avatars it strikes')) { const st = s.sites[u.c]; if (st?.inst && !siteFixed(s, u.c)) { if (st.ward) { st.ward = false; log(s, "The site's Ward breaks instead.", null); } else { s.players[Number(st.inst[0]) as PlayerId].cemetery.push(st.trap ?? st.inst); log(s, `${unitCard(s, killer).name} destroys ${cardOf(s, st.inst).name}; other minions there are burrowed.`, null); s.sites[u.c] = { inst: null, owner: null };
+      for (const v of Object.values(s.units)) if (!v.avatar && v.id !== killer.id && v.c === u.c && v.r === 'surface') { v.r = 'under'; if (!canOperate(s, v, regionOf(s, v))) killUnit(s, v, true); } } } } }
   if (u.avatar) { damageAvatar(s, u.owner, killer && strike ? cappedLifeLoss(s, killer, n) : n); return; }
   u.damage += n;
   if (has(s, u, 'Shares its damage')) { log(s, `${unitCard(s, u).name}'s controller takes that damage as well.`, null); damageAvatar(s, u.owner, n); } // Hemogolem
   const dies = lethal || u.damage >= defenseOf(s, u);
   if (!dies && has(s, u, 'Heals from damage that does not kill it')) { u.damage = 0; log(s, `${unitCard(s, u).name} heals at once.`, null); }
+  if (!dies && poolHasKw(s, 'Heals nearby survivors')) { const doc = Object.values(s.units).find((x) => x.id !== u.id && x.owner === u.owner && !isDisabled(s, x) && unitCard(s, x).effects.some((e) => e.keyword === 'Heals nearby survivors') && sameRegion(s, x, u) && nearby(x.c).includes(u.c)); if (doc) { u.damage = 0; log(s, `${unitCard(s, doc).name} fully heals ${unitCard(s, u).name}.`, null); } }
   react(s, 'damaged', u);
-  if (dies && s.units[u.id]) { killerNow = killer; try { killUnit(s, u, true); } finally { killerNow = undefined; } if (killer && s.units[killer.id] && !s.units[u.id] && !u.avatar) killer.killed = true; if (killer && s.units[killer.id] && !s.units[u.id]) react(s, 'kills', killer, u); } // Codex "Kill Credit": the unit that struck or dealt the damage
+  if (dies && s.units[u.id]) { killerNow = killer; try { killUnit(s, u, true); } finally { killerNow = undefined; } if (killer && s.units[killer.id] && !s.units[u.id] && !u.avatar) { killer.killed = true;
+      const feast = unitCard(s, killer).subtypes.includes('Giant') ? Object.values(s.units).map((x) => (x.owner === killer.owner && !isDisabled(s, x) ? unitCard(s, x).effects.find((e) => e.keyword === 'Giants feast') : undefined)).find(Boolean) : undefined;
+      if (feast) { const own = s.players[Number(u.inst[0]) as PlayerId]; const i = own.cemetery.indexOf(u.inst); if (i >= 0) own.cemetery.splice(i, 1); (killer.mods ??= []).push({ atk: feast.n ?? 1, def: feast.n ?? 1, from: 'Giants feast' }); log(s, `${unitCard(s, killer).name} banishes ${cardOf(s, u.inst).name} and permanently gains +${feast.n ?? 1} power.`, null); }
+      if (cardOf(s, u.inst).effects.some((e) => e.keyword === 'Curses its killer')) for (const v of Object.values(s.units)) if (!v.avatar && v.id !== killer.id && v.owner === killer.owner && nearby(killer.c).includes(v.c) && s.units[v.id]) { log(s, `${cardOf(s, u.inst).name}'s curse kills ${unitCard(s, v).name}.`, null); killUnit(s, v); } }
+    if (killer && s.units[killer.id] && !s.units[u.id]) react(s, 'kills', killer, u); } // Codex "Kill Credit": the unit that struck or dealt the damage
 }
 function drawCard(s: GameState, p: PlayerId, deck: 'spellbook' | 'atlas'): boolean {
   const pl = s.players[p];
@@ -974,6 +994,7 @@ export function targetsFor(s: GameState, p: PlayerId, d: CardDef, i: number, ori
     if (targeted && u.owner !== p && hasStealth(s, u)) return false; // Codex "Stealth": cannot be targeted by the opponent
     if (targeted && d.type === 'Magic' && has(s, u, "Can't be targeted by magic")) return false;
     if (targeted && protectedFrom(s, u, d, !!self && d.type === 'Minion')) return false;
+    if (targeted && d.rarity === 'Ordinary' && cardOf(s, u.inst).effects.some((x) => x.keyword === 'Untouchable by the Ordinary') && !silenced(s, u)) return false;
     if ((e.op === 'destroy' || e.op === 'banish' || e.op === 'bounce') && u.avatar) return false;
     switch (e.only) {
       case 'minion': if (u.avatar) return false; break;
@@ -1108,7 +1129,7 @@ let reacting = 0;
 /** `u` is the unit the event is about (for kills and casts: the one who killed or cast); `subject` is what "it" means in the text (the killed unit; default u). */
 function react(s: GameState, on: 'dies' | 'damaged' | 'attacks' | 'enters' | 'kills' | 'casts' | 'stops' | 'summons', u: Unit, subject?: Unit, spell?: CardDef) {
   if (reacting > 6 || s.phase === 'over') return; // a chain of reactions stops eventually
-  reacting++;
+  reacting++; const wasSubj = subjectNow; subjectNow = subject;
   try {
     // Rulebook p31 "Triggered Abilities": competing events go on the storyline non-active player first.
     for (const p of [other(s.active), s.active] as PlayerId[]) for (const x of sourcesOf(s, p)) {
@@ -1119,7 +1140,7 @@ function react(s: GameState, on: 'dies' | 'damaged' | 'attacks' | 'enters' | 'ki
       if (idx.length && d.effects[idx[0]].ev?.first) (s.used ??= {})['first:' + srcKey(x.src)] = s.turn; // "The first minion that enters here"
       if (idx.length) fire(s, x.inst, on, p, x.loc, x.src, (subject ?? u).id, idx);
     }
-  } finally { reacting--; }
+  } finally { reacting--; subjectNow = wasSubj; }
   if (on === 'stops') for (const m of s.perms) if (m.carrier === u.id && !m.visited?.includes(u.c) && s.sites[u.c]?.inst) (m.visited ??= []).push(u.c);
   if (on === 'enters' && CORNERS.includes(u.c) && s.units[u.id] && !u.corners?.includes(u.c)) (u.corners ??= []).push(u.c);
 }
@@ -1132,6 +1153,9 @@ function evMatches(s: GameState, f: NonNullable<Effect['ev']>, p: PlayerId, at: 
   if (f.side === 'ally' && u.owner !== p) return false;
   if (f.minion && u.avatar) return false;
   if (f.cast && !arrivedCast) return false;
+  if (f.intoVoid && s.sites[u.c]) return false;
+  if (f.fromVoid && !(s.sites[u.c]?.inst && enteredFromVoid)) return false;
+  if (f.strongest) { const dead = subjectNow; const pw = dead ? cardOf(s, dead.inst).attack : -1; if (!dead || dead.avatar || Object.values(s.units).some((x) => !x.avatar && x.owner === dead.owner && power(s, x) > pw)) return false; }
   if (f.knightly ? !(knightly(unitCard(s, u)) || f.names?.includes(unitCard(s, u).name)) : f.names && !f.names.includes(unitCard(s, u).name)) return false;
   if (f.sub?.length && !subMatch(s, u, f.sub, p)) return false;
   if (f.range === 'here' && !(at.aura ? auraArea(at.c, at.one).includes(u.c) : u.c === at.c)) return false;
@@ -1193,6 +1217,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
       : e.amount === 'discardedCost' ? discardedCost
       : e.amount === 'died' ? died
       : e.amount === 'removed' ? removed
+      : e.amount === 'deadPower' ? (() => { const h = [...(s.hist ?? [])].reverse().find((x) => x.k === 'death' && x.unit === subject); return h?.card ? s.cards[h.card].attack : 0; })()
       : e.amount === 'spellcastersHere' ? (e.n ?? 1) * (loc ? Object.values(s.units).filter((u) => u.owner === p && u.c === loc!.c && u.r === loc!.r && has(s, u, 'Spellcaster')).length : 0)
       : e.amount === 'nearbyEnemySites' ? (loc ? nearby(loc.c).filter((c0) => s.sites[c0]?.inst && Object.values(s.units).some((u) => u.owner !== p && u.c === c0 && u.r === 'surface')).length : 0)
       : e.amount === 'minionsInVoid' ? Object.values(s.units).filter((u) => !u.avatar && !s.sites[u.c]).length
@@ -1817,7 +1842,8 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
           if (e.keyword === 'Movement') { (v.mods ??= []).push({ atk: 0, def: 0, move: e.n ?? 1, ...(e.until === 'turn' ? { turn: s.turn } : e.until === 'next' ? { next: p } : {}), from: d.name }); log(s, `${nm(v)} gets Movement +${e.n ?? 1} (${d.name}).`, p); continue; }
           const zb = e.op === 'buff' && !!e.zeroPower; // "Set the base power of … to 0": its printed power is taken away for a while; other changes still count
           if (zb) { (v.mods ??= []).push({ atk: -unitCard(s, v).attack, def: v.avatar ? 0 : -unitCard(s, v).defense, ...(e.until === 'turn' ? { turn: s.turn } : e.until === 'next' ? { next: p } : {}), from: d.name }); log(s, `${nm(v)}'s base power is 0${e.until === 'next' ? ' until your next turn' : ' this turn'} (${d.name}).`, p); if (!v.avatar && v.damage > 0 && v.damage >= defenseOf(s, v)) killUnit(s, v); continue; }
-          (v.mods ??= []).push({ atk: e.op === 'buff' ? e.atk ?? 0 : 0, def: e.op === 'buff' ? e.def ?? 0 : 0, ...(e.keyword ? { kw: e.keyword } : {}), ...(e.until === 'turn' ? { turn: s.turn } : e.until === 'next' ? { next: p } : e.until === 'release' ? { release: true } : e.until === 'hurt' ? { hurt: true } : {}), from: d.name });
+          const mult = e.op === 'buff' && e.amount ? n : 1;
+          (v.mods ??= []).push({ atk: e.op === 'buff' ? (e.atk ?? 0) * mult : 0, def: e.op === 'buff' ? (e.def ?? 0) * mult : 0, ...(e.keyword ? { kw: e.keyword } : {}), ...(e.until === 'turn' ? { turn: s.turn } : e.until === 'next' ? { next: p } : e.until === 'release' ? { release: true } : e.until === 'hurt' ? { hurt: true } : {}), from: d.name });
           if (e.keyword === 'Stealth') v.stealthLost = false;
           log(s, `${nm(v)} ${e.op === 'buff' ? `gets ${(e.atk ?? 0) >= 0 ? '+' : ''}${e.atk ?? 0} power` : `gains ${e.keyword}`}${e.until === 'turn' ? ' this turn' : e.until === 'next' ? ' until your next turn' : ''} (${d.name}).`, p);
           if (!v.avatar && v.damage >= defenseOf(s, v)) killUnit(s, v);
@@ -2203,6 +2229,12 @@ function lentUser(s: GameState, src: Source, info: { loc: Loc; unit?: Unit }, fx
 /** Mask of Mayhem: "Whenever a nearby minion can attack, it must." The first of the turn player's minions near one that has an attack open. */
 function forcedAttack(s: GameState, p: PlayerId): { by: Unit; card: string } | null {
   if (s.phase !== 'main' || s.pending || s.queue?.length) return null;
+  if (poolHasKw(s, 'Must attack units') || poolHasKw(s, 'Enemies must attack it')) for (const u of Object.values(s.units)) {
+    if (u.owner !== p || u.avatar || u.tapped || !canAct(s, u).ok) continue; const self = has(s, u, 'Must attack units');
+    for (const [, path] of reach(s, u)) { const at = path.length ? path[path.length - 1] : { c: u.c, r: u.r };
+      for (const t of attackTargets(s, u, at)) { const tu = t.unit ? s.units[t.unit] : undefined; if (!tu) continue;
+        if ((self || (!isDisabled(s, tu) && unitCard(s, tu).effects.some((e) => e.keyword === 'Enemies must attack it'))) && check(s, { t: 'move', unit: u.id, path, attack: t }).ok) return { by: u, card: self ? 'its own text' : unitCard(s, tu).name }; } }
+  }
   if (!poolHasKw(s, 'Nearby minions must attack')) return null;
   const masks = realmCards(s).filter((x) => x.d.effects.some((e) => e.on === 'static' && e.keyword === 'Nearby minions must attack'));
   for (const m of masks) for (const u of Object.values(s.units)) {
@@ -2212,11 +2244,17 @@ function forcedAttack(s: GameState, p: PlayerId): { by: Unit; card: string } | n
   }
   return null;
 }
+/** Mordric Druids: "Whenever you lose life due to an undefended attack nearby, the attacker's controller also loses that much life." */
+function undefendedLoss(s: GameState, attacker: Unit, victim: PlayerId, at: number, n: number) {
+  if (n <= 0 || !poolHasKw(s, 'Returns undefended life loss')) return;
+  for (const x of Object.values(s.units)) if (x.owner === victim && !isDisabled(s, x) && nearby(x.c).includes(at) && unitCard(s, x).effects.some((e) => e.keyword === 'Returns undefended life loss')) { log(s, `${unitCard(s, x).name}: ${pname(attacker.owner)} also loses ${n} life.`, null); loseLife(s, attacker.owner, n); }
+}
 /** Lance (the artifact): "Bearer's next strike against units deals +1 damage and strikes first, then Lance breaks." */
 function lanceArtifact(s: GameState, from: Unit, to: Unit): boolean {
   void to; const m = s.perms.find((x) => x.carrier === from.id && cardOf(s, x.inst).effects.some((e) => e.keyword === 'Lance artifact')); if (!m) return false;
   s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${unitCard(s, from).name} strikes with ${cardOf(s, m.inst).name}: +1 damage, first; it breaks.`, from.owner); return true;
 }
+let attackFirstTarget: string | undefined; // the unit an attack was declared against
 let siteRedirect: string | undefined; // City of Souls: the unit an attacker sends the site's damage to
 function fight(s: GameState, attackerId: string, enemyIds: string[], siteOwner: PlayerId | null, split?: Record<string, number>) {
   const a = s.units[attackerId]; if (!a) return;
@@ -2226,7 +2264,12 @@ function fight(s: GameState, attackerId: string, enemyIds: string[], siteOwner: 
       const st = s.sites[a.c];
       if (siteRedirect && s.units[siteRedirect] && st?.inst && !siteSilenced(s, a.c) && cardOf(s, st.inst).effects.some((e) => e.keyword === 'Enemies may redirect its damage' && needMet(s, siteOwner, e))) { const v = s.units[siteRedirect]; log(s, `${unitCard(s, a).name} strikes the site; the damage is sent to ${unitCard(s, v).name}.`, a.owner); damageUnit(s, v, power(s, a), false, { unit: a, card: cardOf(s, st.inst) }); return; }
       if (st?.ward) { st.ward = false; log(s, `${unitCard(s, a).name} strikes the site; its Ward breaks and prevents the damage.`, a.owner); }
-      else { log(s, `${unitCard(s, a).name} strikes the site.`, a.owner); hitSite(s, a.c, siteOwner, power(s, a), true, a); }
+      else { const boost = poolHasKw(s, 'Allies hit sites harder') ? Object.values(s.units).filter((x) => x.id !== a.id && x.owner === a.owner && !isDisabled(s, x)).map((x) => unitCard(s, x).effects.find((e) => e.keyword === 'Allies hit sites harder')?.n ?? 0).reduce((t, k) => t + k, 0) : 0;
+        const dmg = power(s, a) + boost; const at = a.c;
+        log(s, `${unitCard(s, a).name} strikes the site${boost ? ` (+${boost})` : ''}.`, a.owner); hitSite(s, at, siteOwner, dmg, true, a);
+        undefendedLoss(s, a, siteOwner, at, dmg);
+        if (has(s, a, 'Destroys sites it strikes') && s.sites[at]?.inst && !siteFixed(s, at)) { const st2 = s.sites[at]!; s.players[Number(st2.inst![0]) as PlayerId].cemetery.push(st2.trap ?? st2.inst!); log(s, `${unitCard(s, a).name} destroys ${cardOf(s, st2.inst!).name} and the other minions there.`, a.owner); s.sites[at] = { inst: null, owner: null };
+          for (const v of Object.values(s.units)) if (!v.avatar && v.id !== a.id && v.c === at) killUnit(s, v); } }
     }
     return;
   }
@@ -2257,11 +2300,20 @@ function fight(s: GameState, attackerId: string, enemyIds: string[], siteOwner: 
       if (warded(s, x.to) && x.dmg > 0) wardHit.add(x.to.id);
       log(s, `${unitCard(s, x.from).name} strikes ${unitCard(s, x.to).name} for ${x.dmg}.`, x.from.owner);
       const undead = unitCard(s, x.to).subtypes.some((t) => /^undead$/i.test(t));
+      const room = x.to.avatar ? Infinity : defenseOf(s, x.to) - x.to.damage; const lifeWas = s.players[x.to.owner].life;
       damageUnit(s, x.to, x.dmg, x.lethal && !x.to.avatar && !has(s, x.to, 'Immune to Lethal'), { unit: x.from });
+      if (x.from.id === a.id && x.dmg > room && s.units[a.id] && has(s, a, 'Tramples its site')) { const st = s.sites[a.c]; if (st?.inst && st.owner !== null && st.owner !== a.owner) { log(s, `${unitCard(s, a).name}'s excess ${x.dmg - room} damage goes to the site.`, a.owner); hitSite(s, a.c, st.owner, x.dmg - room, false, a); } }
+      if (x.from.id === a.id && x.to.avatar && enemyIds.length === 1) undefendedLoss(s, a, x.to.owner, x.to.c, lifeWas - s.players[x.to.owner].life);
       if (undead && s.units[x.from.id] && has(s, x.from, 'Untaps after striking Undead')) { s.units[x.from.id].tapped = false; log(s, `${unitCard(s, x.from).name} untaps after striking Undead.`, x.from.owner); }
       if ((s.phase as string) === 'over') return;
     }
   }
+  // after the fight
+  for (const u of [a, ...enemyIds.map((id) => s.units[id])]) if (u && s.units[u.id]) { if (u.foughtTurn !== s.turn && has(s, u, 'Untaps after its first fight each turn')) { u.tapped = false; log(s, `${unitCard(s, u).name} untaps after its first fight this turn.`, u.owner); } u.foughtTurn = s.turn; }
+  if (s.units[a.id] && attackFirstTarget && has(s, a, 'Untaps after attacking a weaker minion')) { const t = s.units[attackFirstTarget]; const tc = t ? unitCard(s, t) : s.hist?.slice().reverse().find((h) => h.k === 'death' && h.unit === attackFirstTarget)?.card ? s.cards[s.hist!.slice().reverse().find((h) => h.k === 'death' && h.unit === attackFirstTarget)!.card!] : undefined;
+    if (tc && tc.type === 'Minion' && tc.attack < power(s, a)) { a.tapped = false; log(s, `${unitCard(s, a).name} untaps: its target was weaker.`, a.owner); } }
+  if (poolHasKw(s, 'Strikes what allies attack nearby')) for (const id of enemyIds) { const foe = s.units[id]; if (!foe) continue;
+    for (const k of Object.values(s.units)) if (s.units[foe.id] && k.id !== a.id && k.owner === a.owner && !isDisabled(s, k) && has(s, k, 'Strikes what allies attack nearby') && sameRegion(s, k, foe) && [k.c, ...orthAdjacent(k.c)].includes(foe.c)) { const keep = k.stealthLost; log(s, `${unitCard(s, k).name} strikes ${unitCard(s, foe).name} afterwards for ${power(s, k)}.`, k.owner); damageUnit(s, foe, power(s, k), has(s, k, 'Lethal'), { unit: k }); if (s.units[k.id]) k.stealthLost = keep; } }
 }
 
 // ---------- legality ----------
@@ -2438,7 +2490,7 @@ function check0(s: GameState, a: Action): Check {
   }
   const avatar = s.units[pl.avatar];
   switch (a.t) {
-    case 'endTurn': { const f = forcedAttack(s, p); if (f) return no(`${unitCard(s, f.by).name} is near ${f.card} and can attack, so it must before the turn ends.`); return { ok: true }; }
+    case 'endTurn': { const f = forcedAttack(s, p); if (f) return no(`${unitCard(s, f.by).name} can attack and must before the turn ends (${f.card}).`); return { ok: true }; }
     case 'drawSite':
       if (avatar.tapped) return no('Your Avatar is tapped. Its ability (tap: play or draw a site) can be used once per turn.', 'Avatar');
       if (!pl.atlas.length) return no('Your atlas is empty.');
@@ -2766,7 +2818,7 @@ export function apply(state: GameState, a: Action): GameState {
         { const burn = unitCard(s, u).effects.find((e) => e.keyword === 'Burns where it leaves'); if (burn && s.sites[from.c] && to.c !== from.c) markFire(s, from.c, unitCard(s, u).name); if (burn && s.sites[from.c] && to.c !== from.c) for (const v of Object.values(s.units).filter((x) => x.id !== u.id && x.c === from.c)) { log(s, `${unitCard(s, u).name} burns ${unitCard(s, v).name} for ${burn.n ?? 2} as it leaves.`); damageUnit(s, v, burn.n ?? 2, false, { unit: u }); } }
         u.c = to.c; u.r = to.r; took++; passed.push({ ...to });
         crossWalls(s, u, from, to); if (!s.units[u.id]) break;
-        if (to.c !== from.c) react(s, 'enters', u);
+        enteredFromVoid = !s.sites[from.c]; try { if (to.c !== from.c) react(s, 'enters', u); } finally { enteredFromVoid = false; }
       }
       if (trail?.length) { // Blaze: "When it stops, each unit along the trail takes 2 damage"
         const n = parseInt(u.mods!.find((m) => m.kw?.startsWith('Trail of fire'))!.kw!.slice(14), 10) || 2;
@@ -2783,6 +2835,7 @@ export function apply(state: GameState, a: Action): GameState {
       const attackOk = !!a.attack && attackTargets(s, u, at).some((t) => (a.attack!.site ? t.site : t.unit === a.attack!.unit));
       if (a.attack && !attackOk) log(s, `${unitCard(s, u).name}'s attack target can't be attacked from where it ended up, so it does not attack.`);
       if (a.attack && attackOk) {
+        note(s, { k: 'attack', p, unit: u.id, c: at.c }); attackFirstTarget = a.attack.unit;
         react(s, 'attacks', u);
         if (!s.units[u.id] || (a.attack.unit && !s.units[a.attack.unit])) break;
         const what = a.attack.site ? 'the site' : unitCard(s, s.units[a.attack.unit!]).name;
