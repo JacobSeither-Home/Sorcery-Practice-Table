@@ -139,12 +139,12 @@ the next Card Sync; the whole pool was not re-measured.
 ## Changed 2026-12-14, overnight card pass (tests: the "2026-12-14" blocks in `tests/rulebook.test.ts`)
 
 Branch `rules-2026-12-13`, not merged to `main`. Work list: the 540 cards whose text the reader could not fully
-read when the pass started (from the Card Sync saved in Supabase). 375 of them now read completely; 165 still have
+read when the pass started (from the Card Sync saved in Supabase). 377 of them now read completely; 163 still have
 at least one sentence the engine does not act on. Figures are from `readRules` run over that list; the whole
 1,169-card pool was not re-measured (the stored library's effects are computed at Card Sync, so it needs a new sync
 with this build).
 
-Checks run on the last commit: `tsc --noEmit` clean, `vitest run` 269 passed, `npm run build` passes,
+Checks run on the last commit: `tsc --noEmit` clean, `vitest run` 270 passed, `npm run build` passes,
 `node tests/arena.mjs` (30 AI games, no unfinished game). Not checked: anything in a browser.
 
 ### Systems added
@@ -159,22 +159,25 @@ Checks run on the last commit: `tsc --noEmit` clean, `vitest run` 269 passed, `n
 - **Free steps** ("moves freely"), leaps, joined edges, joined squares for a turn, void ports and tunnels.
 - **Artifacts with state**: level counters, facing, a held soul, a filled goblet; artifacts that move or wake.
 - **Choices for the other player**: a queued choice can belong to the player who is not acting (Interrogator).
+- **Pick Up and Drop** as actions (rulebook p21, p25): once a turn each, artifacts at the unit's own location, never
+  a Monument, no Drop once the unit has interacted with the realm that turn (struck, dealt damage, cast, used an
+  ability). On the table they are offered when a selected unit's own square is clicked. The AI picks up loose
+  artifacts and never drops.
 - **Searches**: opponent's collection as a zone, "A or B" card filters, artifacts conjured from a cemetery.
 
-### Still open after this pass (165 cards)
+### Still open after this pass (163 cards)
 
-- **Artifacts (16)**: 13 Treasures of Britain, Blasted Oak, Buried Treasure, Crave Golem, Doomsday Device, False Idol, I Am Colossus!, Kairos the Archivist, Kythera Mechanism, Lucky Charm, Orb of Ba'al Berith, Red Rock of Ravannis, Sunken Treasure, The Pallid Bust, The Rack, Undertaker Engine.
+- **Artifacts (15)**: Blasted Oak, Buried Treasure, Crave Golem, Doomsday Device, False Idol, I Am Colossus!, Kairos the Archivist, Kythera Mechanism, Lucky Charm, Orb of Ba'al Berith, Red Rock of Ravannis, Sunken Treasure, The Pallid Bust, The Rack, Undertaker Engine.
 - **Auras (1)**: Rite of Eruption.
 - **Avatars (10)**: Animist, Archimago, Avatar of Fire, Bladedancer, Deathspeaker, Dragonlord, Enchantress, Imposter, Lavamancer, Realm-Eater.
 - **Magic (36)**: Abyssal Assault, Assorted Animals, Ball Lightning, Bone Spear, Chaos Twister, Chaoswish, Chorus of Condemnation, Consecrate, Corpse Explosion, Day of Judgment, Demonic Contract, Desecrate, Dhol Chants, Dodge Roll, Dream-Quest, Earthquake, Flanking Maneuver, Grapple Shot, Grasping Ground, Howl from Beyond, Led Astray, Meteor Shower, Monstermorphosis, Scatter, Shapeshift, Snowball, Symmetric Suffering, Tactical Move, Terraform, The Flood, Twist of Fate, Valor, Wave of Eviction, When the Peaks Fell, Whirling Blades, Whirlwind.
-- **Minions (70)**: Aethermoeba, Aramos Mercenaries, Assimilator Snail, Atlas Wanderers, Awakened Mummies, Bearserker, Beast of Burden, Bitter Departed, Black Cat, Bodach Bogeyman, Book Burners, Bridge Troll, Bull Demons of Adum, Courtesan Thaïs, Dame Britomart, Evil Twin, Far East Assassin, Fine Courser, Frisky Red Squirrel, Gargantula, Giant Shark, Gnarled Wendigo, Grigori Rasputin, Grösse Poltergeist, Haast Eagle, Hyperparasite, Jormungand, Karkemish Chimera, Khamaseen Mummy, Lord of Greed, Maze Minotaur, Megalurker, Megamoeba, Mephistopheles, Mimic, Monastery Gargoyle, Moon Clan Werewolf, Moonsong Talagelum, Mountain Giant, Mover of Mountains, Nelly Longarms, Nightmare, Old Salt Anchorman, Pass-plug Serpent, Peace Offering, Phantom Steed, Pith Imp, Putrid Presence, Rat King, Regurgitator, Riddle Sphinx, Selfsame Simulacrum, Seraphim, Sir Gareth, Sir Perceval, Sir Tom Thumb, Sneak Thief, Stagecoach, Stitched Abomination, The Inquisition, Thieving Magpie, Tringh Constrictor, Unland Eel, Vengeful Heir, Vivien the Enchantress, War Horse, Wills-o'-the-Wisp, Witherwing Hero, Yog-Sothoth, Zephyranne Airship.
+- **Minions (69)**: Aethermoeba, Aramos Mercenaries, Assimilator Snail, Atlas Wanderers, Awakened Mummies, Bearserker, Beast of Burden, Bitter Departed, Black Cat, Bodach Bogeyman, Book Burners, Bridge Troll, Bull Demons of Adum, Courtesan Thaïs, Dame Britomart, Evil Twin, Far East Assassin, Fine Courser, Frisky Red Squirrel, Gargantula, Giant Shark, Gnarled Wendigo, Grigori Rasputin, Grösse Poltergeist, Haast Eagle, Hyperparasite, Jormungand, Karkemish Chimera, Khamaseen Mummy, Lord of Greed, Maze Minotaur, Megalurker, Megamoeba, Mephistopheles, Mimic, Monastery Gargoyle, Moon Clan Werewolf, Moonsong Talagelum, Mountain Giant, Mover of Mountains, Nelly Longarms, Nightmare, Old Salt Anchorman, Pass-plug Serpent, Peace Offering, Phantom Steed, Pith Imp, Putrid Presence, Rat King, Regurgitator, Riddle Sphinx, Selfsame Simulacrum, Seraphim, Sir Gareth, Sir Perceval, Sir Tom Thumb, Sneak Thief, Stagecoach, Stitched Abomination, The Inquisition, Tringh Constrictor, Unland Eel, Vengeful Heir, Vivien the Enchantress, War Horse, Wills-o'-the-Wisp, Witherwing Hero, Yog-Sothoth, Zephyranne Airship.
 - **Sites (32)**: Ancient Thaw, Avalanche, Baba Yaga's Hut, Bouldermaw, Darkest Dungeon, Dozmary Pool, Edge of the World, Ersatz Platz, Fields of Camlann, Free City, Gilman House, Heirloom Lost, Horns of Behemoth, Imperial Road, Infusion Factory, Island Leviathan, Merlin's Tower, Mirage, Mirror Realm, Mismanaged Mortuary, Permafrost, Rift Valley, River Rapids, Sinister Pond, Sold-out Cemetery, The Apex of Babel, The Base of Babel, The Void, Trade Encampment, Trapper's Rest, Troll Bridge, Vindictive Nation.
 
 Recurring reasons: oversized units and units that occupy several squares; copies of cards and spells; sites that
 move or are rearranged; units carrying units; reactions the other player answers while an attack is being
 declared (Dodge Roll, Valor, Witherwing Hero, Wills-o'-the-Wisp); cards that hand a random outcome to a player
-(Kythera Mechanism, Lucky Charm, Black Cat); Pick Up / Drop as basic abilities (rulebook p25) are still not
-actions, which blocks 13 Treasures of Britain, Thieving Magpie and Lord of Greed; damage patterns printed on the
+(Kythera Mechanism, Lucky Charm, Black Cat); damage patterns printed on the
 art (Rite of Eruption, Doomsday Device, Meteor Shower, Day of Judgment); Ancient Thaw (element symbol missing
 from the synced text).
 

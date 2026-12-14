@@ -127,7 +127,7 @@ export type Op =
   /** artifacts, 2026-12-14 */
   | 'siteToll' | 'privateDraw' | 'ram' | 'sentinel' | 'levelUp' | 'goblet' | 'cage'
   | 'link' | 'harvest' | 'urge' | 'tempt' | 'joust' | 'shatter' | 'backstab' | 'slideUnit' | 'pact' | 'legacy' | 'replicate' | 'scorch' | 'feast' | 'banName' | 'band' | 'blasphemy' | 'knight' | 'accuse'
-  | 'ransom' | 'sphinx' | 'floodAll' | 'freezeHere' | 'locusts' | 'voidSite' | 'resummon' | 'harpoon' | 'surfaceAt' | 'throwAlly' | 'companion' | 'shuffleSelf' | 'linger' | 'ward2' | 'horror' | 'angler' | 'xera' | 'dragIn' | 'reap' | 'nameSpell' | 'tie' | 'settle'
+  | 'treasure' | 'ransom' | 'sphinx' | 'floodAll' | 'freezeHere' | 'locusts' | 'voidSite' | 'resummon' | 'harpoon' | 'surfaceAt' | 'throwAlly' | 'companion' | 'shuffleSelf' | 'linger' | 'ward2' | 'horror' | 'angler' | 'xera' | 'dragIn' | 'reap' | 'nameSpell' | 'tie' | 'settle'
   /** avatars, 2026-12-14 */
   | 'goThere' | 'fly' | 'pathfind'
   /** magic, 2026-12-14: see the resolve cases */
@@ -548,6 +548,7 @@ export interface Unit {
   ice?: number;
   /** it dies at the end of this turn (Warp Spasm) */
   doomed?: number;
+  /** the turn it last interacted with the realm (struck, dealt damage, cast, used an ability): Codex "Interact" */ acted?: number; /** the turns it last used Pick Up and Drop */ pickedTurn?: number; dropTurn?: number;
   /** Sir Yvain's Beast */ companion?: string; /** it leaves a Skeleton token when it dies (Those Who Linger's Ghoul) */ linger?: boolean; /** it can't die while this unit is nearby (Young Master Damion) */ keeper?: string; /** banished when this unit leaves the realm (Apostles of Thamariel) */ tiedTo?: string; /** banished if it dies on this turn (Nosferatu) */ banishTurn?: number; /** this unit's "lose this ability" abilities already used (card effect indices) */ spent?: number[];
   /** locked in this artifact, tapped and disabled, while it stays (Cage of Sidrak) */
   caged?: string;
@@ -787,6 +788,9 @@ export type Action =
   | { t: 'step'; unit: string; to: Loc }
   /** an adjacent Spellcaster taps to release a unit disabled "until an adjacent Spellcaster taps to release it" */
   | { t: 'release'; unit: string; by: string }
+  /** Pick Up / Drop, two of the basic abilities (rulebook p21, p25): once a turn each; Drop only before the unit has interacted with the realm that turn */
+  | { t: 'pickup'; unit: string; perms: string[] }
+  | { t: 'drop'; unit: string; perms: string[] }
   | { t: 'respond'; units: string[]; removeOriginal?: boolean }
   /** split the attacker's strike among the enemies in a fight: damage per enemy unit id, adding up to its strike */
   | { t: 'allocate'; split: Record<string, number> }

@@ -2661,3 +2661,24 @@ describe('Avatars, 2026-12-14 second batch', () => {
     const no = apply(g, { t: 'trigger', choices: (() => { const a: Choice[] = []; a[i] = { alt: 1 }; return a; })() }); expect(no.players[1].life).toBe(life); expect(no.players[0].hand.length).toBe(hand + 1);
   });
 });
+
+describe('Pick Up and Drop (rulebook p21, p25)', () => {
+  it('once a turn each, only at its own location, never a Monument, and no Drop after interacting', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const mon = T('Test Obelisk B', 'Artifact', { subtypes: ['Monument'] }); const tr = 'When picked up, bearer\'s controller draws a card. Teleport the Treasures to the top of a random site or void.'; const treas = T('Test Treasures', 'Artifact', { rules: tr, effects: effectsFromText('Artifact', tr, 'Test Treasures') });
+    const mg = 'May pick up carried artifacts with cost (1) or less.'; const magpie = T('Test Magpie', 'Minion', { attack: 1, defense: 1, rules: mg, effects: effectsFromText('Minion', mg, 'Test Magpie') });
+    const put = (s: GameState, pid: string, card: string, c: number, carrier?: string) => { s.inst['0' + pid] = card; s.perms.push({ id: pid, inst: '0' + pid, owner: 0, c, kind: 'artifact', ...(carrier ? { carrier } : {}) }); };
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const u = unit(s, 0, cell(2, 3), id('Kiln Brute'), { enteredTurn: 0 }); put(s, 'a1', id('Old Lantern'), cell(2, 3)); put(s, 'a2', id('Old Lantern'), cell(2, 3)); put(s, 'far', id('Old Lantern'), cell(2, 2)); put(s, 'mon', mon, cell(2, 3));
+    expect(check(s, { t: 'pickup', unit: u, perms: ['far'] }).ok).toBe(false); expect(check(s, { t: 'pickup', unit: u, perms: ['mon'] }).ok).toBe(false);
+    expect(legalActions(s).some((a) => a.t === 'pickup' && a.unit === u && a.perms.length === 2)).toBe(true);
+    let g = apply(s, { t: 'pickup', unit: u, perms: ['a1', 'a2'] }); expect(g.perms.filter((m) => m.carrier === u).length).toBe(2); expect(check(g, { t: 'pickup', unit: u, perms: ['mon'] }).ok).toBe(false);
+    g = apply(g, { t: 'drop', unit: u, perms: ['a1'] }); expect(g.perms.find((m) => m.id === 'a1')!.carrier).toBeUndefined(); expect(check(g, { t: 'drop', unit: u, perms: ['a2'] }).ok).toBe(false); // once per turn
+    const acted = structuredClone(apply(s, { t: 'pickup', unit: u, perms: ['a1'] })); acted.units[u].acted = acted.turn; expect(check(acted, { t: 'drop', unit: u, perms: ['a1'] }).ok).toBe(false);
+    // 13 Treasures: a card, then it is somewhere else and uncarried
+    s = start(0); site(s, 0, cell(2, 3)); const v = unit(s, 0, cell(2, 3), id('Kiln Brute'), { enteredTurn: 0 }); put(s, 't', treas, cell(2, 3)); const hand = s.players[0].hand.length;
+    g = apply(s, { t: 'pickup', unit: v, perms: ['t'] }); expect(g.players[0].hand.length).toBe(hand + 1); expect(g.perms[0].carrier).toBeUndefined();
+    // the Magpie takes a cheap artifact out of another unit's hands
+    s = start(0); site(s, 0, cell(2, 3)); const holder = unit(s, 1, cell(2, 3), id('Kiln Brute')); const bird = unit(s, 0, cell(2, 3), magpie, { enteredTurn: 0 }); const plain = unit(s, 0, cell(2, 3), id('Kiln Brute'), { enteredTurn: 0 }); put(s, 'c', T('Test Trinket', 'Artifact', { cost: 1 }), cell(2, 3), holder);
+    expect(check(s, { t: 'pickup', unit: plain, perms: ['c'] }).ok).toBe(false); g = apply(s, { t: 'pickup', unit: bird, perms: ['c'] }); expect(g.perms[0].carrier).toBe(bird); expect(g.perms[0].owner).toBe(0);
+  });
+});

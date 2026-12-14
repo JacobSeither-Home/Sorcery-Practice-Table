@@ -198,6 +198,13 @@ export function Table() {
         else { const a: Action = { t: 'shoot', unit: u.id, dx, dy }; if (check(s, a).ok) opts.push({ label: `Shoot${there[0] ? ' ' + unitCard(s, there[0]).name : ' in this direction'}`, hint: 'No strike back', action: a }); }
       }
     }
+    if (c === u.c && s.perms.length) { // Pick Up / Drop (rulebook p25): offered on the unit's own square
+      const here = s.perms.filter((m) => m.kind === 'artifact' && m.carrier !== u.id && (m.carrier ? s.units[m.carrier]?.c === u.c : m.c === u.c));
+      const ok = here.filter((m) => check(s, { t: 'pickup', unit: u.id, perms: [m.id] }).ok);
+      for (const m of ok) opts.push({ label: `Pick up ${cardOf(s, m.inst).name}`, hint: 'Once per turn', action: { t: 'pickup', unit: u.id, perms: [m.id] } });
+      if (ok.length > 1) opts.push({ label: `Pick up all ${ok.length}`, hint: 'Once per turn', action: { t: 'pickup', unit: u.id, perms: ok.map((m) => m.id) } });
+      for (const m of s.perms.filter((x) => x.carrier === u.id)) { const a: Action = { t: 'drop', unit: u.id, perms: [m.id] }; if (check(s, a).ok) opts.push({ label: `Drop ${cardOf(s, m.inst).name}`, hint: 'Once per turn, before it interacts with the realm', action: a }); }
+    }
     return opts;
   }
 
