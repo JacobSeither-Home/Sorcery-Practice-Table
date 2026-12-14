@@ -2251,3 +2251,92 @@ describe('Sites, 2026-12-14 batch', () => {
   });
 });
 
+describe('Magic, 2026-12-14 batch', () => {
+  const read = async (name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Magic', { rules: txt, cost: 0, ...extra, effects: effectsFromText('Magic', txt, name) }); };
+  const board = () => { const s = start(0); for (const c of [cell(2, 3), cell(2, 2), cell(1, 2)]) site(s, 0, c); site(s, 1, cell(2, 1), 'Mill Pond'); return s; };
+  const ans = (card: string, by: Record<string, Choice>) => { const a: Choice[] = []; for (const [op, c] of Object.entries(by)) a[cards[card].effects.findIndex((e) => e.op === op)] = c; return a; };
+  const cast = (s: GameState, card: string, choices?: Choice[]) => { let g = apply(s, { t: 'cast', inst: give(s, s.active, card), ...(choices ? { choices } : {}) }); return g; };
+
+  it('sweeping spells: Armageddon, Peasant Revolt, Windblast, Star-seeds, Powerwish, Deathwish', async () => {
+    const { power, maxLife } = await import('../src/engine/rules');
+    const arm = await read('Test Armageddon', 'Destroy everything.'); const rev = await read('Test Revolt', 'Destroy everything Unique or Elite in the realm.');
+    const wind = await read('Test Windblast', 'Push everything atop sites one step in a cardinal direction.'); const seeds = await read('Test Seeds', 'Fill up to thirteen voids with Rubble.');
+    const pw = await read('Test Powerwish', 'Each Avatar sacrifices all of their minions, permanently gaining +1 power for each.'); const dw = await read('Test Deathwish', "Halve each Avatar's maximum life.");
+    let s = board(); const a = unit(s, 0, cell(2, 2), id('Kiln Brute')); const b = unit(s, 1, cell(2, 1), id('Kiln Brute'));
+    let g = cast(s, arm); expect([g.units[a], g.units[b]]).toEqual([undefined, undefined]); expect(g.sites.filter((x) => x?.inst).length).toBe(0);
+    const lord = T('Test Lord', 'Minion', { attack: 5, defense: 5, rarity: 'Elite' }); s = board(); const e = unit(s, 1, cell(2, 1), lord); const o = unit(s, 1, cell(2, 1), id('Kiln Brute'));
+    g = cast(s, rev); expect(g.units[e]).toBeUndefined(); expect(g.units[o]).toBeDefined(); expect(g.sites[cell(2, 1)]?.inst).toBeTruthy();
+    s = board(); const w1 = unit(s, 0, cell(2, 2), id('Kiln Brute')); const w2 = unit(s, 1, cell(2, 1), id('Kiln Brute'));
+    g = cast(s, wind, ans(wind, { windblast: { dir: [0, 1] } })); expect([g.units[w1].c, g.units[w2].c]).toEqual([cell(2, 3), cell(2, 2)]);
+    s = board(); g = cast(s, seeds); expect(g.sites.filter((x) => x && !x.inst).length).toBe(13);
+    s = board(); unit(s, 0, cell(2, 2), id('Kiln Brute')); unit(s, 0, cell(2, 2), id('Wind Sprite')); const p0 = power(s, s.units[s.players[0].avatar]);
+    g = cast(s, pw); expect(Object.values(g.units).filter((u) => !u.avatar).length).toBe(0); expect(power(g, g.units[g.players[0].avatar])).toBe(p0 + 2);
+    s = board(); g = cast(s, dw); expect([maxLife(g, 0), g.players[0].life]).toEqual([10, 10]);
+  });
+  it('aimed spells: Bless, Duel, Dredge, Extinguish, Fade, Feign Death, Geyser, Raze, Sleep, Stone Rain, Telekinesis, Unravel, Upwelling, Infiltrate', async () => {
+    const { has, isDisabled, isWater, hasStealth } = await import('../src/engine/rules');
+    const bless = await read('Test Bless', 'Ward a nearby minion or site.'); const duel = await read('Test Duel', 'An ally fights target enemy adjacent to it.');
+    const dredge = await read('Test Dredge', 'Surface everything at target water site and summon two Skeleton tokens there.'); const ext = await read('Test Extinguish', 'Banish all fire minions and fire auras occupying target site up to two steps away.');
+    const fade = await read('Test Fade', 'Give an allied minion Stealth. If it occupies an enemy site, draw a card.'); const feign = await read('Test Feign', "Trigger an allied minion's Deathrite. It gains Stealth. Draw a spell.");
+    const geyser = await read('Test Geyser', 'This turn, flood target site and give each minion there Airborne. Draw a card.'); const raze = await read('Test Raze', 'An ally destroys its site and all artifacts there.');
+    const sleep = await read('Test Sleep', "Target minion at a location up to two steps away falls asleep. It's disabled until it takes damage."); const rain = await read('Test Rain', 'Target a site up to two steps away. Deal 1 damage to everything atop it, repeating for each site in your hand.');
+    const tele = await read('Test Telekinesis', 'Caster snatches and picks up target nearby artifact they can carry.'); const unr = await read('Test Unravel', 'Destroy all artifacts and Undead minions at a location up to two steps away.');
+    const up = await read('Test Upwelling', "Target a nearby site. Return each artifact and minion there to its owner's hand."); const inf = await read('Test Infiltrate', 'Target enemy minion gains Stealth and taps. You control it until it no longer has Stealth.');
+    T('Skeleton', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'], category: 'Token' } as Partial<CardDef>);
+    let s = board(); let g = cast(s, bless, (() => { const a: Choice[] = []; const fx = cards[bless].effects; a[fx.findIndex((e) => e.op === 'grant')] = { alt: 1 }; a[fx.findIndex((e) => e.op === 'wardSite')] = { cell: cell(2, 2) }; return a; })());
+    expect(g.sites[cell(2, 2)]?.ward).toBe(true);
+    s = board(); const al = unit(s, 0, cell(2, 2), id('Kiln Brute')); const en = unit(s, 1, cell(2, 1), id('Ember Runner'));
+    g = cast(s, duel, ans(duel, { duel: { target: en, chain: [al] } })); expect(g.units[en]).toBeUndefined(); expect(g.units[al].damage).toBe(2);
+    s = board(); const deep = unit(s, 1, cell(2, 1), id('Reed Lurker'), { r: 'under' });
+    g = cast(s, dredge, ans(dredge, { raiseAll: { cell: cell(2, 1) } })); expect(g.units[deep].r).toBe('surface'); expect(Object.values(g.units).filter((u) => cards[g.inst[u.inst]].name === 'Skeleton' && u.c === cell(2, 1)).length).toBe(2);
+    s = board(); const fm = unit(s, 1, cell(2, 1), id('Kiln Brute')); const wm = unit(s, 1, cell(2, 1), id('Venom Eel'));
+    g = cast(s, ext, ans(ext, { banish: { cell: cell(2, 1) } })); expect(g.units[fm]).toBeUndefined(); expect(g.units[wm]).toBeDefined();
+    s = board(); const sneak = unit(s, 0, cell(2, 1), id('Kiln Brute')); const n = s.players[0].hand.length;
+    g = cast(s, fade, ans(fade, { grant: { target: sneak } })); while (g.queue?.length) g = apply(g, { t: 'trigger', choices: [{ deck: 'spellbook' }] });
+    expect(hasStealth(g, g.units[sneak])).toBe(true); expect(g.players[0].hand.length).toBeGreaterThanOrEqual(n);
+    s = board(); const seer = unit(s, 0, cell(2, 2), T('Test Mourner', 'Minion', { attack: 1, defense: 1, keywords: ['Deathrite'], effects: [{ on: 'deathrite', op: 'heal', n: 2, who: 'controller' }] })); s.players[0].life = 10;
+    g = cast(s, feign, ans(feign, { triggerDeathrite: { target: seer } })); expect(g.players[0].life).toBe(12); expect(g.units[seer]).toBeDefined(); expect(hasStealth(g, g.units[seer])).toBe(true);
+    s = board(); const gm = unit(s, 0, cell(2, 2), id('Kiln Brute'));
+    g = cast(s, geyser, ans(geyser, { flood: { cell: cell(2, 2) } })); expect(isWater(g, cell(2, 2))).toBe(true); expect(has(g, g.units[gm], 'Airborne')).toBe(true);
+    s = board(); const rz = unit(s, 0, cell(2, 1), id('Kiln Brute'));
+    g = cast(s, raze, ans(raze, { destroySite: { target: rz } })); expect(g.sites[cell(2, 1)]?.inst).toBeNull();
+    s = board(); const sl = unit(s, 1, cell(2, 1), id('Kiln Brute'));
+    g = cast(s, sleep, ans(sleep, { grant: { target: sl } })); expect(isDisabled(g, g.units[sl])).toBe(true);
+    s = board(); const r1 = unit(s, 1, cell(2, 1), id('Ember Runner')); give(s, 0, id('Mill Pond'));
+    g = cast(s, rain, ans(rain, { damage: { cell: cell(2, 1) } })); expect(g.units[r1]).toBeUndefined();                         // 1 + one site in hand = 2
+    s = board(); s.inst['1lan'] = id('Old Lantern'); s.perms.push({ id: 'pl', inst: '1lan', owner: 1, c: cell(2, 2), kind: 'artifact' });
+    g = cast(s, tele, ans(tele, { snatch: { perm: 'pl' } })); expect(g.perms[0]).toMatchObject({ carrier: g.players[0].avatar, owner: 0 });
+    s = board(); const sk = unit(s, 1, cell(2, 1), T('Test Ghoul', 'Minion', { attack: 2, defense: 2, subtypes: ['Undead'] })); const lv = unit(s, 1, cell(2, 1), id('Kiln Brute')); s.inst['1lan'] = id('Old Lantern'); s.perms.push({ id: 'pl', inst: '1lan', owner: 1, c: cell(2, 1), kind: 'artifact' });
+    g = cast(s, unr, ans(unr, { destroy: { cell: cell(2, 1) } })); expect(g.units[sk]).toBeUndefined(); expect(g.units[lv]).toBeDefined(); expect(g.perms.length).toBe(0);
+    s = board(); const u1 = unit(s, 1, cell(2, 2), id('Kiln Brute')); const ui = s.units[u1].inst;
+    g = cast(s, up, ans(up, { bounce: { cell: cell(2, 2) } })); expect(g.units[u1]).toBeUndefined(); expect(g.players[1].hand).toContain(ui);
+    s = board(); const spy = unit(s, 1, cell(2, 1), id('Kiln Brute'));
+    g = cast(s, inf, ans(inf, { infiltrate: { target: spy } })); expect(g.units[spy]).toMatchObject({ owner: 0, tapped: true });
+    g.units[spy].stealthLost = true; g = apply(g, { t: 'manual', op: 'note', text: 'x' }); expect(g.units[spy].owner).toBe(1);
+  });
+  it('lasting spells: Gift of the Raven, Warp Spasm, Shield Wall, Kiss of Judas, Landmass, Searing Truth, King\'s Council', async () => {
+    const { power } = await import('../src/engine/rules');
+    const raven = await read('Test Raven', 'Choose an allied minion. The next time they strike a unit this turn, the damage heals you. Draw a spell.'); const warp = await read('Test Warp', "This turn, double an allied minion's power, and whenever it attacks and kills a unit, it untaps. At the end of the turn, it dies.");
+    const wall = await read('Test Shield Wall', "Until your next turn, each ally takes 1 less damage for each other ally it's nearby."); const judas = await read('Test Kiss', "This turn, attacks against target Avatar can't be defended and you draw a card whenever they are attacked.");
+    const land = await read('Test Landmass', 'Draw a site. You may play a land site.'); const truth = await read('Test Truth', 'Target player draws and reveals two spells, then takes damage equal to the higher mana cost.'); const council = await read('Test Council', 'Draw a card for each Unique ally.');
+    const hit = (x: GameState, a: string, t: string) => { let g = apply(x, { t: 'move', unit: a, path: x.units[a].c === x.units[t].c ? [] : [{ c: x.units[t].c, r: 'surface' }], attack: { unit: t } }); while (g.pending) g = apply(g, { t: 'respond', units: [] }); return g; };
+    let s = board(); const k = unit(s, 0, cell(2, 2), id('Kiln Brute')); const d = unit(s, 1, cell(2, 1), id('Hill Giant')); s.units[d].tapped = true; s.players[0].life = 10;
+    let g = cast(s, raven, ans(raven, { grant: { target: k } })); g = hit(g, k, d); expect(g.players[0].life).toBe(14);
+    s = board(); const w = unit(s, 0, cell(2, 2), id('Kiln Brute')); const prey = unit(s, 1, cell(2, 1), id('Hill Giant')); s.units[prey].tapped = true;
+    g = cast(s, warp, ans(warp, { doom: { target: w } })); expect(power(g, g.units[w])).toBe(8); g = hit(g, w, prey); expect(g.units[prey]).toBeUndefined(); expect(g.units[w].tapped).toBe(false);
+    g = apply(g, { t: 'endTurn' }); expect(g.units[w]).toBeUndefined();
+    s = board(); const a1 = unit(s, 0, cell(2, 2), id('Hill Giant')); unit(s, 0, cell(2, 2), id('Wind Sprite')); unit(s, 0, cell(2, 3), id('Wind Sprite')); const foe = unit(s, 1, cell(2, 1), id('Kiln Brute'));
+    g = cast(s, wall); g = apply(g, { t: 'endTurn' }); if (g.phase === 'draw') g = apply(g, { t: 'draw', deck: 'spellbook' });
+    g = hit(g, foe, a1); expect(g.units[a1].damage).toBe(1);                                                     // 4, less 3: two Sprites and the Avatar are near the Giant
+    s = board(); const at = unit(s, 0, cell(2, 2), id('Kiln Brute')); s.units[s.players[1].avatar].c = cell(2, 1); unit(s, 1, cell(2, 1), id('Hill Giant')); const n = s.players[0].hand.length; const life = s.players[1].life;
+    g = cast(s, judas, ans(judas, { grant: { target: s.players[1].avatar } })); g = apply(g, { t: 'move', unit: at, path: [{ c: cell(2, 1), r: 'surface' }], attack: { unit: g.players[1].avatar } });
+    expect(g.pending).toBeNull(); expect(g.players[1].life).toBe(life - 4); expect(g.players[0].hand.length).toBe(n + 1);
+    s = board(); g = cast(s, land); g.units[g.players[0].avatar].tapped = true; const st = g.players[0].hand.find((x) => cards[g.inst[x]].type === 'Site' && !(cards[g.inst[x]].thresholds.water > 0))!;
+    expect(check(g, { t: 'playSite', inst: st, c: cell(3, 3) }).ok).toBe(true); g = apply(g, { t: 'playSite', inst: st, c: cell(3, 3) }); expect(g.sites[cell(3, 3)]?.inst).toBe(st);
+    s = board(); const l0 = s.players[1].life; const tops = s.players[1].spellbook.slice(0, 2).map((x) => cards[s.inst[x]].cost);
+    g = cast(s, truth, ans(truth, { searing: { target: s.players[1].avatar } })); expect(g.players[1].life).toBe(l0 - Math.max(...tops));
+    s = board(); unit(s, 0, cell(2, 2), T('Test Unique', 'Minion', { attack: 1, defense: 1, rarity: 'Unique' })); const h0 = s.players[0].hand.length;
+    g = cast(s, council); expect(g.players[0].hand.length).toBe(h0 + 1);
+  });
+});
+

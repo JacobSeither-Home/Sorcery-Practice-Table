@@ -122,6 +122,8 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** magic, 2026-12-14: see the resolve cases */
+  | 'armageddon' | 'duel' | 'triggerDeathrite' | 'halveLife' | 'freeSite' | 'searing' | 'rubbleMany' | 'snatch' | 'bouncePerms' | 'windblast' | 'shieldWall' | 'powerwish' | 'infiltrate' | 'wardSite' | 'doom'
   /** sites, 2026-12-14: see the resolve cases */
   | 'siteToHand' | 'feignDeath' | 'hushCourts' | 'banishCemeteries' | 'attune' | 'raiseAll' | 'conjureToken'
   /** small one-card effects (2026-12-14): see the resolve cases */
@@ -318,7 +320,7 @@ export interface Effect {
   /** shoot: the artifact itself is the projectile and leaves its bearer's hands */
   thrown?: boolean;
   /** destroy: a sacrifice (Wards and "can't be destroyed" don't stop it); only tapped units may be chosen; shoot: not a projectile, an evil eye */
-  forced?: boolean; tappedOnly?: boolean; gaze?: boolean; /** destroyPerms: the artifacts and auras where this card is */ atSelf?: boolean;
+  forced?: boolean; tappedOnly?: boolean; gaze?: boolean; /** destroySite: the site the chosen unit stands on, and the artifacts there */ atVictim?: boolean; /** destroyPerms: every artifact at the chosen square */ artifactsHere?: boolean; /** the target must be near one of your units */ nearAllyOnly?: boolean; /** destroyPerms: the artifacts and auras where this card is */ atSelf?: boolean;
   /** happens only if the effect before it on the line happened (it was not declined) */
   ifPrev?: boolean;
   /** the ability is one this card gives to other units ("Minions here have 'Tap → Gain (1)'"): any unit in that scope may use it, for its own controller */
@@ -439,7 +441,7 @@ export interface Effect {
     /** removed: what the banish earlier on the line removed; casterAllies: allied Spellcasters where the caster is, times `n` */
     | 'removed' | 'spellcastersHere'
     /** the power of the minion whose death this reacts to */
-    | 'deadPower';
+    | 'deadPower' | 'uniqueAllies' | 'allyRarities' | 'sitesInHandPlus1';
   /** use the location chosen by the previous effect on the line ("… there") */
   refCell?: boolean;
   /** leave out units with this keyword ("minions without Submerge") */
@@ -536,6 +538,8 @@ export interface Unit {
   banishOnDeath?: boolean;
   /** Thing in the Ice: disabled, and safe from magic, for this many more of its controller's turns */
   ice?: number;
+  /** it dies at the end of this turn (Warp Spasm) */
+  doomed?: number;
   /** the turn it last fought (Sir Lancelot) */
   foughtTurn?: number;
   /** it has killed a minion at some point (Crown of the Victor) */
@@ -559,7 +563,7 @@ export interface Unit {
   /** control taken by an effect: who controlled it before, and until when ("this turn") */
   /** control changed: `was` the controller before; `turn` set for "this turn"; `by` = the id of the unit whose ongoing
    *  "You control all X" holds it (King of the Realm), handed back when that unit leaves */
-  ctrl?: { was: PlayerId; turn?: number; by?: string };
+  ctrl?: { was: PlayerId; turn?: number; by?: string ; /** only while it keeps its Stealth (Infiltrate) */ stealth?: boolean };
   /** skips its next untap */
   noUntap?: boolean;
   /** turn on which a "the first time … would take damage each turn, prevent it" shield was used */
@@ -611,6 +615,10 @@ export interface PlayerState {
   feigned?: boolean;
   /** Vaults of Zul: this player's next turn is skipped */
   skipTurn?: boolean;
+  /** Landmass / Overflow: one more site of this kind may be played this turn without tapping the Avatar */
+  freeSite?: { turn: number; kind: 'land' | 'water' };
+  /** Shield Wall: until this player's next turn, each ally takes 1 less damage for each other ally near it */
+  shieldWall?: boolean;
   /** Hemogoblin: maximum life was set to this */
   lifeCap?: number;
   /** timed changes to what this player's spells cost */
@@ -769,7 +777,7 @@ export interface DeckMeta { author?: string; format?: string; updated?: string; 
 
 /** A condition on an ability ("while …", "if …", "unless …", "during …"), measured from the card that has it. */
 export interface Cond {
-  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery' | 'died' | 'bearerPower' | 'bearerKilled' | 'allElements' | 'bearerRarity' | 'attackedThisTurn' | 'castThisTurn' | 'carrying' | 'royaltyNearby' | 'furthestForward' | 'enemyAvatarNearby' | 'nearbyAngelOrWard' | 'deadMinions';
+  k: 'occupied' | 'nextToVoid' | 'lessLife' | 'fewerSites' | 'moreLife' | 'backRow' | 'warded' | 'deathsDoor' | 'control' | 'lostLife' | 'dead' | 'atop' | 'yourTurn' | 'enemyTurn' | 'inVoid' | 'adjacentAlly' | 'noEnemiesHere' | 'adjacentWard' | 'noEnemiesNearby' | 'stealthed' | 'attacking' | 'inCemetery' | 'died' | 'bearerPower' | 'bearerKilled' | 'allElements' | 'bearerRarity' | 'attackedThisTurn' | 'castThisTurn' | 'carrying' | 'royaltyNearby' | 'furthestForward' | 'enemyAvatarNearby' | 'nearbyAngelOrWard' | 'deadMinions' | 'refOnEnemySite';
   /** both must hold */
   and?: Cond;
   /** castThisTurn: a spell without this element */
