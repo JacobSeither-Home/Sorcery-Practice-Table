@@ -1931,3 +1931,94 @@ describe('Damage on its way: doubled, capped, splashed, prevented, sent elsewher
   });
 });
 
+describe('Abilities given to other units, and casting from outside the hand (2026-12-14)', () => {
+  const read = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const carry = (s: GameState, p: PlayerId, card: string, bearer: string) => { const k = `${p}a${Object.keys(s.inst).length}`; s.inst[k] = card; const m = { id: 'p' + k, inst: k, owner: p, c: s.units[bearer].c, kind: 'artifact' as const, carrier: bearer }; s.perms.push(m); return m.id; };
+  const fx = (card: string, op: string) => cards[card].effects.findIndex((e) => e.op === op);
+  const first = (card: string, on: string) => cards[card].effects.findIndex((e) => e.on === on);
+
+  it('"Minions here have \'Tap → Gain (1).\'": either player\'s minion in the area may use it, for its own controller', async () => {
+    const home = await read('Aura', 'Test Homecoming', 'Minions here have "Tap → Gain (1)."');
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); s.inst['1hm'] = home; s.perms.push({ id: 'ph', inst: '1hm', owner: 1, c: cell(2, 2), kind: 'aura' });
+    const mine = unit(s, 0, cell(2, 2), id('Kiln Brute')); const out = unit(s, 0, cell(0, 0), id('Kiln Brute')); const mana = s.players[0].mana;
+    expect(check(s, { t: 'ability', src: { perm: 'ph' }, fx: fx(home, 'mana') }).ok).toBe(false);          // the aura's controller is the other player, and it needs a unit
+    expect(check(s, { t: 'ability', src: { perm: 'ph' }, fx: fx(home, 'mana'), by: out }).ok).toBe(false);
+    expect(legalActions(s).some((a) => a.t === 'ability' && a.by === mine)).toBe(true);
+    const g = apply(s, { t: 'ability', src: { perm: 'ph' }, fx: fx(home, 'mana'), by: mine });
+    expect(g.players[0].mana).toBe(mana + 1); expect(g.units[mine].tapped).toBe(true);
+    expect(check(g, { t: 'ability', src: { perm: 'ph' }, fx: fx(home, 'mana'), by: mine }).ok).toBe(false);
+  });
+  it('"Avatars nearby have \'Discard a card → Gain control of [this]\'" and "Other units at this site have \'Tap → …\'"', async () => {
+    const sword = await read('Minion', 'Test Sellsword', 'Avatars nearby have "Discard a card → Gain control of Test Sellsword."', { attack: 4, defense: 4 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); const sw = unit(s, 1, cell(2, 2), sword); give(s, 0, id('Mend'));
+    const a = legalActions(s).find((x) => x.t === 'ability' && x.by === s.players[0].avatar)!; expect(a).toBeDefined();
+    const n = s.players[0].hand.length;
+    const g = apply(s, a);
+    expect(g.units[sw].owner).toBe(0); expect(g.players[0].hand.length).toBe(n - 1);
+  });
+  it('quoted bearer abilities: Meat Hook, Pnakotic Manuscript, Rhongomyniad, Spear of Destiny, Ring of Morrigan', async () => {
+    const { has } = await import('../src/engine/rules');
+    const hook = await read('Artifact', 'Test Hook', 'Bearer has "Tap → Shoot a projectile. If a unit is hit, drag it here, and bearer may fight it when it arrives."');
+    const book = await read('Artifact', 'Test Manuscript', "Bearer has “Tap → Reveal your topmost spell and draw it. Bearer takes damage equal to that card's cost.”");
+    const rhon = await read('Artifact', 'Test Rhon', 'Bearer strikes first and has "Tap → Throw Test Rhon as a piercing projectile. Deal 3 damage to each hit unit."');
+    const spear = await read('Artifact', 'Test Spear', "Bearer has “Tap → Throw Test Spear at any minion anywhere. It teleports to that minion’s location and kills it.”");
+    const ring = await read('Artifact', 'Test Ring', 'Bearer has "Whenever this unit casts a spell, they may deal 1 damage to target nearby unit to have you gain 1 life."');
+    const base = () => { const s = start(0); for (const c of [cell(2, 3), cell(2, 2), cell(2, 1), cell(2, 0)]) site(s, 0, c); return s; };
+    let s = base(); const b = unit(s, 0, cell(2, 3), id('Kiln Brute')); const foe = unit(s, 1, cell(2, 1), id('Ember Runner')); const far = unit(s, 1, cell(2, 0), id('Hill Giant'));
+    const hp = carry(s, 0, hook, b);
+    let g = apply(s, { t: 'ability', src: { perm: hp }, fx: first(hook, 'tap'), choices: (() => { const a: Choice[] = []; a[fx(hook, 'shoot')] = { dir: [0, -1] }; return a; })() });
+    expect(g.units[b].tapped).toBe(true);
+    expect(g.units[foe] === undefined || g.units[foe].c === cell(2, 3)).toBe(true);                         // dragged here (and fought, 4 against 2)
+    s.perms = []; const mp = carry(s, 0, book, b); const cost = cards[s.inst[s.players[0].spellbook[0]]].cost; const n = s.players[0].hand.length;
+    g = apply(s, { t: 'ability', src: { perm: mp }, fx: first(book, 'tap') });
+    expect(g.players[0].hand.length).toBe(n + 1); expect(g.units[b] ? g.units[b].damage : 99).toBe(cost >= 4 ? 99 : cost);
+    s.perms = []; const rp = carry(s, 0, rhon, b);
+    expect(has(s, s.units[b], 'Strikes first')).toBe(true);
+    g = apply(s, { t: 'ability', src: { perm: rp }, fx: first(rhon, 'tap'), choices: (() => { const a: Choice[] = []; a[fx(rhon, 'shoot')] = { dir: [0, -1] }; return a; })() });
+    expect(g.units[foe]).toBeUndefined(); expect(g.units[far].damage).toBe(3); expect(g.perms[0]).toMatchObject({ c: cell(2, 0) }); expect(g.perms[0].carrier).toBeUndefined();
+    s.perms = []; const sp = carry(s, 0, spear, b);
+    g = apply(s, { t: 'ability', src: { perm: sp }, fx: first(spear, 'tap'), choices: (() => { const a: Choice[] = []; a[fx(spear, 'throwSelf')] = { target: far }; return a; })() });
+    expect(g.units[far]).toBeUndefined(); expect(g.perms[0].c).toBe(cell(2, 0));
+    s = base(); const seer = unit(s, 0, cell(2, 2), id('Tide Caller')); carry(s, 0, ring, seer); const victim = unit(s, 1, cell(2, 1), id('Wind Sprite')); s.players[0].mana = 5; s.players[0].life = 10; site(s, 0, cell(1, 3), 'Stone Terrace');
+    g = apply(s, { t: 'cast', inst: give(s, 0, id('Mend')), caster: seer });
+    expect(g.queue?.length).toBe(1);
+    g = apply(g, { t: 'trigger', choices: (() => { const a: Choice[] = []; a[fx(ring, 'damage')] = { target: victim }; return a; })() });
+    expect(g.units[victim]).toBeUndefined(); expect(g.players[0].life).toBe(10 + 3 + 1);
+  });
+  it('casting from outside the hand: a spell from the collection by the bearer, a dead minion as Undead, discarded spells, the top of the spellbook', async () => {
+    const { unitCard, costOf } = await import('../src/engine/rules');
+    const bullet = await read('Artifact', 'Test Bullet', 'Bearer has "Tap, Sacrifice Test Bullet -> This unit may cast an Exceptional spell from your collection."');
+    const dead = await read('Artifact', 'Test Book of the Dead', 'Once on your turn, Spellcaster bearer may cast a dead minion. It becomes Undead instead and is banished if it dies.');
+    const raider = await read('Minion', 'Test Raider', 'Whenever Test Raider attacks and kills an enemy, its controller discards their topmost spell. You may cast that spell once this turn, ignoring threshold.', { attack: 4, defense: 4 });
+    const cradle = await read('Artifact', 'Test Cradle', 'Any time during your turn, you may look at your next spell.\n\nYou may cast Dragons from the top of your spellbook here for (1) less.');
+    const bolt = T('Test Zap', 'Magic', { cost: 1, rarity: 'Exceptional', effects: [{ on: 'cast', op: 'damage', n: 2, who: 'target', range: 'nearby' }] });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const b = unit(s, 0, cell(2, 2), id('Kiln Brute')); const foe = unit(s, 1, cell(2, 1), id('Ember Runner')); site(s, 1, cell(2, 1), 'Mill Pond');
+    const bp = carry(s, 0, bullet, b); s.inst['0kzap'] = bolt; s.players[0].collection = ['0kzap']; s.players[0].mana = 3;
+    let g = apply(s, { t: 'ability', src: { perm: bp }, fx: first(bullet, 'tap'), choices: (() => { const a: Choice[] = []; a[fx(bullet, 'pick')] = { cards: ['0kzap'] }; return a; })() });
+    expect(g.perms.length).toBe(0); expect(g.offers?.[0]).toMatchObject({ inst: '0kzap', by: b });
+    expect(legalActions(g).some((a) => a.t === 'cast' && a.inst === '0kzap')).toBe(true);
+    g = apply(g, { t: 'cast', inst: '0kzap', choices: [{ target: foe }] });                               // the Brute casts it: the Runner next to it is in range
+    expect(g.units[foe]).toBeUndefined(); expect(g.players[0].collection).toEqual([]); expect(g.players[0].mana).toBe(2); expect(g.offers).toBeUndefined();
+    // Book of the Dead
+    s = start(0); site(s, 0, cell(2, 3)); const av = s.players[0].avatar; const dp = carry(s, 0, dead, av); s.inst['1dead'] = id('Kiln Brute'); s.players[1].cemetery.push('1dead'); s.players[0].mana = 5;
+    g = apply(s, { t: 'ability', src: { perm: dp }, fx: first(dead, 'activated'), choices: (() => { const a: Choice[] = []; a[fx(dead, 'pick')] = { cards: ['1dead'] }; return a; })() });
+    g = apply(g, { t: 'cast', inst: '1dead', c: cell(2, 3) });
+    const z = Object.values(g.units).find((u) => u.inst === '1dead')!; expect(unitCard(g, z).subtypes).toEqual(['Undead']); expect(z.owner).toBe(0); expect(g.players[1].cemetery).not.toContain('1dead');
+    g = apply(g, { t: 'manual', op: 'destroy', unit: z.id });
+    expect(g.players[0].cemetery.concat(g.players[1].cemetery)).not.toContain('1dead');                    // banished when it dies
+    // Sea Raider
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1), 'Mill Pond'); const r = unit(s, 0, cell(2, 2), raider); const prey = unit(s, 1, cell(2, 1), id('Ember Runner')); s.units[prey].tapped = true;
+    const top = s.players[1].spellbook[0];
+    g = apply(s, { t: 'move', unit: r, path: [{ c: cell(2, 1), r: 'surface' }], attack: { unit: prey } }); while (g.pending) g = apply(g, { t: 'respond', units: [] });
+    expect(g.players[1].cemetery).toContain(top); expect(g.offers?.[0]).toMatchObject({ inst: top, p: 0, noThreshold: true });
+    // Cradle: Dragons from the top of the spellbook, here, for one less
+    const wyrm = T('Test Wyrm', 'Minion', { cost: 4, attack: 4, defense: 4, subtypes: ['Dragon'], thresholds: { air: 0, earth: 0, fire: 1, water: 0 } });
+    s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); s.inst['0crad'] = cradle; s.perms.push({ id: 'pc', inst: '0crad', owner: 0, c: cell(2, 2), kind: 'artifact' });
+    s.inst['0top'] = wyrm; s.players[0].spellbook.unshift('0top'); s.players[0].mana = 3;
+    expect(check(s, { t: 'cast', inst: '0top', c: cell(2, 3) }).ok).toBe(false);                            // only where the Cradle is
+    expect(costOf(s, 0, cards[wyrm], cell(2, 2))).toBe(4);
+    g = apply(s, { t: 'cast', inst: '0top', c: cell(2, 2) });
+    expect(g.players[0].mana).toBe(0); expect(g.players[0].spellbook).not.toContain('0top'); expect(Object.values(g.units).some((u) => u.inst === '0top')).toBe(true);
+  });
+});
+

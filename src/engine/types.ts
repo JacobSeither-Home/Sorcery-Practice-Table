@@ -122,6 +122,14 @@ export type Op =
   | 'unward'
   /** summon a random dead minion from any cemetery at a chosen location, under your control */
   | 'raise'
+  /** a player discards their top n spells; the controller may cast each once this turn, ignoring threshold (Sea Raider) */
+  | 'millOffer'
+  /** look at your next spell; if it fits (Effect.castTop) it may be cast now (Merlin) */
+  | 'peekCast'
+  /** reveal and draw your top spell; the bearer takes damage equal to its cost */
+  | 'drawBurn'
+  /** the artifact is thrown: as a piercing projectile (Choice.dir), or at a minion anywhere which it kills (Choice.target) */
+  | 'throwSelf'
   /** Critical Strike: the controller's next strike this turn is doubled */
   | 'crit'
   /** the units drop what they carry */
@@ -299,6 +307,12 @@ export interface Effect {
   drag?: boolean;
   /** the ability taps the artifact's bearer as (part of) its cost ("Tap bearer and another ally here →") */
   tapBearer?: boolean;
+  /** shoot: the artifact itself is the projectile and leaves its bearer's hands */
+  thrown?: boolean;
+  /** happens only if the effect before it on the line happened (it was not declined) */
+  ifPrev?: boolean;
+  /** the ability is one this card gives to other units ("Minions here have 'Tap → Gain (1)'"): any unit in that scope may use it, for its own controller */
+  lent?: 'minionsHere' | 'unitsHere' | 'othersHere' | 'avatarsNearby';
   noEnter?: { minPower?: number; side?: 'ally' | 'enemy'; ground?: boolean; occupied?: boolean };
   /** castRule: mana off the cost; may be cast from the cemetery (and is banished afterwards); may be cast by any ally (of these subtypes) */
   less2?: number; fromCemetery?: boolean; banishAfter?: boolean; byAlly?: boolean; bySub?: string[];
@@ -337,6 +351,8 @@ export interface Effect {
     first?: 'turn' | 'element'; noThreshold?: boolean;
     /** the spell may be cast for exactly this much instead, ignoring threshold ("may cast minion spells for (5), ignoring threshold") */
     set?: number };
+  /** static: spells that may be cast from the top of a spellbook while this is in the realm (Cradle of Etherrum, Doomsday Cult); op peekCast: which top card may be cast */
+  castTop?: SpellFilter & { who: 'you' | 'anyone'; here?: boolean; less?: number };
   /** static: who may cast which spells to where this card is ("Anyone may cast minions here", "You may cast Evil minions to affected sites"),
    *  or who may not (`block`). less / noThreshold: what such a cast saves; stealth / voidwalk: what the minion enters with. */
   /** reader only: this part of an always-on sentence happens at another time ("Conjure to a single site, destroying it": the destroying is a Genesis) */
@@ -353,6 +369,8 @@ export interface Effect {
   rawSub?: boolean;
   /** a choice made by the player whose turn it is, not by the card's controller (Magnetic Muzzle) */
   chooser?: 'active';
+  /** static buff / grant: only units whose card has this rarity; fromBearer: "nearby" is measured from the bearer */
+  rarityOnly?: string; fromBearer?: boolean;
   /** static buff / grant: only minions with this element */
   ofEl?: Element;
   /** dispel: back to its owner's hand instead of the cemetery */
@@ -482,6 +500,8 @@ export interface CardDef {
   source: 'api' | 'practice' | 'custom';
   /** the API's engine.category: 'Token' cards are banished when they leave the realm */
   category?: string;
+  /** an Automaton: a minion that is also an artifact (the Codex changelog speaks of "an Automaton that is a minion and an artifact"). It plays as a minion. */
+  artifact?: boolean;
   effects: Effect[];
 }
 
@@ -498,6 +518,8 @@ export interface Unit {
   stealthLost: boolean;
   /** set by an effect that stops the unit's movement part-way (rulebook p33 "Movement +X": triggers may stop the motion) */
   halted?: boolean;
+  /** banished instead of going to a cemetery when it dies (Book of the Dead) */
+  banishOnDeath?: boolean;
   /** it has killed a minion at some point (Crown of the Victor) */
   killed?: boolean;
   /** the square it was summoned to (Castle Haunt: "Dies if it leaves its summoning site") */
@@ -565,6 +587,8 @@ export interface PlayerState {
   discount?: { turn: number; c: number; n: number; /** which minions: Evil (default) or this subtype */ sub?: string };
   /** Critical Strike: the next strike by an ally on this turn deals double damage */
   crit?: number;
+  /** the top card of this player's spellbook that they have looked at this turn (Merlin, Cradle of Etherrum) */
+  peek?: { inst: string; turn: number };
   /** timed changes to what this player's spells cost */
   costMods?: CostMod[];
   /** Spore Spouts: this turn, minions up to this power may be cast to any site */
@@ -619,6 +643,9 @@ export interface CostMod extends SpellFilter {
   /** used up by the first spell it applies to */ once?: boolean; from: string }
 /** Something that happened this turn or last, for cards that ask ("if an ally died last turn", "the first Knight you cast each turn"). */
 export interface Hist { t: number; k: 'cast' | 'death' | 'draw' | 'summon' | 'site' | 'attack'; p: PlayerId; /** card id (draw: the deck) */ card?: string; /** the unit that cast / died / was summoned / attacked */ unit?: string; c?: number; killer?: string; killerOwner?: PlayerId }
+/** A card a player may cast this turn from somewhere other than their hand, or on special terms (Silver Bullet, Skeleton Mage, Sea Raider, Merlin). */
+export interface Offer { inst: string; p: PlayerId; turn: number; /** the unit that casts it */ by?: string; free?: boolean; noThreshold?: boolean; less?: number;
+  /** banished after it resolves, or (a minion) when it dies */ banish?: boolean; /** the minion becomes Undead */ undead?: boolean; /** a minion must be summoned to this square */ here?: number; /** the minion arrives disabled until its controller's next turn */ disabled?: boolean; from: string }
 export interface GameState {
   /** static, shared between clones */
   cards: Record<string, CardDef>;
@@ -649,6 +676,8 @@ export interface GameState {
   goneAt?: Record<string, number>;
   /** sites flooded "this turn" (they stop being flooded when the turn ends) */
   floods?: { c: number; turn: number }[];
+  /** cards that may be cast from outside the hand this turn */
+  offers?: Offer[];
   /** what happened this turn and the two before it */
   hist?: Hist[];
   /** units not "at rest" while the current action resolves: the mover and its defenders (Codex "At Rest") */
@@ -688,7 +717,7 @@ export type Action =
   /** `caster`: which of your spellcasters casts it (rulebook p17); default the Avatar, else the first that can */
   | { t: 'cast'; inst: string; c?: number; target?: string; choices?: Choice[]; caster?: string; /** a wall: the square on the other side of the border */ to?: number }
   /** use an activated ability (Tap → … or similar) of a unit, site or permanent you control */
-  | { t: 'ability'; src: Source; fx: number; choices?: Choice[] }
+  | { t: 'ability'; src: Source; fx: number; choices?: Choice[]; /** a lent ability: the unit using it */ by?: string }
   /** resolve (or skip) the first triggered ability in the queue; `id` picks another of the same player's
    *  waiting abilities from the front of the queue (rulebook p31: a player orders their own simultaneous events) */
   | { t: 'trigger'; id?: string; choices?: Choice[]; skip?: boolean }
@@ -741,7 +770,9 @@ export interface ZonePick {
   take: number | 'all';
   filter?: CardFilter;
   /** where chosen cards go */
-  to: 'hand' | 'summon' | 'cast' | 'bottom' | 'top' | 'banish' | 'discard' | 'none';
+  to: 'hand' | 'summon' | 'cast' | 'bottom' | 'top' | 'banish' | 'discard' | 'none' | 'offer';
+  /** to 'offer': the chosen card may be cast this turn, on these terms (by: the bearer or the card itself casts it) */
+  offer?: { by?: 'bearer' | 'self'; free?: boolean; noThreshold?: boolean; banish?: boolean; undead?: boolean; here?: boolean; disabled?: boolean };
   /** what happens to the other cards looked at */
   rest?: 'bottom' | 'top' | 'shuffle' | 'stay' | 'banish' | 'discard';
   /** shuffle the deck afterwards */

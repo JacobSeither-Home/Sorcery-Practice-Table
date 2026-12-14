@@ -33,7 +33,7 @@ export type Category =
   | 'Combat rules' | 'Reactions (whenever …)' | 'Conditions (if …)' | 'Protection & restrictions' | 'Other';
 
 export const OP_CATEGORY: Record<Effect['op'], Category> = {
-  rollForward: 'Damage', grid: 'Damage', dropAll: 'Movement & position', crit: 'Damage', ironBite: 'Damage', attachSelf: 'Movement & position', playTop: 'Sites & threshold', starfall: 'Summons & tokens', drown: 'Removal', cull: 'Removal', sunset: 'Damage', creep: 'Movement & position', costMod: 'Mana', castAnySite: 'Mana',
+  rollForward: 'Damage', grid: 'Damage', throwSelf: 'Damage', drawBurn: 'Cards', peekCast: 'Cards', millOffer: 'Cards', dropAll: 'Movement & position', crit: 'Damage', ironBite: 'Damage', attachSelf: 'Movement & position', playTop: 'Sites & threshold', starfall: 'Summons & tokens', drown: 'Removal', cull: 'Removal', sunset: 'Damage', creep: 'Movement & position', costMod: 'Mana', castAnySite: 'Mana',
   swapSites: 'Movement & position', groundSlam: 'Damage', thinIce: 'Movement & position',
   destroyPerms: 'Removal',
   swap: 'Movement & position', gather: 'Movement & position', transform: 'Other', discountHere: 'Mana',
@@ -285,6 +285,13 @@ function readPick(ss: string[], k: number, self: string): { fx: Omit<Effect, 'on
     if (next(/^Put them back in any order\.$/i)) return { fx: pickFx({ zones: [zone], top: n, take: 0, to: 'none', rest: 'stay' }, false), used };
     return null;
   }
+  // (Bearer may) cast an Exceptional spell from your collection / an Ordinary magic from a cemetery, banishing it afterward / a dead minion.
+  if ((m = t.match(/^(?:(bearer|this|you) )?(?:may )?cast (an? .+?) from (your collection|a cemetery|your cemetery|any cemetery)( that targets an enemy spellcaster, or their location or site)?(, banishing it afterward)?\.$/i)) || (m = t.match(/^()cast (a dead minion)()()()\.$/i))) {
+    const cf = cardFilter(m[2], self); if (!cf) return null;
+    const undead = next(/^It becomes Undead instead and is banished if it dies\.$/i);
+    const zone: Zone = /collection/i.test(m[3]) ? 'collection' : /your cemetery/i.test(m[3]) ? 'cemetery' : 'anyCemetery';
+    return { fx: pickFx({ zones: [zone], take: 1, filter: m[3] ? cf.filter : { minion: true }, to: 'offer', offer: { by: /^this$/i.test(m[1] ?? '') ? 'self' : 'bearer', ...(m[5] ? { banish: true } : {}), ...(undead ? { undead: true, banish: true } : {}) } }, false), used };
+  }
   // (You may) return a minion (that died this turn) from your cemetery to your hand.
   if ((m = t.match(/^(you may )?return (.+?) from your cemetery to your hand\.$/i))) {
     const cf = cardFilter(m[2], self); if (!cf) return null;
@@ -518,6 +525,18 @@ export const RULES: Rule[] = [
   { id: 'merlins-staff', label: "Bearer has Spellcaster and +1 power for each magic spell they've cast this turn", re: /^bearer has spellcaster and \+(\d+) power for each magic spell they'?ve cast this turn while holding this\.$/i,
     build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'bearer', keyword: 'Spellcaster', until: 'permanent' }, { op: 'buff', who: 'bearer', atk: +m[1], def: +m[1], until: 'permanent', per: { kind: 'bearerMagicCast' } }] : null) },
   { id: 'truesight', label: 'Bearer has Ranged and can see stealthed enemies', re: /^bearer has ranged and can see stealthed enemies\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'bearer', keyword: 'Ranged', until: 'permanent' }, { op: 'grant', who: 'bearer', keyword: 'Sees Stealth', until: 'permanent' }] : null) },
+  { id: 'bearer-strikes-first', label: 'Bearer strikes first', re: /^bearer strikes first\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'bearer', keyword: 'Strikes first', until: 'permanent' }] : null) },
+  { id: 'damage-for-life', label: 'Deal N damage to … to have you gain M life', re: /^deal (\d+) damage to (.+?) to have you gain (\d+) life\.$/i, build: (m, on) => { const v = nounPhrase(m[2]); return v && on !== 'static' ? [{ op: 'damage', ...v, n: +m[1] }, { op: 'heal', who: 'controller', n: +m[3], ifPrev: true }] : null; } },
+  { id: 'nearby-ordinary-allies', label: 'Nearby Ordinary allies have +N power', re: /^nearby ordinary allies have \+(\d+) power\.$/i, build: (m, on) => (on === 'static' ? [{ op: 'buff', who: 'alliesNearby', atk: +m[1], def: +m[1], until: 'permanent', rarityOnly: 'Ordinary', fromBearer: true } as Omit<Effect, 'on'>] : null) },
+  { id: 'mill-offer', label: 'Its controller discards their topmost spell(s); you may cast them this turn, ignoring threshold', re: new RegExp(`^(?:its controller|the defending player) discards their topmost (?:(${Object.keys(WORDNUM).join('|')}) )?spells?\\.$`, 'i'),
+    build: (m, on) => (on !== 'static' ? [{ op: 'millOffer', who: /^its/i.test(m[0]) ? 'subjectController' : 'opponent', n: m[1] ? WORDNUM[m[1].toLowerCase()] : 1 }] : null) },
+  { id: 'mill-offer-2', label: 'You may cast that spell once this turn, ignoring threshold', re: /^you may cast (?:that spell|each of those spells) once this turn, ignoring threshold(?: requirements)?\.$/i, build: (_m, on) => (on !== 'static' ? [] : null) },
+  { id: 'cast-top-here', label: 'You may cast … from the top of your spellbook here', re: new RegExp(`^(you|players) may cast (.+?) from the top of (?:your|their) spellbook here(?: for ${MANA} less)?\\.$`, 'i'),
+    build: (m, on) => { const k = spellKind(m[2]); return k && on === 'static' ? [{ op: 'castRule', who: 'controller', castTop: { ...k, who: /^you$/i.test(m[1]) ? 'you' : 'anyone', here: true, ...(m[3] ? { less: manaOf(m[3]) } : {}) } }] : null; } },
+  { id: 'look-next', label: 'Any time during your turn, you may look at your next spell', re: /^any time during your turn, you may look at your next spell\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Shows its controller their next spell', until: 'permanent' }] : null) },
+  { id: 'top-revealed', label: 'Players play with the top card of their spellbook revealed', re: /^players play with the top card of their spellbook revealed\.$/i, build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Top spells are revealed', until: 'permanent' }] : null) },
+  { id: 'throw-kill', label: 'Throw this at any minion anywhere; it teleports there and kills it', re: /^throw this at any minion anywhere\.$/i, build: (_m, on, type) => (type === 'Artifact' && on !== 'static' ? [{ op: 'throwSelf', who: 'target', only: 'minion', range: 'any', targets: false }] : null) },
+  { id: 'throw-kill-2', label: "It teleports to that minion's location and kills it", re: /^it teleports to that minion'?s location and kills it\.$/i, build: (_m, on, type) => (type === 'Artifact' && on !== 'static' ? [] : null) },
   { id: 'it-untaps', label: 'It untaps', re: /^it untaps\.$/i, build: (_m, on, type) => (on !== 'static' ? [{ op: 'untap', who: type === 'Artifact' ? 'bearer' : 'self' }] : null) },
   { id: 'city-glass', label: 'Provides N instead but is destroyed when damaged', re: new RegExp(`^provides ${MANA} instead but is destroyed when damaged\\.$`, 'i'), build: (m, on, type) => (on === 'static' && type === 'Site' ? [{ op: 'provide', who: 'controller', n: manaOf(m[1]) - 1 }, { op: 'grant', who: 'self', keyword: 'Destroyed when damaged', until: 'permanent' }] : null) },
   { id: 'city-plenty', label: 'Provides N instead but also provides M for your opponent', re: new RegExp(`^provides ${MANA} instead but also provides ${MANA} for your opponent\\.$`, 'i'), build: (m, on, type) => (on === 'static' && type === 'Site' ? [{ op: 'provide', who: 'controller', n: manaOf(m[1]) - 1 }, { op: 'provide', who: 'controller', n: manaOf(m[2]), forOpponent: true }] : null) },
@@ -1076,7 +1095,7 @@ function matchSentence(sentence: string, on: Trigger, type: CardType, top = true
   if (/, if it'?s a minion\.$/i.test(sentence)) { const r = matchSentence(sentence.replace(/, if it'?s a minion\.$/i, '.'), on, type, top); return r ? { got: r.got.map((e) => ({ ...e, only: 'minion' as const })), rule: r.rule + '+minion' } : null; }
   // "You may X." / "May X." / "This may X.": X is optional for the player
   const may = top && sentence.match(/^(?:you |this |it |she |he |they |bearer )?may (.+)$/i);
-  if (may) { const r = matchSentence(may[1].replace(/^./, (c) => c.toUpperCase()), on, type, false); if (r) return { got: r.got.map((e) => ({ ...e, optional: true })), rule: 'may+' + r.rule }; }
+  if (may) { const r = matchSentence(may[1].replace(/^./, (c) => c.toUpperCase()), on, type, false); if (r) return { got: r.got.map((e) => (e.ifPrev ? e : { ...e, optional: true })), rule: 'may+' + r.rule }; }
   for (const r of RULES) {
     const mm = sentence.match(r.re); if (!mm) continue;
     const b = r.build(mm, on, type);
@@ -1181,6 +1200,18 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
     if (prev && !/[.!:"”)]$/.test(prev) && (/\b(?:an?|the|of|to|and|or|this|wall)$/i.test(prev) && !KEYWORD_LINE.test(prev)) ) { acc[k] = prev + ' ' + t; return acc; }
     acc.push(t); return acc; }, []).join('\n');
   const lines = strip(nameParts(joined, name)).split('\n').map((l) => l.trim()).filter(Boolean).flatMap((l) => (type === 'Magic' ? [l] : l.split(/(?<=[.!])\s+(?=(?:Whenever |When you |When (?:this|bearer|an?|another) |When the star falls|At the (?:start|end|beginning) of |After each turn|Lasts \w+ of your turns))/)));
+  // 'Bearer has "Tap → …"', 'Minions here have "Tap → Gain (1)."': the quoted ability is read as a line of its own, then marked
+  const lentLines = new Map<number, NonNullable<Effect['lent']>>(); const bearerLines = new Map<number, string>();
+  { const out2: string[] = [];
+    for (const l of lines) { let w: RegExpMatchArray | null;
+      if ((w = l.match(/^(?:(Spellcaster|Ordinary) )?Bearer( strikes first and)? has [“"](.+?)\.?[”"]\.?$/i))) {
+        if (w[2]) out2.push('Bearer strikes first.');
+        bearerLines.set(out2.length, (w[1] ?? '').toLowerCase()); out2.push(w[3].replace(/\b(?:this unit|they)\b/gi, 'bearer').replace(/->/g, '→').replace(/^bearer/, 'Bearer') + '.'); continue; }
+      if ((w = l.match(/^(Minions|Units|Other units|Avatars) (here|at this site|nearby) have [“"](Tap|Discard an? (?:card|spell|site))(.+?)\.?[”"]\.?$/i)) && !/give (?:this|.+?) a push/i.test(l)) {
+        lentLines.set(out2.length, /^avatars/i.test(w[1]) ? 'avatarsNearby' : /^other/i.test(w[1]) ? 'othersHere' : /^minions/i.test(w[1]) ? 'minionsHere' : 'unitsHere'); out2.push(w[3] + w[4] + '.'); continue; }
+      out2.push(l);
+    }
+    lines.splice(0, lines.length, ...out2); }
   const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const needs = new Map<number, Partial<Thresholds>>();
   lines.forEach((raw0, lineNo) => {
@@ -1221,11 +1252,13 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
     else if ((m = line.match(/^After each turn,\s*(.+)$/i))) { on = 'endTurn'; body = cap(m[1]); eachTurn = true; }
     else if ((m = line.match(/^At the (end|start) of each (?:player's )?turn,\s*(.+)$/i))) { on = m[1].toLowerCase() === 'end' ? 'endTurn' : 'startTurn'; body = cap(m[2]); eachTurn = true; }
     else if ((m = line.match(/^(Once (?:on your|per|each) turn,\s*)?([①-⑳]|\(\d+\))\s*→\s*(.+)$/i))) { on = 'activated'; cost = manaOf(m[2]); repeat = !m[1]; body = m[3]; }
-    else if ((m = line.match(/^Once (?:on your turn|per turn|each turn),\s*(?:(?:this|its|the)\s+)?(?:bearer|minion|unit|site|artifact|you|this)?\s*may\s+(.+)$/i))) { on = 'activated'; body = m[1].replace(/^./, (c) => c.toUpperCase()); }
+    else if ((m = line.match(/^Once (?:on your turn|per turn|each turn),\s*(?:(?:this|its|the)\s+)?(?:spellcaster bearer|bearer|minion|unit|site|artifact|you|this)?\s*may\s+(.+)$/i))) { on = 'activated'; body = m[1].replace(/^./, (c) => c.toUpperCase()); }
     else if ((m = line.match(/^(Dies|Untaps|Gains (\w+)) at the end of your turn\.$/i))) { on = 'endTurn'; body = /^dies/i.test(m[1]) ? 'Kill this.' : /^untaps/i.test(m[1]) ? 'Untap this.' : `This gains ${m[2]}.`; }
     else if ((m = line.match(/^(?:([①-⑳]|\(\d+\))\s*,\s*)?Sacrifice an? (\w+) token\s*→\s*Summon this(?: minion)? from your cemetery (?:there|to that site)\.$/i))) { on = 'activated'; body = ''; cost = m[1] ? manaOf(m[1]) : 0; rise = cap(m[2].toLowerCase()); }
     else if ((m = line.match(/^(?:([①-⑳]|\(\d+\))\s*,\s*)?Banish this from your cemetery\s*→\s*(.+)$/i))) { on = 'activated'; body = m[2]; cost = m[1] ? manaOf(m[1]) : 0; graveBanish = true; repeat = true; }
     else if ((m = line.match(/^Sacrifice(?: this)?\s*→\s*(.+)$/i))) { on = 'activated'; body = m[1]; sac = true; }
+    else if ((m = line.match(/^Tap, Sacrifice(?: this)?\s*→\s*(.+)$/i))) { on = 'tap'; body = cap(m[1]); sac = true; }
+    else if ((m = line.match(/^Any time during your turn, (?:this|you) may look at your next spell(?: and may cast it if it'?s an? (magic|minion)(?: spell)?)?\.$/i))) { on = 'activated'; repeat = true; body = ''; extra.push({ on: 'activated', op: 'peekCast', who: 'controller', repeat: true, ...(m[1] ? { castTop: { who: 'you', ...(m[1].toLowerCase() === 'magic' ? { type: ['Magic' as const] } : { minion: true }) } } : { castTop: { who: 'you', type: [] } }), line: lineNo, text: raw, rule: 'peek-cast', auto: true }); }
     else if ((m = line.match(/^Break Stealth\s*→\s*(.+)$/i))) { on = 'activated'; body = m[1]; breakSt = true; }
     else if ((m = line.match(/^The first minion that enters here gains Stealth\.$/i))) { on = 'enters'; ev = { minion: true, range: 'here', first: true }; body = 'It gains Stealth.'; }
     else if ((m = line.match(/^Sacrifice a minion here\s*→\s*(.+)$/i))) { on = 'activated'; body = m[1]; sacHere = true; repeat = true; }
@@ -1251,7 +1284,7 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
     else if ((m = line.match(/^When(?:ever)? you summon King Arthur, or a Knight, Sir, or Dame to this,\s*(.+)$/i))) { on = 'summons'; ev = { side: 'ally', knightly: true, names: ['King Arthur'], range: 'here' }; body = cap(m[1]); }
     else if ((m = line.match(/^When(?:ever)? you summon (an?|another) (.+?)( here| nearby)?,\s*(.+)$/i)) && (ev = eventFilter(m[1], m[2], m[3]))) { on = 'summons'; ev.side = 'ally'; body = cap(m[4]); }
     else if ((m = line.match(/^When(?:ever)? you (cast|summon) an? (\w+)(?: or (\w+))? (?:to|atop|at) an affected site,\s*(.+)$/i)) && subOf(m[2]) && (!m[3] || subOf(m[3]))) { on = 'summons'; ev = { side: 'ally', minion: true, sub: [subOf(m[2])!, ...(m[3] ? [subOf(m[3])!] : [])], range: 'here', ...(m[1].toLowerCase() === 'cast' ? { cast: true } : {}) }; body = cap(m[4]); }
-    else if ((m = line.match(/^Whenever (?:this|bearer) attacks,\s*(.+)$/i))) { on = 'attacks'; ev = { self: true }; body = cap(m[1]); }
+    else if ((m = line.match(/^Whenever (?:this|bearer) attacks(?: a unit or site)?,\s*(.+)$/i))) { on = 'attacks'; ev = { self: true }; body = cap(m[1]); }
     else if ((m = line.match(/^Whenever (an?|another) (.+?) dies( nearby| here)?,\s*(.+)$/i)) && (ev = eventFilter(m[1], m[2], m[3]))) { on = 'dies'; body = cap(m[4]); }
     else if ((m = line.match(/^When(?:ever)? (an?|another) (non-(\w+) )?(.+?) enters (?:or leaves )?(?:here|this site|its site),\s*(.+)$/i)) && (ev = eventFilter(m[1], m[4], ' here'))) { on = 'enters'; if (m[3]) ev.notKw = KEYWORDS.find((k) => k.toLowerCase() === m![3].toLowerCase()); body = cap(m[5]); }
     else on = type === 'Magic' ? 'cast' : 'static';
@@ -1274,6 +1307,8 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
       }
       // an always-on sentence at the end of a triggered line ("Whenever you cast a Beast …, draw a spell. Dispel if an affected site is successfully attacked.")
       if (on !== 'static' && /^dispel if /i.test(sentence)) { const r0 = matchSentence(sentence, 'static', type); if (r0) { rl.effects.push(...r0.got.map((e) => ({ ...e, on: 'static' as const, line: lineNo, text: sentence, rule: r0.rule, auto: true }))); continue; } }
+      if (/^reveal your topmost spell and draw it\.$/i.test(sentence) && /^bearer takes damage equal to that card'?s cost\.$/i.test(ss[k + 1] ?? '')) { rl.effects.push({ on, op: 'drawBurn', who: 'controller', line: lineNo, text: `${sentence} ${ss[k + 1]}`, rule: 'draw-burn', auto: true }); k++; continue; }
+      if (/^shoot a projectile\.$/i.test(sentence) && /^if a unit is hit, drag it here, and bearer may fight it when it arrives\.$/i.test(ss[k + 1] ?? '')) { rl.effects.push({ on, op: 'shoot', who: 'controller', n: 0, drag: true, line: lineNo, text: `${sentence} ${ss[k + 1]}`, rule: 'shoot-drag', auto: true }, { on, op: 'fight', who: 'bearer', optional: true, line: lineNo, text: 'Bearer may fight it when it arrives', rule: 'fight-dragged', auto: true }); k++; continue; }
       { const mk = (fx: Omit<Effect, 'on'>[], used: number, rule: string) => { rl.effects.push(...fx.map((e) => ({ ...e, on, line: lineNo, text: ss.slice(k, k + used).join(' '), rule, auto: true, ...(eachTurn ? { eachTurn: true } : {}) }))); k += used - 1; };
         let w: RegExpMatchArray | null;
         if ((w = sentence.match(/^each unit here takes (\d+) damage, then move this to an adjacent location it hasn'?t visited before\.$/i)) && /^if none remain, dispel this\.$/i.test(ss[k + 1] ?? '')) { mk([{ op: 'damage', who: 'affected', n: +w[1] }, { op: 'creep', who: 'atTarget', range: 'any', targets: false }], 2, 'wildfire'); continue; }
@@ -1316,8 +1351,8 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
         k++; continue;
       }
       const pierce = ss[k + 1]?.match(/^Deal (\d+) damage to each hit unit\.$/i);
-      if (/^shoot a piercing projectile\.$/i.test(sentence) && pierce) {
-        rl.effects.push({ on, op: 'shoot', who: 'controller', n: +pierce[1], pierce: true, line: lineNo, text: `${sentence} ${ss[k + 1]}`, rule: 'shoot-pierce', auto: true, ...(cost ? { cost } : {}) });
+      if (/^(?:shoot a piercing projectile|throw this as a piercing projectile)\.$/i.test(sentence) && pierce) {
+        rl.effects.push({ on, op: 'shoot', who: 'controller', n: +pierce[1], pierce: true, ...(/^throw/i.test(sentence) ? { thrown: true } : {}), line: lineNo, text: `${sentence} ${ss[k + 1]}`, rule: 'shoot-pierce', auto: true, ...(cost ? { cost } : {}) });
         k++; continue;
       }
       const pk = readPick(ss, k, name);
@@ -1398,9 +1433,12 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
     // "Tap bearer and another ally here →" / "Units here have 'Tap → …'": tapping an ally here is part of the cost
     if (tapAlly) rl.effects.unshift({ on, op: 'tap', who: 'target', only: 'ally', range: 'here', targets: false, isCost: true, ...(tapAlly === 'other' ? { other: true } : {}), ...(repeat ? { repeat: true } : {}), line: lineNo, text: tapAlly === 'other' ? 'Tap another ally here' : 'Tap a unit here', rule: 'tap-cost', auto: true });
     if (tapBearer) rl.effects.forEach((e) => { e.tapBearer = true; });
+
     // "Discard a spell → …": the discard is the cost, paid first (the ability can't be used without a card to discard)
     if (discardCost) rl.effects.unshift({ on, op: 'discard', who: 'controller', n: 1, ...(discardCost === 'spell' ? { deck: 'spellbook' as const } : discardCost === 'site' ? { deck: 'atlas' as const } : {}), isCost: true, repeat: true, line: lineNo, text: `Discard a ${discardCost}`, rule: 'discard-cost', auto: true });
     if (both) rl.effects.push(...rl.effects.map((e) => ({ ...e, on: 'deathrite' as const })));
+    if (bearerLines.has(lineNo)) { const kind = bearerLines.get(lineNo)!; rl.effects.forEach((e) => { if (e.on === 'tap') e.tapBearer = true; if (kind === 'ordinary') e.when = { k: 'bearerRarity', name: 'Ordinary' }; }); }
+    if (lentLines.has(lineNo)) rl.effects.forEach((e) => { e.lent = lentLines.get(lineNo)!; });
     out.lines.push(rl); out.effects.push(...rl.effects); out.manual.push(...rl.manual);
   });
   // either/or groups: point each option at the index of the group's first effect

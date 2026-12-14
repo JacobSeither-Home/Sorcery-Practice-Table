@@ -80,6 +80,8 @@ export function normalizeApiCards(raw: unknown, overlays: Record<string, Effect[
       continue;
     }
     const rules = str(e.rules);
+    const automaton = type === 'Artifact' && [...arr(e.subtypes), ...arr(e.umbrellas)].some((x) => /^automaton$/i.test(x));
+    const playAs: CardType = automaton ? 'Minion' : type; // an Automaton is a minion and an artifact: it is summoned, moves and fights
     const keywords = printedKeywords(rules, arr(e.keywords));
     const printingsRaw = Array.isArray(o.printings) ? (o.printings as Record<string, unknown>[]) : [];
     for (const p of printingsRaw) if (p && typeof p === 'object') for (const k of Object.keys(p)) if (!KNOWN_PRINTING.includes(k)) unknown.add('printings.' + k);
@@ -87,7 +89,7 @@ export function normalizeApiCards(raw: unknown, overlays: Record<string, Effect[
     const slug = str(o.slug) || slugify(name);
     const id = str(o.id) || slug;
     cards.push({
-      id, name, slug, type,
+      id, name, slug, type: playAs, ...(automaton ? { artifact: true } : {}),
       rarity: str(e.rarity) || null,
       rules,
       // Rulebook p7: a minion's power "also describes how much damage they can take before dying"; a separate
@@ -104,7 +106,7 @@ export function normalizeApiCards(raw: unknown, overlays: Record<string, Effect[
       typeline: str(first?.meta?.typeline),
       printings: printingsRaw.map((p) => { const meta = (p?.meta ?? {}) as Record<string, unknown>; return { slug: str(p?.slug), set: str((p?.set as Record<string, unknown> | undefined)?.name), finish: str(meta.finish) || undefined, product: str(meta.product) || undefined }; }).filter((p) => p.slug),
       source: 'api', category: str(e.category) || undefined,
-      effects: overlays[id] ?? overlays[slug] ?? effectsFromText(type, rules, name),
+      effects: overlays[id] ?? overlays[slug] ?? effectsFromText(playAs, rules, name),
     });
   }
   return { cards, unknownFields: [...unknown].sort(), skipped };
@@ -115,8 +117,9 @@ export function makeCard(p: Partial<CardDef> & { name: string; type: CardType })
   const slug = p.slug ?? slugify(p.name);
   const rules = p.rules ?? '';
   const keywords = p.keywords ?? [];
+  const automaton = p.type === 'Artifact' && (p.subtypes ?? []).some((x) => /^automaton$/i.test(x));
   return {
-    id: p.id ?? slug, slug, name: p.name, type: p.type, rarity: p.rarity ?? 'Ordinary', rules,
+    id: p.id ?? slug, slug, name: p.name, type: automaton ? 'Minion' : p.type, ...(automaton || p.artifact ? { artifact: true } : {}), rarity: p.rarity ?? 'Ordinary', rules,
     cost: p.cost ?? 0, attack: p.attack ?? 0, defense: p.defense ?? p.attack ?? 0, life: p.life ?? 0,
     thresholds: { air: 0, earth: 0, fire: 0, water: 0, ...(p.thresholds ?? {}) },
     subtypes: p.subtypes ?? [], keywords,
