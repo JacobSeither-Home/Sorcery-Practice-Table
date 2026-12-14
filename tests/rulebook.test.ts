@@ -2333,7 +2333,7 @@ describe('Magic, 2026-12-14 batch', () => {
     expect(g.pending).toBeNull(); expect(g.players[1].life).toBe(life - 4); expect(g.players[0].hand.length).toBe(n + 1);
     s = board(); g = cast(s, land); g.units[g.players[0].avatar].tapped = true; const st = g.players[0].hand.find((x) => cards[g.inst[x]].type === 'Site' && !(cards[g.inst[x]].thresholds.water > 0))!;
     expect(check(g, { t: 'playSite', inst: st, c: cell(3, 3) }).ok).toBe(true); g = apply(g, { t: 'playSite', inst: st, c: cell(3, 3) }); expect(g.sites[cell(3, 3)]?.inst).toBe(st);
-    s = board(); const l0 = s.players[1].life; const tops = s.players[1].spellbook.slice(0, 2).map((x) => cards[s.inst[x]].cost);
+    s = board(); site(s, 1, cell(2, 0), 'Mill Pond'); const l0 = s.players[1].life; const tops = s.players[1].spellbook.slice(0, 2).map((x) => cards[s.inst[x]].cost);
     g = cast(s, truth, ans(truth, { searing: { target: s.players[1].avatar } })); expect(g.players[1].life).toBe(l0 - Math.max(...tops));
     s = board(); unit(s, 0, cell(2, 2), T('Test Unique', 'Minion', { attack: 1, defense: 1, rarity: 'Unique' })); const h0 = s.players[0].hand.length;
     g = cast(s, council); expect(g.players[0].hand.length).toBe(h0 + 1);
