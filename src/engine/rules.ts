@@ -448,7 +448,15 @@ export function unmodifiable(d: CardDef): 'all' | 'wards' | null {
   const e = d.effects.find((x) => x.on === 'static' && (x.keyword === "Can't be modified" || x.keyword === "Can't be modified except by Wards"));
   return e ? (e.keyword === "Can't be modified" ? 'all' : 'wards') : null;
 }
+/** While a state is frozen (check / legalActions read it without changing it), each unit's bonus is worked out once. */
+let bonusMemo: { s: GameState; m: WeakMap<Unit, Bonus> } | null = null;
 export function bonus(s: GameState, u: Unit): Bonus {
+  if (frozen !== s || silenceDepth || s.units[u.id] !== u) return bonus0(s, u);
+  if (bonusMemo?.s !== s) bonusMemo = { s, m: new WeakMap() };
+  let b = bonusMemo.m.get(u); if (!b) { b = bonus0(s, u); bonusMemo.m.set(u, b); }
+  return b;
+}
+function bonus0(s: GameState, u: Unit): Bonus {
   const b: Bonus = { atk: 0, def: 0, kws: [], range: 0 };
   const fixed = !!unmodifiable(unitCard(s, u));
   if (!fixed) for (const m of u.mods ?? []) { b.atk += m.atk; b.def += m.def; if (m.kw) b.kws.push(m.kw); }
@@ -2825,8 +2833,8 @@ let frozen: GameState | null = null; let frozenRealm: RealmCard[] | null = null;
 export function check(s: GameState, a: Action): Check {
   const wasO = curOffer; curOffer = a.t === 'cast' && s.phase !== 'over' && (s.offers?.length || poolHasTop(s)) ? offerFor(s, actor(s), a.inst) : undefined;
   if (frozen === s) { try { return check0(s, a); } finally { curOffer = wasO; } }
-  const was = frozen, wasR = frozenRealm; frozen = s; frozenRealm = null;
-  try { return check0(s, a); } finally { frozen = was; frozenRealm = wasR; curOffer = wasO; }
+  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null;
+  try { return check0(s, a); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; curOffer = wasO; }
 }
 function check0(s: GameState, a: Action): Check {
   if (s.phase === 'over') return no('The game is over.');
@@ -3495,8 +3503,8 @@ export function playableSiteCells(s: GameState, p: PlayerId): number[] { return 
 
 export function legalActions(s: GameState): Action[] {
   if (frozen === s) return legal0(s);
-  const was = frozen, wasR = frozenRealm; frozen = s; frozenRealm = null;
-  try { return legal0(s); } finally { frozen = was; frozenRealm = wasR; }
+  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null;
+  try { return legal0(s); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }
 }
 function legal0(s: GameState): Action[] {
   if (s.phase === 'over') return [];
@@ -3543,7 +3551,9 @@ function legal0(s: GameState): Action[] {
     if (d.effects.some((ce) => ce.isCost && ce.op === 'discard' && !pl.hand.some((x) => x !== inst && (ce.deck === 'atlas' ? cardOf(s, x).type === 'Site' : ce.deck === 'spellbook' ? cardOf(s, x).type !== 'Site' : true)))) continue;
     if (!pl.hand.includes(inst) && !castRules(d).some((e) => e.fromCemetery)) continue;
     if (d.type === 'Magic') {
-      for (const choices of choiceSets(s, p, d, effectsOn(d, 'cast'), castOrigins(s, p, d))) out.push({ t: 'cast', inst, ...(choices.length ? { choices } : {}) });
+      // when costs can change with the target or the board (costlyCards), each candidate is checked in full
+      const full = placeCost || costlyCards(s);
+      for (const choices of choiceSets(s, p, d, effectsOn(d, 'cast'), castOrigins(s, p, d))) { const a1: Action = { t: 'cast', inst, ...(choices.length ? { choices } : {}) }; if (!full || check(s, a1).ok) out.push(a1); }
     } else {
       const places = d.type === 'Aura' ? auraPlaces(s, p, d) : summonCells(s, p, d); const where = d.type === 'Aura' ? d.effects.find((e) => e.auraAt)?.auraAt : undefined;
       for (const c of places) if (affordable(s, p, d, d.type === 'Minion' ? c : undefined).ok) for (const to of where === 'border' ? orthAdjacent(c) : [undefined]) for (const choices of choiceSets(s, p, d, effectsOn(d, 'genesis'), [{ c, r: 'surface', ...(d.type === 'Aura' ? { aura: true, ...(where ? { one: true } : {}) } : {}) }])) out.push({ t: 'cast', inst, c, ...(to !== undefined ? { to } : {}), ...(choices.length ? { choices } : {}) });

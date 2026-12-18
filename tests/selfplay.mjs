@@ -1,0 +1,69 @@
+// Instrumented self-play for the card pass: node tests/selfplay.mjs <cards.json> <ledger.json> [games] [seed] [minutes]
+// Builds two-element decks weighted toward the cards the ledger has seen least, plays AI vs AI, checks
+// invariants after every action, and writes back per-card counts and anomalies. Not part of `npm test`.
+// cards.json is a Card Sync response (never committed); the ledger lives outside the repo.
+import { createServer } from 'vite'; import fs from 'fs';
+const [cardsFile, ledgerFile, gamesArg, seedArg, minArg] = process.argv.slice(2);
+if (!cardsFile || !ledgerFile) { console.error('usage: node tests/selfplay.mjs <cards.json> <ledger.json> [games] [seed] [minutes]'); process.exit(1); }
+const v = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
+const E = await v.ssrLoadModule('/src/engine/index.ts');
+const { chooseAction } = await v.ssrLoadModule('/src/ai/ai.ts');
+const pool = {}; for (const c of E.normalizeApiCards(JSON.parse(fs.readFileSync(cardsFile, 'utf8'))).cards) pool[c.id] = c;
+const ledger = fs.existsSync(ledgerFile) ? JSON.parse(fs.readFileSync(ledgerFile, 'utf8')) : { cards: {}, nights: [] };
+const L = (id) => (ledger.cards[id] ??= { name: pool[id]?.name, games: 0, used: 0, anomalies: 0, status: 'untested' });
+const games = +(gamesArg ?? 20); let seed = +(seedArg ?? Date.now() % 100000); const until = Date.now() + 60000 * +(minArg ?? 30);
+const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+const pick = (a) => a[Math.floor(rnd() * a.length)];
+const weighted = (a) => { const w = a.map((c) => 1 / (1 + (ledger.cards[c.id]?.games ?? 0)) ** 2); let t = w.reduce((x, y) => x + y, 0) * rnd(); for (let i = 0; i < a.length; i++) if ((t -= w[i]) <= 0) return a[i]; return a[a.length - 1]; };
+const all = Object.values(pool); const EL = ['air', 'earth', 'fire', 'water'];
+const fits = (c, els) => EL.every((e) => !c.thresholds[e] || els.includes(e));
+function deck() {
+  const els = [pick(EL), pick(EL)];
+  const spells = all.filter((c) => !['Site', 'Avatar'].includes(c.type) && c.category !== 'Token' && fits(c, els));
+  const sites = all.filter((c) => c.type === 'Site' && c.category !== 'Token' && fits(c, els));
+  return { name: els.join('+'), avatar: weighted(all.filter((c) => c.type === 'Avatar')).id, spellbook: Array.from({ length: 40 }, () => weighted(spells).id), atlas: Array.from({ length: 20 }, () => weighted(sites).id),
+    collection: Array.from({ length: 5 }, () => weighted(spells).id) };
+}
+const anomalies = []; const note = (kind, card, detail, g) => { anomalies.push({ kind, card, detail, game: g }); if (card) { const id = Object.keys(pool).find((k) => pool[k].name === card); if (id) L(id).anomalies++; } };
+function invariants(s, a, g) {
+  for (const u of Object.values(s.units)) {
+    if (!s.inst[u.inst]) throw new Error('unit without a card');
+    const d = E.unitCard(s, u);
+    if (!u.avatar && d.type === 'Minion' && E.defenseOf(s, u) > 0 && u.damage >= E.defenseOf(s, u) && !u.keeper) note('lethal damage left on board', d.name, `damage ${u.damage} vs defense ${E.defenseOf(s, u)} after ${a.t}`, g);
+  }
+  const seen = new Map();
+  for (const [p, pl] of s.players.entries()) for (const z of ['hand', 'spellbook', 'atlas', 'cemetery']) for (const i of pl[z]) { if (seen.has(i)) note('card in two zones', E.cardOf(s, i).name, `${seen.get(i)} and p${p}.${z}`, g); seen.set(i, `p${p}.${z}`); }
+  for (const pl of s.players) if (!Number.isFinite(pl.life) || !Number.isFinite(pl.mana) || pl.mana < -20) throw new Error('bad life/mana after ' + JSON.stringify(a).slice(0, 200));
+}
+let played = 0, finished = 0, stuck = 0, errors = 0; const t0 = Date.now();
+for (let g = 0; g < games && Date.now() < until; g++) {
+  const decks = [deck(), deck()]; const inDeck = new Set(decks.flatMap((d) => [d.avatar, ...d.spellbook, ...d.atlas, ...d.collection]));
+  for (const id of inDeck) L(id).games++;
+  let s = E.createGame(pool, decks, seed + g); let n = 0, last = null; played++; const gEnd = Date.now() + 120000;
+  try {
+    while (s.phase !== 'over' && n++ < 1500 && Date.now() < gEnd) {
+      const ta = Date.now();
+      const a = await chooseAction(s, n % 3 ? 'easy' : 'medium', 15); last = a;
+      if (Date.now() - ta > 3000) note('slow AI choice', null, `${Date.now() - ta} ms, turn ${s.turn}, hand ${s.players[E.actor(s)].hand.map((i) => E.cardOf(s, i).name).join(', ')}`, g);
+      if (!a) throw new Error(`no legal action (phase ${s.phase}, queue ${s.queue?.length ?? 0}, pending ${!!s.pending})`);
+      const inst = a.t === 'cast' ? a.inst : a.t === 'ability' ? E.sourceOf(s, a.src)?.inst : a.t === 'trigger' ? s.queue?.[0]?.inst : null;
+      if (inst) L(s.inst[inst]).used++;
+      s = E.apply(s, a); invariants(s, a, g);
+    }
+    console.error(`game ${g}: ${s.phase === 'over' ? 'over' : 'unfinished'} turn ${s.turn} actions ${n} ${Math.round((Date.now() - gEnd + 120000) / 1000)}s`);
+    if (s.phase === 'over') finished++; else { stuck++; note('unfinished game', null, `turn ${s.turn}, phase ${s.phase}, last ${s.log.slice(-2).map((l) => l.text).join(' | ')}`, g); }
+  } catch (e) {
+    errors++; let nm = '';
+    try { nm = last?.t === 'cast' ? E.cardOf(s, last.inst).name : last?.t === 'ability' ? E.cardOf(s, E.sourceOf(s, last.src).inst).name : last?.t === 'trigger' ? E.cardOf(s, s.queue[0].inst).name : ''; } catch {}
+    note('engine error', nm || null, `${e.message} :: ${JSON.stringify(last).slice(0, 200)} :: ${s.log.slice(-2).map((l) => l.text).join(' | ')}`, g);
+  }
+}
+for (const [id, c] of Object.entries(ledger.cards)) if (c.status === 'untested' && c.used > 0) c.status = 'played';
+const summary = { at: new Date().toISOString(), played, finished, unfinished: stuck, errors, anomalies: anomalies.length, seconds: Math.round((Date.now() - t0) / 1000), cardsSeen: Object.values(ledger.cards).filter((c) => c.games > 0).length, cardsUsed: Object.values(ledger.cards).filter((c) => c.used > 0).length, pool: all.length };
+(ledger.runs ??= []).push(summary);
+fs.writeFileSync(ledgerFile, JSON.stringify(ledger));
+fs.writeFileSync(ledgerFile.replace(/\.json$/, '') + '-anomalies.json', JSON.stringify(anomalies, null, 1));
+console.log(summary);
+const byKind = {}; for (const a of anomalies) { const k = `${a.kind} | ${a.card ?? ''}`; byKind[k] = (byKind[k] ?? 0) + 1; }
+for (const [k, n] of Object.entries(byKind).sort((a, b) => b[1] - a[1]).slice(0, 40)) console.log(`${n}× ${k}`);
+await v.close();
