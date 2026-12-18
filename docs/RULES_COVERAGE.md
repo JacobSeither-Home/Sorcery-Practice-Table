@@ -10,6 +10,16 @@ wording was checked against all 1,100 cards from GET https://api.sorcerytcg.com/
 2026-11-12. In the app, every keyword and rule term links to its exact Codex entry
 (`src/engine/keywords.ts`) next to a one-line reminder in our own words.
 
+## Self-play passes (from 2026-12-17; tests: "Self-play findings" blocks in `tests/rulebook.test.ts`)
+
+`tests/selfplay.mjs <cards.json> <ledger.json> [games] [seed] [minutes]` plays AI against AI with two-element decks weighted toward the cards a ledger has seen least, and checks after every action: engine errors, minions left on the board with lethal damage, a card in two zones, bad life or mana, unfinished games, and slow AI choices. The ledger and the card list stay outside the repository.
+
+Shared changes from the first pass (2026-12-17):
+- **Offered actions are legal actions.** `legalActions` passes every cast and move through `check()`. Before, the table and the AI could be offered spells blocked by spellcaster limits, minions whose cost rises with the square, Magic made unaffordable by a cost-changing card, and moves of units bound to their Avatar. One filter covers all of these.
+- **Self-referential conditions.** While a unit's bonus is being worked out, a condition about the same unit ("Lethal while Stealthed") sees only the unit's own mods. This ended an endless loop through `bonus()`, and it applies to any "X while Y" text where Y depends on X's own statics.
+- **Speed.** While `check`/`legalActions` read a frozen state, each unit's bonus, each site's silencing and each player's threshold are worked out once. `provided()` skips units that provide nothing before asking whether they are disabled.
+- **Medium AI budget.** The one-step lookahead stops after 1.5 s and leaves the rest unscored. Self-play had found single choices taking up to 100 s on crowded boards.
+
 ## Changed after reading the Codex (2026-11-12)
 
 - **Ward** (Codex "Ward") is enforced for units and sites: a card with the keyword enters with a Ward; the first damage, destruction, or targeting by an opponent's spell or ability breaks the Ward instead (simultaneous damage in a fight is all prevented). Sacrifice and the hand tools' Destroy ignore it.

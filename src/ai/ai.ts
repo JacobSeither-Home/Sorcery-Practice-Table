@@ -81,11 +81,16 @@ function mulliganChoice(s: GameState, me: PlayerId): Action {
   const costly = s.players[me].hand.filter((i) => { const c = cardOf(s, i); return c.type !== 'Site' && c.cost >= 5; });
   return { t: 'mulligan', cards: costly.length >= 2 ? costly.slice(0, 3) : [] };
 }
-function scored(s: GameState, me: PlayerId, acts: Action[]): { a: Action; v: number }[] {
-  const base = evaluate(s, me);
-  return acts.map((a) => {
+/** Medium looks one step ahead at each option. On a crowded board the options can number in the hundreds, so it
+ *  stops after `budgetMs` and treats the rest as unscored (a person at the table would not weigh them all either). */
+function scored(s: GameState, me: PlayerId, acts: Action[], budgetMs = 1500): { a: Action; v: number }[] {
+  const base = evaluate(s, me); const end = performance.now() + budgetMs;
+  // cheap, common choices first so they are always weighed; then the rest in a shuffled order so no kind is always cut
+  const order = [...acts].sort((x, y) => rank(x) - rank(y) || Math.random() - 0.5);
+  return order.map((a, i) => {
     let v: number;
-    try { v = evaluate(settle(apply(s, a)), me); } catch { v = -Infinity; }
+    if (i > 0 && a.t !== 'endTurn' && performance.now() > end) v = -Infinity;
+    else try { v = evaluate(settle(apply(s, a)), me); } catch { v = -Infinity; }
     if (a.t === 'endTurn') v = base + 0.05; // baseline: only act when it improves the position
     if (a.t === 'drawSite') v = base + (s.players[me].hand.some((i) => cardOf(s, i).type === 'Site') ? -1 : 1.5);
     if (a.t === 'playSite') v += 2;
@@ -101,6 +106,7 @@ function pickEasy(s: GameState, acts: Action[]): Action {
   return nonEnd[Math.floor(Math.random() * nonEnd.length)];
 }
 /** One-ply greedy choice for whoever must act. Also the opponent model inside the hard search. */
+const rank = (a: Action) => (a.t === 'endTurn' || a.t === 'playSite' || a.t === 'drawSite' ? 0 : a.t === 'move' && !a.attack ? 2 : 1);
 function greedy(s: GameState): Action {
   const me = actor(s); const acts = aiActions(s);
   if (acts.length <= 1) return acts[0];
