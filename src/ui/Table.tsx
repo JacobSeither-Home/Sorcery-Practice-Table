@@ -619,7 +619,7 @@ export function Table() {
               <div key={kind} className="mullgroup">
                 <h3>{kind === 'Site' ? 'From your atlas' : 'From your spellbook'}</h3>
                 <div className="mullrow">{row.map((inst) => (
-                  <button key={inst} className={`handcard ${mull.includes(inst) ? 'out' : ''}`} aria-pressed={mull.includes(inst)} onClick={() => setMull(mull.includes(inst) ? mull.filter((x) => x !== inst) : mull.length < 3 ? [...mull, inst] : mull)}><CardFace card={cardOf(s, inst)} size="xl" /></button>
+                  <button key={inst} className={`handcard ${mull.includes(inst) ? 'out' : ''}`} aria-pressed={mull.includes(inst)} {...hoverProps(cardOf(s, inst))} onClick={() => setMull(mull.includes(inst) ? mull.filter((x) => x !== inst) : mull.length < 3 ? [...mull, inst] : mull)}><CardFace card={cardOf(s, inst)} size="xl" /></button>
                 ))}</div>
               </div>
             );

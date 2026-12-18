@@ -109,7 +109,9 @@ export function ZoomCard() {
   const { card, rect } = useZoom();
   if (!card || !rect) return null;
   const wide = card.type === 'Site';
-  const W = Math.min(wide ? 462 : 330, innerWidth - 24), H = wide ? W * 5 / 7 : W * 7 / 5, gap = 14;
+  // As large as the window allows (up to about printed-card size on a desktop screen), so the printed text on the art is readable.
+  const room = innerHeight - 24;
+  const W = Math.min(wide ? 680 : 480, innerWidth - 24, wide ? room * 7 / 5 : room * 5 / 7), H = wide ? W * 5 / 7 : W * 7 / 5, gap = 14;
   let left = rect.right + gap;
   if (left + W > innerWidth - 8) left = rect.left - gap - W;                       // no room on the right: go left
   if (left < 8) left = Math.max(8, Math.min(innerWidth - W - 8, rect.left + rect.width / 2 - W / 2)); // neither side: centre it above or below
