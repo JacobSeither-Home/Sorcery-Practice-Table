@@ -123,7 +123,13 @@ export function siteBarren(s: GameState, c: number): 'all' | 'threshold' | 'mana
   for (const u of Object.values(s.units)) if (u.c === c && !u.avatar && unitCard(s, u).effects.some((e) => e.barren) && !isDisabled(s, u)) see(unitCard(s, u), u, u.id);
   return out;
 }
+let thMemo: { s: GameState; m: (Thresholds | undefined)[] } | null = null;
 export function thresholdOf(s: GameState, p: PlayerId): Thresholds {
+  if (frozen !== s || providing || phyxis.length) return thresholdOf0(s, p);
+  if (thMemo?.s !== s) thMemo = { s, m: [] };
+  return { ...(thMemo.m[p] ??= thresholdOf0(s, p)) };
+}
+function thresholdOf0(s: GameState, p: PlayerId): Thresholds {
   const t: Thresholds = { air: 0, earth: 0, fire: 0, water: 0 };
   for (const c of sitesOf(s, p)) {
     { const b = siteBarren(s, c); if (b === 'all' || b === 'threshold') continue; }
@@ -152,7 +158,7 @@ function provided(s: GameState, p: PlayerId): Effect[] {
   // "(F) — Provides (2) instead": the threshold it needs is counted without such conditional extras (they would otherwise depend on themselves)
   const needOk = (e: Effect) => { if (!e.need) return true; if (providing) return false; providing = true; try { return needMet(s, p, e); } finally { providing = false; } };
   const add = (inst: string, at: Loc, self?: string) => { const d = cardOf(s, inst); if (set!.has(d.id)) for (const e of d.effects) if (e.on === 'static' && e.op === 'provide' && condHolds(s, e.when, p, at, self) && needOk(e)) out.push(e); };
-  for (const u of Object.values(s.units)) if (u.owner === p && !isDisabled(s, u)) add(u.inst, u, u.id);
+  for (const u of Object.values(s.units)) if (u.owner === p && set.has(cardOf(s, u.inst).id) && !isDisabled(s, u)) add(u.inst, u, u.id);
   for (const m of s.perms) if (m.owner === p) add(m.inst, { c: m.c, r: 'surface' });
   s.sites.forEach((st, c) => { if (st?.inst && st.owner === p) add(st.inst, { c, r: 'surface' }); });
   return out;
@@ -2423,7 +2429,14 @@ export function releasers(s: GameState, p: PlayerId, u: Unit): Unit[] {
 }
 /** Codex "Silenced": a silenced site's printed abilities don't work. */
 let phyxis: number[] = [];
+let siteMemo: { s: GameState; m: Map<number, boolean> } | null = null;
 export function siteSilenced(s: GameState, c: number): boolean {
+  if (frozen !== s || phyxis.length) return siteSilenced0(s, c);
+  if (siteMemo?.s !== s) siteMemo = { s, m: new Map() };
+  let v = siteMemo.m.get(c); if (v === undefined) { v = siteSilenced0(s, c); siteMemo.m.set(c, v); }
+  return v;
+}
+function siteSilenced0(s: GameState, c: number): boolean {
   if (siteMark(s, c, 'Silenced') || siteMark(s, c, 'Drowned')) return true; // Acid Rain; Atlantean Fate: "lose all other abilities"
   if (s.sites[c]?.frozenBy) return true; // Hibernal Legion
   if (poolHasKw(s, 'Disables its site') && s.perms.some((m) => m.kind === 'artifact' && (m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c) === c && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Disables its site'))) return true; // Blightstone
@@ -2833,7 +2846,7 @@ let frozen: GameState | null = null; let frozenRealm: RealmCard[] | null = null;
 export function check(s: GameState, a: Action): Check {
   const wasO = curOffer; curOffer = a.t === 'cast' && s.phase !== 'over' && (s.offers?.length || poolHasTop(s)) ? offerFor(s, actor(s), a.inst) : undefined;
   if (frozen === s) { try { return check0(s, a); } finally { curOffer = wasO; } }
-  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null;
+  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null;
   try { return check0(s, a); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; curOffer = wasO; }
 }
 function check0(s: GameState, a: Action): Check {
@@ -3503,7 +3516,7 @@ export function playableSiteCells(s: GameState, p: PlayerId): number[] { return 
 
 export function legalActions(s: GameState): Action[] {
   if (frozen === s) return legal0(s);
-  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null;
+  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null;
   try { return legal0(s); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }
 }
 function legal0(s: GameState): Action[] {
