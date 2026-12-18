@@ -55,6 +55,7 @@ for (let g = 0; g < games && Date.now() < until; g++) {
   } catch (e) {
     errors++; let nm = '';
     try { nm = last?.t === 'cast' ? E.cardOf(s, last.inst).name : last?.t === 'ability' ? E.cardOf(s, E.sourceOf(s, last.src).inst).name : last?.t === 'trigger' ? E.cardOf(s, s.queue[0].inst).name : ''; } catch {}
+    console.error(`game ${g}: ERROR ${nm} ${e.message.slice(0, 120)}`);
     note('engine error', nm || null, `${e.message} :: ${JSON.stringify(last).slice(0, 200)} :: ${s.log.slice(-2).map((l) => l.text).join(' | ')}`, g);
   }
 }

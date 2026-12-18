@@ -2704,3 +2704,23 @@ describe('Minions, 2026-12-14 third batch', () => {
     expect(check(s, { t: 'ability', src: { unit: mv }, fx: ix(mover, 'swapTwo'), choices: ch(ix(mover, 'swapTwo'), { cells: [cell(1, 3), cell(2, 3)] }) }).ok).toBe(true); // an occupied site: the ability resolves and swaps nothing
   });
 });
+
+describe('Self-play findings, 2026-12-17', () => {
+  it('a condition about the unit itself does not loop ("Lethal while Stealthed")', async () => {
+    const { has } = await import('../src/engine/rules');
+    const { effectsFromText } = await import('../src/engine/cards'); const txt = 'Lethal while Stealthed.';
+    const wd = T('Test Frost Sniper', 'Minion', { rules: txt, keywords: ['Stealth'], attack: 1, defense: 1, effects: effectsFromText('Minion', txt, 'Test Frost Sniper') });
+    const s = start(0); site(s, 0, cell(2, 3)); const u = unit(s, 0, cell(2, 3), wd);
+    expect(() => has(s, s.units[u], 'Lethal')).not.toThrow();
+    expect(has(s, s.units[u], 'Lethal')).toBe(true);
+    s.units[u].stealthLost = true; expect(has(s, s.units[u], 'Lethal')).toBe(false);
+  });
+  it('every cast and move that legalActions offers passes check (the table highlights them; the AI picks from them)', () => {
+    const pricey = T('Test Pricey Lord', 'Minion', { cost: 3, attack: 2, defense: 2 });
+    for (const seed of [1, 2, 3]) {
+      let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); site(s, 1, cell(2, 0)); give(s, 0, pricey); give(s, 0, id('Kiln Brute'));
+      s.players[0].mana = seed; // too little for some of the hand
+      for (const a of legalActions(s)) if (a.t === 'cast' || a.t === 'move') expect(check(s, a).ok, JSON.stringify(a)).toBe(true);
+    }
+  });
+});

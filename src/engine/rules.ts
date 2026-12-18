@@ -462,10 +462,16 @@ export function bonus(s: GameState, u: Unit): Bonus {
   let b = bonusMemo.m.get(u); if (!b) { b = bonus0(s, u); bonusMemo.m.set(u, b); }
   return b;
 }
+/** Units whose bonus is being worked out: a condition that asks about the same unit ("Lethal while Stealthed") sees only its own mods, not the always-on texts again. */
+const bonusStack = new Set<string>();
 function bonus0(s: GameState, u: Unit): Bonus {
   const b: Bonus = { atk: 0, def: 0, kws: [], range: 0 };
   const fixed = !!unmodifiable(unitCard(s, u));
   if (!fixed) for (const m of u.mods ?? []) { b.atk += m.atk; b.def += m.def; if (m.kw) b.kws.push(m.kw); }
+  if (bonusStack.has(u.id)) return b;
+  bonusStack.add(u.id); try { return bonusStatics(s, u, b, fixed); } finally { bonusStack.delete(u.id); }
+}
+function bonusStatics(s: GameState, u: Unit, b: Bonus, fixed: boolean): Bonus {
   // Codex "Ongoing Effect": effects an ability left behind for a while ("Until your next turn, units are Immobile …")
   if (!fixed) for (const o of s.ongoing ?? []) for (const e of o.fx) if (staticReaches(s, { ...e, on: 'static' } as Effect, o.p, o.loc, u)) {
     if (e.op === 'buff') { b.atk += e.atk ?? 0; b.def += e.def ?? 0; } else if (e.op === 'grant' && e.keyword) b.kws.push(e.keyword);
@@ -3517,7 +3523,8 @@ export function playableSiteCells(s: GameState, p: PlayerId): number[] { return 
 export function legalActions(s: GameState): Action[] {
   if (frozen === s) return legal0(s);
   const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null;
-  try { return legal0(s); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }
+  // every action offered must pass check(): the table highlights these, and the AI picks from them
+  try { return legal0(s).filter((a) => (a.t !== 'cast' && a.t !== 'move') || check(s, a).ok); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }
 }
 function legal0(s: GameState): Action[] {
   if (s.phase === 'over') return [];
