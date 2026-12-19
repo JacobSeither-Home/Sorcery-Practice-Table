@@ -3410,6 +3410,9 @@ export function apply(state: GameState, a: Action): GameState {
     for (const w of Object.values(s.units)) if (unitCard(s, w).effects.some((e) => e.on === 'static' && e.keyword === 'Loses Ward' && e.sitesToo) && !isDisabled(s, w)) for (const c0 of nearby(w.c)) { const st = s.sites[c0]; if (st?.ward) { st.ward = false; log(s, `A site near ${unitCard(s, w).name} loses its Ward.`, null); } }
   }
   for (const u of Object.values(s.units)) if (u.belly) { const f = s.units[u.belly]; if (f) { u.c = f.c; u.r = f.r; } else { delete u.belly; log(s, `${unitCard(s, u).name} is free again.`, u.owner); } }
+  // rulebook ("Damage"): a minion with damage equal to or more than its power dies at once. Damage is checked where it is dealt;
+  // this catches the other way there, power falling under damage already taken (a "+2 power if …" ends, a buff wears off)
+  if (!s.pending) for (const u of Object.values(s.units)) if (!u.avatar && u.damage > 0 && s.units[u.id] && u.damage >= defenseOf(s, u)) { log(s, `${unitCard(s, u).name} can't survive the damage it has taken.`, u.owner); killUnit(s, u); }
   if (!s.pending && !s.queue?.length) { delete s.busy; delete s.attacking; } // everyone is at rest again once the storyline is empty
   followControl(s);
   followMana(s);

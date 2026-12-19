@@ -2800,4 +2800,13 @@ describe('Rule clusters with no test wording before 2026-12-18', () => {
     put(u, 1); put(av, 2);
     for (const kw of ['Burrowing', 'Submerge', 'Voidwalk']) { expect(has(s, s.units[u], kw)).toBe(true); expect(has(s, s.units[av], kw)).toBe(false); }
   });
+  it('a minion whose power falls under the damage it has already taken dies at once (rulebook "Damage")', async () => {
+    const { power } = await import('../src/engine/rules');
+    const kn = await rd('Minion', 'Test Vanguard', 'Test Vanguard have +2 power if they alone are the furthest forward of your units.', { attack: 2, defense: 2 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 0, cell(2, 1));
+    const k = unit(s, 0, cell(2, 2), kn, { damage: 3 }); const scout = unit(s, 0, cell(2, 3), T('Test Scout', 'Minion', { attack: 1, defense: 1 }));
+    expect(power(s, s.units[k])).toBe(4);
+    const g = apply(s, { t: 'move', unit: scout, path: [{ c: cell(2, 2), r: 'surface' }] }); // level with it: no longer alone in front
+    expect(g.units[k]).toBeUndefined(); expect(g.units[scout]).toBeDefined();
+  });
 });
