@@ -2568,7 +2568,8 @@ function interceptors(s: GameState, mover: Unit): string[] {
   return unitsAt(s, mover).filter((d) => d.owner !== mover.owner && !d.tapped && !isDisabled(s, d) && !has(s, d, "Can't intercept") && (!air || has(s, d, 'Airborne') || rangedOf(s, d) > 0)).map((d) => d.id);
 }
 /** Units the responding player may commit to the pending defend/intercept. */
-export function responders(s: GameState): string[] {
+export function responders(s: GameState): string[] { return readFrozen(s, () => responders0(s)); }
+function responders0(s: GameState): string[] {
   const p = s.pending; if (!p) return [];
   const a = s.units[p.attacker]; if (!a) return [];
   if (p.kind === 'allocate') return [];
@@ -2849,6 +2850,12 @@ const no = (reason: string, keyword?: string): Check => ({ ok: false, reason, ke
 
 /** While a read-only question about state `s` is being answered (check, legalActions), what is worked out about the realm can be kept. */
 let frozen: GameState | null = null; let frozenRealm: RealmCard[] | null = null;
+/** Run a query that only reads `s` with the per-pass memos on (see check / legalActions). */
+function readFrozen<T>(s: GameState, f: () => T): T {
+  if (frozen === s) return f();
+  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null;
+  try { return f(); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }
+}
 export function check(s: GameState, a: Action): Check {
   const wasO = curOffer; curOffer = a.t === 'cast' && s.phase !== 'over' && (s.offers?.length || poolHasTop(s)) ? offerFor(s, actor(s), a.inst) : undefined;
   if (frozen === s) { try { return check0(s, a); } finally { curOffer = wasO; } }
