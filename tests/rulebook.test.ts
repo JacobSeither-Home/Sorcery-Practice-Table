@@ -2769,4 +2769,17 @@ describe('Rule clusters with no test wording before 2026-12-18', () => {
     while ((g.pending || g.queue?.length) && n++ < 6) g = apply(g, g.pending ? (legalActions(g)[0]) : { t: 'trigger', skip: true });
     expect(g.units[foe].damage).toBe(2); expect(g.players[0].life).toBe(12);
   });
+  it('no-enter: "Units with 3 or more power can\'t enter this site" stops a 3-power unit and lets a 2-power one in', async () => {
+    const hollow = await rd('Site', 'Test Hollows', "Units with 3 or more power can't enter this site.");
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); { const k = 'xhollow'; s.inst[k] = hollow; s.sites[cell(2, 2)] = { inst: k, owner: 0 }; }
+    const big = unit(s, 0, cell(2, 3), T('Test Big', 'Minion', { attack: 3, defense: 3 })); const small = unit(s, 0, cell(2, 3), T('Test Small', 'Minion', { attack: 2, defense: 2 }));
+    expect(check(s, { t: 'move', unit: big, path: [{ c: cell(2, 2), r: 'surface' }] }).ok).toBe(false);
+    expect(check(s, { t: 'move', unit: small, path: [{ c: cell(2, 2), r: 'surface' }] }).ok).toBe(true);
+  });
+  it('passive-flags: "You may play this site to any corner" offers the corners', async () => {
+    const corner = await rd('Site', 'Test Cornerstone', 'You may play this site to any corner.');
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, corner);
+    const cells = legalActions(s).filter((a) => a.t === 'playSite' && a.inst === k).map((a) => (a as { c: number }).c);
+    for (const c of [0, 4, 15, 19]) expect(cells).toContain(c);
+  });
 });
