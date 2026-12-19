@@ -2782,4 +2782,14 @@ describe('Rule clusters with no test wording before 2026-12-18', () => {
     const cells = legalActions(s).filter((a) => a.t === 'playSite' && a.inst === k).map((a) => (a as { c: number }).c);
     for (const c of [0, 4, 15, 19]) expect(cells).toContain(c);
   });
+  it('cant: "Can\'t defend or intercept" keeps a minion out of the defenders when its neighbour is attacked', async () => {
+    const { responders } = await import('../src/engine/rules');
+    const lug = await rd('Minion', 'Test Lumbering Lug', "Can't defend or intercept.", { attack: 4, defense: 4 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); site(s, 1, cell(1, 2));
+    const atk = unit(s, 0, cell(2, 3), T('Test Raider', 'Minion', { attack: 1, defense: 5 })); const foe = unit(s, 1, cell(2, 2), T('Test Target', 'Minion', { attack: 0, defense: 5 }));
+    const guard = unit(s, 1, cell(1, 2), T('Test Guard', 'Minion', { attack: 1, defense: 1 })); const lugU = unit(s, 1, cell(1, 2), lug);
+    const a = legalActions(s).find((x) => x.t === 'move' && x.unit === atk && JSON.stringify(x).includes(foe)); expect(a).toBeDefined();
+    const g = apply(s, a!); expect(g.pending?.kind).toBe('defend');
+    const r = responders(g); expect(r).toContain(guard); expect(r).not.toContain(lugU);
+  });
 });

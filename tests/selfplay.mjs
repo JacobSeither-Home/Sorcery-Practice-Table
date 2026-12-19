@@ -37,6 +37,17 @@ function invariants(s, a, g) {
   for (const [p, pl] of s.players.entries()) for (const z of ['hand', 'spellbook', 'atlas', 'cemetery']) for (const i of pl[z]) { if (seen.has(i)) note('card in two zones', E.cardOf(s, i).name, `${seen.get(i)} and p${p}.${z}`, g); seen.set(i, `p${p}.${z}`); }
   for (const pl of s.players) if (!Number.isFinite(pl.life) || !Number.isFinite(pl.mana) || pl.mana < -20) throw new Error('bad life/mana after ' + JSON.stringify(a).slice(0, 200));
 }
+// A cast that changed nothing on the board or in the players' numbers, apart from paying for it, is worth a look:
+// either the spell fizzled for a good reason or its effect never happened. Counted per card, not thrown.
+const sig = (s) => JSON.stringify([Object.values(s.units).map((u) => [u.id, u.c, u.r, u.damage, u.tapped, u.mods?.length ?? 0]), s.sites.map((x) => x && [x.inst, x.owner]), s.perms.map((m) => [m.id, m.c]),
+  s.players.map((p) => [p.life, p.hand.length, p.spellbook.length, p.atlas.length, p.cemetery.length]), s.ongoing?.length ?? 0, s.queue?.length ?? 0, !!s.pending]);
+const effectSeen = (a0, a1, act, g) => {
+  const d = E.cardOf(a0, act.inst); if (d.type !== 'Magic' || !d.effects.some((e) => e.on === 'cast' && e.op !== 'manual')) return;
+  const p = E.actor(a0); const b = structuredClone({ ...a0, log: [] }); // what paying alone would do: the card from hand to cemetery
+  b.players[p].hand = b.players[p].hand.filter((i) => i !== act.inst); b.players[p].cemetery = [...b.players[p].cemetery, act.inst];
+  if (sig(b) === sig(a1)) note('spell changed nothing', d.name, `turn ${a0.turn}: ${a1.log.slice(-2).map((l) => l.text).join(' | ')}`, g);
+  const th = E.thresholdOf(a0, p); if (E.ELEMENTS.some((el) => th[el] < (d.thresholds[el] ?? 0)) && !d.effects.some((e) => e.costMod?.noThreshold)) note('cast without threshold', d.name, `have ${JSON.stringify(th)}`, g);
+};
 let played = 0, finished = 0, stuck = 0, errors = 0; const t0 = Date.now();
 for (let g = 0; g < games && Date.now() < until; g++) {
   const decks = [deck(), deck()]; const inDeck = new Set(decks.flatMap((d) => [d.avatar, ...d.spellbook, ...d.atlas, ...d.collection]));
@@ -50,7 +61,8 @@ for (let g = 0; g < games && Date.now() < until; g++) {
       if (!a) throw new Error(`no legal action (phase ${s.phase}, queue ${s.queue?.length ?? 0}, pending ${!!s.pending})`);
       const inst = a.t === 'cast' ? a.inst : a.t === 'ability' ? E.sourceOf(s, a.src)?.inst : a.t === 'trigger' ? s.queue?.[0]?.inst : null;
       if (inst) L(s.inst[inst]).used++;
-      s = E.apply(s, a); invariants(s, a, g);
+      const before = s; s = E.apply(s, a); invariants(s, a, g);
+      if (a.t === 'cast') effectSeen(before, s, a, g);
     }
     console.error(`game ${g}: ${s.phase === 'over' ? 'over' : 'unfinished'} turn ${s.turn} actions ${n} ${Math.round((Date.now() - gEnd + 120000) / 1000)}s`);
     if (s.phase === 'over') finished++; else { stuck++; note('unfinished game', null, `turn ${s.turn}, phase ${s.phase}, last ${s.log.slice(-2).map((l) => l.text).join(' | ')}`, g); }
