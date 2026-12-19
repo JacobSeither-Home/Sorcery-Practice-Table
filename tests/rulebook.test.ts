@@ -2809,4 +2809,11 @@ describe('Rule clusters with no test wording before 2026-12-18', () => {
     const g = apply(s, { t: 'move', unit: scout, path: [{ c: cell(2, 2), r: 'surface' }] }); // level with it: no longer alone in front
     expect(g.units[k]).toBeUndefined(); expect(g.units[scout]).toBeDefined();
   });
+  it('lose-life: "Genesis → You lose 4 life" costs its controller 4 life when it arrives', async () => {
+    const demon = await rd('Minion', 'Test Blood Demon', 'Genesis → You lose 4 life.', { cost: 1, attack: 5, defense: 5, thresholds: { air: 0, earth: 0, fire: 0, water: 0 } });
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, demon); s.players[0].mana = 3; const life = s.players[0].life;
+    let g = apply(s, { t: 'cast', inst: k, c: cell(2, 3) }); let n = 0;
+    while ((g.pending || g.queue?.length) && n++ < 4) g = apply(g, g.pending ? { t: 'respond', units: [] } : legalActions(g).find((a) => a.t === 'trigger' && !a.skip) ?? { t: 'trigger', skip: true });
+    expect(g.players[0].life).toBe(life - 4);
+  });
 });
