@@ -9,6 +9,7 @@ import { StatusPop, ZoomCard } from './CardFace';
 import { VoidBackdrop } from './VoidBackdrop';
 import { Decks, Library, Settings, Setup } from './Screens';
 import { Tracker } from './Tracker';
+import { reloadToNewest } from '../app/pwa';
 
 const NAV = [['play', 'Table'], ['decks', 'Decks'], ['library', 'Card library'], ['tracker', 'Tracker'], ['settings', 'Settings']] as const;
 
@@ -40,7 +41,7 @@ export function App() {
   const bar = newer && !later ? (
     <div className="updatebar" role="status">
       <span>The table has been updated. Refresh to get the new version; a game in progress is saved.</span>
-      <button className="primary" onClick={() => location.reload()}>Refresh</button>
+      <button className="primary" onClick={() => void reloadToNewest()}>Refresh</button>
       <button className="ghost" onClick={() => setLater(true)} aria-label="Not now">Later</button>
     </div>) : null;
   if (!auth.member) return <><VoidBackdrop />{bar}<SignIn /></>;

@@ -15,6 +15,10 @@ npm test           # rules engine + AI tests
 npm run build      # static site in dist/
 ```
 
+## Installing as an app
+
+The built site is a Progressive Web App: Chrome and Edge (Windows, Mac, Android, ChromeOS) can install it into its own window, and Safari on iPhone and iPad can add it to the Home Screen. Settings > App has the install button where the browser offers one. The service worker (`pwa/sw.js`, written into `dist/sw.js` by `vite.config.ts` with the build's file list) keeps only the app's own files for offline use; card art stays in each device's IndexedDB as before, and requests to other sites (card API, Supabase, Google) are never cached. The dev server and the single-file build (`--mode single`) have no service worker.
+
 ## Sources and rules this repo follows
 
 - Card data comes only from the official public API, `GET https://api.sorcerytcg.com/api/cards`, on a manual **Card Sync** click. It is stored in the browser and diffed against the previous copy. Nothing syncs on load.
