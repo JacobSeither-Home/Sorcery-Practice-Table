@@ -20,6 +20,12 @@ Shared changes from the first pass (2026-12-17):
 - **Speed.** While `check`/`legalActions` read a frozen state, each unit's bonus, each site's silencing and each player's threshold are worked out once. `provided()` skips units that provide nothing before asking whether they are disabled.
 - **Medium AI budget.** The one-step lookahead stops after 1.5 s and leaves the rest unscored. Self-play had found single choices taking up to 100 s on crowded boards.
 
+Second pass (2026-12-18):
+- **Lethal damage is state-based.** After each action, any minion whose damage equals or exceeds its power dies. Damage had been checked only where it was dealt, so a minion survived when its power dropped later (Vanguard Knights losing "+2 power if furthest forward").
+- **Speed.** Defender and interceptor lookups run as a frozen read. `bonus()` checks that a site is an always-on card before asking whether it is silenced. Moves on busy boards had taken 0.5 to 2 s each.
+- **Rule-cluster meter.** `node tests/clusters.mjs <cards.json> [ledger.json]` lists the reader clusters (the `rule` names on effects) that no test wording reaches. With a ledger, it sets each card's status: tested means automated, every cluster tested, and used in self-play; done means tested, used 3 or more times, and no anomalies. On 2026-12-18: 278 of 513 clusters were tested, with new tests for power-per, protection, takes-damage, give-keyword, strike-heals, no-enter, passive-flags, cant, minion-only bearer and lose-life.
+- **Self-play checks added.** Spells that change nothing, casts without threshold, and the action that put a card in two zones. One game showed two cards (Full-tilt Goliaths, Gyre Hippogriffs) listed twice in one cemetery. It was not reproduced yet.
+
 ## Changed after reading the Codex (2026-11-12)
 
 - **Ward** (Codex "Ward") is enforced for units and sites: a card with the keyword enters with a Ward; the first damage, destruction, or targeting by an opponent's spell or ability breaks the Ward instead (simultaneous damage in a fight is all prevented). Sacrifice and the hand tools' Destroy ignore it.
