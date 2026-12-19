@@ -31,12 +31,14 @@ export function Table() {
   const act = useStore((s) => s.act);
   const toast = useStore((s) => s.toast);
   const aiThinking = useStore((s) => s.aiThinking);
+  // the AI's last move is still playing out: your controls and prompts wait until it has landed
+  const settling = useStore((s) => s.aiSettling);
   const canUndo = useStore((s) => s.canUndo); const undo = useStore((s) => s.undo);
   const s = g.state;
   const who = actor(s);
   const hot = g.mode === 'hotseat';
   const viewer: PlayerId = hot ? (s.pending ? s.active : who) : g.local;
-  const myInput = s.phase !== 'over' && (hot || who === g.local);
+  const myInput = s.phase !== 'over' && (hot || (who === g.local && !settling));
   const flip = !hot && g.local === 1;
 
   const [sel, setSel] = useState<Sel>(null);
@@ -95,7 +97,7 @@ export function Table() {
   useEffect(() => { const fu = Object.values(s.units).find((u) => u.owner === actor(s) && followUps(s, u).length); setSel(fu ? { k: 'unit', id: fu.id } : null); setMenu(null); setPicks([]); setRemoveOrig(false); setMull([]); setSplit(s.pending?.kind === 'allocate' ? autoSplit(s, s.pending.attacker, s.pending.foes ?? []) : {}); }, [s]);
   // a triggered ability waiting for this player opens the pop-up by itself
   const q0 = s.queue?.[0];
-  useEffect(() => { if (q0 && !s.pending && (hot || q0.by === g.local) && (!cast || cast.k === 'hand')) { if (!cast) setCast({ k: 'trigger', id: q0.id }); } }, [q0?.id, cast]);
+  useEffect(() => { if (q0 && !s.pending && !settling && (hot || q0.by === g.local) && (!cast || cast.k === 'hand')) { if (!cast) setCast({ k: 'trigger', id: q0.id }); } }, [q0?.id, cast, settling]);
   /** Play a card from hand: straight onto the table when it has no text, through the cast pop-up when it does. */
   const play = (inst: string, c0?: number, bearer?: string) => {
     const d = cardOf(s, inst);
@@ -353,7 +355,7 @@ export function Table() {
   const auraAt = placingAura ? (drag ? drag.j ?? null : hoverJoint) : null;
   const rubble = useMemo(() => Object.values(s.cards).find((c) => c.name.toLowerCase() === 'rubble'), [s.cards]);
   const unitsByCell = useMemo(() => { const m = new Map<number, Unit[]>(); for (const u of Object.values(s.units)) { if (!m.has(u.c)) m.set(u.c, []); m.get(u.c)!.push(u); } return m; }, [s.units]);
-  const pend = s.pending;
+  const pend = settling ? undefined : s.pending; // a prompt for you waits until the AI's move has landed
   const pendUnits = pend ? responders(s) : [];
 
   const cellPos = (c: number) => { const i = order.indexOf(c); return [((i % COLS) + 0.5) * 100, (Math.floor(i / COLS) + 0.5) * 100] as const; };
@@ -383,7 +385,7 @@ export function Table() {
             </motion.div>
           </AnimatePresence>
           {herald ? <Herald h={herald} /> : <span className="hint">
-            {s.phase === 'over' ? '' : !myInput ? (aiWaiting ? `${PNAME(g, who)} moved. Tap Continue for the next move.` : aiThinking ? `${PNAME(g, who)} is thinking…` : `Waiting for ${PNAME(g, who)}…`)
+            {s.phase === 'over' ? '' : !myInput ? (aiWaiting ? `${PNAME(g, who)} moved. Tap Continue for the next move.` : settling ? `${PNAME(g, who === 0 ? 1 : 0)}'s move is landing…` : aiThinking ? `${PNAME(g, who)} is thinking…` : `Waiting for ${PNAME(g, who)}…`)
               : pend ? '' : s.phase === 'draw' ? 'Start of turn: draw one card from either deck.'
               : placingAura ? 'An aura goes on a joint where four squares meet and affects those four. Choose a glowing joint, or drag the card to one.'
               : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? 'Opening the spell…' : 'Choose one of your sites.')
@@ -454,7 +456,7 @@ export function Table() {
                 onClick={(e) => { e.stopPropagation(); setHoverJoint(null); play(sel!.inst, c); }} />;
             })}
             {herald && herald.trails.length > 0 && (
-              <svg key={herald.id} className={`trails mp${herald.p}`} viewBox={`0 0 ${COLS * 100} 400`} preserveAspectRatio="none" aria-hidden>
+              <svg key={herald.mid} className={`trails mp${herald.p}`} viewBox={`0 0 ${COLS * 100} 400`} preserveAspectRatio="none" aria-hidden>
                 {herald.trails.map(([a, b], i) => { const [x1, y1] = cellPos(a), [x2, y2] = cellPos(b); return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} pathLength={1} />; })}
                 {herald.trails.map(([, b], i) => { const [x2, y2] = cellPos(b); return <circle key={'e' + i} cx={x2} cy={y2} r={9} />; })}
               </svg>
@@ -609,7 +611,7 @@ export function Table() {
         )}
       </AnimatePresence>
 
-      {s.phase === 'mulligan' && curtainFor === null && (hot || who === g.local) && (
+      {s.phase === 'mulligan' && curtainFor === null && (hot || (who === g.local && !settling)) && (
         <div className="veil"><div className="dialog wide opening">
           <h2>{PNAME(g, who)}: opening hand</h2>
           <p>You may take one mulligan. Select up to three cards to put on the bottom of their decks and draw the same number back.</p>
@@ -799,7 +801,8 @@ export function TableOptions() {
 }
 
 // ---- herald ----
-interface HeraldState { id: number; p: PlayerId; lines: string[]; marks: Map<number, 'from' | 'to' | 'hit'>; trails: [number, number][] }
+/** `id` names the callout; `mid` names its board marks and trails, so a later line (such as ending the turn) can join the callout without wiping or replaying the move it follows. */
+interface HeraldState { id: number; mid: number; p: PlayerId; lines: string[]; marks: Map<number, 'from' | 'to' | 'hit'>; trails: [number, number][] }
 let heraldN = 0;
 function useHerald(g: Game, s: GameState, hot: boolean, pace: number, waiting: boolean): HeraldState | null {
   const prevRef = useRef(s); const [h, setH] = useState<HeraldState | null>(null);
@@ -826,7 +829,13 @@ function useHerald(g: Game, s: GameState, hot: boolean, pace: number, waiting: b
     for (const pu of Object.values(prev.units)) if (!s.units[pu.id]) marks.set(pu.c, 'hit');
     s.sites.forEach((x, c) => { const px = prev.sites[c]; if (x && !px) marks.set(c, 'to'); else if (px?.inst && x && !x.inst) marks.set(c, 'hit'); });
     if (!lines.length && !marks.size) return;
-    setH((old) => ({ id: ++heraldN, p: by, lines: [...(old && old.p === by ? old.lines : []), ...lines].slice(-3), marks, trails }));
+    setH((old) => {
+      const same = old && old.p === by;
+      // nothing new to mark (the turn ending, say): keep showing the move it follows
+      if (same && !marks.size && !trails.length) return { ...old, lines: [...old.lines, ...lines].slice(-3) };
+      const n = ++heraldN;
+      return { id: same ? old.id : n, mid: n, p: by, lines: [...(same ? old.lines : []), ...lines].slice(-3), marks, trails };
+    });
   }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     clearTimeout(timer.current);

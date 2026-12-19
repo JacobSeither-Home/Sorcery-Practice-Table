@@ -45,6 +45,8 @@ interface Store {
   game: Game | null;
   online: Online | null;
   aiThinking: boolean;
+  /** against the AI: its last move is still playing out on screen, so your controls wait for it */
+  aiSettling: boolean;
   toasts: Toast[];
   init: () => Promise<void>;
   setView: (v: Store['view']) => void;
@@ -81,7 +83,7 @@ export const PACES = [{ v: 2.5, label: 'Very slow' }, { v: 1.6, label: 'Slow' },
 
 export const useStore = create<Store>((set, get) => ({
   ready: false, view: 'play', apiRaw: null, syncedAt: null, overlays: {}, custom: [], pool: buildPool(null, {}, []), decks: [], art: {}, artVariants: {}, artJob: null, artReport: null, artSyncedAt: null,
-  settings: DEFAULTS, game: null, online: null, savedAt: null, aiThinking: false, aiWaiting: false, canUndo: false, toasts: [],
+  settings: DEFAULTS, game: null, online: null, savedAt: null, aiThinking: false, aiSettling: false, aiWaiting: false, canUndo: false, toasts: [],
   aiNext: () => { const r = aiGate; aiGate = null; useStore.setState({ aiWaiting: false }); r?.(); },
 
   init: async () => {
@@ -301,31 +303,67 @@ function onWire(m: Msg) {
 let aiBusy = false;
 let aiGate: (() => void) | null = null;
 const pace = () => useStore.getState().settings.pace ?? 1;
+/** How long one move is given on screen (unit glide, trail, callout) before the next step can start, at pace 1. */
+export const STEP_MS = 1100;
+/** Never hold the table longer than this for animations that keep going, at pace 1. */
+const SETTLE_CAP_MS = 4000;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, Math.max(0, ms)));
+/** True while a finite animation (CSS or Web Animations, which Motion's springs use) is still running on the page. */
+function animating(): boolean {
+  if (typeof document === 'undefined' || !document.getAnimations) return false;
+  return document.getAnimations().some((an) => {
+    if (an.playState !== 'running') return false;
+    const end = an.effect?.getComputedTiming().endTime;
+    return typeof end === 'number' && Number.isFinite(end);
+  });
+}
+/**
+ * Wait until the move committed at `since` has played out on screen: at least STEP_MS × pace,
+ * then until no finite animation is still running (looping ones, like a pulsing button, don't count).
+ */
+async function settled(since: number) {
+  const p = pace();
+  await sleep(STEP_MS * p - (performance.now() - since));
+  const stop = since + SETTLE_CAP_MS * p;
+  while (animating() && performance.now() < stop) await sleep(50);
+}
 async function driveAi() {
   if (aiBusy) return;
   aiBusy = true;
+  let last = performance.now(); // the move just made (yours, or the AI's last one) lands from here
+  let moved = false; let failed = false;
   try {
     for (;;) {
       const g = useStore.getState().game;
       if (!g || g.mode !== 'ai' || g.state.phase === 'over' || actor(g.state) === g.local) break;
       useStore.setState({ aiThinking: true });
-      const t0 = performance.now();
       const a = await chooseAction(g.state, g.difficulty);
-      // pacing: leave time to watch the previous move land before the next one
-      await new Promise((r) => setTimeout(r, Math.max(0, 1100 * pace() - (performance.now() - t0))));
+      // pacing: the previous move finishes on screen before the next one starts
+      await settled(last);
       const now = useStore.getState().game;
       if (!now || now.state !== g.state) continue; // game was replaced or changed while thinking
       commit(a);
+      last = performance.now(); moved = true;
       undoStack = []; useStore.setState({ canUndo: false }); // the opponent acted: nothing before this can be taken back
       // step-through: hold after each AI move while the AI still has the next decision
       const after = useStore.getState().game;
       if (useStore.getState().settings.stepOpponent && after && after.state.phase !== 'over' && actor(after.state) !== after.local) {
         useStore.setState({ aiThinking: false, aiWaiting: true });
         await new Promise<void>((r) => { aiGate = r; });
+        last = performance.now();
       }
     }
-  } catch (e) { logError(`ai: ${(e as Error).message}`); useStore.getState().toast('The AI hit an error and stopped. Details are attached if you report a problem in Settings.', 'error'); }
-  finally { aiBusy = false; aiGate = null; useStore.setState({ aiThinking: false, aiWaiting: false }); }
+    // the decision is yours now: let the AI's last move finish on screen before your controls appear
+    const g = useStore.getState().game;
+    if (moved && g && g.mode === 'ai' && g.state.phase !== 'over') {
+      useStore.setState({ aiThinking: false, aiSettling: true });
+      await settled(last);
+    }
+  } catch (e) { failed = true; logError(`ai: ${(e as Error).message}`); useStore.getState().toast('The AI hit an error and stopped. Details are attached if you report a problem in Settings.', 'error'); }
+  finally { aiBusy = false; aiGate = null; useStore.setState({ aiThinking: false, aiSettling: false, aiWaiting: false }); }
+  // a game started or restored while the last move was settling may be waiting on the AI
+  const g = useStore.getState().game;
+  if (!failed && g && g.mode === 'ai' && g.state.phase !== 'over' && actor(g.state) !== g.local) driveAi();
 }
 
 /** Official precons that resolve completely against the pool, then the user's own decks. */
