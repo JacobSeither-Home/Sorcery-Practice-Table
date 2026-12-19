@@ -160,6 +160,8 @@ export type Op =
   | 'starfall'
   /** play the top site of your atlas to this aura's square */
   | 'playTop'
+  /** play a site from your hand to a square where you could play one (Reed Cord Measurer's "Genesis → Play or draw a site"); the Avatar does not tap */
+  | 'playSiteHand'
   /** an abandoned artifact is attached to a nearby minion the turn player chooses */
   | 'attachSelf'
   /** each carried artifact in the area deals n damage to its bearer */

@@ -33,7 +33,7 @@ const sq = (c: number) => `${'ABCDE'[xy(c)[0]]}${4 - xy(c)[1]}`;
 function locCells(s: GameState, pl: Plan, i: number, c?: Choice): number[] | null {
   const e = pl.d.effects[i];
   if (c?.skip) return null;
-  if (e.who === 'atTarget' && !e.refCell) return cellsFor(s, pl.d, i, pl.origins);
+  if (e.who === 'atTarget' && !e.refCell) return cellsFor(s, pl.d, i, pl.origins, pl.p);
   if (e.op === 'moveSite' && pl.origins[0]) return siteMoveCells(s, pl.origins[0].c);
   if (e.op === 'displace') return c?.target || c?.perm ? displaceCells(s, c) : null;
   if (e.op === 'teleport' && (c?.target || e.who === 'self') && (!e.dest || ['nearby', 'site', 'adjacent', 'toward', 'away', 'closestEvil'].includes(e.dest))) {
@@ -89,6 +89,10 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
       if (e.op === 'shoot') { const dirs = shotDirs(s, pl.p, pl.origins[0] ?? { c: 0, r: 'surface' }); if (dirs.length === 1) c[i] = { ...(c[i] ?? {}), dir: dirs[0] }; }
       if (e.x) c[i] = { ...(c[i] ?? {}), n: 1 };
       if (e.op === 'draw' && !e.deck) c[i] = { ...(c[i] ?? {}), deck: 'spellbook' };
+      if (e.op === 'playSiteHand') { // "Play or draw a site": with no site in hand, or nowhere to put one, it starts on "draw"
+        const sites = s.players[pl.p].hand.filter((x) => cardOf(s, x).type === 'Site');
+        c[i] = sites.length && cellsFor(s, pl.d, i, pl.origins, pl.p).length ? { ...(c[i] ?? {}), alt: 0, ...(sites.length === 1 ? { card: sites[0] } : {}) } : { ...(c[i] ?? {}), alt: 1 };
+      }
     }
     for (const i of pl.idx) { const cl = locCells(s, pl, i, c[i]); if (cl?.length === 1 && c[i]?.cell === undefined) c[i] = { ...(c[i] ?? {}), cell: cl[0] }; }
     setChoices(c); setReady(true);
@@ -239,6 +243,11 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard }: { s: GameState; 
               return <button key={o.key} className={`look-card ${on ? 'on' : ''}`} aria-pressed={on} disabled={max === 0} {...hoverProps(cd)}
                 onClick={() => set({ cards: on ? chosen.filter((k) => k !== o.key) : [...chosen, o.key].slice(-max) })}><CardFace card={cd} size={opts.length > 8 ? 'sm' : 'md'} /><span className="from">{ZONE[o.zone] ?? o.zone}{o.owner !== pl.p ? ' (theirs)' : ''}</span></button>; })}</div>
           </div>;
+        })()}
+        {e.op === 'playSiteHand' && (c?.alt ?? 0) === 0 && (() => {
+          const sites = s.players[pl.p].hand.filter((x) => cardOf(s, x).type === 'Site');
+          return sites.length ? <div className={`lookrow ${sites.length > 8 ? 'many' : ''}`}><small>Play which site:</small><div className="look-cards">{sites.map((x) => { const on = c?.card === x;
+            return <button key={x} className={`look-card ${on ? 'on' : ''}`} aria-pressed={on} {...hoverProps(cardOf(s, x))} onClick={() => set({ card: x })}><CardFace card={cardOf(s, x)} size={sites.length > 8 ? 'sm' : 'md'} /></button>; })}</div></div> : <small className="none"> — no site in hand: choose to draw one</small>;
         })()}
         {e.op === 'discard' && !e.random && e.who === 'controller' && (() => {
           const hand = s.players[pl.p].hand.filter((x) => (pl.d && x !== (pl as { inst?: string }).inst) && (e.deck === 'atlas' ? cardOf(s, x).type === 'Site' : e.deck === 'spellbook' ? cardOf(s, x).type !== 'Site' : true));
