@@ -15,6 +15,7 @@ import { CardFace, ElementSign, STATUS_CARDS, hoverProps, useInspect } from './C
 import { type AccessRow, LOCAL_ONLY, addAccess, feedbackRemote, listAccess, removeAccess, uploadCatalog, useAuth } from '../cloud/cloud';
 import { Preview, TableOptions } from './Table';
 import { DeckInsights, DeckVisual } from './DeckInsights';
+import { AppPanel } from '../app/AppPanel';
 
 declare const __APP_VERSION__: string;
 const DIFF: { id: Difficulty; name: string; note: string }[] = [
@@ -453,6 +454,7 @@ export function Settings() {
         <h2>Table</h2>
         <TableOptions />
       </section>
+      <AppPanel />
       <section className="panel">
         <h2>Card Sync</h2>
         <div className="statrow" role="status">
