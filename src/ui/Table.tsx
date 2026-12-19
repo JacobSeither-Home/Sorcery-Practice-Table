@@ -370,7 +370,7 @@ export function Table() {
       <ElementAura s={s} />
       <aside className="rail left">
         <PlayerPanel g={g} p={opp} manual={manual} />
-        <LogPanel s={s} g={g} />
+        <RailLog s={s} g={g} />
         <PlayerPanel g={g} p={viewer} manual={manual} />
       </aside>
 
@@ -624,7 +624,7 @@ export function Table() {
               </div>
             );
           })}
-          <div className="row"><button className="primary" onClick={() => act({ t: 'mulligan', cards: mull })}>{mull.length ? `Mulligan ${mull.length} card${mull.length > 1 ? 's' : ''}` : 'Keep this hand'}</button></div>
+          <div className="row"><button className="primary" onClick={() => { clearZoom(); act({ t: 'mulligan', cards: mull }); }}>{mull.length ? `Mulligan ${mull.length} card${mull.length > 1 ? 's' : ''}` : 'Keep this hand'}</button></div>
         </div></div>
       )}
       {curtainFor !== null && s.phase !== 'over' && (
@@ -714,8 +714,8 @@ function PlayerPanel({ g, p, manual }: { g: Game; p: PlayerId; manual: boolean }
     <section className={`player p${p} ${s.active === p ? 'active' : ''}`}>
       <header><b>{g.names[p]}</b>{s.active === p && s.phase !== 'over' && <span className="tag">turn</span>}{pl.deathsDoor && <span className="tag danger" data-tip="At 0 life. The next damage after this turn is a death blow. Cannot gain life.">death's door</span>}</header>
       <div className="stats">
-        <div data-tip="Avatar life"><Num n={pl.life} className="big" /><small>life</small>{manual && <span className="pm"><button onClick={() => adj('life', -1)}>−</button><button onClick={() => adj('life', 1)}>+</button></span>}</div>
-        <div data-tip="Mana this turn. Each site gives 1 at the start of your turn."><Num n={Math.max(0, pl.mana)} className="big" /><small>mana</small>{manual && <span className="pm"><button onClick={() => adj('mana', -1)}>−</button><button onClick={() => adj('mana', 1)}>+</button></span>}</div>
+        <div className="stat life" data-tip="Avatar life"><i className="sym" aria-hidden>♥</i><Num n={pl.life} className="big" /><small>life</small>{manual && <span className="pm"><button onClick={() => adj('life', -1)}>−</button><button onClick={() => adj('life', 1)}>+</button></span>}</div>
+        <div className="stat mana" data-tip="Mana this turn. Each site gives 1 at the start of your turn."><i className="sym" aria-hidden>✦</i><Num n={Math.max(0, pl.mana)} className="big" /><small>mana</small>{manual && <span className="pm"><button onClick={() => adj('mana', -1)}>−</button><button onClick={() => adj('mana', 1)}>+</button></span>}</div>
         <div className="thr" data-tip="Threshold: element symbols on sites you control">{ELEMENTS.map((e) => <span key={e} className={t[e] ? '' : 'zero'}><ElementSign el={e} />{t[e]}</span>)}</div>
       </div>
       <footer>
@@ -745,6 +745,22 @@ function PlayerStrip({ g, p, manual, onLog, near }: { g: Game; p: PlayerId; manu
       <span className="thr-s">{ELEMENTS.map((e) => t[e] ? <span key={e}><ElementSign el={e} />{t[e]}</span> : null)}</span>
       <button className="counts" onClick={onLog} aria-label="Open the game log">✋{pl.hand.length} · 📖{pl.spellbook.length} · 🗺{pl.atlas.length} · 🪦{pl.cemetery.length}</button>
     </section>
+  );
+}
+
+/** The game log in the left rail: folded to its latest line by default, click to open the whole log. The choice is remembered. */
+function RailLog({ s, g }: { s: GameState; g: Game }) {
+  const [open, setOpen] = useState(() => localStorage.getItem('railLogOpen') === '1');
+  const toggle = () => { localStorage.setItem('railLogOpen', open ? '0' : '1'); setOpen(!open); };
+  const last = s.log[s.log.length - 1];
+  return (
+    <div className={`raillog ${open ? 'open' : 'shut'}`}>
+      <button className="raillog-head" onClick={toggle} aria-expanded={open}>
+        <span className="chev" aria-hidden>{open ? '▾' : '▸'}</span><span>Game log</span>
+        {!open && last && <span className="raillog-last">{names(g, last.text)}</span>}
+      </button>
+      {open && <LogPanel s={s} g={g} />}
+    </div>
   );
 }
 

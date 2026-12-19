@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { create } from 'zustand';
 import { type CardDef, ELEMENTS } from '../engine';
 import { useStore } from '../store';
@@ -5,13 +6,13 @@ import { useStore } from '../store';
 /** Which card the pointer is over; the right rail shows it large. */
 export const useHover = create<{ card: CardDef | null; set: (c: CardDef | null) => void }>((set) => ({ card: null, set: (card) => set({ card }) }));
 /** The card shown enlarged beside whatever the mouse is resting on. */
-export const useZoom = create<{ card: CardDef | null; rect: DOMRect | null }>(() => ({ card: null, rect: null }));
+export const useZoom = create<{ card: CardDef | null; rect: DOMRect | null; el?: Element | null }>(() => ({ card: null, rect: null }));
 let zoomTimer = 0; let lastTouch = 0;
-export const clearZoom = () => { clearTimeout(zoomTimer); if (useZoom.getState().card) useZoom.setState({ card: null, rect: null }); };
+export const clearZoom = () => { clearTimeout(zoomTimer); if (useZoom.getState().card) useZoom.setState({ card: null, rect: null, el: null }); };
 function startZoom(card: CardDef, el: Element) {
   clearTimeout(zoomTimer);
   if (Date.now() - lastTouch < 900) return; // a finger, not a cursor: long-press opens the inspector instead
-  zoomTimer = window.setTimeout(() => { if (el.isConnected) useZoom.setState({ card, rect: el.getBoundingClientRect() }); }, 320);
+  zoomTimer = window.setTimeout(() => { if (el.isConnected) useZoom.setState({ card, rect: el.getBoundingClientRect(), el }); }, 320);
 }
 /** The card opened large in the inspector sheet (long-press on touch, right-click with a mouse). */
 export const useInspect = create<{ card: CardDef | null; open: (c: CardDef | null) => void }>((set) => ({ card: null, open: (card) => set({ card }) }));
@@ -106,7 +107,14 @@ export function CardFace({ card, size = 'md' }: { card: CardDef; size?: 'xs' | '
 
 /** Enlarged card that appears next to the hovered card, on the board, in hand, and in the card grids. */
 export function ZoomCard() {
-  const { card, rect } = useZoom();
+  const { card, rect, el } = useZoom();
+  // The card under the pointer can vanish without a mouseleave (a dialog closes, a card is played): put the enlarged card away then too.
+  useEffect(() => {
+    if (!el) return;
+    const check = () => { if (!el.isConnected || !el.matches(':hover')) clearZoom(); };
+    addEventListener('pointermove', check, { passive: true }); addEventListener('pointerdown', check, { passive: true });
+    return () => { removeEventListener('pointermove', check); removeEventListener('pointerdown', check); };
+  }, [el]);
   if (!card || !rect) return null;
   const wide = card.type === 'Site';
   // As large as the window allows (up to about printed-card size on a desktop screen), so the printed text on the art is readable.
