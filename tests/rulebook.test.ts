@@ -2792,4 +2792,12 @@ describe('Rule clusters with no test wording before 2026-12-18', () => {
     const g = apply(s, a!); expect(g.pending?.kind).toBe('defend');
     const r = responders(g); expect(r).toContain(guard); expect(r).not.toContain(lugU);
   });
+  it('minion: "Bearer has Burrowing, Submerge, and Voidwalk, if it\'s a minion" skips an Avatar bearer', async () => {
+    const { has } = await import('../src/engine/rules');
+    const vest = await rd('Artifact', 'Test Vestments', "Bearer has Burrowing, Submerge, and Voidwalk, if it's a minion.");
+    const s = start(0); site(s, 0, cell(2, 3)); const u = unit(s, 0, cell(2, 3), id('Kiln Brute')); const av = s.players[0].avatar;
+    const put = (carrier: string, n: number) => { const k = `0v${n}`; s.inst[k] = vest; s.perms.push({ id: 'pv' + n, inst: k, owner: 0, c: cell(2, 3), kind: 'artifact', carrier }); };
+    put(u, 1); put(av, 2);
+    for (const kw of ['Burrowing', 'Submerge', 'Voidwalk']) { expect(has(s, s.units[u], kw)).toBe(true); expect(has(s, s.units[av], kw)).toBe(false); }
+  });
 });
