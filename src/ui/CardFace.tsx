@@ -11,8 +11,12 @@ export type ZoomToken = { name: string; id: string; tag: string };
 export const useZoom = create<{ card: CardDef | null; rect: DOMRect | null; el?: Element | null; tokens?: ZoomToken[] }>(() => ({ card: null, rect: null }));
 let zoomTimer = 0; let lastTouch = 0;
 export const clearZoom = () => { clearTimeout(zoomTimer); if (useZoom.getState().card) useZoom.setState({ card: null, rect: null, el: null, tokens: undefined }); };
+/** While something is being dragged across the board, passing over cards doesn't enlarge them. */
+let zoomHeld = false;
+export const holdZoom = (on: boolean) => { zoomHeld = on; if (on) clearZoom(); };
 function startZoom(card: CardDef, el: Element, tokens?: ZoomToken[]) {
   clearTimeout(zoomTimer);
+  if (zoomHeld) return;
   if (Date.now() - lastTouch < 900) return; // a finger, not a cursor: long-press opens the inspector instead
   zoomTimer = window.setTimeout(() => { if (el.isConnected) useZoom.setState({ card, rect: el.getBoundingClientRect(), el, tokens }); }, 320);
 }

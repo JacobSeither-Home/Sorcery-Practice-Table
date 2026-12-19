@@ -9,7 +9,7 @@ import { type Game, useStore } from '../store';
 import { type CardDef } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
-import { CardFace, ElementSign, Pips, RulesText, STATUSES, clearZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect } from './CardFace';
+import { CardFace, ElementSign, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect } from './CardFace';
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
@@ -56,7 +56,7 @@ export function Table() {
   // Esc steps back out of whatever is half done: choosing a square for a pop-up, the pop-up, the abilities list, a square's menu, a selection
   const escRef = useRef<() => boolean>(() => false);
   escRef.current = () => {
-    const bp = useBoardPick.getState(); if (bp.cells) { bp.cancel?.(); return true; }
+    const bp = useBoardPick.getState(); if (bp.cells || bp.units) { bp.cancel?.(); return true; }
     if (cast && cast.k !== 'trigger') { setCast(null); setFocusUnit(null); return true; }
     if (abilOpen) { setAbilOpen(false); return true; }
     if (menu) { setMenu(null); return true; }
@@ -127,10 +127,11 @@ export function Table() {
   const selCard = sel?.k === 'hand' ? cardOf(s, sel.inst) : undefined;
 
   // ---- legal-move highlights (teaching aid) ----
-  const boardPick = useBoardPick((b) => b.cells); const lit = useBoardFocus((b) => b.cells);
+  const boardPick = useBoardPick((b) => b.cells); const pickUnits = useBoardPick((b) => b.units); const pickedOnBoard = useBoardPick((b) => b.picked); const lit = useBoardFocus((b) => b.cells);
   const { cells: hiCells, units: hiUnits } = useMemo(() => {
     const cells = new Map<number, 'go' | 'hit' | 'place'>(); const units = new Set<string>();
     if (boardPick) { for (const c of boardPick) cells.set(c, 'place'); return { cells, units }; } // an open pop-up is waiting for a location
+    if (pickUnits) return { cells, units }; // ... or for a unit: those glow on their own (see `respond` on the tokens)
     if (!myInput || s.pending) return { cells, units };
     if (selCard && sel?.k === 'hand') {
       const needs = selCard.effects.some((e) => e.who === 'target' && e.on === (selCard.type === 'Magic' ? 'cast' : 'genesis'));
@@ -157,7 +158,7 @@ export function Table() {
       }
     }
     return { cells, units };
-  }, [s, sel, myInput, boardPick, nextSteps]);
+  }, [s, sel, myInput, boardPick, pickUnits, nextSteps]);
 
   const explain = (a: Action) => { const r = check(s, a); if (!r.ok) toast(r.reason, 'error', r.keyword); return r.ok; };
 
@@ -209,7 +210,9 @@ export function Table() {
   }
 
   function clickCell(c: number) {
-    { const bp = useBoardPick.getState(); if (bp.cells) { if (bp.cells.includes(c)) bp.pick?.(c); else toast('Choose one of the glowing squares, or Cancel at the top.'); return; } }
+    if (dragged.current) return;
+    { const bp = useBoardPick.getState(); if (bp.cells) { if (bp.cells.includes(c)) bp.pick?.(c); else toast('Choose one of the glowing squares, or Cancel at the top.'); return; }
+      if (bp.units) { toast('Choose one of the glowing units, or go back at the top.'); return; } }
     if (cast) return; // a pop-up is open at the side: finish or cancel it first
     if (!myInput || s.pending) return;
     setMenu(null);
@@ -245,9 +248,19 @@ export function Table() {
   }
   function clickUnit(u: Unit, e: React.MouseEvent) {
     e.stopPropagation();
-    if (useBoardPick.getState().cells) { clickCell(u.c); return; }
+    if (dragged.current) return; // the click that ends dragging a unit along its path
+    { const bp = useBoardPick.getState();
+      if (bp.units) { if (bp.units.includes(u.id)) bp.pickUnit?.(u.id); else toast(`${unitCard(s, u).name} can't be chosen for this. Choose one of the glowing units.`); return; }
+      if (bp.cells) { clickCell(u.c); return; } }
     if (cast) return;
     if (manual) { setMenu(null); setSel({ k: 'unit', id: u.id }); return; }
+    if (s.pending && s.pending.kind !== 'allocate' && (hot || s.pending.by === g.local)) { // choosing defenders or interceptors on the table
+      const verb = s.pending.kind === 'defend' ? 'defend' : 'intercept';
+      if (responders(s).includes(u.id)) setPicks(picks.includes(u.id) ? picks.filter((x) => x !== u.id) : [...picks, u.id]);
+      else if (u.id === s.pending.attacker) toast(`${unitCard(s, u).name} is the attacker.`);
+      else toast(u.owner !== s.pending.by ? `${unitCard(s, u).name} isn't yours.` : `${unitCard(s, u).name} can't ${verb}: ${u.tapped ? "it's tapped" : `it's out of reach or unable to ${verb}`}. Only the glowing units can.`);
+      return;
+    }
     if (!myInput || s.pending) return;
     if (sel?.k === 'hand' && selCard?.type === 'Magic') { setSel(null); setCast({ k: 'cast', inst: sel.inst, at: u.c, unit: u.id }); return; }
     if (sel?.k === 'hand' && selCard?.type === 'Artifact' && u.owner === who && s.sites[u.c]?.owner === who && !selCard.effects.some((e) => e.who === 'target' && e.on === 'genesis')) {
@@ -309,6 +322,45 @@ export function Table() {
     };
     addEventListener('pointermove', mv); addEventListener('pointerup', up);
   }
+  /**
+   * Drag one of your units across the squares it should move through: each square it enters is the next step when
+   * the move is legal, and dragging back over a square already on the path (or its starting square) erases the steps
+   * after it. Letting go moves it along that path, or offers the attacks from where the path ends.
+   */
+  const [unitGhost, setUnitGhost] = useState<{ id: string; x: number; y: number } | null>(null);
+  const canMoveUnit = (u: Unit) => myInput && !s.pending && s.phase === 'main' && !manual && !cast && u.owner === who && !u.tapped && !summoningSick(s, u) && !isDisabled(s, u)
+    && !useBoardPick.getState().cells && !useBoardPick.getState().units && !(sel?.k === 'hand');
+  function unitDown(u: Unit, e: React.PointerEvent) {
+    if (e.button !== 0 || !canMoveUnit(u)) return;
+    e.stopPropagation(); // not the site's own drag (a flying site under it)
+    const x0 = e.clientX, y0 = e.clientY; let moving = false;
+    let path: Loc[] = []; const start: Loc = { c: u.c, r: u.r };
+    const endOf = () => (path.length ? path[path.length - 1] : start);
+    const show = () => setSel({ k: 'unit', id: u.id, route: path.slice() });
+    const mv = (ev: PointerEvent) => {
+      if (!moving) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return; moving = true; dragged.current = true; setMenu(null); holdZoom(true); show(); }
+      setUnitGhost({ id: u.id, x: ev.clientX, y: ev.clientY });
+      const c = under(ev.clientX, ev.clientY).c; if (c === null || c === endOf().c) return;
+      if (c === start.c) { if (path.length) { path = []; show(); } return; } // back to where it started: the whole path is erased
+      const back = path.findIndex((l) => l.c === c);
+      if (back >= 0) { path = path.slice(0, back + 1); show(); return; } // back over the path: erase the steps after that square
+      const to: Loc = { c, r: endOf().r };
+      if (check(s, { t: 'move', unit: u.id, path: [...path, to] }).ok) { path = [...path, to]; show(); }
+    };
+    const up = () => {
+      removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      setUnitGhost(null); if (!moving) return; holdZoom(false);
+      setTimeout(() => { dragged.current = false; }, 0);
+      if (!path.length) { setSel({ k: 'unit', id: u.id }); return; }
+      const end = endOf(); const via = path.map((l) => sqName(l.c)).join(' → ');
+      const opts: Opt[] = attackTargets(s, u, end).map((tg) => ({ label: `Move via ${via}, attack ${tg.site ? 'the site' : unitCard(s, s.units[tg.unit!]).name}`, action: { t: 'move', unit: u.id, path, attack: tg } }));
+      const moveOnly: Action = { t: 'move', unit: u.id, path };
+      if (!opts.length) { if (explain(moveOnly)) act(moveOnly); else setSel({ k: 'unit', id: u.id }); return; }
+      if (check(s, moveOnly).ok) opts.push({ label: `Move here via ${via}`, action: moveOnly });
+      setMenu({ c: end.c, opts });
+    };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
   function startDrag(inst: string) { dragged.current = true; setMenu(null); setSel({ k: 'hand', inst }); setDrag({ inst, c: null, unit: null }); }
   /** The joint (where four squares meet) nearest a point over the realm, as the engine's top-left square of that 2×2 area. */
   const jointAt = (x: number, y: number): number | null => {
@@ -355,6 +407,7 @@ export function Table() {
   const unitsByCell = useMemo(() => { const m = new Map<number, Unit[]>(); for (const u of Object.values(s.units)) { if (!m.has(u.c)) m.set(u.c, []); m.get(u.c)!.push(u); } return m; }, [s.units]);
   const pend = s.pending;
   const pendUnits = pend ? responders(s) : [];
+  const responding = !!pend && pend.kind !== 'allocate' && (hot || pend.by === g.local);
 
   const cellPos = (c: number) => { const i = order.indexOf(c); return [((i % COLS) + 0.5) * 100, (Math.floor(i / COLS) + 0.5) * 100] as const; };
   const opp = other(viewer);
@@ -396,14 +449,14 @@ export function Table() {
         </div>
 
         <div className="board-scroll" ref={scroller}>
-          <div className="mat" onClick={() => { setSel(null); setMenu(null); }}>
+          <div className="mat" onClick={() => { if (dragged.current) return; setSel(null); setMenu(null); }}>
             <svg className="rune-ring" viewBox="-100 -100 200 200" aria-hidden><RuneRing /></svg>
             {order.map((c, di) => {
               const site = s.sites[c]; const d = site?.inst ? cardOf(s, site.inst) : undefined; const hi = hiCells.get(c);
               const rub = site && !site.inst ? rubble : undefined; // Rubble is a token card in the pool: show its art and let it be read like any card
               const [x, y] = xy(c); const mark = herald?.marks.get(c);
               return (
-                <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${hi ? 'hi-' + hi : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
+                <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${hi ? 'hi-' + hi : ''} ${boardPick && pickedOnBoard.includes(c) ? 'picked' : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
                   onClick={(e) => { e.stopPropagation(); clickCell(c); }} {...hoverProps(d ?? rub)} onPointerDown={(e) => { hoverProps(d ?? rub).onPointerDown(e); siteDown(c, e); }} data-cell={c}>
                   {d && <SiteArt id={d.id} />}
                   {rub && <SiteArt id={rub.id} upright={rub.type !== 'Site'} />}
@@ -421,7 +474,7 @@ export function Table() {
                         const pc = cardOf(s, m.inst); const hp = hoverProps(pc);
                         return <span key={m.id} className={`perm p${m.owner}`} {...hp} onClick={(e) => { if (manual) { e.stopPropagation(); act({ t: 'manual', op: 'destroyPerm', perm: m.id }); } }} data-tip={manual ? 'Manual: destroy' : pc.name}>{m.kind === 'aura' ? '◌' : '◆'}</span>;
                       })}
-                      {(unitsByCell.get(c) ?? []).filter((u) => u.owner === p).map((u) => <UnitToken key={u.id} s={s} u={u} pace={pace} selected={selUnit?.id === u.id} target={hiUnits.has(u.id) || focusUnit === u.id} dropping={drag?.unit === u.id && hiUnits.has(u.id)} onClick={(e) => clickUnit(u, e)} />)}
+                      {(unitsByCell.get(c) ?? []).filter((u) => u.owner === p).map((u) => <UnitToken key={u.id} s={s} u={u} pace={pace} selected={selUnit?.id === u.id} target={hiUnits.has(u.id) || focusUnit === u.id || (responding && u.id === pend!.attacker) || (pend?.kind === 'allocate' && !!pend.foes?.includes(u.id))} respond={pickUnits ? (pickUnits.includes(u.id) ? (pickedOnBoard.includes(u.id) ? 'on' : 'can') : undefined) : responding && pendUnits.includes(u.id) ? (picks.includes(u.id) ? 'on' : 'can') : undefined} dropping={drag?.unit === u.id && hiUnits.has(u.id)} dragging={unitGhost?.id === u.id} grab={canMoveUnit(u)} onClick={(e) => clickUnit(u, e)} onPointerDown={(e) => unitDown(u, e)} />)}
                     </div>
                   ))}
                   {drag?.c === c && hi === 'place' && <span className="drop-label">{selCard?.type === 'Magic' ? 'Release to cast it here' : 'Release to play here'}</span>}
@@ -463,6 +516,16 @@ export function Table() {
         </div>
 
         <div className="actionbar">
+          {responding && pend && <div className="respondbar" role="group" aria-label={pend.kind === 'defend' ? 'Defend' : 'Intercept'}>
+            <p><b>{PNAME(g, pend.by)}: {pend.kind === 'defend' ? 'defend?' : 'intercept?'}</b>{' '}
+              {unitCard(s, s.units[pend.attacker]).name} {pend.kind === 'defend' ? `attacks ${pend.target?.site ? 'your site' : unitCard(s, s.units[pend.target!.unit!]).name}` : 'moved in with your untapped units'} at {'ABCDE'[xy(pend.loc.c)[0]]}{4 - xy(pend.loc.c)[1]}.
+              {pendUnits.length ? ` Click the glowing units to ${pend.kind} with them.` : ` None of your units can ${pend.kind}.`}</p>
+            {pend.kind === 'defend' && pend.target?.unit && picks.length > 0 && <label className="switch"><input type="checkbox" checked={removeOrig} onChange={(e) => setRemoveOrig(e.target.checked)} /> Take {unitCard(s, s.units[pend.target.unit]).name} out of the fight</label>}
+            <div className="row">
+              <button onClick={() => act({ t: 'respond', units: [] })}>{pend.kind === 'defend' ? 'No defenders' : 'Let it pass'}</button>
+              <button className="primary" disabled={!picks.length} onClick={() => act({ t: 'respond', units: picks, removeOriginal: removeOrig })}>{pend.kind === 'defend' ? 'Defend' : 'Intercept'}{picks.length ? ` with ${picks.length}` : ''}</button>
+            </div>
+            </div>}
           {aiWaiting && <button className="primary pulse" onClick={() => useStore.getState().aiNext()}>Continue ▸ <small>{PNAME(g, who)}'s next move</small></button>}
           {myInput && !pend && s.phase === 'draw' && (<>
             <button className="primary" disabled={!me.spellbook.length} onClick={() => act({ t: 'draw', deck: 'spellbook' })} data-tip="Spells: minions, magic, auras, artifacts">Draw a spell ({me.spellbook.length})</button>
@@ -569,6 +632,7 @@ export function Table() {
           </motion.div>
         )}
       </AnimatePresence>
+      {unitGhost && s.units[unitGhost.id] && <div className="unit-ghost" style={{ left: unitGhost.x, top: unitGhost.y }} aria-hidden><CardFace card={unitCard(s, s.units[unitGhost.id])} size="sm" /></div>}
       <AnimatePresence>
         {pend?.kind === 'allocate' && (() => {
           const atk = s.units[pend.attacker]; const total = atk ? strikeOf(s, atk) : 0; const foes = pend.foes ?? [];
@@ -592,19 +656,9 @@ export function Table() {
               </>) : <p>Waiting for {PNAME(g, pend.by)} to split the damage…</p>}
             </motion.div>);
         })()}
-        {pend && pend.kind !== 'allocate' && (
+        {pend && pend.kind !== 'allocate' && !responding && (
           <motion.div className="prompt" initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-            {(hot || pend.by === g.local) ? (<>
-              <h3>{PNAME(g, pend.by)}: {pend.kind === 'defend' ? 'defend?' : 'intercept?'}</h3>
-              <p>{unitCard(s, s.units[pend.attacker]).name} {pend.kind === 'defend' ? `is attacking ${pend.target?.site ? 'your site' : unitCard(s, s.units[pend.target!.unit!]).name}` : 'moved into a square with your untapped units'} at {'ABCDE'[xy(pend.loc.c)[0]]}{4 - xy(pend.loc.c)[1]}.
-                {pend.kind === 'defend' ? ' Untapped units in reach may tap, move there and join the fight.' : ' They may tap to fight it.'}</p>
-              <div className="chips">{pendUnits.map((id) => <button key={id} className={picks.includes(id) ? 'chip on' : 'chip'} {...hoverProps(unitCard(s, s.units[id]))} onClick={() => setPicks(picks.includes(id) ? picks.filter((x) => x !== id) : [...picks, id])}>{unitCard(s, s.units[id]).name}</button>)}</div>
-              {pend.kind === 'defend' && pend.target?.unit && picks.length > 0 && <label className="switch"><input type="checkbox" checked={removeOrig} onChange={(e) => setRemoveOrig(e.target.checked)} /> Take {unitCard(s, s.units[pend.target.unit]).name} out of the fight</label>}
-              <div className="row">
-                <button onClick={() => act({ t: 'respond', units: [] })}>{pend.kind === 'defend' ? 'No defenders' : 'Let it pass'}</button>
-                <button className="primary" disabled={!picks.length} onClick={() => act({ t: 'respond', units: picks, removeOriginal: removeOrig })}>{pend.kind === 'defend' ? 'Defend' : 'Intercept'}</button>
-              </div>
-            </>) : <p>Waiting for {PNAME(g, pend.by)} to decide whether to {pend.kind}…</p>}
+            <p>Waiting for {PNAME(g, pend.by)} to decide whether to {pend.kind}…</p>
           </motion.div>
         )}
       </AnimatePresence>
@@ -675,7 +729,7 @@ function sheen(e: React.PointerEvent<HTMLElement>) {
   e.currentTarget.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`);
 }
 
-function UnitToken({ s, u, pace, selected, target, dropping, onClick }: { s: GameState; u: Unit; pace: number; selected: boolean; target: boolean; dropping?: boolean; onClick: (e: React.MouseEvent) => void }) {
+function UnitToken({ s, u, pace, selected, target, dropping, dragging, grab, respond, onClick, onPointerDown }: { s: GameState; u: Unit; pace: number; selected: boolean; target: boolean; dropping?: boolean; dragging?: boolean; grab?: boolean; respond?: 'can' | 'on'; onClick: (e: React.MouseEvent) => void; onPointerDown?: (e: React.PointerEvent) => void }) {
   const d = unitCard(s, u);
   const carried = s.perms.filter((m) => m.carrier === u.id);
   const art = useStore((st) => st.art[d.id]);
@@ -686,10 +740,12 @@ function UnitToken({ s, u, pace, selected, target, dropping, onClick }: { s: Gam
   const tags = [below, warded(s, u) ? 'Ward' : '', hasStealth(s, u) ? 'Stealth' : '', disabled ? 'Disabled' : '', u.lance ? 'Lance' : '', summoningSick(s, u) ? 'Entered this turn' : '', u.noUntap ? "Won't untap" : '', u.ctrl ? 'Controlled' : '',
     ...new Set((u.mods ?? []).map((m) => m.kw ?? '').filter(Boolean))].filter(Boolean);
   const lanceCard = u.lance ? Object.values(s.cards).find((c) => c.name === 'Lance' && c.category === 'Token') : undefined;
+  const hp = hoverProps(d, tags.map((name) => ({ name, tag: STATUSES[name]?.tag ?? name.slice(0, 2), id: name === 'Lance' && lanceCard ? lanceCard.id : 'status:' + name.toLowerCase() })));
   return (
-    <motion.button layout layoutId={u.inst} className={`unit p${u.owner} ${d.category === 'Token' ? 'token' : ''} ${u.avatar ? 'avatar' : ''} ${u.tapped ? 'tapped' : ''} ${selected ? 'sel' : ''} ${target ? 'tgt' : ''} ${dropping ? 'dropping' : ''} ${below ? 'under ' + below.toLowerCase() : ''} ${flying ? 'airborne' : ''} ${isDisabled(s, u) ? 'disabled' : ''} ${!u.avatar && atk > d.attack ? 'pw-up' : !u.avatar && atk < d.attack ? 'pw-down' : ''}`}
-      animate={{ rotate: u.tapped ? 90 : 0, scale: selected ? 1.12 : 1 }} transition={spring(pace)} onClick={onClick} {...hoverProps(d, tags.map((name) => ({ name, tag: STATUSES[name]?.tag ?? name.slice(0, 2), id: name === 'Lance' && lanceCard ? lanceCard.id : 'status:' + name.toLowerCase() })))}
-      data-unit={u.id} aria-label={`${d.name}${u.tapped ? ', tapped' : ''}`}>
+    <motion.button layout layoutId={u.inst} className={`unit p${u.owner} ${d.category === 'Token' ? 'token' : ''} ${u.avatar ? 'avatar' : ''} ${u.tapped ? 'tapped' : ''} ${selected ? 'sel' : ''} ${target ? 'tgt' : ''} ${dropping ? 'dropping' : ''} ${dragging ? 'dragging' : ''} ${grab ? 'grab' : ''} ${respond ? 'can-respond' + (respond === 'on' ? ' picked' : '') : ''} ${below ? 'under ' + below.toLowerCase() : ''} ${flying ? 'airborne' : ''} ${isDisabled(s, u) ? 'disabled' : ''} ${!u.avatar && atk > d.attack ? 'pw-up' : !u.avatar && atk < d.attack ? 'pw-down' : ''}`}
+      animate={{ rotate: u.tapped ? 90 : 0, scale: selected ? 1.12 : 1 }} transition={spring(pace)} onClick={onClick} {...hp} onPointerDown={(e) => { hp.onPointerDown(e); onPointerDown?.(e); }}
+      data-unit={u.id} aria-pressed={respond ? respond === 'on' : undefined} aria-label={`${d.name}${u.tapped ? ', tapped' : ''}${respond ? (respond === 'on' ? ', chosen' : ', can be chosen') : ''}`}>
+      {respond === 'on' && <span className="pick-check" aria-hidden>✓</span>}
       <span className="unit-face">{art ? <img src={art} alt="" draggable={false} /> : <span className="unit-name">{d.name}</span>}</span>
       {u.avatar ? <span className="aura-ring" aria-hidden /> : null}
       {!u.avatar && <motion.span key={u.damage + ':' + life + ':' + atk} className={`badge ${u.damage ? 'hurt' : ''} ${atk > d.attack ? 'up' : atk < d.attack ? 'down' : ''}`} data-tip={atk !== d.attack ? `Power ${atk}: printed ${d.attack}, ${atk > d.attack ? '+' : ''}${atk - d.attack} from cards` : `Power ${atk}`} initial={{ scale: 1.8 }} animate={{ scale: 1 }} transition={spring(pace, 500, 22)}>{atk === def && !u.damage ? atk : `${atk}/${life}`}</motion.span>}
