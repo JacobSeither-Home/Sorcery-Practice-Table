@@ -2724,3 +2724,49 @@ describe('Self-play findings, 2026-12-17', () => {
     }
   });
 });
+
+describe('Rule clusters with no test wording before 2026-12-18', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  it('power-per: "+1 power for each void in their row" counts the row\'s empty squares, on both attack and defense (p25 "Split Power")', async () => {
+    const { power, defenseOf } = await import('../src/engine/rules');
+    const crab = await rd('Minion', 'Test Ghost Crabs', 'Has +1 power for each void in their row.', { attack: 0, defense: 0, keywords: ['Voidwalk'] });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); const u = unit(s, 0, cell(2, 3), crab);
+    const voids = [0, 1, 2, 3, 4].filter((x) => !s.sites[cell(x, 3)]).length;
+    expect(power(s, s.units[u])).toBe(voids); expect(defenseOf(s, s.units[u])).toBe(voids);
+    site(s, 0, cell(3, 3)); expect(power(s, s.units[u])).toBe(voids - 1);
+  });
+  it('protection: "Bearer can\'t be targeted or damaged by magic" gives the bearer both', async () => {
+    const { has } = await import('../src/engine/rules');
+    const amulet = await rd('Artifact', 'Test Amulet', "Bearer can't be targeted or damaged by magic.");
+    const s = start(0); site(s, 0, cell(2, 3)); const u = unit(s, 0, cell(2, 3), id('Kiln Brute'));
+    expect(has(s, s.units[u], "Can't be targeted by magic")).toBe(false);
+    const k = `0a${s.perms.length}`; s.inst[k] = amulet; s.perms.push({ id: 'pam', inst: k, owner: 0, c: cell(2, 3), kind: 'artifact', carrier: u });
+    expect(has(s, s.units[u], "Can't be targeted by magic")).toBe(true); expect(has(s, s.units[u], "Can't be damaged by magic")).toBe(true);
+  });
+  it('takes-damage: "Whenever an enemy unit enters … this site, it takes 1 damage" hits an enemy that steps in, not an ally', async () => {
+    const briar = await rd('Site', 'Test Briar', 'Whenever an enemy unit enters or leaves this site, it takes 1 damage.');
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); s.sites[cell(2, 2)]!.inst = (() => { const k = 'xbriar'; s.inst[k] = briar; return k; })();
+    const mine = unit(s, 0, cell(2, 3), T('Test Tough', 'Minion', { attack: 1, defense: 3 }));
+    let g = apply(s, { t: 'move', unit: mine, path: [{ c: cell(2, 2), r: 'surface' }] }); let n = 0;
+    while ((g.pending || g.queue?.length) && n++ < 6) g = apply(g, g.pending ? { t: 'respond', units: [] } : legalActions(g).find((a) => a.t === 'trigger' && !a.skip) ?? { t: 'trigger', skip: true });
+    expect(g.units[mine].damage).toBe(1);
+  });
+  it('give-keyword: "Give an allied minion Lethal this turn" lasts the turn', async () => {
+    const { has } = await import('../src/engine/rules');
+    const gift = await rd('Magic', 'Test Gift', 'Give an allied minion Lethal this turn.', { cost: 1, thresholds: { air: 0, earth: 0, fire: 0, water: 0 } });
+    const s = start(0); site(s, 0, cell(2, 3)); const u = unit(s, 0, cell(2, 3), id('Kiln Brute')); const k = give(s, 0, gift); s.players[0].mana = 3;
+    const a = legalActions(s).find((x) => x.t === 'cast' && x.inst === k && JSON.stringify(x).includes(u));
+    expect(a).toBeDefined(); let g = apply(s, a!);
+    expect(has(g, g.units[u], 'Lethal')).toBe(true);
+    g = apply(g, { t: 'endTurn' }); expect(has(g, g.units[u], 'Lethal')).toBe(false);
+  });
+  it('strike-heals: "This\'s strike damage against units heals you" heals by the damage dealt', async () => {
+    const bat = await rd('Minion', 'Test Vampire Bat', "This's strike damage against units heals you.", { attack: 2, defense: 3 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); s.players[0].life = 10;
+    const u = unit(s, 0, cell(2, 3), bat); const foe = unit(s, 1, cell(2, 2), T('Test Wall Guard', 'Minion', { attack: 0, defense: 5 }));
+    const a = legalActions(s).find((x) => x.t === 'move' && x.unit === u && !!(x as { attack?: unknown }).attack && JSON.stringify(x).includes(foe));
+    expect(a).toBeDefined(); let g = apply(s, a!); let n = 0;
+    while ((g.pending || g.queue?.length) && n++ < 6) g = apply(g, g.pending ? (legalActions(g)[0]) : { t: 'trigger', skip: true });
+    expect(g.units[foe].damage).toBe(2); expect(g.players[0].life).toBe(12);
+  });
+});
