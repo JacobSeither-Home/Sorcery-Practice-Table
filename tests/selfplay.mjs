@@ -10,11 +10,13 @@ const E = await v.ssrLoadModule('/src/engine/index.ts');
 const { chooseAction } = await v.ssrLoadModule('/src/ai/ai.ts');
 const pool = {}; for (const c of E.normalizeApiCards(JSON.parse(fs.readFileSync(cardsFile, 'utf8'))).cards) pool[c.id] = c;
 const ledger = fs.existsSync(ledgerFile) ? JSON.parse(fs.readFileSync(ledgerFile, 'utf8')) : { cards: {}, nights: [] };
+// WEIGHTS=<ledger.json>: an earlier ledger whose counts also steer deck building (parallel workers each write their own ledger)
+const base = process.env.WEIGHTS && fs.existsSync(process.env.WEIGHTS) ? JSON.parse(fs.readFileSync(process.env.WEIGHTS, 'utf8')).cards : {};
 const L = (id) => (ledger.cards[id] ??= { name: pool[id]?.name, games: 0, used: 0, anomalies: 0, status: 'untested' });
 const games = +(gamesArg ?? 20); let seed = +(seedArg ?? Date.now() % 100000); const until = Date.now() + 60000 * +(minArg ?? 30);
 const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
 const pick = (a) => a[Math.floor(rnd() * a.length)];
-const weighted = (a) => { const w = a.map((c) => 1 / (1 + (ledger.cards[c.id]?.games ?? 0)) ** 2); let t = w.reduce((x, y) => x + y, 0) * rnd(); for (let i = 0; i < a.length; i++) if ((t -= w[i]) <= 0) return a[i]; return a[a.length - 1]; };
+const weighted = (a) => { const w = a.map((c) => 1 / (1 + (ledger.cards[c.id]?.games ?? 0) + (base[c.id]?.used ?? 0) * 2 + (base[c.id]?.games ?? 0) * 0.2) ** 2); let t = w.reduce((x, y) => x + y, 0) * rnd(); for (let i = 0; i < a.length; i++) if ((t -= w[i]) <= 0) return a[i]; return a[a.length - 1]; };
 const all = Object.values(pool); const EL = ['air', 'earth', 'fire', 'water'];
 const fits = (c, els) => EL.every((e) => !c.thresholds[e] || els.includes(e));
 function deck() {

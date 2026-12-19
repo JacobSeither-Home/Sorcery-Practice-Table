@@ -486,7 +486,7 @@ function bonusStatics(s: GameState, u: Unit, b: Bonus, fixed: boolean): Bonus {
   };
   for (const v of Object.values(s.units)) { const d = unitCard(s, v); if (set.has(d.id) && !d.keywords.includes('Disabled')) add(d, v.owner, v, v.id); }
   for (const m of s.perms) { const d = cardOf(s, m.inst); if (set.has(d.id) && !permOff(s, m)) add(d, m.owner, { c: m.c, r: m.carrier ? s.units[m.carrier]?.r ?? 'surface' : 'surface', ...(m.kind === 'aura' ? { aura: true, ...(m.one ? { one: true } : {}) } : {}) }, undefined, m.carrier); }
-  for (let c = 0; c < CELLS; c++) { const st = s.sites[c]; if (st?.inst && st.owner !== null && !siteSilenced(s, c)) { const d = cardOf(s, st.inst); if (set.has(d.id)) add(d, st.owner, { c, r: 'surface', site: true }); } }
+  for (let c = 0; c < CELLS; c++) { const st = s.sites[c]; if (!st?.inst || st.owner === null) continue; const d = cardOf(s, st.inst); if (set.has(d.id) && !siteSilenced(s, c)) add(d, st.owner, { c, r: 'surface', site: true }); }
   if (b.kws.includes('Unmodifiable otherwise')) return { atk: 0, def: 0, kws: b.kws.filter((k) => k === 'Silenced' || k === 'Unmodifiable otherwise'), range: 0 }; // Tabula Rasa: "silenced, can't be modified otherwise"
   return b;
 }
