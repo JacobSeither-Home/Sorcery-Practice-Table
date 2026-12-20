@@ -3601,7 +3601,11 @@ function legal0(s: GameState): Action[] {
     const r = responders(s);
     out.push({ t: 'respond', units: [] });
     for (const id of r) { const a1: Action = { t: 'respond', units: [id] }; if (check(s, a1).ok) out.push(a1); }
-    if (s.pending.kind === 'defend' && s.pending.target?.unit) for (const id of r) out.push({ t: 'respond', units: [id], removeOriginal: true });
+    if (s.pending.kind === 'defend' && s.pending.target?.unit) for (const id of r) { const a2: Action = { t: 'respond', units: [id], removeOriginal: true }; if (check(s, a2).ok) out.push(a2); }
+    // Lord of Fear ("Enemies can't defend alone"): a single defender is refused, so offer pairs
+    if (s.pending.kind === 'defend' && r.length > 1 && poolHasKw(s, "Enemies can't defend alone") && !out.some((a) => a.t === 'respond' && a.units.length)) {
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a3: Action = { t: 'respond', units: [r[i], r[j]] }; if (check(s, a3).ok) out.push(a3); }
+    }
     return out;
   }
   if (s.queue?.length) {

@@ -2964,3 +2964,19 @@ describe('Becoming a copy (2026-12-19)', () => {
     expect(unitCard(s, s.units[u]).name).toBe('Test Snail');
   });
 });
+
+describe("Self-play findings, 2026-12-19", () => {
+  it("'Enemies can't defend alone': the listed defences are none or two or more defenders, never one", () => {
+    const fear = T('Test Fear Lord', 'Minion', { attack: 5, defense: 5, keywords: ['Airborne'], effects: effectsFromText('Minion', "Enemies can't defend alone.", 'Test Fear Lord') });
+    let s = start(0);
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');
+    const atk = unit(s, 0, cell(2, 3), fear);
+    const weak = unit(s, 1, cell(2, 2), id('Wind Sprite')); unit(s, 1, cell(2, 2), id('Storm Roc')); unit(s, 1, cell(2, 2), id('Wind Sprite'));
+    s = apply(s, { t: 'move', unit: atk, path: [{ c: cell(2, 2), r: 'surface' }], attack: { unit: weak } });
+    expect(s.pending?.kind).toBe('defend');
+    const acts = legalActions(s).filter((a) => a.t === 'respond');
+    expect(acts.every((a) => a.t === 'respond' && a.units.length !== 1)).toBe(true);
+    expect(acts.some((a) => a.t === 'respond' && a.units.length === 2)).toBe(true);
+    for (const a of acts) expect(check(s, a).ok).toBe(true);
+  });
+});
