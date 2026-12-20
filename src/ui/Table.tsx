@@ -205,6 +205,10 @@ export function Table() {
       if (ok.length > 1) opts.push({ label: `Pick up all ${ok.length}`, hint: 'Once per turn', action: { t: 'pickup', unit: u.id, perms: ok.map((m) => m.id) } });
       for (const m of s.perms.filter((x) => x.carrier === u.id)) { const a: Action = { t: 'drop', unit: u.id, perms: [m.id] }; if (check(s, a).ok) opts.push({ label: `Drop ${cardOf(s, m.inst).name}`, hint: 'Once per turn, before it interacts with the realm', action: a }); }
     }
+    if (c === u.c) { // carrying units (rulebook p28): picked up and set down like artifacts
+      for (const t of Object.values(s.units)) if (t.id !== u.id && t.c === u.c && t.r === u.r && !t.carriedBy) { const a: Action = { t: 'pickup', unit: u.id, perms: [], units: [t.id] }; if (check(s, a).ok) opts.push({ label: `Carry ${unitCard(s, t).name}`, hint: 'Once per turn', action: a }); }
+      for (const t of Object.values(s.units).filter((x) => x.carriedBy === u.id)) { const a: Action = { t: 'drop', unit: u.id, perms: [], units: [t.id] }; if (check(s, a).ok) opts.push({ label: `Set down ${unitCard(s, t).name}`, hint: 'Once per turn, before it interacts with the realm', action: a }); }
+    }
     return opts;
   }
 
