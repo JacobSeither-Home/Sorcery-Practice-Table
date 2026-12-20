@@ -2980,3 +2980,16 @@ describe("Self-play findings, 2026-12-19", () => {
     for (const a of acts) expect(check(s, a).ok).toBe(true);
   });
 });
+
+describe('One zone per card (self-play, 2026-12-19)', () => {
+  it('a card already in the cemetery is not listed there twice when its unit dies', () => {
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');
+    const atk = unit(s, 0, cell(2, 3), id('Pyre Drake'));
+    const v = unit(s, 1, cell(2, 2), id('Wind Sprite')); s.players[1].cemetery.push(s.units[v].inst);
+    s = apply(s, { t: 'move', unit: atk, path: [{ c: cell(2, 2), r: 'surface' }], attack: { unit: v } });
+    while (s.pending) s = apply(s, { t: 'respond', units: [] });
+    expect(s.units[v]).toBeUndefined();
+    const inst = Object.keys(s.inst).find((k) => k.startsWith('1u'))!;
+    expect(s.players[1].cemetery.filter((i) => i === inst).length).toBe(1);
+  });
+});

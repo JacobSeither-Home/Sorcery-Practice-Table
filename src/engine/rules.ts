@@ -863,7 +863,8 @@ function worldEnds(s: GameState) { log(s, 'The Roots of Yggdrasil are destroyed:
   for (const m of [...s.perms]) { s.perms.splice(s.perms.indexOf(m), 1); if (!/tok/.test(m.inst)) s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); }
   for (let c0 = 0; c0 < CELLS; c0++) { const st = s.sites[c0]; if (!st?.inst) continue; s.players[Number((st.trap ?? st.inst)[0]) as PlayerId].cemetery.push(st.trap ?? st.inst); s.sites[c0] = { inst: null, owner: null }; } }
 function toCemetery(s: GameState, inst: string) {
-  const own = s.players[Number(inst[0]) as PlayerId]; own.cemetery.push(inst);
+  const own = s.players[Number(inst[0]) as PlayerId]; if (own.cemetery.includes(inst)) return; // a card is in one zone only
+  own.cemetery.push(inst);
   if (own.died?.turn !== s.turn) own.died = { turn: s.turn, insts: [] }; own.died.insts.push(inst);
 }
 /** Where damage comes from, for prevention effects ("takes no damage from units with 4 or more power"). */
