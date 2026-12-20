@@ -2817,3 +2817,45 @@ describe('Rule clusters with no test wording before 2026-12-18', () => {
     expect(g.players[0].life).toBe(life - 4);
   });
 });
+
+describe('Rule clusters, third pass (2026-12-19)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const settle = (g: GameState, pick: (g: GameState) => ReturnType<typeof legalActions>[number] | undefined) => { let n = 0; while ((g.pending || g.queue?.length) && n++ < 6) g = apply(g, g.pending ? { t: 'respond', units: [] } : pick(g) ?? { t: 'trigger', skip: true }); return g; };
+  it('pay: "Genesis → You may pay (1) to summon a Foot Soldier token here" summons when paid, and not when declined', async () => {
+    T('Foot Soldier', 'Minion', { attack: 1, defense: 1, category: 'Token' } as Partial<CardDef>);
+    const village = await rd('Site', 'Test Village', 'Genesis → You may pay (1) to summon a Foot Soldier token here.');
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, village); s.players[0].mana = 2;
+    const play = legalActions(s).find((a) => a.t === 'playSite' && a.inst === k)!; expect(play).toBeDefined();
+    const soldiers = (g: GameState) => Object.values(g.units).filter((u) => cards[g.inst[u.inst]].name === 'Foot Soldier').length;
+    const paid = settle(apply(s, play), (g) => legalActions(g).find((a) => a.t === 'trigger' && !a.skip));
+    expect(soldiers(paid)).toBe(1); expect(paid.players[0].mana).toBe(apply(s, play).players[0].mana - 1);
+    const declined = settle(apply(s, play), () => ({ t: 'trigger', skip: true }));
+    expect(soldiers(declined)).toBe(0);
+  });
+  it('bounce: "Genesis → Return each Evil minion here to its owner\'s hand" returns a Demon and leaves a Mortal', async () => {
+    const cross = await rd('Artifact', 'Test Crucifix', "Genesis → Return each Evil minion here to its owner's hand.", { cost: 1, thresholds: { air: 0, earth: 0, fire: 0, water: 0 } });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3;
+    const demon = unit(s, 1, cell(2, 3), T('Test Imp', 'Minion', { attack: 1, defense: 1, subtypes: ['Demon'] })); const man = unit(s, 1, cell(2, 3), T('Test Peasant', 'Minion', { attack: 1, defense: 1, subtypes: ['Mortal'] }));
+    const k = give(s, 0, cross); const a = legalActions(s).find((x) => x.t === 'cast' && x.inst === k && (x as { c?: number }).c === cell(2, 3) && !(x as { target?: string }).target); expect(a).toBeDefined();
+    const inHand = s.players[1].hand.length;
+    const g = settle(apply(s, a!), (g2) => legalActions(g2).find((x) => x.t === 'trigger' && !x.skip));
+    expect(g.units[demon]).toBeUndefined(); expect(g.units[man]).toBeDefined(); expect(g.players[1].hand.length).toBe(inHand + 1);
+  });
+  it('onslaught: "This turn, allies gain +1 power, Charge, …" buffs every ally until the turn ends', async () => {
+    const { power, has } = await import('../src/engine/rules');
+    const ons = await rd('Magic', 'Test Onslaught', "This turn, allies gain +1 power, Charge, and can't be immobilized, silenced, or disabled.", { cost: 1, thresholds: { air: 0, earth: 0, fire: 0, water: 0 } });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3; const u = unit(s, 0, cell(2, 3), T('Test Squire', 'Minion', { attack: 2, defense: 2 })); const k = give(s, 0, ons);
+    const a = legalActions(s).find((x) => x.t === 'cast' && x.inst === k)!; expect(a).toBeDefined();
+    let g = settle(apply(s, a), (g2) => legalActions(g2).find((x) => x.t === 'trigger' && !x.skip));
+    expect(power(g, g.units[u])).toBe(3); expect(has(g, g.units[u], 'Charge')).toBe(true);
+    g = apply(g, { t: 'endTurn' }); expect(power(g, g.units[u])).toBe(2);
+  });
+  it('bearer-silenced: "Bearer is silenced and can\'t drop this" silences the bearer\'s own text', async () => {
+    const { silenced } = await import('../src/engine/rules');
+    const muzzle = await rd('Artifact', 'Test Muzzle', "Bearer is silenced and can't drop this.");
+    const s = start(0); site(s, 0, cell(2, 3)); const u = unit(s, 0, cell(2, 3), T('Test Talker', 'Minion', { attack: 1, defense: 1, keywords: ['Airborne'] }));
+    expect(silenced(s, s.units[u])).toBe(false);
+    const k = '0mz'; s.inst[k] = muzzle; s.perms.push({ id: 'pmz', inst: k, owner: 1, c: cell(2, 3), kind: 'artifact', carrier: u });
+    expect(silenced(s, s.units[u])).toBe(true);
+  });
+});
