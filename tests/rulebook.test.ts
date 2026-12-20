@@ -2875,4 +2875,13 @@ describe('Rule clusters, third pass (2026-12-19)', () => {
     const k = '0rod'; s.inst[k] = rod; s.perms.push({ id: 'prod', inst: k, owner: 0, c: cell(2, 3), kind: 'artifact' });
     expect(isDisabled(s, s.units[fae])).toBe(true); expect(isDisabled(s, s.units[far])).toBe(false); expect(isDisabled(s, s.units[man])).toBe(false);
   });
+  it('thorns: "Bearer has +3 power, but … its controller loses 2 life at the end of their turn"', async () => {
+    const { power } = await import('../src/engine/rules');
+    const blade = await rd('Artifact', 'Test Thorn Blade', "Bearer has +3 power, but it can't drop this Weapon and its controller loses 2 life at the end of their turn.");
+    const s = start(0); site(s, 0, cell(2, 3)); const u = unit(s, 0, cell(2, 3), T('Test Duelist', 'Minion', { attack: 2, defense: 2 }));
+    const k = '0tb'; s.inst[k] = blade; s.perms.push({ id: 'ptb', inst: k, owner: 0, c: cell(2, 3), kind: 'artifact', carrier: u });
+    expect(power(s, s.units[u])).toBe(5); const life = s.players[0].life;
+    const g = settle(apply(s, { t: 'endTurn' }), (g2) => legalActions(g2).find((x) => x.t === 'trigger' && !x.skip));
+    expect(g.players[0].life).toBe(life - 2);
+  });
 });
