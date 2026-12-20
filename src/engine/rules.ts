@@ -34,6 +34,7 @@ const wardenCache = new WeakMap<CardDef, CardDef>();
 export function unitCard(s: GameState, u: Unit): CardDef {
   const d0 = cardOf(s, u.inst); let d = d0;
   if (u.warden) { let w = wardenCache.get(d0); if (!w) { w = { ...d0, type: 'Minion', artifact: true, attack: 5, defense: 5, subtypes: ['Angel', 'Automaton'], keywords: ['Airborne'], effects: d0.effects.filter((e) => e.keyword !== 'Warden') } as CardDef; wardenCache.set(d0, w); } d = w; }
+  if (u.mods) { const cp = u.mods.find((m) => m.copy); const c2 = cp && s.cards[cp.copy!]; if (c2) d = c2; }
   if (!u.mods && !silencers(s) && !d.effects.some((e) => e.keyword === 'Has all elements and types')) return d;
   let out = d;
   if (silenced(s, u)) { let b = blankCache.get(d); if (!b) { b = { ...d, keywords: [], effects: [], rules: '', ranged: 0, movement: 0 } as CardDef; blankCache.set(d, b); } out = b; }
@@ -1998,6 +1999,9 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         v.c = to; v.r = 'surface'; log(s, `${d.name} throws ${nm(v)} to a nearby location.`, p); react(s, 'enters', v); break; }
       case 'companion': { const me = self ? s.units[self] : undefined; if (me && victims[0]) { me.companion = victims[0].id; log(s, `${nm(victims[0])} is ${d.name}'s companion.`, p); } break; }
       case 'shuffleSelf': { const me = self ? s.units[self] : undefined; if (!me || !lastPicked.length) break; delete s.units[me.id]; for (const m of s.perms) if (m.carrier === me.id) { delete m.carrier; m.c = me.c; } const own = s.players[Number(me.inst[0]) as PlayerId]; own.spellbook.push(me.inst); shuffle(s, own.spellbook); log(s, `${d.name} is shuffled into its owner's spellbook.`, p); break; }
+      case 'becomeCopy': { const me = self ? s.units[self] : undefined; const c0 = lastPicked[0]; if (!me || !c0 || c0.type !== 'Minion') break;
+        me.mods = [...(me.mods ?? []).filter((m) => !m.copy), { atk: 0, def: 0, copy: c0.id, next: p, from: d.name }];
+        log(s, `${d.name} becomes a copy of ${c0.name} until your next turn.`, p); break; }
       case 'linger': for (const k of lastNew) if (s.units[k]) s.units[k].linger = true; break;
       case 'ward2': if (self) for (const k of lastNew) if (s.units[k]) s.units[k].keeper = self; break;
       case 'tie': if (self) for (const k of lastNew) if (s.units[k]) s.units[k].tiedTo = self; break;

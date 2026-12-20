@@ -2943,3 +2943,24 @@ describe('Reader: misspelled self-name (2026-12-19)', () => {
     expect(fx.some((e) => e.rule === 'attacks-undefended')).toBe(true);
   });
 });
+
+describe('Becoming a copy (2026-12-19)', () => {
+  it("'Once on your turn, you may banish a dead minion. This becomes a copy of that minion until your next turn.'", async () => {
+    const { unitCard } = await import('../src/engine/rules');
+    const txt = 'Once on your turn, you may banish a dead minion. Test Snail becomes a copy of that minion until your next turn.';
+    const snail = T('Test Snail', 'Minion', { attack: 1, defense: 1, rules: txt, effects: effectsFromText('Minion', txt, 'Test Snail') });
+    const big = T('Test Big', 'Minion', { attack: 5, defense: 5, keywords: ['Airborne'] });
+    const ab = cards[snail].effects.findIndex((e) => e.on === 'activated'), pk = cards[snail].effects.findIndex((e) => e.op === 'pick');
+    expect(cards[snail].effects.some((e) => e.op === 'becomeCopy')).toBe(true);
+    let s = start(0); site(s, 0, cell(2, 3)); const u = unit(s, 0, cell(2, 3), snail);
+    s.inst['1dead'] = big; s.players[1].cemetery.push('1dead');
+    const ch: Choice[] = []; ch[pk] = { cards: ['1dead'] };
+    s = apply(s, { t: 'ability', src: { unit: u }, fx: ab, choices: ch });
+    expect(s.players[1].cemetery).not.toContain('1dead');
+    expect(unitCard(s, s.units[u]).name).toBe('Test Big'); expect(power(s, s.units[u])).toBe(5);
+    s = apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' });
+    expect(unitCard(s, s.units[u]).name).toBe('Test Big'); // through the opponent's turn
+    s = apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' });
+    expect(unitCard(s, s.units[u]).name).toBe('Test Snail');
+  });
+});
