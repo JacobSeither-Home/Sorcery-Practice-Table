@@ -2858,4 +2858,21 @@ describe('Rule clusters, third pass (2026-12-19)', () => {
     const k = '0mz'; s.inst[k] = muzzle; s.perms.push({ id: 'pmz', inst: k, owner: 1, c: cell(2, 3), kind: 'artifact', carrier: u });
     expect(silenced(s, s.units[u])).toBe(true);
   });
+  it('banish: "Banish all nearby Evil" removes nearby Demons without sending them to a cemetery', async () => {
+    const del = await rd('Magic', 'Test Deliverance', 'Banish all nearby Evil.', { cost: 1, thresholds: { air: 0, earth: 0, fire: 0, water: 0 } });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); s.players[0].mana = 3;
+    const imp = unit(s, 1, cell(2, 2), T('Test Imp B', 'Minion', { attack: 1, defense: 1, subtypes: ['Demon'] })); const man = unit(s, 1, cell(2, 2), T('Test Peasant B', 'Minion', { attack: 1, defense: 1, subtypes: ['Mortal'] }));
+    const k = give(s, 0, del); const a = legalActions(s).find((x) => x.t === 'cast' && x.inst === k)!; expect(a).toBeDefined();
+    const dead = s.players[1].cemetery.length;
+    const g = settle(apply(s, a), (g2) => legalActions(g2).find((x) => x.t === 'trigger' && !x.skip));
+    expect(g.units[imp]).toBeUndefined(); expect(g.units[man]).toBeDefined(); expect(g.players[1].cemetery.length).toBe(dead);
+  });
+  it('are-keyword: "Faeries here are disabled" disables a Faerie at its location and nothing else', async () => {
+    const { isDisabled } = await import('../src/engine/rules');
+    const rod = await rd('Artifact', 'Test Iron Rod', 'Faeries here are disabled.');
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3));
+    const fae = unit(s, 1, cell(2, 3), T('Test Pixie', 'Minion', { attack: 1, defense: 1, subtypes: ['Faerie'] })); const far = unit(s, 1, cell(1, 3), T('Test Pixie', 'Minion', { attack: 1, defense: 1, subtypes: ['Faerie'] })); const man = unit(s, 1, cell(2, 3), T('Test Peasant C', 'Minion', { attack: 1, defense: 1, subtypes: ['Mortal'] }));
+    const k = '0rod'; s.inst[k] = rod; s.perms.push({ id: 'prod', inst: k, owner: 0, c: cell(2, 3), kind: 'artifact' });
+    expect(isDisabled(s, s.units[fae])).toBe(true); expect(isDisabled(s, s.units[far])).toBe(false); expect(isDisabled(s, s.units[man])).toBe(false);
+  });
 });
