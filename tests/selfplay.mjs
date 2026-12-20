@@ -36,7 +36,7 @@ function invariants(s, a, g) {
   }
   const seen = new Map();
   for (const u of Object.values(s.units)) seen.set(u.inst, 'board');
-  for (const [p, pl] of s.players.entries()) for (const z of ['hand', 'spellbook', 'atlas', 'cemetery']) for (const i of pl[z]) { if (seen.has(i) && !dupSeen.has(`${g}:${i}`)) { dupSeen.add(`${g}:${i}`); note('card in two zones', E.cardOf(s, i).name, `${seen.get(i)} and p${p}.${z} after ${JSON.stringify(a).slice(0, 160)} :: ${s.log.slice(-6).map((l) => l.text).join(' | ')}`, g); } seen.set(i, `p${p}.${z}`); }
+  for (const [p, pl] of s.players.entries()) for (const z of ['hand', 'spellbook', 'atlas', 'cemetery']) for (const i of pl[z]) { if (seen.has(i) && !dupSeen.has(`${g}:${i}`)) { dupSeen.add(`${g}:${i}`); note('card in two zones', E.cardOf(s, i).name, `${seen.get(i)} and p${p}.${z} after ${JSON.stringify(a).slice(0, 160)} :: ${s.log.slice(-6).map((l) => l.text).join(' | ')}${seen.get(i) === 'board' ? ` :: units ${JSON.stringify(Object.values(s.units).filter((u) => u.inst === i))}` : ''}`, g); } seen.set(i, `p${p}.${z}`); }
   for (const pl of s.players) if (!Number.isFinite(pl.life) || !Number.isFinite(pl.mana) || pl.mana < -20) throw new Error('bad life/mana after ' + JSON.stringify(a).slice(0, 200));
 }
 // A cast that changed nothing on the board or in the players' numbers, apart from paying for it, is worth a look:
