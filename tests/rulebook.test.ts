@@ -2885,3 +2885,53 @@ describe('Rule clusters, third pass (2026-12-19)', () => {
     expect(g.players[0].life).toBe(life - 2);
   });
 });
+
+describe('Carrying units (rulebook p28 "Carrying Units"), 2026-12-19', () => {
+  const rd = async (name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Minion', { rules: txt, ...extra, effects: effectsFromText('Minion', txt, name) }); };
+  it('reads every "May carry …" wording into one carry rule', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const c = (t: string) => effectsFromText('Minion', t, '').find((e) => e.carry)?.carry;
+    expect(c('May carry an ally.')).toEqual({ n: 1, side: 'ally', minion: false });
+    expect(c('May carry an allied minion.')).toEqual({ n: 1, side: 'ally', minion: true });
+    expect(c('May carry a weaker allied minion.')).toEqual({ n: 1, side: 'ally', minion: true, weaker: true });
+    expect(c('May carry any number of allied minions.')).toEqual({ n: 99, side: 'ally', minion: true });
+    expect(c('May carry any number of minions.')).toEqual({ n: 99, side: 'any', minion: true });
+  });
+  it('a horse picks up its Avatar, carries it along, and the rider leaves the saddle by moving on its own', async () => {
+    const horse = await rd('Test War Horse', 'May carry an ally.', { attack: 2, defense: 2, movement: 1 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 0, cell(2, 1)); const av = s.players[0].avatar; s.units[av].c = cell(2, 3);
+    const h = unit(s, 0, cell(2, 3), horse);
+    const up = legalActions(s).find((a) => a.t === 'pickup' && a.unit === h && a.units?.includes(av)); expect(up).toBeDefined();
+    let g = apply(s, up!); expect(g.units[av].carriedBy).toBe(h);
+    g = apply(g, { t: 'move', unit: h, path: [{ c: cell(2, 2), r: 'surface' }] }); while (g.pending) g = apply(g, { t: 'respond', units: [] });
+    expect(g.units[av].c).toBe(cell(2, 2)); expect(g.units[av].carriedBy).toBe(h);
+    g.units[av].tapped = false; g = apply(g, { t: 'move', unit: av, path: [{ c: cell(2, 1), r: 'surface' }] }); while (g.pending) g = apply(g, { t: 'respond', units: [] });
+    expect(g.units[av].carriedBy).toBeUndefined(); expect(g.units[h].c).toBe(cell(2, 2));
+  });
+  it('limits: one unit unless "any number"; "weaker" means less power; allies only; minions only', async () => {
+    const { carryBlock } = await import('../src/engine/rules');
+    const eagle = await rd('Test Eagle', 'May carry a weaker allied minion.', { attack: 3, defense: 3 });
+    const steed = await rd('Test Steed', 'May carry an allied minion.', { attack: 2, defense: 2 });
+    const s = start(0); site(s, 0, cell(2, 3)); const e = unit(s, 0, cell(2, 3), eagle); const st = unit(s, 0, cell(2, 3), steed);
+    const small = unit(s, 0, cell(2, 3), T('Test Mouse', 'Minion', { attack: 1, defense: 1 })); const big = unit(s, 0, cell(2, 3), T('Test Ox', 'Minion', { attack: 3, defense: 3 })); const foe = unit(s, 1, cell(2, 3), T('Test Rival', 'Minion', { attack: 1, defense: 1 }));
+    expect(carryBlock(s, s.units[e], s.units[small])).toBeNull(); expect(carryBlock(s, s.units[e], s.units[big])).not.toBeNull();
+    expect(carryBlock(s, s.units[st], s.units[foe])).not.toBeNull(); expect(carryBlock(s, s.units[st], s.units[s.players[0].avatar])).not.toBeNull();
+    s.units[small].carriedBy = st; s.units[small].carriedAt = { c: cell(2, 3), r: 'surface' };
+    expect(carryBlock(s, s.units[st], s.units[big])).not.toBeNull(); // already carrying one
+  });
+  it('an airship lends Airborne to what it carries, and only while it carries it', async () => {
+    const { has } = await import('../src/engine/rules');
+    const ship = await rd('Test Airship', 'May carry any number of allied minions.', { attack: 1, defense: 4, keywords: ['Airborne'] });
+    const s = start(0); site(s, 0, cell(2, 3)); const sh = unit(s, 0, cell(2, 3), ship); const m = unit(s, 0, cell(2, 3), T('Test Deckhand', 'Minion', { attack: 1, defense: 1 }));
+    expect(has(s, s.units[m], 'Airborne')).toBe(false);
+    const g = apply(s, { t: 'pickup', unit: sh, perms: [], units: [m] }); expect(has(g, g.units[m], 'Airborne')).toBe(true);
+    const g2 = apply(g, { t: 'drop', unit: sh, perms: [], units: [m] }); expect(has(g2, g2.units[m], 'Airborne')).toBe(false);
+  });
+  it('"May be carried by any Beast": a Beast with no carry text of its own may pick it up', async () => {
+    const { carryBlock } = await import('../src/engine/rules');
+    const tom = await rd('Test Tom', 'May be carried by any Beast.', { attack: 1, defense: 1 });
+    const s = start(0); site(s, 0, cell(2, 3)); const t = unit(s, 0, cell(2, 3), tom);
+    const hound = unit(s, 0, cell(2, 3), T('Test Hound', 'Minion', { attack: 2, defense: 2, subtypes: ['Beast'] })); const man = unit(s, 0, cell(2, 3), T('Test Porter', 'Minion', { attack: 2, defense: 2, subtypes: ['Mortal'] }));
+    expect(carryBlock(s, s.units[hound], s.units[t])).toBeNull(); expect(carryBlock(s, s.units[man], s.units[t])).not.toBeNull();
+  });
+});

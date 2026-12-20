@@ -1015,6 +1015,12 @@ export const RULES: Rule[] = [
     build: (m, on) => { const v = nounPhrase(m[1]); return v && on !== 'static' ? [{ op: 'grant', ...v, keyword: 'Movement', n: +m[2], until: until(m[3], on) }] : null; } },
   { id: 'site-flooded', label: 'This site is flooded', re: /^this site is flooded\.$/i, build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'siteHere', keyword: 'Flood', until: 'permanent' }] : null) },
   { id: 'reminder', label: 'Reminder sentence (nothing to do)', re: /^(?:it|this) is a water site\.$|^they'?re water sites\.$/i, build: () => [] },
+  // rulebook p28 "Carrying Units": "May carry an ally", "May carry a weaker allied minion", "May carry any number of (allied) minions"
+  { id: 'carry-units', label: 'May carry units', re: /^may carry (an ally|an allied minion|a weaker allied minion|any number of allied minions|any number of minions)\.?$/i,
+    build: (m, on) => { if (on !== 'static') return null; const t = m[1].toLowerCase();
+      return [{ op: 'grant', who: 'self', keyword: 'Carries units', until: 'permanent', carry: { n: /any number/.test(t) ? 99 : 1, side: /all(y|ied)/.test(t) ? 'ally' : 'any', minion: /minion/.test(t), ...(/weaker/.test(t) ? { weaker: true } : {}) } }]; } },
+  { id: 'carried-by', label: 'May be carried by …', re: /^may be carried by any (\w+?)s?\.?$/i,
+    build: (m, on) => (on !== 'static' ? null : [{ op: 'grant', who: 'self', keyword: `Carried by ${m[1][0].toUpperCase()}${m[1].slice(1).toLowerCase()}`, until: 'permanent' }]) },
   { id: 'passive-flags', label: 'Passive rules on itself', re: /^(?:this )?(doesn'?t strike back while defending|may be summoned to any site|you may play this site to any corner|immediately heals from damage that doesn'?t kill it|the first time this would take damage each turn, prevent that damage)\.$/i,
     build: (m, on) => {
       if (on !== 'static') return null;

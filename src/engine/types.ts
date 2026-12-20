@@ -481,6 +481,8 @@ export interface Effect {
   atk?: number; def?: number;
   /** grant: the keyword given */
   keyword?: string;
+  /** rulebook p28 "Carrying Units": what this unit may carry ("May carry an ally", "… any number of allied minions") */
+  carry?: { n: number; side: 'ally' | 'any'; minion: boolean; weaker?: boolean };
   /** buff/grant: how long it lasts (static abilities last while the card is in the realm) */
   until?: 'turn' | 'next' | 'permanent' | 'hurt' | 'release';
   /** activated abilities: the card itself is sacrificed as part of the cost */
@@ -549,6 +551,7 @@ export interface Unit {
   /** it dies at the end of this turn (Warp Spasm) */
   doomed?: number;
   /** the turn it last interacted with the realm (struck, dealt damage, cast, used an ability): Codex "Interact" */ acted?: number; /** the turns it last used Pick Up and Drop */ pickedTurn?: number; dropTurn?: number;
+  /** rulebook p28 "Carrying Units": the unit carrying this one, and where they last stood together */ carriedBy?: string; carriedAt?: { c: number; r: Region };
   /** Sir Yvain's Beast */ companion?: string; /** it leaves a Skeleton token when it dies (Those Who Linger's Ghoul) */ linger?: boolean; /** it can't die while this unit is nearby (Young Master Damion) */ keeper?: string; /** banished when this unit leaves the realm (Apostles of Thamariel) */ tiedTo?: string; /** banished if it dies on this turn (Nosferatu) */ banishTurn?: number; /** this unit's "lose this ability" abilities already used (card effect indices) */ spent?: number[];
   /** locked in this artifact, tapped and disabled, while it stays (Cage of Sidrak) */
   caged?: string;
@@ -789,8 +792,8 @@ export type Action =
   /** an adjacent Spellcaster taps to release a unit disabled "until an adjacent Spellcaster taps to release it" */
   | { t: 'release'; unit: string; by: string }
   /** Pick Up / Drop, two of the basic abilities (rulebook p21, p25): once a turn each; Drop only before the unit has interacted with the realm that turn */
-  | { t: 'pickup'; unit: string; perms: string[] }
-  | { t: 'drop'; unit: string; perms: string[] }
+  | { t: 'pickup'; unit: string; perms: string[]; units?: string[] }
+  | { t: 'drop'; unit: string; perms: string[]; units?: string[] }
   | { t: 'respond'; units: string[]; removeOriginal?: boolean }
   /** split the attacker's strike among the enemies in a fight: damage per enemy unit id, adding up to its strike */
   | { t: 'allocate'; split: Record<string, number> }

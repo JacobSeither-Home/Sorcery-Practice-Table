@@ -546,8 +546,12 @@ export function has(s: GameState, u: Unit, kw: string): boolean {
   const b = anyStatic(s) ? bonus(s, u).kws : null;
   if (b?.includes('Loses ' + kw)) return false; // "All other minions lose Airborne"
   if (unitCard(s, u).keywords.includes(kw) || u.mods?.some((m) => m.kw === kw)) return true;
-  return !!b?.includes(kw);
+  if (b?.includes(kw)) return true;
+  // rulebook p28: a carrier's Airborne, Burrowing, Submerge or Voidwalk is conferred on the units it carries
+  if (u.carriedBy && CONFERRED.includes(kw)) { const c = s.units[u.carriedBy]; if (c && c.id !== u.id && !c.carriedBy) return has(s, c, kw); }
+  return false;
 }
+const CONFERRED = ['Airborne', 'Burrowing', 'Submerge', 'Voidwalk'];
 export const hasStealth = (s: GameState, u: Unit) => !u.stealthLost && has(s, u, 'Stealth');
 /** Ranged X: printed, or given ("Bearer has Ranged 3"). 0 = not ranged. */
 export function rangedOf(s: GameState, u: Unit): number {
@@ -778,6 +782,34 @@ function subMatch(s: GameState, u: Unit, subs: string[], p?: PlayerId): boolean 
   return subs.some((x) => (/^evil$/i.test(x) ? isEvilFor(s, u, p) : unitCard(s, u).subtypes.some((y) => y.toLowerCase() === x.toLowerCase())));
 }
 function breakWard(s: GameState, u: Unit, why: string) { u.ward = false; log(s, `${unitCard(s, u).name}'s Ward breaks (${why}).`, null); }
+// ---------- rulebook p28 "Carrying Units": one mechanism for every "May carry …" unit ----------
+export function carryRule(s: GameState, u: Unit): Effect['carry'] | undefined {
+  if (isDisabled(s, u)) return undefined;
+  return unitCard(s, u).effects.find((e) => e.on === 'static' && !!e.carry)?.carry;
+}
+export const carriedUnits = (s: GameState, u: Unit) => Object.values(s.units).filter((x) => x.carriedBy === u.id);
+/** Why `u` can't pick up `t` now, or null if it can. */
+/** "May be carried by any Beast" (Sir Tom Thumb): the carried unit's own text lets a carrier of that type take one ally */
+const riderRule = (s: GameState, u: Unit, t: Unit): Effect['carry'] | undefined => { const k = unitCard(s, t).effects.find((e) => e.on === 'static' && e.keyword?.startsWith('Carried by '))?.keyword?.slice(11);
+  return k && t.owner === u.owner && unitCard(s, u).subtypes.includes(k) && !isDisabled(s, u) ? { n: 1, side: 'ally', minion: true } : undefined; };
+export function carryBlock(s: GameState, u: Unit, t: Unit, adding = 1): string | null {
+  const r = carryRule(s, u) ?? riderRule(s, u, t); const nm = unitCard(s, u).name, tn = unitCard(s, t).name;
+  if (!r) return `${nm} can't carry units.`;
+  if (t.id === u.id || t.carriedBy) return `${tn} is already carried.`;
+  if (t.c !== u.c || t.r !== u.r) return `${tn} isn't at ${nm}'s location.`;
+  if (r.side === 'ally' && t.owner !== u.owner) return `${nm} carries only allies.`;
+  if ((r.minion || r.side === 'any') && t.avatar) return `${nm} can't carry an Avatar.`;
+  if (r.weaker && power(s, t) >= power(s, u)) return `${tn} isn't weaker than ${nm}.`;
+  if (carriedUnits(s, u).length + adding > r.n) return `${nm} can carry ${r.n === 1 ? 'only one unit' : `at most ${r.n}`}.`;
+  if (carriedUnits(s, t).length) return `${tn} is carrying units itself.`;
+  return null;
+}
+/** After each action: a carried unit goes where its carrier went; one that moved away by itself, or whose carrier is gone, is no longer carried. */
+function followCarriers(s: GameState) {
+  for (const t of Object.values(s.units)) { if (!t.carriedBy) continue; const u = s.units[t.carriedBy]; const at = t.carriedAt;
+    if (!u || !at || t.c !== at.c || t.r !== at.r) { delete t.carriedBy; delete t.carriedAt; continue; }
+    if (u.c !== at.c || u.r !== at.r) { t.c = u.c; t.r = u.r; t.carriedAt = { c: u.c, r: u.r }; } }
+}
 function killUnit(s: GameState, u: Unit, force = false) {
   if (!s.units[u.id] || u.avatar) return;
   if (u.undying && !force) { log(s, `${unitCard(s, u).name} doesn't die until it's done.`, null); return; }
@@ -3052,7 +3084,14 @@ function check0(s: GameState, a: Action): Check {
     case 'pickup': case 'drop': {
       const u = s.units[a.unit]; if (!u || u.owner !== p) return no('That is not your unit.');
       if (isDisabled(s, u)) return no(`${unitCard(s, u).name} is disabled.`, 'Disabled');
-      if (!a.perms.length || new Set(a.perms).size !== a.perms.length) return no('Choose the artifacts.');
+      const us = a.units ?? [];
+      if ((!a.perms.length && !us.length) || new Set(a.perms).size !== a.perms.length || new Set(us).size !== us.length) return no('Choose the artifacts or units.');
+      if (a.t === 'pickup' && us.length) { if (u.pickedTurn === s.turn) return no(`${unitCard(s, u).name} has already picked up this turn (rulebook p25: once per turn).`);
+        for (let i = 0; i < us.length; i++) { const t = s.units[us[i]]; if (!t) return no('That unit is gone.'); const why = carryBlock(s, u, t, i + 1); if (why) return no(why + ' (rulebook p28, Carrying Units)'); } }
+      if (a.t === 'drop' && us.length) { if (u.dropTurn === s.turn) return no(`${unitCard(s, u).name} has already dropped this turn (rulebook p25: once per turn).`);
+        if (u.acted === s.turn) return no(`${unitCard(s, u).name} has interacted with the realm this turn and can't Drop (rulebook p25).`);
+        for (const k of us) if (s.units[k]?.carriedBy !== u.id) return no('It can only drop what it carries.'); }
+      if (!a.perms.length) return { ok: true };
       if (a.t === 'pickup') {
         if (u.pickedTurn === s.turn) return no(`${unitCard(s, u).name} has already picked up this turn (rulebook p25: once per turn).`);
         const pockets = unitCard(s, u).effects.some((e) => e.keyword === 'Picks pockets');
@@ -3315,10 +3354,11 @@ export function apply(state: GameState, a: Action): GameState {
     case 'respond': resolvePending(s, a.units, !!a.removeOriginal); break;
     case 'allocate': { const pd = s.pending!; s.pending = null; fight(s, pd.attacker, pd.foes ?? [], null, a.split); break; }
     case 'pickup': { const u = s.units[a.unit]; u.pickedTurn = s.turn;
+      for (const k of a.units ?? []) { const t = s.units[k]; t.carriedBy = u.id; t.carriedAt = { c: u.c, r: u.r }; log(s, `${unitCard(s, u).name} picks up ${unitCard(s, t).name}.`, p); }
       for (const k of a.perms) { const m = s.perms.find((x) => x.id === k)!; const cd = cardOf(s, m.inst); m.carrier = u.id; m.c = u.c; m.owner = u.owner; log(s, `${unitCard(s, u).name} picks up ${cd.name}.`, p);
         if (cd.effects.some((e) => e.keyword === 'Treasures')) { drawCard(s, u.owner, 'spellbook'); delete m.carrier; m.c = Math.floor(rand(s) * CELLS); log(s, `${cd.name}: ${pname(u.owner)} draws a card, and the Treasures teleport to a random square.`, p); } }
       break; }
-    case 'drop': { const u = s.units[a.unit]; u.dropTurn = s.turn; for (const k of a.perms) { const m = s.perms.find((x) => x.id === k)!; delete m.carrier; m.c = u.c; log(s, `${unitCard(s, u).name} drops ${cardOf(s, m.inst).name}.`, p); } break; }
+    case 'drop': { const u = s.units[a.unit]; u.dropTurn = s.turn; for (const k of a.units ?? []) { const t = s.units[k]; delete t.carriedBy; delete t.carriedAt; log(s, `${unitCard(s, u).name} sets down ${unitCard(s, t).name}.`, p); } for (const k of a.perms) { const m = s.perms.find((x) => x.id === k)!; delete m.carrier; m.c = u.c; log(s, `${unitCard(s, u).name} drops ${cardOf(s, m.inst).name}.`, p); } break; }
     case 'release': {
       const u = s.units[a.unit]; const by = s.units[a.by]; by.tapped = true; by.stealthLost = true, by.acted = s.turn;
       u.released = true; if (u.mods) { u.mods = u.mods.filter((m) => !m.release); if (!u.mods.length) delete u.mods; }
@@ -3416,6 +3456,7 @@ export function apply(state: GameState, a: Action): GameState {
   if (!s.pending && !s.queue?.length) { delete s.busy; delete s.attacking; } // everyone is at rest again once the storyline is empty
   followControl(s);
   followMana(s);
+  followCarriers(s);
   // carried artifacts go where their bearer goes; if the bearer is gone they stay where it fell
   for (const m of s.perms) if (m.carrier) { const b = s.units[m.carrier]; if (b) m.c = b.c; else delete m.carrier; }
   if (deadBefore) { const kor = realmCards(s).find((x) => x.site && x.d.effects.some((e) => e.keyword === 'Cemeteries are closed' && needMet(s, x.p, e))); // Kor Crematory: "If a card would be placed in a cemetery, banish it instead."
@@ -3606,6 +3647,8 @@ function legal0(s: GameState): Action[] {
   for (const u of Object.values(s.units)) {
     if (u.owner === p) for (const f of followUps(s, u)) out.push(f);
     for (const r of releasers(s, p, u)) out.push({ t: 'release', unit: u.id, by: r.id });
+    if (u.owner === p && u.pickedTurn !== s.turn) for (const t of Object.values(s.units)) if (t.id !== u.id && t.c === u.c && t.r === u.r && !t.carriedBy && !carryBlock(s, u, t)) out.push({ t: 'pickup', unit: u.id, perms: [], units: [t.id] });
+    if (u.owner === p && u.dropTurn !== s.turn && u.acted !== s.turn) { const held = carriedUnits(s, u); if (held.length) out.push({ t: 'drop', unit: u.id, perms: [], units: held.map((x) => x.id) }); }
     if (u.owner === p && s.perms.length && u.pickedTurn !== s.turn && !isDisabled(s, u)) { const loose = s.perms.filter((m) => m.kind === 'artifact' && !m.carrier && m.c === u.c && !cardOf(s, m.inst).subtypes.includes('Monument')).map((m) => m.id); if (loose.length) out.push({ t: 'pickup', unit: u.id, perms: loose }); }
     if (u.owner !== p || !canAct(s, u).ok) continue;
     for (const path of reach(s, u).values()) {
