@@ -872,6 +872,12 @@ const lentCache = new WeakMap<object, boolean>();
 function poolHasLent(s: GameState): boolean { let v = lentCache.get(s.cards); if (v === undefined) { v = Object.values(s.cards).some((d) => d.effects.some((e) => e.lent)); lentCache.set(s.cards, v); } return v; }
 const kwCache = new WeakMap<object, Map<string, boolean>>();
 /** Is there a card in this game's pool with this always-on mark? (looked up once per pool) */
+/** A unit an enemy can't move: "Can't be moved by force" on it, or a nearby ally of its own that reads "Nearby allies can't be moved by enemy spells and abilities". */
+function forceProof(s: GameState, v: Unit, mover: PlayerId): boolean {
+  if (has(s, v, "Can't be moved by force")) return true;
+  const kw = "Nearby allies can't be moved by enemies";
+  return mover !== v.owner && poolHasKw(s, kw) && Object.values(s.units).some((x) => x.owner === v.owner && !isDisabled(s, x) && nearby(x.c).includes(v.c) && unitCard(s, x).effects.some((k) => k.keyword === kw));
+}
 function poolHasKw(s: GameState, kw: string): boolean {
   let m = kwCache.get(s.cards); if (!m) { m = new Map(); kwCache.set(s.cards, m); }
   let v = m.get(kw); if (v === undefined) { v = Object.values(s.cards).some((d) => d.effects.some((e) => e.keyword === kw)); m.set(kw, v); }
@@ -1695,7 +1701,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         if (objPerm) { if (objPerm.carrier) delete objPerm.carrier; objPerm.c = to; log(s, `${d.name} teleports ${cardOf(s, objPerm.inst).name} one diagonal step.`, p); break; }
         for (const v of victims) {
           if (!s.units[v.id]) continue;
-          if (has(s, v, "Can't be moved by force")) { log(s, `${nm(v)} can't be moved by force.`, p); continue; }
+          if (forceProof(s, v, p)) { log(s, `${nm(v)} can't be moved by force.`, p); continue; }
           v.c = to; v.r = 'surface'; log(s, `${nm(v)} teleports one diagonal step (${d.name}).`, p);
           if (!s.sites[v.c] && !v.avatar && !has(s, v, 'Voidwalk')) removeUnit(s, v, 'banish', 'the void');
           react(s, 'enters', v);
@@ -2124,7 +2130,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
           else if (e.dest === 'toward' || e.dest === 'away') { const opts = teleportCells(s, e, v, loc); to = c2?.cell !== undefined && opts.includes(c2.cell) ? c2.cell : opts[0]; }
           else to = c2?.cell;
           if (to === undefined || to === v.c) continue;
-          if (e.move !== 'step' && has(s, v, "Can't be moved by force")) { log(s, `${nm(v)} can't be moved by force.`, p); continue; }
+          if (e.move !== 'step' && forceProof(s, v, p)) { log(s, `${nm(v)} can't be moved by force.`, p); continue; }
           if (e.move === 'step' && !teleportCells(s, { ...e, dest: e.dest === 'toward' || e.dest === 'away' ? e.dest : 'adjacent' }, v, loc).includes(to) && e.dest !== 'here') { log(s, `${nm(v)} cannot take that step.`, p); continue; }
           v.c = to; v.r = 'surface';
           if (v.id === self) loc = { c: to, r: 'surface' }; // what follows on the line happens where it arrived

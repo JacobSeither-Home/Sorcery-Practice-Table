@@ -2935,3 +2935,11 @@ describe('Carrying units (rulebook p28 "Carrying Units"), 2026-12-19', () => {
     expect(carryBlock(s, s.units[hound], s.units[t])).toBeNull(); expect(carryBlock(s, s.units[man], s.units[t])).not.toBeNull();
   });
 });
+
+describe('Reader: misspelled self-name (2026-12-19)', () => {
+  it("reads 'Units attacked by <misspelled name> can't be defended' as the attacks-undefended rule", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const fx = effectsFromText('Minion', "Units attacked by Harrassing Testers can't be defended.", 'Harassing Testers');
+    expect(fx.some((e) => e.rule === 'attacks-undefended')).toBe(true);
+  });
+});

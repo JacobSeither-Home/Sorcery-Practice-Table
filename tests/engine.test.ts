@@ -1082,6 +1082,24 @@ describe('protections and restrictions', () => {
     s = apply(s, { t: 'cast', inst: give(s, 0, pull), target: u });
     expect(s.units[u].c).toBe(cell(0, 0));
   });
+  it('"Nearby allies can\'t be moved by enemy spells and abilities": enemy spells fail, the owner\'s own still move them', () => {
+    const anchor = read('Minion', 'Test Anchorman', "Nearby allies can't be moved by enemy spells and abilities.", { attack: 2, defense: 2 });
+    const pull = read('Magic', 'Test Pull 3', "Teleport target minion to the caster's location.", { cost: 1 });
+    let s = board();
+    unit(s, 1, cell(0, 1), anchor);
+    const near = unit(s, 1, cell(0, 0), id('Ember Runner'));
+    s = apply(s, { t: 'cast', inst: give(s, 0, pull), target: near });
+    expect(s.units[near].c).toBe(cell(0, 0));
+    let f = board(); unit(f, 1, cell(0, 1), anchor);
+    const far = unit(f, 1, cell(0, 3), id('Ember Runner'));
+    f = apply(f, { t: 'cast', inst: give(f, 0, pull), target: far });
+    expect(f.units[far].c).not.toBe(cell(0, 3));
+    let t = board();
+    unit(t, 0, cell(0, 1), anchor);
+    const mine = unit(t, 0, cell(0, 0), id('Ember Runner'));
+    t = apply(t, { t: 'cast', inst: give(t, 0, pull), target: mine });
+    expect(t.units[mine].c).not.toBe(cell(0, 0));
+  });
 });
 
 describe('deck building rules', () => {

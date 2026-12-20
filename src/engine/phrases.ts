@@ -137,6 +137,7 @@ const MARKS: [RegExp, string][] = [
   [/^evil minions can'?t enter this location\.$/i, 'Bars Evil minions'],
   [/^airborne minions can'?t enter this location\.$/i, 'Bars Airborne minions'],
   [/^nearby allies can'?t be submerged\.$/i, "Nearby allies can't be submerged"],
+  [/^nearby allies can'?t be moved by enemy spells and abilities\.$/i, "Nearby allies can't be moved by enemies"],
   [/^you control this site\.$/i, 'Deed'],
   [/^at level (\d+) or more, an avatar here alone wins the game\.$/i, 'Throne'],
   [/^whenever anyone plays a card with cost equal to the number of level counters on this, they draw a card and add a level counter\.$/i, 'Levels up'],
@@ -910,7 +911,7 @@ export const RULES: Rule[] = [
   { id: 'cast-burrowed', label: 'Must be cast burrowed', re: /^must be cast burrowed(, but may be cast from the cemetery)?\.$/i,
     build: (m, on) => (on === 'static' ? [{ op: 'castRule', who: 'controller', castWhere: 'burrowed' }, ...(m[1] ? [{ op: 'castRule' as const, who: 'self' as const, fromCemetery: true }] : [])] : null) },
   // ---- small one-off wordings
-  { id: 'attacks-undefended', label: "Units attacked by this can't be defended", re: /^units attacked by this can'?t be defended\.$/i,
+  { id: 'attacks-undefended', label: "Units attacked by this can't be defended", re: /^units attacked by (?:[a-z]+ )?this can'?t be defended\.$/i,
     build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: "Its attacks can't be defended", until: 'permanent' }] : null) },
   { id: 'fixes-site', label: "This's site can't be moved, destroyed, or modified", re: /^this'?s? site can'?t be moved, destroyed, or modified\.$/i,
     build: (_m, on, type) => (on === 'static' && type === 'Minion' ? [{ op: 'grant', who: 'self', keyword: 'Fixes its site', until: 'permanent' }] : null) },
