@@ -26,6 +26,13 @@ Second pass (2026-12-18):
 - **Rule-cluster meter.** `node tests/clusters.mjs <cards.json> [ledger.json]` lists the reader clusters (the `rule` names on effects) that no test wording reaches. With a ledger, it sets each card's status: tested means automated, every cluster tested, and used in self-play; done means tested, used 3 or more times, and no anomalies. On 2026-12-18: 278 of 513 clusters were tested, with new tests for power-per, protection, takes-damage, give-keyword, strike-heals, no-enter, passive-flags, cant, minion-only bearer and lose-life.
 - **Self-play checks added.** Spells that change nothing, casts without threshold, and the action that put a card in two zones. One game showed two cards (Full-tilt Goliaths, Gyre Hippogriffs) listed twice in one cemetery. It was not reproduced yet.
 
+Third pass (2026-12-19):
+- **Carrying units** (rulebook p28 "Carrying"). One mechanism reads every "May carry …" line (an ally, an allied minion, a weaker allied minion, any number of minions) and "May be carried by any Beast". A carried unit moves with its carrier, and gets Airborne, Burrowing, Submerge, or Voidwalk from it while carried. The unit's menu has Carry and Set down.
+- **Forced movement near an anchor.** "Nearby allies can't be moved by enemy spells and abilities" stops an enemy's teleport or push of those units; their controller's own spells still move them. Whether the card protects itself is not stated in the rulebook; here it counts itself as one of its nearby allies, as the reader already does for "Nearby allies can't be submerged".
+- **Becoming a copy.** A unit that becomes a copy of a picked minion uses that card (power, types, abilities) until its controller's next turn, then reverts.
+- **"Enemies can't defend alone."** The defence choices offered to a player or the AI are none, or two or more defenders. Self-play had offered a lone defend-and-swap, which the rules then refused.
+- Test wordings now reach the pay, bounce, onslaught, bearer-silenced, banish, are-keyword, and thorns clusters.
+
 ## Changed after reading the Codex (2026-11-12)
 
 - **Ward** (Codex "Ward") is enforced for units and sites: a card with the keyword enters with a Ward; the first damage, destruction, or targeting by an opponent's spell or ability breaks the Ward instead (simultaneous damage in a fight is all prevented). Sacrifice and the hand tools' Destroy ignore it.
