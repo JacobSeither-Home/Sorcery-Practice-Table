@@ -1582,7 +1582,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
       if (e.only === 'enemy' || e.only === 'enemyMinion') victims = victims.filter((u) => u.owner !== p);
       if (e.only === 'ally' || e.only === 'allyMinion') victims = victims.filter((u) => u.owner === p);
       if (e.other) victims = victims.filter((u) => u.id !== self && u.id !== castBy);
-      if (['destroy', 'banish', 'bounce', 'teleport', 'buff', 'grant', 'tap', 'sink', 'swallow', 'control'].includes(e.op)) victims = victims.filter((u) => { const pr = protectedFrom(s, u, d, !!self && d.type === 'Minion'); if (pr) log(s, `${nm(u)} is protected from ${d.name}.`, p); return !pr; });
+      if (['destroy', 'banish', 'bounce', 'teleport', 'buff', 'grant', 'tap', 'sink', 'swallow', 'control'].includes(e.op)) victims = victims.filter((u) => { const pr = protectedFrom(s, u, d, !!self && d.type === 'Minion'); if (pr) log(s, `${unitCard(s, u).name} is protected from ${d.name}.`, p); return !pr; });
       victims = victims.filter((u) => fits(s, e, u, undefined, undefined, p) && !(e.notKw && has(s, u, e.notKw)));
       if (e.random && e.op !== 'discard' && victims.length > e.random) { const pick: Unit[] = []; const pool = victims.slice(); while (pick.length < e.random && pool.length) pick.push(pool.splice(Math.floor(rand(s) * pool.length), 1)[0]); victims = pick; }
     }

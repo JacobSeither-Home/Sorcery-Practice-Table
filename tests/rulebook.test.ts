@@ -5631,3 +5631,14 @@ describe('Echoing a Genesis from the cemetery (rule cluster deathspeak, 2026-12-
     expect(g.players[0].cemetery).not.toContain(k); expect(Object.keys(g.units).length).toBe(n); expect(g.log.some((l) => /copy of Test Dead Healer is banished/.test(l.text))).toBe(true);
   });
 });
+describe('Protection is logged before the effect resolves (self-play find, 2026-12-21)', () => {
+  it('a Magic that destroys the minions here, one of them Protected from magic, logs the protection instead of failing', async () => {
+    const kill = T('Test Smite', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'destroy', who: 'minionsHere' }] });
+    const warden = T('Test Warden', 'Minion', { attack: 1, rules: 'Nearby allies are Protected from magic.', effects: effectsFromText('Minion', 'Nearby allies are Protected from magic.', 'Test Warden') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2));
+    unit(s, 1, cell(2, 2), warden); const v = unit(s, 1, cell(2, 3), T('Test Warded', 'Minion', { attack: 1 }));
+    const { protectedFrom } = await import('../src/engine/rules'); expect(protectedFrom(s, s.units[v], cards[kill], false)).toBe(true);
+    const g = apply(s, { t: 'cast', inst: give(s, 0, kill) });
+    expect(g.units[v]).toBeDefined(); expect(g.log.some((l) => /is protected from Test Smite/.test(l.text))).toBe(true);
+  });
+});
