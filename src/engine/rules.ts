@@ -714,6 +714,7 @@ export function clone(s: GameState): GameState {
     ...(s.ongoing ? { ongoing: s.ongoing.slice() } : {}),
     // pushed to in place, so each copy needs its own (a shared list let one line of AI search leak into the real game)
     ...(s.offers ? { offers: s.offers.slice() } : {}),
+    ...(s.stolen ? { stolen: s.stolen.slice() } : {}),
     ...(s.links ? { links: s.links.slice() } : {}),
     ...(s.marks ? { marks: s.marks.slice() } : {}),
     ...(s.busy ? { busy: s.busy.slice() } : {}),
@@ -2324,6 +2325,9 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
           const inst = `${p}col${s.nextId++}`; s.inst[inst] = hh.id; const was = nm(v); v.inst = inst; log(s, `${was} transforms into ${hh.name}; ${was} is banished (${d.name}).`, p); break; }
         const card = c?.card; if (!card || !pl.hand.includes(card)) break; const nd = cardOf(s, card); if (nd.type !== 'Minion' || !nd.subtypes.some((x) => /^monster$/i.test(x))) break;
         pl.hand.splice(pl.hand.indexOf(card), 1); const was = nm(v); v.inst = card; log(s, `${was} transforms into ${nd.name}; ${was} is banished (${d.name}).`, p); break; }
+      case 'pith': { const me = self ? s.units[self] : undefined; const q = other(p); const hand = s.players[q].hand.filter((k) => cardOf(s, k).type !== 'Site'); if (!me || !hand.length) break; // Pith Imp
+        const k = hand[Math.floor(rand(s) * hand.length)]; s.players[q].hand.splice(s.players[q].hand.indexOf(k), 1); (s.stolen ??= []).push({ by: me.id, inst: k, from: q });
+        log(s, `${nm(me)} steals a spell from ${pname(q)}'s hand.`, p); break; }
       case 'chant': { // Dhol Chants: tap nearby allies, reveal that many spells, one may be cast for free (this turn); the rest go to the bottom
         const at = loc?.c; if (at === undefined) break; const pl = s.players[p]; let n0 = 0;
         for (const id of new Set(c?.units ?? [])) { const u = s.units[id]; if (!u || u.owner !== p || u.tapped || !nearby(at).includes(u.c)) continue; u.tapped = true; n0++; }
@@ -3943,6 +3947,7 @@ export function apply(state: GameState, a: Action): GameState {
     const left = inRealm(); if (left.length) s.rootsIn = left; else delete s.rootsIn; }
   for (const u of Object.values(s.units)) if (u.tiedTo && !s.units[u.tiedTo]) { delete u.tiedTo; log(s, `${unitCard(s, u).name} is banished: what it was tied to has left the realm.`, null); removeUnit(s, u, 'banish', 'its summoner'); }
   for (let c0 = 0; c0 < CELLS; c0++) { const st = s.sites[c0]; if (st?.frozenBy && !s.units[st.frozenBy]) delete st.frozenBy; }
+  if (s.stolen?.some((x) => !s.units[x.by])) { for (const x of s.stolen.filter((y) => !s.units[y.by])) { s.players[x.from].hand.push(x.inst); log(s, `${cardOf(s, x.inst).name} returns to ${pname(x.from)}'s hand.`, null); } s.stolen = s.stolen.filter((y) => !!s.units[y.by]); if (!s.stolen.length) delete s.stolen; } // Pith Imp left the realm
   for (const u of Object.values(s.units)) if (u.caged && !s.perms.some((m) => m.id === u.caged) && !s.units[u.caged]) { delete u.caged; log(s, `${unitCard(s, u).name} is free of the cage.`, null); }
   for (const u of Object.values(s.units)) if (u.ctrl?.stealth && !hasStealth(s, u)) { const was = u.ctrl.was; delete u.ctrl; if (u.owner !== was) { u.owner = was; log(s, `${unitCard(s, u).name} has lost its Stealth and returns to ${pname(was)}'s control.`, null); } }
   for (const u of Object.values(s.units)) if (u.home !== undefined && u.c !== u.home && s.units[u.id]) { log(s, `${unitCard(s, u).name} left its summoning site.`, u.owner); killUnit(s, u); }

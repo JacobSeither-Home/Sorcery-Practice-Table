@@ -5441,3 +5441,17 @@ describe('A delayed transformation (rule cluster morph, 2026-12-21)', () => {
     expect(s.inst[s.units[pet].inst]).toBe(beast); expect(s.players[0].hand).not.toContain(h);
   });
 });
+describe('Holding a stolen spell (rule cluster pith, 2026-12-21)', () => {
+  it("Pith Imp: 'Genesis → Steals a random spell from your opponent's hand until it leaves the realm.'", async () => {
+    const { clone } = await import('../src/engine/rules');
+    const imp = T('Test Thief Imp', 'Minion', { cost: 0, attack: 1, defense: 1, keywords: ['Airborne'], effects: effectsFromText('Minion', "Airborne\nGenesis → Steals a random spell from your opponent's hand until it leaves the realm.", 'Test Thief Imp') });
+    let s = start(0); site(s, 0, cell(2, 3)); s.players[1].hand = s.players[1].hand.filter((k) => s.cards[s.inst[k]].type !== 'Site');
+    const n = s.players[1].hand.length; expect(n).toBeGreaterThan(0);
+    s = apply(s, { t: 'cast', inst: give(s, 0, imp), c: cell(2, 3) });
+    expect(s.players[1].hand.length).toBe(n - 1); expect(s.stolen?.length).toBe(1);
+    const c2 = clone(s); c2.stolen!.push({ by: 'x', inst: 'y', from: 1 }); expect(s.stolen!.length).toBe(1);
+    const u = Object.values(s.units).find((x) => s.inst[x.inst] === imp)!; delete s.units[u.id]; // it leaves the realm
+    s = apply(s, { t: 'endTurn' });
+    expect(s.players[1].hand.length).toBeGreaterThanOrEqual(n); expect(s.stolen).toBeUndefined();
+  });
+});
