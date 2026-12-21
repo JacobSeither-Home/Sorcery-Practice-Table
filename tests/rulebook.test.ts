@@ -5353,3 +5353,15 @@ describe('Summoning one to each other adjacent site from the top spells (rule cl
     expect(g.players[0].spellbook.slice(-4)).toEqual(expect.arrayContaining([ks[2], ks[3]]));
   });
 });
+describe('Burrowed allies drag down what stands above (rule cluster grasp, 2026-12-21)', () => {
+  it("Grasping Ground: 'Each burrowed ally may drag down a target minion or artifact above them.'", () => {
+    const spell = T('Test Grasp', 'Magic', { cost: 0, effects: effectsFromText('Magic', 'Each burrowed ally may drag down a target minion or artifact above them.', 'Test Grasp') });
+    expect(cards[spell].effects[0].op).toBe('grasp');
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3));
+    const mole = unit(s, 0, cell(2, 3), T('Test Mole', 'Minion', { attack: 1, keywords: ['Burrowing'] })); s.units[mole].r = 'under';
+    const foe = unit(s, 1, cell(2, 3), T('Test Brute', 'Minion', { attack: 4 })), far = unit(s, 1, cell(1, 3), T('Test Far', 'Minion', { attack: 4 }));
+    const g = apply(s, { t: 'cast', inst: give(s, 0, spell), choices: [{ units: [foe, far] }] });
+    expect(g.units[foe]).toBeUndefined(); // dragged under, it can't live underground and dies
+    expect(g.units[far].r).toBe('surface'); // no burrowed ally under it
+  });
+});
