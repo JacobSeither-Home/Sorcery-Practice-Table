@@ -78,7 +78,7 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
   const [picking, setPicking] = useState<number | null>(null); const [declined, setDeclined] = useState<number[]>([]); const [ready, setReady] = useState(false);
   // choosing units (or several squares) on the board for one list on the card: its key, e.g. '2:target'
   const [field, setField] = useState<string | null>(null); const [declinedF, setDeclinedF] = useState<string[]>([]);
-  const boardLabel = useBoardPick((b) => b.label); const boardMulti = useBoardPick((b) => b.multi);
+  const boardLabel = useBoardPick((b) => b.label); const boardMulti = useBoardPick((b) => b.multi); const boardUnits = useBoardPick((b) => !!b.units); const boardCount = useBoardPick((b) => (b.units ?? b.cells ?? []).length);
   useEffect(() => { if (!pl) close(); }, [pl]);
   // pick the only possible target and sensible defaults straight away
   useEffect(() => {
@@ -107,8 +107,6 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
     for (const i of pl.idx) {
       const e = pl.d.effects[i]; if (e.alt && (choices[e.alt.at]?.alt ?? 0) !== e.alt.opt) continue;
       if (!declined.includes(i) && choices[i]?.cell === undefined) { const cl = locCells(s, pl, i, choices[i]); if (cl && cl.length > 1) { setPicking(i); return; } }
-      // a unit to target: the units in reach glow on the board and a click there chooses
-      if (e.who === 'target' && !e.ref && !choices[i]?.target && !choices[i]?.skip && !declinedF.includes(`${i}:target`) && targetsFor(s, pl.p, pl.d, i, pl.origins, pl.self).length > 1) { setField(`${i}:target`); return; }
     }
   }, [ready, choices, declined, declinedF, picking, field, phase]);
   useEffect(() => {
@@ -162,7 +160,7 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
         <button onClick={() => { setPicking(null); close(); }}>Cancel</button>
       </div>}
       {field !== null && picking === null && <div className="pick-bar" role="status" onClick={(e) => e.stopPropagation()}>
-        <span><b>{boardMulti ? 'Click the glowing units or squares on the board; click again to undo.' : 'Click one of the glowing units or squares on the board.'}</b> {boardLabel}</span>
+        <span><b>{boardMulti ? `Click the glowing ${boardUnits ? 'units' : 'squares'} to choose them; click again to undo.` : `Choose one of the ${boardCount} glowing ${boardUnits ? 'units' : 'squares'}.`}</b> {boardLabel}</span>
         <button className={boardMulti ? 'primary' : ''} onClick={() => { setDeclinedF((x) => [...x, field]); setField(null); }}>{boardMulti ? 'Done' : 'Back to the card'}</button>
         <button onClick={() => { setField(null); close(); }}>Cancel</button>
       </div>}
@@ -179,7 +177,7 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
           {casters.length > 1 && <BoardField k="caster" s={s} what={`${d.name}: who casts it`} field={field} setField={mine ? setField : undefined} focus={focus} label="Cast by:" units={casters.map((u) => u.id)} picked={caster ? [caster] : []}
             onPick={(id) => setCaster(caster === id ? undefined : (id as string))} none="Not chosen: the table uses your Avatar, or the first spellcaster that can reach your choices." />}
           {req.k !== 'hand' && <ol className="incant">
-            {pl.idx.map((i) => <Line key={i} s={s} pl={pl} i={i} e={d.effects[i]} c={choices[i]} all={choices} set={(p) => set(i, p)} focus={focus} pickOnBoard={mine ? () => setPicking(i) : undefined} field={field} setField={mine ? setField : undefined} />)}
+            {pl.idx.map((i) => <Line key={i} s={s} pl={pl} i={i} e={d.effects[i]} c={choices[i]} all={choices} set={(p) => set(i, p)} focus={focus} pickOnBoard={mine ? () => setPicking(i) : undefined} field={field} setField={mine && phase === 'choose' ? setField : undefined} declined={declinedF} busy={picking !== null} />)}
           </ol>}
           {others.length > 0 && <div className="spell-other"><b>Its other abilities</b>{others.map((e, i) => <p key={i}><span className="trig">{TRIGGER_SHORT[e.on]}</span> {describe(e)}{e.op === 'manual' ? <em> (by hand)</em> : ''}</p>)}</div>}
           {manualLines.length > 0 && req.k === 'hand' && <HandTools g={g} lines={manualLines} p={pl.p} />}
@@ -204,20 +202,22 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
  * A choice of units or squares made on the board instead of from a list: shows what is chosen and a button that
  * lights the options up on the realm (the pop-up steps aside while `field` is this one's key).
  */
-function BoardField({ k, s, field, setField, focus, label, what, units, cells, picked, multi, onPick, none, children }: {
-  k: string; what?: string; s: GameState; field: string | null; setField?: (k: string | null) => void; focus: (u: string | null) => void; label?: string;
+function BoardField({ k, s, field, setField, focus, label, what, units, cells, picked, multi, onPick, none, children, auto, declined = [], busy }: {
+  k: string; what?: string; auto?: boolean; declined?: string[]; busy?: boolean; s: GameState; field: string | null; setField?: (k: string | null) => void; focus: (u: string | null) => void; label?: string;
   units?: string[]; cells?: number[]; picked: (string | number)[]; multi?: boolean; onPick: (x: string | number) => void; none?: string; children?: ReactNode;
 }) {
   const active = field === k; const opts = units ?? cells ?? [];
   const pickRef = useRef(onPick); pickRef.current = onPick;
+  // a choice the card needs goes straight to the board (top line first), unless the player stepped back from it
+  useEffect(() => { if (auto && setField && !busy && field === null && !picked.length && opts.length > 1 && !declined.includes(k)) setField(k); }, [auto, busy, field, picked.length, opts.length, declined.length]);
   useEffect(() => {
-    if (!active || !setField) return;
+    if (!active || !setField || busy) return;
     const bp = useBoardPick.getState(); const text = what ?? (label ?? '').replace(/:$/, '');
     const after = () => { if (!multi) setField(null); };
     if (units) bp.startUnits(units, text, (id) => { pickRef.current(id); after(); }, () => setField(null), { picked: picked as string[], multi });
     else bp.start(cells ?? [], text, (c) => { pickRef.current(c); after(); }, () => setField(null), { picked: picked as number[], multi });
     return () => useBoardPick.getState().clear();
-  }, [active, JSON.stringify(opts), JSON.stringify(picked)]);
+  }, [active, busy, JSON.stringify(opts), JSON.stringify(picked)]);
   const name = (x: string | number) => typeof x === 'string' ? (s.units[x] ? `${unitCard(s, s.units[x]).name} · ${sq(s.units[x].c)}${s.units[x].r === 'under' ? ' below' : ''}` : '?') : `${sq(x)}${s.sites[x]?.inst ? ' ' + cardOf(s, s.sites[x]!.inst!).name : ''}`;
   if (!opts.length) return null;
   return <div className="chips targets board-field">{label && <small>{label}</small>}
@@ -229,8 +229,8 @@ function BoardField({ k, s, field, setField, focus, label, what, units, cells, p
 }
 
 /** One ability line, with whatever choice it needs. */
-function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField }: { s: GameState; pl: Plan; i: number; e: Effect; c?: Choice; all: Choice[]; set: (p: Partial<Choice>) => void; focus: (u: string | null) => void; pickOnBoard?: () => void; field: string | null; setField?: (k: string | null) => void }) {
-  const BF = (k: string, p: Omit<Parameters<typeof BoardField>[0], 'k' | 's' | 'field' | 'setField' | 'focus'>) => <BoardField k={`${i}:${k}`} s={s} field={field} setField={setField} focus={focus} what={`${pl.d.name}: ${describe(e)}`} {...p} />;
+function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField, declined, busy }: { s: GameState; pl: Plan; i: number; e: Effect; c?: Choice; all: Choice[]; set: (p: Partial<Choice>) => void; focus: (u: string | null) => void; pickOnBoard?: () => void; field: string | null; setField?: (k: string | null) => void; declined: string[]; busy: boolean }) {
+  const BF = (k: string, p: Omit<Parameters<typeof BoardField>[0], 'k' | 's' | 'field' | 'setField' | 'focus' | 'declined' | 'busy'>) => <BoardField k={`${i}:${k}`} s={s} field={field} setField={setField} focus={focus} declined={declined} busy={busy} what={`${pl.d.name}: ${describe(e)}`} {...p} />;
   const loc = locCells(s, pl, i, c);
   const locName = (cl: number) => { const here = Object.values(s.units).filter((u) => u.c === cl); return here.length ? here.map((u) => unitCard(s, u).name).join(', ') : s.sites[cl]?.inst ? cardOf(s, s.sites[cl]!.inst!).name : s.sites[cl] ? 'Rubble' : 'void'; };
   const targets = e.who === 'target' && !e.ref ? targetsFor(s, pl.p, pl.d, i, pl.origins, pl.self) : [];
@@ -306,7 +306,7 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField }:
             {!next.length && <small> — no new unit nearby the last one</small>}</>;
         })()}
         {e.op === 'pull' && e.dest !== 'body' && c?.cell !== undefined && (() => { const ok = Object.values(s.units).filter((u) => u.r === 'surface' && orthAdjacent(c.cell!).includes(u.c));
-          return ok.length ? BF('pull', { label: 'Pull in:', units: ok.map((u) => u.id), picked: c.target ? [c.target] : [], onPick: (id) => set({ target: id as string }) }) : <small className="none"> — no aboveground unit next to that site</small>; })()}
+          return ok.length ? BF('pull', { auto: true,  label: 'Pull in:', units: ok.map((u) => u.id), picked: c.target ? [c.target] : [], onPick: (id) => set({ target: id as string }) }) : <small className="none"> — no aboveground unit next to that site</small>; })()}
         {e.op === 'shoot' && e.falloff && c?.dir && pl.origins[0] && (() => { const [x0, y0] = xy(pl.origins[0].c);
           return <div className="chips targets col">{e.falloff.map((dmg, k) => { const cc = cell(x0 + c.dir![0] * k, y0 + c.dir![1] * k); if (cc < 0) return null;
             const there = Object.values(s.units).filter((u) => u.c === cc && u.r === pl.origins[0].r && !(k === 0 && u.owner === pl.p)); if (!there.length) return null;
@@ -351,21 +351,21 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField }:
             : e.op === 'backstab' ? !u.avatar && u.tapped && !!first && (u.c === first.c || orthAdjacent(first.c).includes(u.c))
             : u.owner === pl.p && (!first || e.op === 'urge' || (e.op === 'tempt' ? nearby(u.c).includes(first.c) && u.c !== first.c : u.c === first.c || orthAdjacent(u.c).includes(first.c))));
           const opts = Object.values(s.units).filter(ok); const on = c?.chain?.[0];
-          return opts.length ? BF('second', { label: e.op === 'brawl' ? 'It fights:' : e.op === 'backstab' ? 'The tapped minion it strikes:' : 'Your ally:', units: opts.map((u) => u.id), picked: on ? [on] : [], onPick: (id) => set({ chain: [id as string] }) }) : <small className="none"> — choose the first unit, then one in reach of it</small>;
+          return opts.length ? BF('second', { auto: true,  label: e.op === 'brawl' ? 'It fights:' : e.op === 'backstab' ? 'The tapped minion it strikes:' : 'Your ally:', units: opts.map((u) => u.id), picked: on ? [on] : [], onPick: (id) => set({ chain: [id as string] }) }) : <small className="none"> — choose the first unit, then one in reach of it</small>;
         })()}
         {(e.op === 'pact' || e.op === 'ransom') && <span className="xpick">{(e.op === 'pact' ? ['Sacrifice the caster', 'Lose half your life'] : [`Pay ${e.n ?? 0} life`, 'Let them draw a spell']).map((t, k) => <button key={k} className={c?.alt === k ? 'on' : ''} onClick={() => set({ alt: k })}>{t}</button>)}</span>}
         {e.op === 'goblet' && (() => {
           const m = s.perms.find((x) => cardOf(s, x.inst).id === pl.d.id && pl.origins.some((o) => o.c === (x.carrier && s.units[x.carrier] ? s.units[x.carrier].c : x.c)));
           if (m?.full !== undefined) return <span className="xpick">{[`Empty it: gain ${m.full} mana`, `Empty it: heal ${m.full} life`].map((t, k) => <button key={k} className={c?.alt === k ? 'on' : ''} onClick={() => set({ alt: k })}>{t}</button>)}</span>;
           const here = Object.values(s.units).filter((u) => !u.avatar && u.owner === pl.p && pl.origins.some((o) => o.c === u.c));
-          return here.length ? BF('sacrifice', { label: 'Sacrifice to fill it:', units: here.map((u) => u.id), picked: c?.target ? [c.target] : [], onPick: (id) => set({ target: id as string }) }) : <small className="none"> — no minion of yours here</small>;
+          return here.length ? BF('sacrifice', { auto: true,  label: 'Sacrifice to fill it:', units: here.map((u) => u.id), picked: c?.target ? [c.target] : [], onPick: (id) => set({ target: id as string }) }) : <small className="none"> — no minion of yours here</small>;
         })()}
         {e.op === 'harpoon' && (() => { const opts = Object.values(s.units).filter((u) => !u.avatar && pl.origins.some((o) => orthAdjacent(o.c).includes(u.c)) && isWater(s, u.c) && !!s.sites[u.c]?.inst);
-          return opts.length ? BF('harpoon', { units: opts.map((u) => u.id), picked: c?.target ? [c.target] : [], onPick: (id) => set({ target: id as string }) }) : <small className="none"> — no minion above or below an adjacent water site</small>; })()}
+          return opts.length ? BF('harpoon', { auto: true,  units: opts.map((u) => u.id), picked: c?.target ? [c.target] : [], onPick: (id) => set({ target: id as string }) }) : <small className="none"> — no minion above or below an adjacent water site</small>; })()}
         {e.op === 'slideUnit' && <span className="xpick">{([[0, -1], [0, 1], [-1, 0], [1, 0]] as [number, number][]).map((dv) => <button key={dv.join()} className={c?.dir?.join() === dv.join() ? 'on' : ''} onClick={() => set({ dir: dv })}>{DIR[dv.join()]}</button>)}</span>}
-        {(e.op === 'throwAlly' || e.op === 'fly') && pl.origins[0] && BF('to', { label: 'To:', cells: nearby(pl.origins[0].c).filter((x) => x !== pl.origins[0].c && !!s.sites[x]?.inst), picked: c?.cell !== undefined ? [c.cell] : [], onPick: (x) => set({ cell: x as number }) })}
+        {(e.op === 'throwAlly' || e.op === 'fly') && pl.origins[0] && BF('to', { auto: true,  label: 'To:', cells: nearby(pl.origins[0].c).filter((x) => x !== pl.origins[0].c && !!s.sites[x]?.inst), picked: c?.cell !== undefined ? [c.cell] : [], onPick: (x) => set({ cell: x as number }) })}
         {(e.op === 'scorch' || e.op === 'swapTwo' || (e.op === 'link' && e.linkOf === 'pair')) && (() => { const opts = e.op === 'scorch' ? sitesOf(s, pl.p) : e.op === 'swapTwo' ? (pl.origins[0] ? nearby(pl.origins[0].c).filter((x) => !!s.sites[x]?.inst && !Object.values(s.units).some((u) => u.c === x)) : []) : s.sites.flatMap((st, x) => (st?.inst ? [x] : [])); const on = c?.cells ?? [];
-          return BF('sites', { label: e.op === 'scorch' ? 'Sites to destroy (any number):' : e.op === 'swapTwo' ? 'Two empty sites to swap:' : 'Two sites to join:', cells: opts, picked: on, multi: true,
+          return BF('sites', { auto: e.op !== 'scorch', label: e.op === 'scorch' ? 'Sites to destroy (any number):' : e.op === 'swapTwo' ? 'Two empty sites to swap:' : 'Two sites to join:', cells: opts, picked: on, multi: true,
             onPick: (x) => set({ cells: on.includes(x as number) ? on.filter((y) => y !== x) : e.op === 'scorch' ? [...on, x as number] : [...on, x as number].slice(-2), skip: false }) }); })()}
         {(e.op === 'xera' || e.op === 'legacy' || e.op === 'sphinx') && (() => {
           const mine = s.players[pl.p].cemetery; const all2 = e.op === 'sphinx' ? [...s.players[0].cemetery, ...s.players[1].cemetery].filter((k) => cardOf(s, k).type !== 'Site') : e.op === 'xera' ? mine.filter((k) => cardOf(s, k).type === 'Minion') : mine.filter((k) => cardOf(s, k).rarity === 'Unique');
@@ -382,9 +382,9 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField }:
           const spots = [...new Set(Object.values(s.units).filter((u) => u.owner === pl.p && !u.avatar && cardOf(s, u.inst).rarity === 'Ordinary' && unitCard(s, u).subtypes.includes('Mortal')).map((u) => u.c))];
           return <div className="chips targets col"><div className="chips targets"><small>From hand:</small>{hand.length ? hand.map((k) => <button key={k} className={`chip ${c?.cards?.[0] === k ? 'on' : ''}`} onClick={() => set({ cards: [k], skip: false })}>{cardOf(s, k).name}</button>) : <small className="none"> — no Knight, Sir or Dame in hand</small>}</div>
             <div className="chips targets"><small>Where an Ordinary Mortal of yours stands:</small>{spots.length ? spots.map((x) => <button key={x} className={`chip ${c?.cell === x ? 'on' : ''}`} onClick={() => set({ cell: x, skip: false })}>{sq(x)}<small> {locName(x)}</small></button>) : <small className="none"> — none</small>}<button className={`chip ${c?.skip ? 'on' : ''}`} onClick={() => set({ skip: true })}>Don't</button></div></div>; })()}
-        {e.who === 'target' && !e.ref && (targets.length ? BF('target', { units: targets, picked: c?.target ? [c.target] : [], onPick: (id) => set({ target: id as string }) }) : <small className="none"> — nothing in range to target</small>)}
+        {e.who === 'target' && !e.ref && (targets.length ? BF('target', { auto: true,  units: targets, picked: c?.target ? [c.target] : [], onPick: (id) => set({ target: id as string }) }) : <small className="none"> — nothing in range to target</small>)}
         {e.who === 'object' && (() => { const o = objectsFor(s, pl.p, pl.d, i, pl.origins, pl.self); const sqs = (m: { id: string }) => permCells(s, s.perms.find((x) => x.id === m.id)!);
-          return o.units.length + o.perms.length ? <>{BF('object', { units: o.units, picked: c?.target ? [c.target] : [], onPick: (id) => set({ target: id as string, perm: undefined, cell: undefined }) })}
+          return o.units.length + o.perms.length ? <>{BF('object', { auto: true,  units: o.units, picked: c?.target ? [c.target] : [], onPick: (id) => set({ target: id as string, perm: undefined, cell: undefined }) })}
             {o.perms.length > 0 && <div className="chips targets">{o.perms.map((id) => { const m = s.perms.find((x) => x.id === id)!; const on = c?.perm === id; return <button key={id} className={`chip p${m.owner} ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => set({ perm: id, target: undefined, cell: undefined })}>{cardOf(s, m.inst).name}<small> {m.kind} · {m.owner === pl.p ? 'yours' : 'enemy'} · {sq(sqs(m)[0])}{m.carrier ? ' (carried)' : ''}</small></button>; })}</div>}
           </> : <small className="none"> — nothing in range to choose</small>; })()}
         {e.x && <span className="xpick"><button onClick={() => set({ n: Math.max(0, (c?.n ?? 1) - 1) })} aria-label="Less">−</button><b>X = {c?.n ?? 1}</b><button onClick={() => set({ n: (c?.n ?? 1) + 1 })} aria-label="More">+</button></span>}

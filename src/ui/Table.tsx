@@ -19,7 +19,7 @@ import { feedbackRemote, useAuth } from '../cloud/cloud';
 
 /** site: one of your sites whose ability moves it (Cloud City), waiting for the void to go to */
 type Sel = null | { k: 'hand'; inst: string; c?: number } | { k: 'unit'; id: string; /** the route being plotted step by step, when the way matters */ route?: Loc[] } | { k: 'site'; c: number; fx: number };
-interface Opt { label: string; hint?: string; action: Action }
+interface Opt { label: string; hint?: string; action?: Action; run?: () => void; off?: boolean }
 
 const PNAME = (g: Game, p: PlayerId) => g.names[p];
 /** Each player's own hand order, kept across re-renders of the table while the page is open. */
@@ -108,6 +108,19 @@ export function Table() {
     if (explain(a)) act(a); else setSel(null);
   };
   const abilities = useMemo(() => (myInput && !s.pending && !s.queue?.length && s.phase === 'main' ? abilityList(s, who) : []), [s, myInput, who]);
+  // abilities live on the cards that have them: a ✦ marks a card on the board whose ability can be used now, and clicking it offers them
+  /** With a square's menu open, its attack choices are on the board too: click the unit, or the site itself. */
+  const menuAttack = (pick: { unit?: string; site?: boolean }) => menu?.opts.find((o) => o.action?.t === 'move' && o.action.attack && (pick.site ? o.action.attack.site : o.action.attack.unit === pick.unit));
+  const runOpt = (o: Opt) => { setMenu(null); if (o.run) o.run(); else if (o.action) act(o.action); };
+  const abilOpt = (x: (typeof abilities)[number]): Opt => ({ label: `✦ ${x.on === 'tap' ? 'Tap: ' : ''}${x.label}`, hint: x.ok ? x.name : `${x.name}: ${x.why}`, off: !x.ok, run: () => { setSel(null); setCast({ k: 'ability', src: x.src, fx: x.fx }); } });
+  const abilReady = useMemo(() => { const m = new Set<string>(); for (const x of abilities) if (x.ok) m.add('unit' in x.src ? 'u:' + x.src.unit : 'perm' in x.src ? 'p:' + x.src.perm : 'site' in x.src ? 's:' + x.src.site : ''); return m; }, [abilities]);
+  /** A unit's own abilities and those of the artifacts it carries (and, for the Avatar, drawing a site). */
+  const unitAbilOpts = (u: Unit): Opt[] => [
+    ...abilities.filter((x) => ('unit' in x.src && x.src.unit === u.id) || ('perm' in x.src && s.perms.find((m) => m.id === (x.src as { perm: string }).perm)?.carrier === u.id)).map(abilOpt),
+    ...(u.avatar && u.owner === who && myInput && !s.pending && s.phase === 'main' ? [{ label: '✦ Tap: draw a site', hint: u.tapped ? 'Your Avatar is tapped' : !s.players[who].atlas.length ? 'Your atlas is empty' : 'Instead of playing a site this turn', off: u.tapped || !s.players[who].atlas.length, action: { t: 'drawSite' } as Action }] : []),
+  ];
+  /** The abilities of a site and of the artifacts lying on that square. */
+  const cellAbilOpts = (c: number): Opt[] => abilities.filter((x) => ('site' in x.src && x.src.site === c) || ('perm' in x.src && (() => { const m = s.perms.find((q) => q.id === (x.src as { perm: string }).perm); return !!m && !m.carrier && m.c === c; })())).map(abilOpt);
   // hotseat: hide the hand while the device changes hands
   useEffect(() => { if (hot && !s.pending && s.phase !== 'over' && viewer !== seen) setCurtainFor(viewer); }, [hot, viewer, seen, s.pending, s.phase]);
 
@@ -217,6 +230,7 @@ export function Table() {
 
   function clickCell(c: number) {
     if (dragged.current) return;
+    if (menu?.c === c) { const o = menuAttack({ site: true }); if (o) { runOpt(o); return; } }
     { const bp = useBoardPick.getState(); if (bp.cells) { if (bp.cells.includes(c)) bp.pick?.(c); else toast('Choose one of the glowing squares, or Cancel at the top.'); return; }
       if (bp.units) { toast('Choose one of the glowing units, or go back at the top.'); return; } }
     if (cast) return; // a pop-up is open at the side: finish or cancel it first
@@ -235,6 +249,7 @@ export function Table() {
       if (d && siteMoveCells(s, sel.c).includes(c)) { const ch: Choice[] = []; ch[sel.fx] = { cell: c }; const a: Action = { t: 'ability', src: { site: sel.c }, fx: sel.fx, choices: ch }; if (explain(a)) act(a); }
       return; }
     if (!sel) { const fx = flyFx(c); if (fx >= 0) { setSel({ k: 'site', c, fx }); toast(`${cardOf(s, s.sites[c]!.inst!).name} may fly: choose a glowing void next to it, or drag the site there.`); return; } }
+    if (!sel) { const ao = cellAbilOpts(c); if (ao.length) { setMenu(menu?.c === c ? null : { c, opts: ao }); return; } } // a site or artifact with abilities: they open right there
     if (selUnit && route && routeEnd) { // plotting: a glowing square adds a step, a square on the route goes back to it
       const nx = nextSteps.find((l) => l.c === c);
       if (nx && c !== routeEnd.c) { setSel({ k: 'unit', id: selUnit.id, route: [...route, nx] }); return; }
@@ -249,12 +264,13 @@ export function Table() {
       const opts = unitOptions(selUnit, c);
       if (!opts.length) { explain({ t: 'move', unit: selUnit.id, path: [{ c, r: selUnit.r }] }); return; }
       // one option elsewhere is taken straight away; on its own square the choice is always shown (attack the site or a unit there)
-      if (opts.length === 1 && c !== selUnit.c) act(opts[0].action); else setMenu({ c, opts });
+      if (opts.length === 1 && c !== selUnit.c) runOpt(opts[0]); else setMenu({ c, opts });
     }
   }
   function clickUnit(u: Unit, e: React.MouseEvent) {
     e.stopPropagation();
     if (dragged.current) return; // the click that ends dragging a unit along its path
+    if (menu?.c === u.c) { const o = menuAttack({ unit: u.id }); if (o) { runOpt(o); return; } }
     { const bp = useBoardPick.getState();
       if (bp.units) { if (bp.units.includes(u.id)) bp.pickUnit?.(u.id); else toast(`${unitCard(s, u).name} can't be chosen for this. Choose one of the glowing units.`); return; }
       if (bp.cells) { clickCell(u.c); return; } }
@@ -455,14 +471,14 @@ export function Table() {
         </div>
 
         <div className="board-scroll" ref={scroller}>
-          <div className="mat" onClick={() => { if (dragged.current) return; setSel(null); setMenu(null); }}>
+          <div className={`mat ${pickUnits || (responding && pendUnits.length) ? 'pick-units' : ''} ${boardPick ? 'pick-cells' : ''}`} onClick={() => { if (dragged.current) return; setSel(null); setMenu(null); }}>
             <svg className="rune-ring" viewBox="-100 -100 200 200" aria-hidden><RuneRing /></svg>
             {order.map((c, di) => {
               const site = s.sites[c]; const d = site?.inst ? cardOf(s, site.inst) : undefined; const hi = hiCells.get(c);
               const rub = site && !site.inst ? rubble : undefined; // Rubble is a token card in the pool: show its art and let it be read like any card
               const [x, y] = xy(c); const mark = herald?.marks.get(c);
               return (
-                <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${hi ? 'hi-' + hi : ''} ${boardPick && pickedOnBoard.includes(c) ? 'picked' : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
+                <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${hi ? 'hi-' + hi : ''} ${boardPick && pickedOnBoard.includes(c) ? 'picked' : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c && menuAttack({ site: true }) ? 'site-tgt' : ''} ${menu?.c === c || (selUnit?.c === c && selUnit.owner === who && !menu) ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
                   onClick={(e) => { e.stopPropagation(); clickCell(c); }} {...hoverProps(d ?? rub)} onPointerDown={(e) => { hoverProps(d ?? rub).onPointerDown(e); siteDown(c, e); }} data-cell={c}>
                   {d && <SiteArt id={d.id} />}
                   {rub && <SiteArt id={rub.id} upright={rub.type !== 'Site'} />}
@@ -473,20 +489,27 @@ export function Table() {
                   {s.marks?.some((m) => m.c === c && m.kind === 'fire') && <span className="burn-mark" data-tip={`Burning: ${s.marks.find((m) => m.c === c)!.from} passed through here this turn`} aria-label="Burning">🔥</span>}
                   {site?.trap && site.owner === viewer && <span className="trap-mark" {...hoverProps(cardOf(s, site.trap))} onMouseLeave={clearZoom} aria-label={`Your face-down trap: ${cardOf(s, site.trap).name}. Your opponent sees ${d?.name ?? 'an Ordinary site'}.`}>⚠ {cardOf(s, site.trap).name}</span>}
                   <span className="coord">{'ABCDE'[x]}{4 - y}</span>
+                  {abilReady.has('s:' + c) && <span className="abil-mark site" data-tip="This site has an ability you can use now: click the square">✦</span>}
+                  {selUnit && selUnit.c === c && selUnit.owner === who && myInput && !menu && !cast && !unitGhost && (() => { const ao = unitAbilOpts(selUnit); return ao.length > 0 && (
+                    <div className="abil-pop" onClick={(e) => e.stopPropagation()} role="group" aria-label={`${unitCard(s, selUnit).name}: abilities`}>
+                      {ao.map((o, i) => <button key={i} disabled={o.off} data-tip={o.hint} onClick={() => runOpt(o)}>{o.label.length > 40 ? o.label.slice(0, 38) + '…' : o.label}</button>)}
+                    </div>); })()}
                   {([0, 1] as PlayerId[]).filter((q) => s.players[q].portals?.includes(c)).map((q) => <span key={q} className={`portal p${q}`} data-tip={`${PNAME(g, q)}'s Harbinger square: once on their turn they may cast a minion here for 1 less`}>✧</span>)}
                   {([other(bottomPlayer), bottomPlayer] as PlayerId[]).map((p) => (
                     <div key={p} className={`side ${p === bottomPlayer ? 'near' : 'far'}`}>
                       {s.perms.filter((m) => m.c === c && m.owner === p && !m.carrier && m.kind !== 'aura').map((m) => {
                         const pc = cardOf(s, m.inst); const hp = hoverProps(pc);
-                        return <span key={m.id} className={`perm p${m.owner}`} {...hp} onClick={(e) => { if (manual) { e.stopPropagation(); act({ t: 'manual', op: 'destroyPerm', perm: m.id }); } }} data-tip={manual ? 'Manual: destroy' : pc.name}>{m.kind === 'aura' ? '◌' : '◆'}</span>;
+                        return <span key={m.id} className={`perm p${m.owner} ${abilReady.has('p:' + m.id) ? 'has-abil' : ''}`} {...hp} onClick={(e) => { if (manual) { e.stopPropagation(); act({ t: 'manual', op: 'destroyPerm', perm: m.id }); return; } const ao = abilities.filter((x) => 'perm' in x.src && x.src.perm === m.id).map(abilOpt); if (ao.length && !cast) { e.stopPropagation(); setSel(null); setMenu({ c, opts: ao }); } }} data-tip={manual ? 'Manual: destroy' : pc.name}>{m.kind === 'aura' ? '◌' : '◆'}</span>;
                       })}
-                      {(unitsByCell.get(c) ?? []).filter((u) => u.owner === p).map((u) => <UnitToken key={u.id} s={s} u={u} pace={pace} selected={selUnit?.id === u.id} target={hiUnits.has(u.id) || focusUnit === u.id || (responding && u.id === pend!.attacker) || (pend?.kind === 'allocate' && !!pend.foes?.includes(u.id))} respond={pickUnits ? (pickUnits.includes(u.id) ? (pickedOnBoard.includes(u.id) ? 'on' : 'can') : undefined) : responding && pendUnits.includes(u.id) ? (picks.includes(u.id) ? 'on' : 'can') : undefined} dropping={drag?.unit === u.id && hiUnits.has(u.id)} dragging={unitGhost?.id === u.id} grab={canMoveUnit(u)} onClick={(e) => clickUnit(u, e)} onPointerDown={(e) => unitDown(u, e)} />)}
+                      {(unitsByCell.get(c) ?? []).filter((u) => u.owner === p).map((u) => <UnitToken key={u.id} s={s} u={u} pace={pace} selected={selUnit?.id === u.id} target={hiUnits.has(u.id) || focusUnit === u.id || (menu?.c === c && !!menuAttack({ unit: u.id })) || (responding && u.id === pend!.attacker) || (pend?.kind === 'allocate' && !!pend.foes?.includes(u.id))} respond={pickUnits ? (pickUnits.includes(u.id) ? (pickedOnBoard.includes(u.id) ? 'on' : 'can') : undefined) : responding && pendUnits.includes(u.id) ? (picks.includes(u.id) ? 'on' : 'can') : undefined} dropping={drag?.unit === u.id && hiUnits.has(u.id)} dragging={unitGhost?.id === u.id} grab={canMoveUnit(u)} abil={abilReady.has('u:' + u.id) || s.perms.some((m) => m.carrier === u.id && abilReady.has('p:' + m.id))} onClick={(e) => clickUnit(u, e)} onPointerDown={(e) => unitDown(u, e)} />)}
                     </div>
                   ))}
                   {drag?.c === c && hi === 'place' && <span className="drop-label">{selCard?.type === 'Magic' ? 'Release to cast it here' : 'Release to play here'}</span>}
                   {menu?.c === c && !narrow && (
-                    <motion.div className="cellmenu" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.18 * pace }} onClick={(e) => e.stopPropagation()}>
-                      {menu.opts.map((o, i) => <button key={i} onClick={() => act(o.action)}>{o.label}{o.hint && <small>{o.hint}</small>}</button>)}
+                    <motion.div className={`cellmenu ${Math.floor(di / COLS) >= 2 ? 'up' : ''}`} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.18 * pace }} onClick={(e) => e.stopPropagation()}>
+                      {menu.opts.map((o, i) => <button key={i} disabled={o.off} onClick={() => runOpt(o)}>{o.label}{o.hint && <small>{o.hint}</small>}</button>)}
+                      {menu.opts.some((o) => o.action?.t === 'move' && o.action.attack) && <small className="menu-note">Or click the red-outlined target on the board.</small>}
+                      {s.sites[c] && !s.sites[c]!.inst && menu.opts.some((o) => o.action?.t === 'move') && <small className="menu-note">Rubble belongs to no player, so it can't be attacked; units on it can.</small>}
                       <button className="ghost" onClick={() => setMenu(null)}>Cancel</button>
                     </motion.div>
                   )}
@@ -538,7 +561,6 @@ export function Table() {
             <button className="primary" disabled={!me.atlas.length} onClick={() => act({ t: 'draw', deck: 'atlas' })} data-tip="Sites give mana and threshold">Draw a site ({me.atlas.length})</button>
           </>)}
           {myInput && !pend && s.phase === 'main' && (<>
-            {selUnit && selUnit.owner === who && abilities.filter((x) => 'unit' in x.src && x.src.unit === selUnit.id).map((x) => <button key={x.fx} className="ability" disabled={!x.ok} data-tip={x.ok ? x.label : x.why} onClick={() => setCast({ k: 'ability', src: x.src, fx: x.fx })}>✦ {x.on === 'tap' ? 'Tap: ' : ''}{x.label.length > 34 ? x.label.slice(0, 32) + '…' : x.label}</button>)}
             {(abilities.length > 0 || me.cemetery.some((i) => cardOf(s, i).effects.some((e) => e.op === 'castRule' && e.fromCemetery))) && <button className="ability" onClick={() => setAbilOpen(true)} data-tip="Abilities of your units, sites and artifacts that you use when you choose">✦ Abilities ({abilities.filter((x) => x.ok).length})</button>}
             <button disabled={s.units[me.avatar].tapped || !me.atlas.length} onClick={() => act({ t: 'drawSite' })} data-tip="Avatar ability: tap to draw a site instead of playing one">Tap Avatar: draw a site</button>
             {g.mode === 'ai' && <button disabled={!canUndo} onClick={undo} data-tip={canUndo ? 'Take back your last move' : 'Nothing to take back. Moves that draw a card, pass the turn, or that the opponent has answered cannot be undone.'}>Undo</button>}
@@ -598,7 +620,7 @@ export function Table() {
           <motion.div className="sheet-veil cellsheet" key="cellmenu" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMenu(null)}>
             <motion.div className="sheet" initial={{ y: 40 }} animate={{ y: 0 }} exit={{ y: 40 }} transition={spring(pace, 420, 34)} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Choose a move">
               <header><h2>{selUnit ? unitCard(s, selUnit).name : 'Choose'} → {'ABCDE'[xy(menu.c)[0]]}{4 - xy(menu.c)[1]}</h2><button className="iconbtn" onClick={() => setMenu(null)} aria-label="Close">✕</button></header>
-              {menu.opts.map((o, i) => <button key={i} onClick={() => act(o.action)}>{o.label}{o.hint && <small>{o.hint}</small>}</button>)}
+              {menu.opts.map((o, i) => <button key={i} disabled={o.off} onClick={() => runOpt(o)}>{o.label}{o.hint && <small>{o.hint}</small>}</button>)}
             </motion.div>
           </motion.div>
         )}
@@ -735,7 +757,7 @@ function sheen(e: React.PointerEvent<HTMLElement>) {
   e.currentTarget.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`);
 }
 
-function UnitToken({ s, u, pace, selected, target, dropping, dragging, grab, respond, onClick, onPointerDown }: { s: GameState; u: Unit; pace: number; selected: boolean; target: boolean; dropping?: boolean; dragging?: boolean; grab?: boolean; respond?: 'can' | 'on'; onClick: (e: React.MouseEvent) => void; onPointerDown?: (e: React.PointerEvent) => void }) {
+function UnitToken({ s, u, pace, selected, target, dropping, dragging, grab, abil, respond, onClick, onPointerDown }: { s: GameState; u: Unit; pace: number; selected: boolean; target: boolean; dropping?: boolean; dragging?: boolean; grab?: boolean; abil?: boolean; respond?: 'can' | 'on'; onClick: (e: React.MouseEvent) => void; onPointerDown?: (e: React.PointerEvent) => void }) {
   const d = unitCard(s, u);
   const carried = s.perms.filter((m) => m.carrier === u.id);
   const art = useArt(d.id);
@@ -752,6 +774,7 @@ function UnitToken({ s, u, pace, selected, target, dropping, dragging, grab, res
       animate={{ rotate: u.tapped ? 90 : 0, scale: selected ? 1.12 : 1 }} transition={spring(pace)} onClick={onClick} {...hp} onPointerDown={(e) => { hp.onPointerDown(e); onPointerDown?.(e); }}
       data-unit={u.id} aria-pressed={respond ? respond === 'on' : undefined} aria-label={`${d.name}${u.tapped ? ', tapped' : ''}${respond ? (respond === 'on' ? ', chosen' : ', can be chosen') : ''}`}>
       {respond === 'on' && <span className="pick-check" aria-hidden>✓</span>}
+      {abil && !respond && <span className="abil-mark" data-tip="Has an ability you can use now: click the unit">✦</span>}
       <span className="unit-face">{art ? <img src={art} alt="" draggable={false} /> : <span className="unit-name">{d.name}</span>}</span>
       {u.avatar ? <span className="aura-ring" aria-hidden /> : null}
       {!u.avatar && <motion.span key={u.damage + ':' + life + ':' + atk} className={`badge ${u.damage ? 'hurt' : ''} ${atk > d.attack ? 'up' : atk < d.attack ? 'down' : ''}`} data-tip={atk !== d.attack ? `Power ${atk}: printed ${d.attack}, ${atk > d.attack ? '+' : ''}${atk - d.attack} from cards` : `Power ${atk}`} initial={{ scale: 1.8 }} animate={{ scale: 1 }} transition={spring(pace, 500, 22)}>{atk === def && !u.damage ? atk : `${atk}/${life}`}</motion.span>}

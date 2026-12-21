@@ -240,6 +240,8 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 .perm { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 5px; background: #0d1220; border: 1px solid var(--p0); color: var(--p0); font-size: 11px; cursor: help; box-shadow: 0 3px 5px #000a; } .perm.p1 { border-color: var(--p1); color: var(--p1); }
 .cell.menu-open { z-index: 20; }
 .cellmenu { position: absolute; z-index: 30; left: 50%; top: 60%; translate: -50% 0; background: var(--glass-strong); backdrop-filter: blur(12px); border: 1px solid var(--line); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 4px; min-width: 200px; box-shadow: 0 16px 40px #000c; }
+.cellmenu { top: calc(100% - 4px); } .cellmenu.up { top: auto; bottom: calc(100% - 4px); }
+.cellmenu .menu-note { opacity: .75; padding: 2px 8px; }
 .cellmenu button { text-align: left; display: flex; flex-direction: column; } .cellmenu small { font-weight: 400; }
 
 /* the opponent's last move, held on screen in place of the hint */
@@ -293,6 +295,14 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 .unit.grab { touch-action: none; cursor: grab; }
 .unit.dragging { opacity: .45; }
 .unit-ghost { position: fixed; z-index: 80; pointer-events: none; translate: -50% -60%; rotate: -4deg; filter: drop-shadow(0 22px 18px rgba(0,0,0,.7)); }
+.abil-mark { position: absolute; top: -7px; right: -7px; z-index: 5; width: 20px; height: 20px; border-radius: 50%; background: var(--brass, #e0b45a); color: #1a1208; font-size: 12px; line-height: 20px; text-align: center; box-shadow: 0 0 10px var(--brass, #e0b45a); pointer-events: none; animation: breathe calc(1.6s * var(--pace)) ease-in-out infinite; }
+.abil-mark.site { top: 26px; right: 8px; pointer-events: auto; }
+.perm.has-abil { box-shadow: 0 0 0 2px var(--brass, #e0b45a), 0 0 10px var(--brass, #e0b45a); cursor: pointer; }
+.abil-pop { position: absolute; z-index: 31; left: 50%; bottom: 4px; translate: -50% 100%; display: flex; flex-direction: column; gap: 4px; min-width: 190px; max-width: 260px; padding: 6px; border-radius: 12px; background: var(--glass-strong); backdrop-filter: blur(12px); border: 1px solid var(--brass); box-shadow: 0 16px 40px #000c; }
+.abil-pop button { text-align: left; font-size: 13px; padding: 6px 10px; }
+.mat.pick-units .unit:not(.can-respond):not(.tgt) { opacity: .4; filter: saturate(.5); }
+.mat.pick-cells .cell:not(.hi-place):not(.picked) { filter: brightness(.55) saturate(.6); }
+.cell.site-tgt { box-shadow: inset 0 0 0 3px var(--hit), 0 0 18px var(--hit); }
 .pick-check { position: absolute; top: -8px; left: -8px; z-index: 5; width: 22px; height: 22px; border-radius: 50%; background: var(--go); color: #0b1a10; font-weight: 800; font-size: 14px; line-height: 22px; text-align: center; box-shadow: 0 2px 6px #000a; }
 .unit.dropping { box-shadow: 0 0 0 4px #fff, 0 0 22px 4px var(--hit); scale: 1.15; }
 .site-flash { position: absolute; inset: 0; border-radius: 8px; pointer-events: none; animation: land calc(.9s * var(--pace)) ease-out both; }
@@ -705,7 +715,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .gridprev span.anchor { outline: 2px solid var(--brass, #c9a95b); }
 
 /* choosing a square on the board for an open pop-up: the pop-up steps aside, the board stays clickable */
-.spell-veil.picking { background: none; backdrop-filter: none; pointer-events: none; place-items: start center; }
+.spell-veil.picking { background: none; backdrop-filter: none; pointer-events: none; place-items: end center; padding-bottom: 150px; }
 .spell-veil.picking .spell-card, .spell-veil.picking .spell-sigil { display: none; }
 .pick-bar { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; max-width: min(720px, 100%); margin-top: 8px; padding: 10px 14px; border-radius: 12px;
   background: color-mix(in srgb, var(--panel, #14121f) 92%, transparent); border: 1px solid var(--sp); box-shadow: 0 0 24px color-mix(in srgb, var(--sp) 35%, transparent); }
@@ -724,6 +734,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 /* the pop-up docked at the side while choosing: the board stays in view and clickable for reading cards */
 .spell-veil.docked { background: none; backdrop-filter: none; pointer-events: none; place-items: start end; padding: 64px 12px 12px; }
 .spell-veil.docked .spell-sigil, .spell-veil.docked .spell-burst { display: none; }
+.spell-veil.picking, .spell-veil.docked.picking { place-items: end center; padding: 8px 8px 150px; } /* the choose-on-the-board bar sits under the realm, clear of the top row */
 .spell-veil.docked .spell-card { pointer-events: auto; width: min(380px, 100%); background: linear-gradient(160deg, #1a1630, #09081a); max-height: calc(100dvh - 76px); flex-direction: column; align-items: stretch; gap: 10px; padding: 16px 18px; }
 .spell-veil.docked .spell-art { align-self: center; --w: 120px; animation: none; } .spell-veil.docked .spell-art .card { width: 120px; }
 .spell-veil.docked .spell-body h2 { font-size: 19px; }
