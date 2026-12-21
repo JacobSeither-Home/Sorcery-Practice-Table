@@ -5642,3 +5642,14 @@ describe('Protection is logged before the effect resolves (self-play find, 2026-
     expect(g.units[v]).toBeDefined(); expect(g.log.some((l) => /is protected from Test Smite/.test(l.text))).toBe(true);
   });
 });
+describe('A flood that sweeps enemies away (rule cluster evict, 2026-12-21)', () => {
+  it("Wave of Eviction: 'An allied water site overflows in a cardinal direction, flooding sites there this turn and carrying away enemies one step at a time.'", async () => {
+    const { isWater } = await import('../src/engine/rules');
+    const sp = T('Test Wave', 'Magic', { cost: 0, effects: effectsFromText('Magic', 'An allied water site overflows in a cardinal direction, flooding sites there this turn and carrying away enemies one step at a time.', 'Test Wave') });
+    const s = start(0); site(s, 0, cell(2, 3), 'Mill Pond'); site(s, 0, cell(2, 2)); site(s, 0, cell(2, 1));
+    expect(isWater(s, cell(2, 3))).toBe(true);
+    const foe = unit(s, 1, cell(2, 2), T('Test Raider 2', 'Minion', { attack: 1 })), mine = unit(s, 0, cell(2, 2), T('Test Friend', 'Minion', { attack: 1 }));
+    const g = apply(s, { t: 'cast', inst: give(s, 0, sp), choices: [{ cell: cell(2, 3), dir: [0, -1] }] });
+    expect(g.units[foe].c).toBe(cell(2, 1)); expect(g.units[mine].c).toBe(cell(2, 2)); expect(isWater(g, cell(2, 2))).toBe(true);
+  });
+});
