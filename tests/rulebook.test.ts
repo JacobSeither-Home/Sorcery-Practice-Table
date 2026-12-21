@@ -5085,3 +5085,21 @@ describe('An evil copy (rule cluster evil-twin, 2026-12-21)', () => {
     expect(s.units[orig]).toBeUndefined(); expect(s.units[tw.id]).toBeDefined(); // it struck first
   });
 });
+describe('Sleeping on a quest (rule cluster dream, 2026-12-21)', () => {
+  it("Dream-Quest: 'An allied Spellcaster falls asleep and is disabled until hurt. At the start of your next turn, if it's still asleep, you may wake it up to search your spellbook for a card…'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { isDisabled } = await import('../src/engine/rules');
+    const txt = "An allied Spellcaster falls asleep and is disabled until hurt. At the start of your next turn, if it's still asleep, you may wake it up to search your spellbook for a card and put it into your hand. Shuffle if needed.";
+    const dq = T('Test Reverie', 'Magic', { rules: txt, cost: 0, effects: effectsFromText('Magic', txt, 'Test Reverie') });
+    let s = start(0); site(s, 0, cell(2, 3));
+    const sage = unit(s, 0, cell(2, 3), T('Test Sage', 'Minion', { attack: 1, defense: 3, keywords: ['Spellcaster'] }));
+    const k = give(s, 0, dq); const fx = cards[dq].effects.findIndex((e) => e.op === 'grant' && e.keyword === 'Disabled'); const ch: Choice[] = []; ch[fx] = { target: sage };
+    s = apply(s, { t: 'cast', inst: k, choices: ch }); expect(isDisabled(s, s.units[sage])).toBe(true);
+    const want = s.players[0].spellbook[3];
+    s = apply(s, { t: 'endTurn' }); s = apply(apply(s, { t: 'draw', deck: 'spellbook' }), { t: 'endTurn' });
+    while (s.queue?.length && s.queue[0].by !== 0) s = apply(s, { t: 'trigger', skip: true });
+    expect(s.queue?.[0]?.by).toBe(0);
+    const pk = cards[dq].effects.findIndex((e) => e.op === 'pick'); const ch2: Choice[] = []; ch2[pk] = { cards: [want] };
+    s = apply(s, { t: 'trigger', choices: ch2 });
+    expect(isDisabled(s, s.units[sage])).toBe(false); expect(s.players[0].hand).toContain(want);
+  });
+});

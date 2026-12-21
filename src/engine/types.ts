@@ -113,6 +113,8 @@ export type Op =
   | 'assault'
   /** Bull Demons of Adum: move straight up to three steps, striking each untapped unit at each location entered */
   | 'stampede'
+  /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
+  | 'dream' | 'wake'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
@@ -693,6 +695,8 @@ export interface Unit {
   noUntap?: boolean;
   /** turn on which a "the first time … would take damage each turn, prevent it" shield was used */
   shieldTurn?: number;
+  /** Dream-Quest: asleep; its caster may wake it at the start of their next turn */
+  dream?: { p: PlayerId; inst: string };
   /** Sir Perceval: the site of his quest */
   quest?: number;
   /** Ward mark (Codex "Ward"): breaks instead of the unit being damaged, destroyed or targeted by the opponent */

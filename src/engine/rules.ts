@@ -776,6 +776,8 @@ function startTurn(s: GameState, p: PlayerId) {
   for (const st of s.sites) if (st?.silenced?.next === p || (st?.silenced?.while !== undefined && !s.units[st.silenced.while])) delete st.silenced; // rulebook p16 Start Phase: "Until next turn" effects end
   for (const u of Object.values(s.units)) if (u.mods?.some((m) => m.next === p)) { u.mods = u.mods.filter((m) => m.next !== p); if (!u.mods.length) delete u.mods; }
   s.players[p].mana = s.players[p].income = manaIncome(s, p);
+  for (const u of Object.values(s.units)) if (u.dream?.p === p) { const dr = u.dream; delete u.dream; const dq = cardOf(s, dr.inst); const fx = dq.effects.map((x, k) => [x, k] as const).filter(([x]) => x.on === 'asked').map(([, k]) => k);
+    if (fx.length && u.mods?.some((m) => m.kw === 'Asleep')) (s.queue ??= []).push({ id: `q${s.nextId++}`, by: p, inst: dr.inst, fx, loc: { c: u.c, r: u.r }, subject: u.id }); }
   if (s.players[p].owed) { log(s, `${pname(p)} gains ${s.players[p].owed} mana paid as a toll.`, p); s.players[p].mana += s.players[p].owed!; delete s.players[p].owed; }
   if (s.turn === 1) { s.phase = 'main'; log(s, `Turn 1 — ${pname(p)}. The first player skips the draw.`); fireAll(s, p, 'startTurn'); return; }
   const pl = s.players[p];
@@ -1990,6 +1992,10 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
           for (const v of Object.values(s.units).filter((x) => x.id !== me.id && x.c === me.c && x.r === me.r && !x.tapped)) { if (!s.units[v.id] || !s.units[me.id]) continue; log(s, `${nm(me)} tramples ${nm(v)} for ${power(s, me)}.`, p); damageUnit(s, v, power(s, me), has(s, me, 'Lethal') && !v.avatar, { unit: me }); }
           if (!s.units[me.id]) break; }
         break; }
+      case 'dream': { const v = victims[0]; const inst = Object.keys(s.inst).find((k) => s.inst[k] === d.id && (s.players[p].cemetery.includes(k) || s.players[p].hand.includes(k))) ?? Object.keys(s.inst).find((k) => s.inst[k] === d.id); // Dream-Quest
+        if (v && s.units[v.id] && inst) { v.dream = { p, inst }; log(s, `${nm(v)} falls asleep.`, p); } break; }
+      case 'wake': { const v = subject ? s.units[subject] : undefined; if (!v?.mods?.some((m) => m.kw === 'Asleep')) { log(s, `${d.name}: it is no longer asleep.`, p); return; }
+        v.mods = v.mods.filter((m) => !(m.hurt && (m.kw === 'Asleep' || m.kw === 'Disabled'))); if (!v.mods.length) delete v.mods; log(s, `${nm(v)} wakes from the dream.`, p); break; }
       case 'dungeon': if (loc && s.sites[loc.c]?.inst) { s.players[p].dungeon = { turn: s.turn, c: loc.c }; log(s, `${d.name}: the next ally to strike an Avatar this turn drags both here.`, p); } break;
       case 'howl': { const pl = s.players[p]; // Howl from Beyond
         const voids = Array.from({ length: ROWS }, (_, y) => [cell(0, y), cell(COLS - 1, y)]).flat().filter((k) => !s.sites[k]);
