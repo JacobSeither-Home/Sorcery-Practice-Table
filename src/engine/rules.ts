@@ -778,6 +778,7 @@ function startTurn(s: GameState, p: PlayerId) {
   s.players[p].mana = s.players[p].income = manaIncome(s, p);
   for (const u of Object.values(s.units)) if (u.dream?.p === p) { const dr = u.dream; delete u.dream; const dq = cardOf(s, dr.inst); const fx = dq.effects.map((x, k) => [x, k] as const).filter(([x]) => x.on === 'asked').map(([, k]) => k);
     if (fx.length && u.mods?.some((m) => m.kw === 'Asleep')) (s.queue ??= []).push({ id: `q${s.nextId++}`, by: p, inst: dr.inst, fx, loc: { c: u.c, r: u.r }, subject: u.id }); }
+  if (s.players[p].peace) { if (s.players[p].peace!.turn === undefined) s.players[p].peace!.turn = s.turn; else delete s.players[p].peace; }
   if (s.players[p].owed) { log(s, `${pname(p)} gains ${s.players[p].owed} mana paid as a toll.`, p); s.players[p].mana += s.players[p].owed!; delete s.players[p].owed; }
   if (s.turn === 1) { s.phase = 'main'; log(s, `Turn 1 — ${pname(p)}. The first player skips the draw.`); fireAll(s, p, 'startTurn'); return; }
   const pl = s.players[p];
@@ -1996,6 +1997,12 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         if (v && s.units[v.id] && inst) { v.dream = { p, inst }; log(s, `${nm(v)} falls asleep.`, p); } break; }
       case 'wake': { const v = subject ? s.units[subject] : undefined; if (!v?.mods?.some((m) => m.kw === 'Asleep')) { log(s, `${d.name}: it is no longer asleep.`, p); return; }
         v.mods = v.mods.filter((m) => !(m.hurt && (m.kw === 'Asleep' || m.kw === 'Disabled'))); if (!v.mods.length) delete v.mods; log(s, `${nm(v)} wakes from the dream.`, p); break; }
+      case 'heir': { const me = self ? s.units[self] : undefined; const k = c?.cards?.[0]; if (!me || !k) break; // Vengeful Heir
+        const q = ([0, 1] as PlayerId[]).find((x) => s.players[x].cemetery.includes(k)); if (q === undefined || !knightly(cardOf(s, k))) break;
+        s.players[q].cemetery = s.players[q].cemetery.filter((x) => x !== k); const c0 = cardOf(s, k);
+        me.mods = [...(me.mods ?? []).filter((m) => !m.copy), { atk: 0, def: 0, copy: c0.id, from: d.name }]; log(s, `${pname(p)} banishes ${c0.name} from the cemetery: ${d.name} is summoned as a copy of it.`, p); break; }
+      case 'offering': { const me = self ? s.units[self] : undefined; const st = me ? s.sites[me.c] : undefined; if (!me || !st?.inst || st.owner === null || st.owner === me.owner) break; // Peace Offering
+        const q = st.owner; const was = me.owner; me.owner = q; s.players[q].peace = { by: was }; log(s, `${pname(was)} gives ${nm(me)} to ${pname(q)}: ${pname(q)}'s units can't attack ${pname(was)} on their next turn.`, was); break; }
       case 'dungeon': if (loc && s.sites[loc.c]?.inst) { s.players[p].dungeon = { turn: s.turn, c: loc.c }; log(s, `${d.name}: the next ally to strike an Avatar this turn drags both here.`, p); } break;
       case 'howl': { const pl = s.players[p]; // Howl from Beyond
         const voids = Array.from({ length: ROWS }, (_, y) => [cell(0, y), cell(COLS - 1, y)]).flat().filter((k) => !s.sites[k]);
@@ -3443,6 +3450,8 @@ function check0(s: GameState, a: Action): Check {
         if (stepOk(s, u, from, to)) from = to; else firstBad ??= stepWhyNot(s, u, from, to);
       }
       if (a.path.length && from === start && firstBad) return firstBad;
+      if (a.attack && s.players[p].peace?.turn === s.turn) { const by = s.players[p].peace!.by; const tu = a.attack.unit ? s.units[a.attack.unit] : undefined; const tgtOwner = tu ? tu.owner : s.sites[from.c]?.owner;
+        if (tgtOwner === by) return no(`You accepted ${pname(by)}'s peace offering: your units can't attack ${pname(by)} this turn.`, 'Move and Attack'); }
       if (a.attack) {
         const ts = attackTargets(s, u, from);
         if (a.attack.site) { if (!ts.some((t) => t.site)) return no('There is no enemy site surface to attack at that location.', 'Move and Attack'); }
@@ -4016,6 +4025,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'stampede') { const me = self ? s.units[self] : undefined; if (!me) return []; const foe = s.units[s.players[other(p)].avatar]; // the AI charges toward the enemy Avatar
       const dirs = orthAdjacent(me.c).filter((k) => stepOk(s, me, { c: me.c, r: me.r }, { c: k, r: 'surface' })).sort((a, b) => (Math.abs(xy(a)[0] - xy(foe.c)[0]) + Math.abs(xy(a)[1] - xy(foe.c)[1])) - (Math.abs(xy(b)[0] - xy(foe.c)[0]) + Math.abs(xy(b)[1] - xy(foe.c)[1])));
       if (!dirs.length) return []; base[i] = { cell: dirs[0] }; continue; }
+    if (e.op === 'heir') { const dead = ([0, 1] as PlayerId[]).flatMap((q) => s.players[q].cemetery).filter((k) => knightly(cardOf(s, k))).sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack); if (dead.length) base[i] = { cards: [dead[0]] }; continue; }
     if (e.op === 'whirl') { let best = -1, bs = -99; // the AI spins enemies off the edge, or else anywhere with enemies
       for (let y = 0; y < ROWS - 1; y++) for (let x = 0; x < COLS - 1; x++) for (const alt of [0, 1]) { const ring = [cell(x, y), cell(x + 1, y), cell(x + 1, y + 1), cell(x, y + 1)]; let sc = 0;
         for (const u of Object.values(s.units)) { if (!ring.includes(u.c) || u.r !== 'surface' || !s.sites[u.c]?.inst) continue; const k = ring[(ring.indexOf(u.c) + (alt ? 3 : 1)) % 4]; const w = u.owner === p ? -1 : 1; sc += w * (!s.sites[k] && !u.avatar ? 5 : 0.1); }

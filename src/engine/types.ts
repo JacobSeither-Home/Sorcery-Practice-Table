@@ -113,6 +113,10 @@ export type Op =
   | 'assault'
   /** Bull Demons of Adum: move straight up to three steps, striking each untapped unit at each location entered */
   | 'stampede'
+  /** Vengeful Heir: banish a dead Knight, Sir or Dame to be summoned as a copy of it */
+  | 'heir'
+  /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
+  | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
   | 'dream' | 'wake'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
@@ -756,6 +760,8 @@ export interface PlayerState {
   named?: string;
   /** Koschei's Egg: the artifact holding this player's soul */
   egg?: string;
+  /** Peace Offering: this player's units can't attack `by` during their next turn (`turn` is set when it starts) */
+  peace?: { by: PlayerId; turn?: number };
   /** Darkest Dungeon: where the next strike on an Avatar this turn drags both units */
   dungeon?: { turn: number; c: number };
   /** Bridge Troll: mana this player gains at the start of their next turn */

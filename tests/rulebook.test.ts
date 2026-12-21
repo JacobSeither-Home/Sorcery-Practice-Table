@@ -5143,12 +5143,40 @@ describe('Casting a named card submerged from the collection (rule cluster pick,
     const { effectsFromText } = await import('../src/engine/cards');
     const deep = T('Test Deepthing', 'Minion', { attack: 6, defense: 6, keywords: ['Submerge'] });
     const txt = 'Sacrifice a minion here → Cast a Test Deepthing submerged here from your collection.';
-    const er = T('Test Sunken Ruin', 'Site', { rules: txt, water: 1, effects: effectsFromText('Site', txt, 'Test Sunken Ruin') });
+    const er = T('Test Sunken Ruin', 'Site', { rules: txt, thresholds: { air: 0, earth: 0, fire: 0, water: 1 }, effects: effectsFromText('Site', txt, 'Test Sunken Ruin') });
     const s = start(0); const k0 = `0t${Object.keys(s.inst).length}`; s.inst[k0] = er; s.sites[cell(1, 3)] = { inst: k0, owner: 0 };
     const fod = unit(s, 0, cell(1, 3), T('Test Fodder', 'Minion', { attack: 1, defense: 1 }));
     const fx = cards[er].effects.findIndex((e) => e.op === 'pick'); const cost = cards[er].effects.findIndex((e) => e.isCost);
     const ch: Choice[] = []; ch[cost] = { target: fod }; ch[fx] = { cards: ['card:' + deep] };
     const g = apply(s, { t: 'ability', src: { site: cell(1, 3) }, fx: cost, choices: ch });
-    const dt = Object.values(g.units).find((u) => cards[g.inst[u.inst]].name === 'Test Deepthing'); expect(dt?.c).toBe(cell(1, 3)); expect(g.units[fod]).toBeUndefined();
+    const dt = Object.values(g.units).find((u) => cards[g.inst[u.inst]].name === 'Test Deepthing'); expect(dt?.c).toBe(cell(1, 3)); expect(dt?.r).toBe('under'); expect(g.units[fod]).toBeUndefined();
+  });
+});
+describe('Taking up a fallen knight (rule cluster heir, 2026-12-21)', () => {
+  it("Vengeful Heir: 'As an additional cost to cast this, you may banish a dead Knight, Sir, or Dame. If you do, this is summoned as a copy of that minion.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { power } = await import('../src/engine/rules');
+    const txt = 'As an additional cost to cast this, you may banish a dead Knight, Sir, or Dame. If you do, Test Heir is summoned as a copy of that minion.';
+    const vh = T('Test Heir', 'Minion', { rules: txt, cost: 0, attack: 1, defense: 1, effects: effectsFromText('Minion', txt, 'Test Heir') });
+    const kn = T('Test Paladin', 'Minion', { attack: 5, defense: 5, subtypes: ['Knight'] });
+    const s = start(0); site(s, 0, cell(2, 3)); const dk = `1t${Object.keys(s.inst).length}`; s.inst[dk] = kn; s.players[1].cemetery.push(dk);
+    const k = give(s, 0, vh); const fx = cards[vh].effects.findIndex((e) => e.op === 'heir'); const ch: Choice[] = []; ch[fx] = { cards: [dk] };
+    const g = apply(s, { t: 'cast', inst: k, c: cell(2, 3), choices: ch });
+    const me = Object.values(g.units).find((u) => u.inst === k)!; expect(power(g, me)).toBe(5); expect(g.players[1].cemetery).not.toContain(dk);
+    const g2 = apply(s, { t: 'cast', inst: k, c: cell(2, 3) }); expect(power(g2, Object.values(g2.units).find((u) => u.inst === k)!)).toBe(1);
+  });
+});
+describe('A peace offering (rule cluster offering, 2026-12-21)', () => {
+  it("Peace Offering: 'Whenever this enters another player's site, you may give them the Peace Offering. If you do, their units can't attack you on their next turn.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = "Airborne\n\nWhenever this enters another player's site, you may give them the Test Gift. If you do, their units can't attack you on their next turn.";
+    const po = T('Test Gift', 'Minion', { rules: txt, attack: 0, defense: 0, keywords: ['Airborne'], effects: effectsFromText('Minion', txt, 'Test Gift') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2));
+    const g0 = unit(s, 0, cell(2, 3), po); s.units[g0].enteredTurn = -1; const mine = unit(s, 0, cell(2, 3), T('Test Squire', 'Minion', { attack: 1, defense: 1 }));
+    const foe = unit(s, 1, cell(2, 2), T('Test Raider', 'Minion', { attack: 1, defense: 1 }));
+    s = apply(s, { t: 'move', unit: g0, path: [{ c: cell(2, 2), r: 'surface' }] });
+    while (s.pending) s = apply(s, { t: 'respond', units: [] });
+    s = apply(s, { t: 'trigger' }); expect(s.units[g0].owner).toBe(1);
+    s = apply(s, { t: 'endTurn' }); s = apply(s, { t: 'draw', deck: 'spellbook' });
+    expect(check(s, { t: 'move', unit: foe, path: [{ c: cell(2, 3), r: 'surface' }], attack: { unit: mine } }).ok).toBe(false);
   });
 });
