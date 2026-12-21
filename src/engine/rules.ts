@@ -3632,7 +3632,8 @@ function legal0(s: GameState): Action[] {
   const mine = sitesOf(s, p); const seen = new Set<string>();
   for (const inst of [...pl.hand, ...pl.cemetery.filter((i) => castRules(cardOf(s, i)).some((e) => e.fromCemetery))]) {
     const d = cardOf(s, inst);
-    const placeCost = d.type === 'Minion' && (d.effects.some((e) => e.lessPer) || !!pl.portals?.length || pl.discount?.turn === s.turn);
+    // a cost change for one caster only ("bearer's next Fire spell") is not seen by affordable() without that caster: check in full
+    const placeCost = (d.type === 'Minion' && (d.effects.some((e) => e.lessPer) || !!pl.portals?.length || pl.discount?.turn === s.turn)) || !!pl.costMods?.some((m) => m.by);
     if (d.type === 'Site' || d.type === 'Avatar' || seen.has(d.id) || (!placeCost && !costlyCards(s) && !affordable(s, p, d).ok)) continue; seen.add(d.id);
     if (d.effects.some((ce) => ce.isCost && ce.op === 'discard' && !pl.hand.some((x) => x !== inst && (ce.deck === 'atlas' ? cardOf(s, x).type === 'Site' : ce.deck === 'spellbook' ? cardOf(s, x).type !== 'Site' : true)))) continue;
     if (!pl.hand.includes(inst) && !castRules(d).some((e) => e.fromCemetery)) continue;

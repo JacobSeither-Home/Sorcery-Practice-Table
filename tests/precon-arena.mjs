@@ -20,5 +20,6 @@ async function match(a, b) {
   console.log(`${a} vs ${b}: ${a} won ${wins}/${games}, unfinished ${draws}, avg turns ${(turns / games).toFixed(1)}`);
 }
 const t = Date.now();
-await match('medium', 'easy'); await match('hard', 'easy'); await match('hard', 'medium');
+// MATCHES=hard-easy,hard-medium runs only those pairings
+for (const m of (process.env.MATCHES ?? 'medium-easy,hard-easy,hard-medium').split(',')) { const [a, b] = m.split('-'); await match(a, b); }
 console.log('seconds', ((Date.now() - t) / 1000).toFixed(0)); await v.close(); process.exit(0);

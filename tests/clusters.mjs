@@ -13,7 +13,9 @@ const parts = (r) => (r ?? '').split('+').filter(Boolean);
 const tested = new Set();
 for (const f of fs.readdirSync('tests').filter((f) => f.endsWith('.test.ts'))) {
   const src = fs.readFileSync(`tests/${f}`, 'utf8');
-  for (const m of src.matchAll(/'((?:[^'\\\n]|\\.){12,})'|`([^`\n]{12,})`|"((?:[^"\\\n]|\\.){12,})"/g)) {
+  // every string, short ones included, so that a short string's closing quote never opens a long one
+  for (const m of src.matchAll(/'((?:[^'\\\n]|\\.)*)'|`([^`\n]*)`|"((?:[^"\\\n]|\\.)*)"/g)) {
+    if ((m[1] ?? m[2] ?? m[3]).length < 12) continue;
     const txt = (m[1] ?? m[2] ?? m[3]).replace(/\\n/g, '\n').replace(/\\'/g, "'");
     for (const type of ['Minion', 'Magic', 'Artifact', 'Aura', 'Site']) for (const e of E.readRules(type, txt, '').effects) for (const p of parts(e.rule)) tested.add(p);
   }

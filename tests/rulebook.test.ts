@@ -2993,3 +2993,45 @@ describe('One zone per card (self-play, 2026-12-19)', () => {
     expect(s.players[1].cemetery.filter((i) => i === inst).length).toBe(1);
   });
 });
+
+describe('Rule clusters, fourth pass (2026-12-20)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  // every way the engine offers to play card k, each followed to the end with every trigger taken
+  const outcomes = (s: GameState, k: string) => legalActions(s).filter((a) => (a.t === 'cast' || a.t === 'playSite') && a.inst === k).map((a) => {
+    let g = apply(s, a); let n = 0;
+    while ((g.pending || g.queue?.length) && n++ < 8) { const opts = legalActions(g); g = apply(g, g.pending ? { t: 'respond', units: [] } : opts.find((x) => x.t === 'trigger' && !x.skip) ?? { t: 'trigger', skip: true }); }
+    return g; });
+  it('shoot: "Shoot a 3-damage projectile." can hit an enemy for 3', async () => {
+    const bolt = await rd('Magic', 'Test Frost Bolt', 'Shoot a 3-damage projectile.', { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); s.players[0].mana = 3;
+    const foe = unit(s, 1, cell(2, 2), T('Test Ogre', 'Minion', { attack: 1, defense: 5 }));
+    expect(outcomes(s, give(s, 0, bolt)).some((g) => g.units[foe]?.damage === 3)).toBe(true);
+  });
+  it('strike: "Genesis → Strike each enemy here." deals the minion\'s power to each enemy at its location', async () => {
+    const titan = await rd('Minion', 'Test Titan', 'Genesis → Strike each enemy here.', { cost: 1, attack: 3, defense: 3, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3;
+    const a = unit(s, 1, cell(2, 3), T('Test Wall A', 'Minion', { attack: 1, defense: 6 })), b = unit(s, 1, cell(2, 3), T('Test Wall B', 'Minion', { attack: 1, defense: 6 }));
+    const gs = outcomes(s, give(s, 0, titan));
+    expect(gs.some((g) => g.units[a]?.damage === 3 && g.units[b]?.damage === 3)).toBe(true);
+  });
+  it('make-step: "Genesis → Tap target adjacent enemy minion and make it step closer." taps it and moves it here', async () => {
+    const demon = await rd('Minion', 'Test Mesmer', 'Genesis → Tap target adjacent enemy minion and make it step closer.', { cost: 1, attack: 1, defense: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); s.players[0].mana = 3;
+    const foe = unit(s, 1, cell(2, 2), T('Test Victim', 'Minion', { attack: 1, defense: 3 }));
+    const gs = outcomes(s, give(s, 0, demon)).filter((g) => Object.values(g.units).some((u) => cards[g.inst[u.inst]].name === 'Test Mesmer' && u.c === cell(2, 3)));
+    expect(gs.some((g) => g.units[foe]?.tapped && g.units[foe]?.c === cell(2, 3))).toBe(true);
+  });
+  it('bearer-next-spell: "This turn, bearer\'s next Fire spell requires no threshold and costs ③ less to cast." lets the bearer cast a ③ Fire spell for nothing', async () => {
+    const mix = await rd('Artifact', 'Test Mix Ignis', "Sacrifice Test Mix Ignis → This turn, bearer's next Fire spell requires no threshold and costs ③ less to cast.");
+    const fx0 = cards[mix].effects.findIndex((e) => e.rule === 'bearer-next-spell'); expect(fx0).toBeGreaterThanOrEqual(0);
+    const blaze = T('Test Blaze', 'Magic', { cost: 3, thresholds: { air: 0, earth: 0, fire: 3, water: 0 }, effects: [{ on: 'cast', op: 'damage', n: 1, who: 'target', range: 'nearby' }] });
+    let s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 0;
+    const av = s.players[0].avatar; const k0 = `0a${Object.keys(s.inst).length}`; s.inst[k0] = mix; s.perms.push({ id: 'p' + k0, inst: k0, owner: 0, c: s.units[av].c, kind: 'artifact', carrier: av });
+    unit(s, 1, cell(2, 3), T('Test Target', 'Minion', { attack: 1, defense: 3 })); const k = give(s, 0, blaze);
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+    const use = legalActions(s).find((a) => a.t === 'ability' && 'perm' in a.src && a.src.perm === 'p' + k0); expect(use).toBeDefined();
+    s = apply(s, use!);
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(true);
+  });
+});
