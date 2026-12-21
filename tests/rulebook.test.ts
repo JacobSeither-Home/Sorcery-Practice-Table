@@ -5582,3 +5582,13 @@ describe('Burying and raising what is here (rule cluster undertake, 2026-12-21)'
     expect(s.units[mole].r).toBe('under'); expect(s.units[foe]).toBeUndefined(); expect(s.perms.find((m) => m.id === 'pUE')!.under).toBe(true);
   });
 });
+describe('The earth shifts (rule cluster quake, 2026-12-21)', () => {
+  it("Earthquake: 'You may rearrange sites within a two-by-two area, carrying along everything of normal size. Then burrow all minions and artifacts on those sites.'", () => {
+    const txt = 'You may rearrange sites within a two-by-two area, carrying along everything of normal size. Then burrow all minions and artifacts on those sites.';
+    const eq = T('Test Tremor', 'Magic', { cost: 0, effects: effectsFromText('Magic', txt, 'Test Tremor') }); expect(cards[eq].effects.map((e) => e.op)).toEqual(['quake']);
+    const s = start(0); for (const c of [cell(1, 2), cell(2, 2), cell(2, 3), cell(1, 3)]) site(s, 0, c);
+    const a = s.sites[cell(1, 2)]!.inst; const mole = unit(s, 0, cell(1, 2), T('Test Mole 4', 'Minion', { attack: 1, keywords: ['Burrowing'] })), foe = unit(s, 1, cell(2, 2), T('Test Walker 3', 'Minion', { attack: 1 }));
+    const g = apply(s, { t: 'cast', inst: give(s, 0, eq), choices: [{ cell: cell(1, 2), cells: [cell(2, 2), cell(2, 3), cell(1, 3), cell(1, 2)] }] });
+    expect(g.sites[cell(2, 2)]!.inst).toBe(a); expect(g.units[mole]).toMatchObject({ c: cell(2, 2), r: 'under' }); expect(g.units[foe]).toBeUndefined();
+  });
+});
