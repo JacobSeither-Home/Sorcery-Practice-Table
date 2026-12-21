@@ -107,6 +107,8 @@ export type Op =
   | 'whirl'
   /** Howl from Beyond: top spells to the outer voids; keep Voidwalkers and Monsters */
   | 'howl'
+  /** Darkest Dungeon: the next ally to strike an Avatar this turn drags both here */
+  | 'dungeon'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
@@ -744,6 +746,8 @@ export interface PlayerState {
   named?: string;
   /** Koschei's Egg: the artifact holding this player's soul */
   egg?: string;
+  /** Darkest Dungeon: where the next strike on an Avatar this turn drags both units */
+  dungeon?: { turn: number; c: number };
   /** Bridge Troll: mana this player gains at the start of their next turn */
   owed?: number;
   /** Hemogoblin: maximum life was set to this */

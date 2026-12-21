@@ -1007,6 +1007,8 @@ function damageUnit(s: GameState, u: Unit, n0: number, lethal = false, from?: Dm
   if (killer && s.units[killer.id]) killer.stealthLost = true, killer.acted = s.turn; // Codex "Interact": dealing damage (even if prevented) ends Stealth
   if (!u.avatar && poolHasKw(s, 'Leaves skeletons') && !isDisabled(s, u) && unitCard(s, u).effects.some((e) => e.keyword === 'Leaves skeletons') && s.sites[u.c]?.inst) spawnToken(s, 'Skeleton', u.owner, u.c); // Army of the Dead
   const strike = !!killer && (!from?.card || !!from?.strike);
+  if (strike && u.avatar && killer && s.players[killer.owner].dungeon?.turn === s.turn) { const c0 = s.players[killer.owner].dungeon!.c; delete s.players[killer.owner].dungeon; // Darkest Dungeon
+    if (s.sites[c0]?.inst) for (const v of [killer, u]) if (s.units[v.id] && (v.c !== c0 || v.r !== 'surface') && !has(s, v, 'Immobile') && !(has(s, v, 'Waterbound') && !isWater(s, c0))) { v.c = c0; v.r = 'surface'; log(s, `${unitCard(s, v).name} is dragged into ${cardOf(s, s.sites[c0]!.inst!).name}.`, killer.owner); } }
   if (strike && u.avatar && killer && killer.owner !== u.owner && poolHasKw(s, 'Interrogates')) { const av = s.units[s.players[killer.owner].avatar]; const i = av && !isDisabled(s, av) ? unitCard(s, av).effects.findIndex((e) => e.op === 'ransom') : -1; // Interrogator: the struck Avatar's player answers
     if (av && i >= 0) { (s.queue ??= []).push({ id: `q${s.nextId++}`, by: u.owner, inst: av.inst, fx: [i], loc: { c: av.c, r: av.r }, src: { unit: av.id } }); log(s, `${unitCard(s, av).name}: ${pname(u.owner)} pays life or ${pname(killer.owner)} draws a spell.`, null); } }
   // Royal Bodyguard: "If a nearby Avatar or royalty would take damage, [it] may take that damage instead" (taken whenever it can)
@@ -1977,6 +1979,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
           v.c = k; }
         for (const u of us) if (s.units[u.id]) react(s, 'enters', s.units[u.id]);
         break; }
+      case 'dungeon': if (loc && s.sites[loc.c]?.inst) { s.players[p].dungeon = { turn: s.turn, c: loc.c }; log(s, `${d.name}: the next ally to strike an Avatar this turn drags both here.`, p); } break;
       case 'howl': { const pl = s.players[p]; // Howl from Beyond
         const voids = Array.from({ length: ROWS }, (_, y) => [cell(0, y), cell(COLS - 1, y)]).flat().filter((k) => !s.sites[k]);
         const top = pl.spellbook.splice(0, Math.min(voids.length, pl.spellbook.length));

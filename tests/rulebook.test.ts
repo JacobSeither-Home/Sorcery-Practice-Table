@@ -5025,3 +5025,17 @@ describe('Dealing spells into the void (rule cluster howl, 2026-12-21)', () => {
     expect(g.players[0].spellbook).toEqual([ks[6]]); expect(g.players[0].cemetery).not.toContain(ks[2]);
   });
 });
+describe('Dragging a fight into a dungeon (rule cluster dungeon, 2026-12-21)', () => {
+  it("Darkest Dungeon: 'Genesis → The next time an ally strikes an Avatar this turn, drag both here if able.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Genesis → The next time an ally strikes an Avatar this turn, drag both here if able.';
+    const dd = T('Test Oubliette', 'Site', { rules: txt, effects: effectsFromText('Site', txt, 'Test Oubliette') });
+    let s = start(0); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1)); site(s, 1, cell(2, 0));
+    const r = unit(s, 0, cell(2, 1), T('Test Brute', 'Minion', { attack: 2, defense: 5 }));
+    s = apply(s, { t: 'playSite', inst: give(s, 0, dd), c: cell(1, 2) });
+    const foe = s.players[1].avatar; s.units[foe].c = cell(2, 1); s.units[r].enteredTurn = -1;
+    s = apply(s, { t: 'move', unit: r, path: [], attack: { unit: foe } });
+    while (s.pending) s = apply(s, { t: 'respond', units: [] });
+    expect(s.units[r].c).toBe(cell(1, 2)); expect(s.units[foe].c).toBe(cell(1, 2)); expect(s.players[0].dungeon).toBeUndefined();
+  });
+});
