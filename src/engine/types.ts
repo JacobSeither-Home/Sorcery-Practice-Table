@@ -105,6 +105,8 @@ export type Op =
   | 'hunt'
   /** Whirlwind: everything atop a 2×2 area moves one step around it */
   | 'whirl'
+  /** Howl from Beyond: top spells to the outer voids; keep Voidwalkers and Monsters */
+  | 'howl'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */

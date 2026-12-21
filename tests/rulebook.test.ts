@@ -5011,3 +5011,17 @@ describe('Spinning an area (rule cluster whirl, 2026-12-21)', () => {
     expect(g2.units[a]).toBeUndefined(); expect(g2.units[b].c).toBe(cell(1, 0));
   });
 });
+describe('Dealing spells into the void (rule cluster howl, 2026-12-21)', () => {
+  it("Howl from Beyond: 'Deal out your top spells, one to each void in the outer columns. Draw any minions with Voidwalk or Monsters from among them and banish the rest.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Deal out your top spells, one to each void in the outer columns. Draw any minions with Voidwalk or Monsters from among them and banish the rest.';
+    const hw = T('Test Howl', 'Magic', { rules: txt, cost: 0, effects: effectsFromText('Magic', txt, 'Test Howl') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(0, 3)); site(s, 0, cell(0, 2)); // 6 outer voids left
+    const mon = T('Test Horror', 'Minion', { subtypes: ['Monster'] }), vw = T('Test Drifter', 'Minion', { keywords: ['Voidwalk'] }), dull = T('Test Clerk', 'Minion', {});
+    const ks = [mon, vw, dull, dull, dull, dull, mon].map((id) => { const k = `0t${Object.keys(s.inst).length}`; s.inst[k] = id; return k; });
+    s.players[0].spellbook = [...ks]; const k = give(s, 0, hw);
+    const g = apply(s, { t: 'cast', inst: k });
+    expect(g.players[0].hand).toEqual(expect.arrayContaining([ks[0], ks[1]])); expect(g.players[0].hand).not.toContain(ks[6]);
+    expect(g.players[0].spellbook).toEqual([ks[6]]); expect(g.players[0].cemetery).not.toContain(ks[2]);
+  });
+});

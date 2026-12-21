@@ -1977,6 +1977,11 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
           v.c = k; }
         for (const u of us) if (s.units[u.id]) react(s, 'enters', s.units[u.id]);
         break; }
+      case 'howl': { const pl = s.players[p]; // Howl from Beyond
+        const voids = Array.from({ length: ROWS }, (_, y) => [cell(0, y), cell(COLS - 1, y)]).flat().filter((k) => !s.sites[k]);
+        const top = pl.spellbook.splice(0, Math.min(voids.length, pl.spellbook.length));
+        const keep = top.filter((k) => { const cd = cardOf(s, k); return cd.type === 'Minion' && (cd.keywords.includes('Voidwalk') || cd.subtypes.some((x) => /^monster$/i.test(x))); });
+        pl.hand.push(...keep); log(s, `${d.name} deals ${top.length} spell${top.length === 1 ? '' : 's'} into the outer voids; ${pname(p)} draws ${keep.map((k) => cardOf(s, k).name).join(', ') || 'none'} and banishes the rest.`, p); break; }
       case 'hunt': { const me = self ? s.units[self] : undefined; const it = subject ? s.units[subject] : undefined; if (!me || !it || me.id === it.id || isDisabled(s, me)) break; // Giant Shark
         if (me.c !== it.c || me.r !== it.r) { me.c = it.c; me.r = it.r; log(s, `${nm(me)} rushes through the water to ${nm(it)}.`, p); react(s, 'enters', me); }
         if (s.units[me.id] && s.units[it.id] && me.c === it.c && me.r === it.r) brawl(s, me, it); break; }
