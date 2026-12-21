@@ -117,6 +117,8 @@ export type Op =
   | 'heir'
   /** Gargantula: drag an adjacent minion here, disabled in a cocoon */
   | 'cocoon'
+  /** Trade Encampment: swap an artifact in hand for one of equal rarity in the collection */
+  | 'trade'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */

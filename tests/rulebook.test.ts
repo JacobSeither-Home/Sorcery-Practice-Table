@@ -5239,3 +5239,19 @@ describe('Attacking below the surface (rule cluster subsurface, 2026-12-21)', ()
     unit(s, 0, cell(1, 3), pp); expect(attackTargets(s, s.units[atk], { c: cell(2, 2), r: 'surface' }).some((x) => x.unit === mole)).toBe(true);
   });
 });
+describe('Trading with the collection (rule cluster trade, 2026-12-21)', () => {
+  it("Trade Encampment: 'Genesis → You may trade an artifact in your hand with one of equal rarity from your collection'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Genesis → You may trade an artifact in your hand with one of equal rarity from your collection';
+    const te = T('Test Bazaar', 'Site', { rules: txt, effects: effectsFromText('Site', txt, 'Test Bazaar') });
+    let s = start(0); site(s, 0, cell(2, 3));
+    const a1 = T('Test Trinket', 'Artifact', { rarity: 'Exceptional' }), a2 = T('Test Relic', 'Artifact', { rarity: 'Exceptional' }), a3 = T('Test Crown', 'Artifact', { rarity: 'Unique' });
+    const h = give(s, 0, a1); const k2 = `0t${Object.keys(s.inst).length}`; s.inst[k2] = a2; const k3 = `0t${Object.keys(s.inst).length}`; s.inst[k3] = a3; s.players[0].collection = [k2, k3];
+    const st = give(s, 0, te); const fx = cards[te].effects.findIndex((e) => e.op === 'trade'); const ch: Choice[] = []; ch[fx] = { cards: [h, k3] };
+    const bad = apply(s, { t: 'playSite', inst: st, c: cell(2, 2) });
+    const ok = (g: typeof s) => g.queue?.length ? g : g;
+    let g = ok(bad); if (g.queue?.length) g = apply(g, { t: 'trigger', choices: ch }); expect(g.players[0].hand).toContain(h); // not equal rarity
+    let g2 = apply(s, { t: 'playSite', inst: st, c: cell(2, 2) }); const ch2: Choice[] = []; ch2[fx] = { cards: [h, k2] }; g2 = apply(g2, { t: 'trigger', choices: ch2 });
+    expect(g2.players[0].hand).toContain(k2); expect(g2.players[0].collection).toContain(h);
+  });
+});
