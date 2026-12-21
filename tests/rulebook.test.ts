@@ -5677,3 +5677,18 @@ describe('A site that mirrors another (rule cluster mirror, 2026-12-21)', () => 
     expect(g.inst[m]).toBe(well); expect(before[m]).toBe(mr); expect(g.players[0].life).toBe(12); // the copy's Genesis
   });
 });
+describe("Wearing a dead minion's likeness (rule cluster bust, 2026-12-21)", () => {
+  it("The Pallid Bust: 'Genesis → Banish a dead minion. Minion bearer has the banished minion's printed types and abilities.'", async () => {
+    const { has } = await import('../src/engine/rules');
+    const pb = T('Test Pale Bust', 'Artifact', { cost: 0, effects: effectsFromText('Artifact', "Genesis → Banish a dead minion.\n\nMinion bearer has the banished minion's printed types and abilities.", 'Test Pale Bust') });
+    let s = start(0); site(s, 0, cell(2, 3));
+    const flyer = T('Test Dead Drake', 'Minion', { attack: 4, subtypes: ['Dragon'], keywords: ['Airborne'], rules: 'Airborne', effects: effectsFromText('Minion', 'Airborne', 'Test Dead Drake') });
+    const k = `0t${Object.keys(s.inst).length}`; s.inst[k] = flyer; s.players[0].cemetery.push(k);
+    const b = unit(s, 0, cell(2, 3), T('Test Bearer', 'Minion', { attack: 1 }));
+    const fx = cards[pb].effects.findIndex((e) => e.op === 'bust'); const ch: Choice[] = []; ch[fx] = { cards: [k] };
+    s = apply(s, { t: 'cast', inst: give(s, 0, pb), c: cell(2, 3), choices: ch }); expect(s.players[0].cemetery).not.toContain(k);
+    const m = s.perms.find((x) => s.inst[x.inst] === pb)!; s = apply(s, { t: 'pickup', unit: b, perms: [m.id] });
+    expect(has(s, s.units[b], 'Airborne')).toBe(true);
+    s = apply(s, { t: 'drop', unit: b, perms: [m.id] }); expect(has(s, s.units[b], 'Airborne')).toBe(false);
+  });
+});
