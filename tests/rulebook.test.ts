@@ -5692,3 +5692,14 @@ describe("Wearing a dead minion's likeness (rule cluster bust, 2026-12-21)", () 
     s = apply(s, { t: 'drop', unit: b, perms: [m.id] }); expect(has(s, s.units[b], 'Airborne')).toBe(false);
   });
 });
+describe('Wing or stone (rule cluster gargoyle, 2026-12-21)', () => {
+  it("Monastery Gargoyle: 'At the start and end of your turn, choose whether this has Airborne or is a Monument.' (Monuments can't be carried, rulebook p8)", async () => {
+    const { has, carryBlock } = await import('../src/engine/rules');
+    const gg = T('Test Gargoyle', 'Minion', { attack: 2, effects: effectsFromText('Minion', 'At the start and end of your turn, choose whether Test Gargoyle has Airborne or is a Monument.', 'Test Gargoyle') });
+    let s = start(0); site(s, 0, cell(2, 3)); const g = unit(s, 0, cell(2, 3), gg); const giant = unit(s, 0, cell(2, 3), T('Test Porter Giant', 'Minion', { attack: 4, rules: 'May carry an ally.', effects: effectsFromText('Minion', 'May carry an ally.', 'Test Porter Giant') }));
+    const fx = cards[gg].effects.findIndex((e) => e.on === 'endTurn'); const ch: Choice[] = []; ch[fx] = { alt: 1 };
+    s = apply(s, { t: 'endTurn' }); while (s.queue?.length) s = apply(s, { t: 'trigger', choices: ch });
+    expect(s.units[g].mods?.some((m) => m.kw === 'Monument')).toBe(true); expect(has(s, s.units[g], 'Airborne')).toBe(false);
+    expect(carryBlock(s, s.units[giant], s.units[g])).toMatch(/Monument/);
+  });
+});
