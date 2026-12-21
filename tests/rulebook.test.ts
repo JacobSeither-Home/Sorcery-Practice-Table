@@ -5729,3 +5729,15 @@ describe('A Mortal instead of the hit (rule cluster britomart, 2026-12-21)', () 
     expect(Object.values(s.units).find((u) => u.inst === '0sq')?.c).toBe(cell(2, 1));
   });
 });
+describe('Hunger for the nearest minion (rule cluster crave, 2026-12-21)', () => {
+  it("Crave Golem: 'At the start of each player's turn, this attacks a random minion within its range of motion, or takes a step toward the closest minion if it can't.'", () => {
+    const gol = T('Test Crave Golem', 'Minion', { attack: 3, defense: 3, effects: effectsFromText('Minion', "At the start of each player's turn, Test Crave Golem attacks a random minion within its range of motion, or takes a step toward the closest minion if it can't.", 'Test Crave Golem') });
+    let s = start(0); for (const c of [cell(0, 3), cell(1, 3), cell(2, 3), cell(3, 3), cell(4, 3)]) site(s, 0, c);
+    const g = unit(s, 0, cell(0, 3), gol); const far = unit(s, 1, cell(4, 3), T('Test Far Imp', 'Minion', { attack: 1, defense: 1 }));
+    s = apply(s, { t: 'endTurn' }); while (s.queue?.length) s = apply(s, { t: 'trigger', choices: [] });
+    expect(s.units[g].c).toBe(cell(1, 3)); // out of reach: one step closer
+    const near = unit(s, 1, cell(2, 3), T('Test Near Imp', 'Minion', { attack: 1, defense: 1 }));
+    if (s.players[1].spellbook.length) s = apply(s, { t: 'draw', deck: 'spellbook' }); s = apply(s, { t: 'endTurn' }); while (s.queue?.length) s = apply(s, { t: 'trigger', choices: [] });
+    expect(s.units[near]).toBeUndefined(); expect(s.units[g].c).toBe(cell(2, 3)); expect(s.units[far]).toBeDefined();
+  });
+});
