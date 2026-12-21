@@ -5178,6 +5178,7 @@ describe('A peace offering (rule cluster offering, 2026-12-21)', () => {
     s = apply(s, { t: 'trigger' }); expect(s.units[g0].owner).toBe(1);
     s = apply(s, { t: 'endTurn' }); s = apply(s, { t: 'draw', deck: 'spellbook' });
     expect(check(s, { t: 'move', unit: foe, path: [{ c: cell(2, 3), r: 'surface' }], attack: { unit: mine } }).ok).toBe(false);
+    expect(legalActions(s).some((a) => a.t === 'move' && a.attack?.unit === mine)).toBe(false);
   });
 });
 describe('Wrapped in a cocoon (rule cluster cocoon, 2026-12-21)', () => {

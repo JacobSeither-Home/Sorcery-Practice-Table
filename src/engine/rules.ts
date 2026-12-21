@@ -2784,7 +2784,7 @@ export function followUps(s: GameState, u: Unit): Action[] {
   const f = u.follow; if (!f || f.turn !== s.turn) return [];
   const out: Action[] = [];
   if (f.kind === 'step') { const at: Loc = { c: u.c, r: u.r }; for (const c of nearby(u.c)) for (const r of ['surface', 'under'] as const) { const to = { c, r }; if ((c !== u.c || r !== u.r) && stepOk(s, u, at, to)) out.push({ t: 'step', unit: u.id, to }); } }
-  if (f.kind === 'attack') for (const attack of attackTargets(s, u, { c: u.c, r: u.r })) if (attack.unit) out.push({ t: 'move', unit: u.id, path: [], attack });
+  if (f.kind === 'attack') for (const attack of attackTargets(s, u, { c: u.c, r: u.r })) { const a: Action = { t: 'move', unit: u.id, path: [], attack }; if (attack.unit && check(s, a).ok) out.push(a); }
   if (f.kind === 'shot') (f.from ?? []).forEach((at, i) => { for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const th = projectileCandidates(s, u.owner, at, dx, dy, rangedOf(s, u), u.id); for (const h of th) out.push({ t: 'shoot', unit: u.id, dx, dy, from: i, hit: h.id }); } });
   return out;
 }
@@ -4184,7 +4184,7 @@ function legal0(s: GameState): Action[] {
     for (const path of reach(s, u).values()) {
       if (mazeBlocks(s, u, path)) continue;
       const end = path.length ? path[path.length - 1] : { c: u.c, r: u.r };
-      { const ts = attackTargets(s, u, end); for (const attack of ts) out.push({ t: 'move', unit: u.id, path, attack });
+      { const pz = s.players[p].peace?.turn === s.turn ? s.players[p].peace!.by : undefined; const ts = attackTargets(s, u, end).filter((x) => pz === undefined || (x.unit ? s.units[x.unit]?.owner : s.sites[end.c]?.owner) !== pz); for (const attack of ts) out.push({ t: 'move', unit: u.id, path, attack });
         if (ts.length > 1 && has(s, u, 'Attacks up to three units')) { const us = ts.filter((x) => x.unit).map((x) => x.unit!); // Karkemish Chimera: the AI also tries the most it may
           if (us.length > 1) out.push({ t: 'move', unit: u.id, path, attack: { unit: us[0], also: us.slice(1, 3) } }); } }
       if (path.length) out.push({ t: 'move', unit: u.id, path });
