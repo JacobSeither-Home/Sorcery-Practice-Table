@@ -5039,3 +5039,19 @@ describe('Dragging a fight into a dungeon (rule cluster dungeon, 2026-12-21)', (
     expect(s.units[r].c).toBe(cell(1, 2)); expect(s.units[foe].c).toBe(cell(1, 2)); expect(s.players[0].dungeon).toBeUndefined();
   });
 });
+describe('Sharing out power as damage (rule cluster assault, 2026-12-21)', () => {
+  it("Abyssal Assault: 'For each point of its power, an allied Monster may deal 1 damage to a unit in a square near it.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'For each point of its power, an allied Monster may deal 1 damage to a unit in a square near it.';
+    const aa = T('Test Onslaught', 'Magic', { rules: txt, cost: 0, effects: effectsFromText('Magic', txt, 'Test Onslaught') });
+    const s = start(0); site(s, 0, cell(2, 2)); site(s, 1, cell(3, 1)); site(s, 1, cell(4, 0));
+    const m = unit(s, 0, cell(2, 2), T('Test Kraken', 'Minion', { attack: 4, defense: 4, subtypes: ['Monster'] }));
+    const a = unit(s, 1, cell(3, 1), T('Test Imp', 'Minion', { attack: 1, defense: 3 })); const far = unit(s, 1, cell(4, 0), T('Test Imp', 'Minion', { attack: 1, defense: 3 }));
+    const k = give(s, 0, aa); const fx = cards[aa].effects.findIndex((e) => e.op === 'assault');
+    const ch: Choice[] = []; ch[fx] = { target: m, split: { [a]: 3, [far]: 1 } };
+    const g = apply(s, { t: 'cast', inst: k, choices: ch });
+    expect(g.units[a]).toBeUndefined(); expect(g.units[far].damage).toBe(0);
+    const ch2: Choice[] = []; ch2[fx] = { target: m, split: { [a]: 9 } };
+    expect(apply(s, { t: 'cast', inst: k, choices: ch2 }).units[a]).toBeUndefined();
+  });
+});

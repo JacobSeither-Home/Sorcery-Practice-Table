@@ -1979,6 +1979,10 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
           v.c = k; }
         for (const u of us) if (s.units[u.id]) react(s, 'enters', s.units[u.id]);
         break; }
+      case 'assault': { const me = victims[0]; if (!me || !s.units[me.id]) break; let left = power(s, me); // Abyssal Assault
+        for (const [id, k0] of Object.entries(c?.split ?? {})) { const v = s.units[id]; const k = Math.min(Math.max(0, Math.floor(k0)), left); if (!v || !k || !nearby(me.c).includes(v.c)) continue; left -= k;
+          log(s, `${nm(me)} deals ${k} damage to ${nm(v)} (${d.name}).`, p); damageUnit(s, v, k, false, { unit: me, card: d }); }
+        break; }
       case 'dungeon': if (loc && s.sites[loc.c]?.inst) { s.players[p].dungeon = { turn: s.turn, c: loc.c }; log(s, `${d.name}: the next ally to strike an Avatar this turn drags both here.`, p); } break;
       case 'howl': { const pl = s.players[p]; // Howl from Beyond
         const voids = Array.from({ length: ROWS }, (_, y) => [cell(0, y), cell(COLS - 1, y)]).flat().filter((k) => !s.sites[k]);
@@ -3984,6 +3988,9 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
         if (path.length) paths[u.id] = path; }
       if (!Object.keys(paths).length) return []; base[i] = { paths }; continue; }
     if (e.op === 'siteSwap') { const c0 = self && s.units[self] ? s.units[self].c : origins[0]?.c; const cl = c0 === undefined ? [] : siteSwapCells(s, e, c0, p); if (!cl.length) { if (e.optional) { base[i] = { skip: true }; continue; } return []; } base[i] = { cell: cl[0] }; continue; }
+    if (e.op === 'assault' && base[i]?.target && s.units[base[i]!.target!]) { const me = s.units[base[i]!.target!]; const foes = Object.values(s.units).filter((u) => u.owner !== p && nearby(me.c).includes(u.c)).sort((a, b) => (a.avatar ? 1 : 0) - (b.avatar ? 1 : 0) || (cardOf(s, a.inst).defense - a.damage) - (cardOf(s, b.inst).defense - b.damage));
+      let left = power(s, me); const split: Record<string, number> = {}; for (const f of foes) { if (left <= 0) break; const k = f.avatar ? left : Math.min(left, Math.max(1, cardOf(s, f.inst).defense - f.damage)); split[f.id] = k; left -= k; }
+      if (!Object.keys(split).length) return []; base[i] = { ...base[i], split }; continue; }
     if (e.op === 'whirl') { let best = -1, bs = -99; // the AI spins enemies off the edge, or else anywhere with enemies
       for (let y = 0; y < ROWS - 1; y++) for (let x = 0; x < COLS - 1; x++) for (const alt of [0, 1]) { const ring = [cell(x, y), cell(x + 1, y), cell(x + 1, y + 1), cell(x, y + 1)]; let sc = 0;
         for (const u of Object.values(s.units)) { if (!ring.includes(u.c) || u.r !== 'surface' || !s.sites[u.c]?.inst) continue; const k = ring[(ring.indexOf(u.c) + (alt ? 3 : 1)) % 4]; const w = u.owner === p ? -1 : 1; sc += w * (!s.sites[k] && !u.avatar ? 5 : 0.1); }
