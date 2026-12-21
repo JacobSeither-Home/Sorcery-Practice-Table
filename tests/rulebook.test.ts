@@ -4847,3 +4847,35 @@ describe('Punishing harm to sites (rule cluster vindictive, 2026-12-21)', () => 
     expect(g2.players[0].life).toBe(life);
   });
 });
+
+describe('Reactions to unburrowing (rule cluster unburrows, 2026-12-21)', () => {
+  it("Khamaseen Mummy: 'Whenever this unburrows, you may trigger the Genesis of a nearby Desert.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Burrowing\n\nWhenever Test Mummy unburrows, you may trigger the Genesis of a nearby Desert.';
+    const mu = T('Test Mummy', 'Minion', { rules: txt, attack: 3, defense: 3, keywords: ['Burrowing'], effects: effectsFromText('Minion', txt, 'Test Mummy') });
+    const de = T('Test Dunes', 'Site', { subtypes: ['Desert'], effects: effectsFromText('Site', 'Genesis → You gain 2 life.', 'Test Dunes') });
+    let s = start(0); site(s, 0, cell(2, 3)); const k0 = `0t${Object.keys(s.inst).length}`; s.inst[k0] = de; s.sites[cell(1, 3)] = { inst: k0, owner: 0 };
+    const m = unit(s, 0, cell(2, 3), mu); s.units[m].r = 'under'; s.players[0].life = 10;
+    s = apply(s, { t: 'move', unit: m, path: [{ c: cell(2, 3), r: 'surface' }] });
+    while (s.pending) s = apply(s, { t: 'respond', units: [] });
+    expect(s.queue?.length).toBe(1);
+    const fx = cards[mu].effects.findIndex((e) => e.op === 'regenesis'); const ch: Choice[] = []; ch[fx] = { cell: cell(1, 3) };
+    s = apply(s, { t: 'trigger', choices: ch });
+    expect(s.players[0].life).toBe(12);
+  });
+});
+describe('Coming up under an intruder (rule cluster pop-up, 2026-12-21)', () => {
+  it("Pass-plug Serpent: 'Whenever an enemy enters the surface of a nearby allied site, if the Serpent is underground, it may unburrow there.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Burrowing\n\nWhenever an enemy enters the surface of a nearby allied site, if the Serpent is underground, it may unburrow there.';
+    const sp = T('Test Serpent', 'Minion', { rules: txt, attack: 4, defense: 4, keywords: ['Burrowing'], effects: effectsFromText('Minion', txt, 'Test Serpent') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); site(s, 1, cell(1, 2));
+    const sn = unit(s, 1, cell(1, 2), sp); s.units[sn].r = 'under';
+    const w = unit(s, 0, cell(2, 3), T('Test Walker', 'Minion', { attack: 1, defense: 1 }));
+    s = apply(s, { t: 'move', unit: w, path: [{ c: cell(2, 2), r: 'surface' }] });
+    while (s.pending) s = apply(s, { t: 'respond', units: [] });
+    expect(s.queue?.[0]?.by).toBe(1);
+    s = apply(s, { t: 'trigger' });
+    expect(s.units[sn].c).toBe(cell(2, 2)); expect(s.units[sn].r).toBe('surface');
+  });
+});

@@ -1366,7 +1366,7 @@ let castBy: string | undefined;
 /** Reactions ("Whenever …") of every card in the realm to something that happened to unit `u`. */
 let reacting = 0;
 /** `u` is the unit the event is about (for kills and casts: the one who killed or cast); `subject` is what "it" means in the text (the killed unit; default u). */
-function react(s: GameState, on: 'dies' | 'damaged' | 'attacks' | 'enters' | 'kills' | 'casts' | 'stops' | 'summons', u: Unit, subject?: Unit, spell?: CardDef) {
+function react(s: GameState, on: 'dies' | 'damaged' | 'attacks' | 'enters' | 'kills' | 'casts' | 'stops' | 'summons' | 'unburrows', u: Unit, subject?: Unit, spell?: CardDef) {
   if (reacting > 6 || s.phase === 'over') return; // a chain of reactions stops eventually
   reacting++; const wasSubj = subjectNow; subjectNow = subject;
   try {
@@ -1935,6 +1935,9 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         const me = self ? s.units[self] : undefined; if (!me || c2?.cell === undefined) break; const to: Loc = { c: c2.cell, r: 'surface' };
         if (!stepOk(s, me, { c: me.c, r: me.r }, to)) { log(s, `${nm(me)} can't take that step.`, p); break; }
         me.c = to.c; me.r = to.r; log(s, `${nm(me)} takes a step (${d.name}).`, p); react(s, 'enters', me); if (s.units[me.id]) loc = { c: me.c, r: me.r }; break; }
+      case 'popUp': { const me = self ? s.units[self] : undefined; const it = subject ? s.units[subject] : undefined; // Pass-plug Serpent
+        if (!me || !it || me.r !== 'under' || it.r !== 'surface' || !s.sites[it.c]?.inst || isDisabled(s, me)) break;
+        me.c = it.c; me.r = 'surface'; log(s, `${nm(me)} bursts up from underground beside ${nm(it)}.`, p); react(s, 'unburrows', me); if (s.units[me.id]) react(s, 'enters', me); break; }
       case 'pounce': { const me = self ? s.units[self] : undefined; const it = subject ? s.units[subject] : undefined; if (!me || !it || isDisabled(s, me)) break;
         const dist = (c0: number) => Math.max(Math.abs(xy(c0)[0] - xy(it.c)[0]), Math.abs(xy(c0)[1] - xy(it.c)[1]));
         const opts = nearby(me.c).filter((c0) => c0 !== me.c && stepOk(s, me, { c: me.c, r: me.r }, { c: c0, r: 'surface' }) && dist(c0) < dist(me.c)).sort((x, y) => dist(x) - dist(y) || (Math.abs(xy(x)[0] - xy(it.c)[0]) + Math.abs(xy(x)[1] - xy(it.c)[1])) - (Math.abs(xy(y)[0] - xy(it.c)[0]) + Math.abs(xy(y)[1] - xy(it.c)[1])));
@@ -3623,6 +3626,7 @@ export function apply(state: GameState, a: Action): GameState {
         { const burn = unitCard(s, u).effects.find((e) => e.keyword === 'Burns where it leaves'); if (burn && s.sites[from.c] && to.c !== from.c) markFire(s, from.c, unitCard(s, u).name); if (burn && s.sites[from.c] && to.c !== from.c) for (const v of Object.values(s.units).filter((x) => x.id !== u.id && x.c === from.c)) { log(s, `${unitCard(s, u).name} burns ${unitCard(s, v).name} for ${burn.n ?? 2} as it leaves.`); damageUnit(s, v, burn.n ?? 2, false, { unit: u }); } }
         if (to.c !== from.c && !u.avatar && s.sites[from.c]?.ward && markedSites(s, 'Passes Ward').includes(from.c) && !isEvil(s, u)) { s.sites[from.c]!.ward = false; u.ward = true; log(s, `${cardOf(s, s.sites[from.c]!.inst!).name} passes its Ward to ${unitCard(s, u).name}.`, null); }
         u.c = to.c; u.r = to.r; took++; passed.push({ ...to });
+        if (from.r === 'under' && to.r === 'surface' && !isWater(s, from.c)) react(s, 'unburrows', u);
         if (to.c !== from.c && s.sites[from.c]?.inst && poolHasKw(s, 'Leaves skeletons') && unitCard(s, u).effects.some((e) => e.keyword === 'Leaves skeletons')) spawnToken(s, 'Skeleton', u.owner, from.c);
         crossWalls(s, u, from, to); if (!s.units[u.id]) break;
         enteredFromVoid = !s.sites[from.c]; try { if (to.c !== from.c) react(s, 'enters', u); } finally { enteredFromVoid = false; }
