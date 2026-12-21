@@ -420,7 +420,7 @@ export interface Effect {
   noEnter?: { minPower?: number; side?: 'ally' | 'enemy'; ground?: boolean; occupied?: boolean };
   /** castRule: mana off the cost; may be cast from the cemetery (and is banished afterwards); may be cast by any ally (of these subtypes) */
   /** castRule: the spell's (X) is the difference between the players' life totals (Twist of Fate) */
-  costIs?: 'lifeDiff';
+  costIs?: 'lifeDiff' | 'x';
   /** castRule: the spell costs n less for each minion given up as it is cast (Choice.units: allied minions, Choice.cards: minion cards in hand or cemetery) (Gnarled Wendigo, I Am Colossus!) */
   feed?: { n: number; from: ('here' | 'realm' | 'hand' | 'cemetery')[]; how: 'sacrifice' | 'banish' };
   less2?: number; fromCemetery?: boolean; banishAfter?: boolean; byAlly?: boolean; bySub?: string[];

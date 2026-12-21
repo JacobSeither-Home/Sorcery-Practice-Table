@@ -29,6 +29,10 @@ export function keywordNumber(rules: string, word: 'Movement' | 'Ranged'): numbe
 // The phrase rules live in phrases.ts. Every sentence that matches a known phrase becomes an effect;
 // every other sentence becomes a `manual` effect that the cast pop-up offers to resolve by hand.
 // Hand-entered effects (Card library) always take precedence.
+/** A spell the API sends with no cost whose text uses X (Arcane Barrage): its cost is the X the caster chooses. */
+function withXCost(cost: unknown, type: string, fx: Effect[]): Effect[] {
+  return cost === null && type !== 'Site' && type !== 'Avatar' && fx.some((e) => e.x) ? [...fx, { on: 'static', op: 'castRule', who: 'controller', costIs: 'x', text: 'Its cost is X.', rule: 'x-cost', auto: true }] : fx;
+}
 export function effectsFromText(type: CardType, rules: string, name = ''): Effect[] { return readRules(type, rules, name).effects; }
 
 /** The keywords a card actually prints. The API's keyword list also names keywords the text only mentions
@@ -106,7 +110,7 @@ export function normalizeApiCards(raw: unknown, overlays: Record<string, Effect[
       typeline: str(first?.meta?.typeline),
       printings: printingsRaw.map((p) => { const meta = (p?.meta ?? {}) as Record<string, unknown>; return { slug: str(p?.slug), set: str((p?.set as Record<string, unknown> | undefined)?.name), finish: str(meta.finish) || undefined, product: str(meta.product) || undefined }; }).filter((p) => p.slug),
       source: 'api', category: str(e.category) || undefined,
-      effects: overlays[id] ?? overlays[slug] ?? effectsFromText(playAs, rules, name),
+      effects: overlays[id] ?? overlays[slug] ?? withXCost(e.cost, type, effectsFromText(playAs, rules, name)),
     });
   }
   return { cards, unknownFields: [...unknown].sort(), skipped };

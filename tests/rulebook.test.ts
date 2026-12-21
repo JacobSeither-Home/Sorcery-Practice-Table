@@ -5309,3 +5309,16 @@ describe('An artifact that was a monster (rule cluster mimic, 2026-12-21)', () =
     expect(Object.values(g.units).find((u) => u.inst === k)!.c).toBe(cell(0, 0)); expect(g.perms.some((m) => m.id === 'm77')).toBe(false);
   });
 });
+describe('A cost of X (rule cluster x-cost, 2026-12-21)', () => {
+  it("Arcane Barrage (cost X): 'Shoot X projectiles in the same direction, one at a time. Each deals 1 damage.' costs the X chosen", async () => {
+    const { normalizeApiCards } = await import('../src/engine/cards');
+    const raw = [{ name: 'Test Volley', slug: 'test-volley', engine: { type: 'Magic', rarity: 'Ordinary', rules: 'Shoot X projectiles in the same direction, one at a time. Each deals 1 damage.', cost: null, air: 0, earth: 0, fire: 0, water: 0, subtypes: [], keywords: [] }, printings: [] }];
+    const d = normalizeApiCards(raw).cards[0]; cards[d.id] = d; forgetStatics();
+    expect(d.effects.some((e) => e.op === 'castRule' && e.costIs === 'x')).toBe(true);
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 2;
+    const k = give(s, 0, d.id); const fx = d.effects.findIndex((e) => e.x);
+    const ch = (n: number) => { const c: Choice[] = []; c[fx] = { n, dir: [0, -1] }; return c; };
+    expect(check(s, { t: 'cast', inst: k, choices: ch(3) }).ok).toBe(false);
+    const g = apply(s, { t: 'cast', inst: k, choices: ch(2) }); expect(g.players[0].mana).toBe(0);
+  });
+});
