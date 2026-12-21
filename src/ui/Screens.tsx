@@ -8,6 +8,8 @@ import { resolveOfficial } from '../data/officialDecks';
 import { CARDS_URL, type SyncDiff, diffCards, fetchCards } from '../data/cardSync';
 import { type ArtReport, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker } from '../data/artSync';
 import { artDb } from '../data/db';
+import { BUILT_IN_KEY, type DriveFolderReport, indexFolder, listFolder, parseFolderLink } from '../data/driveFolder';
+import { DRIVE_ART_PX, DRIVE_CAP_MB, driveAuth } from '../store';
 import { type DriveZip, connectDrive, driveRedirectUri, driveSource, driveToken, forgetDrive, listDriveZips, takeDriveAnswer } from '../data/driveArt';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
@@ -16,6 +18,7 @@ import { type AccessRow, LOCAL_ONLY, addAccess, feedbackRemote, listAccess, remo
 import { Preview, TableOptions } from './Table';
 import { DeckInsights, DeckVisual } from './DeckInsights';
 import { StoryEntry } from './Story';
+import { AppPanel } from '../app/AppPanel';
 
 declare const __APP_VERSION__: string;
 const DIFF: { id: Difficulty; name: string; note: string }[] = [
@@ -344,7 +347,7 @@ function ArtChooser({ card }: { card: CardDef }) {
   const ordered = useMemo(() => orderVariants(card, variants ?? []), [card, variants]);
   useEffect(() => {
     let live = true; const made: string[] = [];
-    (async () => { const out: Record<string, string> = {}; for (const v of ordered) { const b = await variantBlob(card.id, v); if (b) { out[v] = URL.createObjectURL(b); made.push(out[v]); } } if (live) setUrls(out); })();
+    (async () => { const out: Record<string, string> = {}; for (const v of ordered) { const b = await useStore.getState().artBlob(card.id, v); if (b) { out[v] = URL.createObjectURL(b); made.push(out[v]); } } if (live) setUrls(out); })();
     return () => { live = false; made.forEach((u) => URL.revokeObjectURL(u)); };
   }, [card.id, ordered]);
   if (!variants?.length) return <p className="note">No art cached for this card on this device.</p>;
@@ -455,6 +458,7 @@ export function Settings() {
         <h2>Table</h2>
         <TableOptions />
       </section>
+      <AppPanel />
       <section className="panel">
         <h2>Card Sync</h2>
         <div className="statrow" role="status">
@@ -496,11 +500,13 @@ export function Settings() {
         <h2>Art Sync</h2>
         <div className="statrow" role="status">
           <div><span className="big">{artStats.withArt.toLocaleString()} of {apiCards.length.toLocaleString()}</span><small>synced cards have art</small></div>
-          <div><span className="big">{artStats.images.toLocaleString()}</span><small>images on this device</small></div>
+          <div><span className="big">{artStats.images.toLocaleString()}</span><small>images available</small></div>
           <div><span className="big">{artStats.alts.toLocaleString()}</span><small>cards with alternate art</small></div>
           <div data-tip={artStats.tokensMissing.length ? `Without art: ${artStats.tokensMissing.join(', ')}` : 'Every token has art'}><span className="big">{artStats.tokensWithArt} of {artStats.tokens}</span><small>tokens have art (Rubble, Foot Soldier…)</small></div>
           <div><span className="big">{st.artSyncedAt ? ago(st.artSyncedAt) : 'never'}</span><small>{st.artSyncedAt ? `last art load, ${new Date(st.artSyncedAt).toLocaleString()}` : 'last art load'}</small></div>
         </div>
+        <DriveFolderArt cards={cardList} />
+        <h3>From a zip or a folder on this device</h3>
         <p>Art is read from zips or a folder on your own disk and kept in this browser. It is never uploaded. Large zips take several minutes; the load keeps running if you go to another screen, and art appears as it is read.</p>
         {!apiCards.length && <p className="note warn">Card Sync comes first: images are matched to synced cards by name.</p>}
         <ol className="steps">
@@ -611,6 +617,83 @@ export function Settings() {
       </section>
     </div>
   );
+}
+
+/** Art fetched card by card from a Google Drive folder of loose images (src/data/driveFolder.ts). */
+function DriveFolderArt({ cards }: { cards: () => CardDef[] }) {
+  const st = useStore(); const ix = st.driveFolder;
+  const [link, setLink] = useState(ix?.link ?? '');
+  const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [rep, setRep] = useState<DriveFolderReport | null>(null);
+  const [prefetch, setPrefetch] = useState<{ done: number; of: number } | null>(null);
+  const key = st.settings.googleApiKey ?? ''; const signedIn = !!driveToken();
+  const haveAccess = signedIn || !!(key.trim() || BUILT_IN_KEY);
+  const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`);
+  const connect = async () => {
+    const ref = parseFolderLink(link); setErr(''); setRep(null);
+    if (!ref) { setErr('That is not a Google Drive folder link. In Drive, open the folder, choose Share, then Copy link.'); return; }
+    setBusy('Listing the folder…');
+    try {
+      const files = await listFolder(ref, driveAuth(), (n) => setBusy(`Listing the folder… ${n.toLocaleString()} images so far`));
+      const { index, keys, report } = indexFolder(files, cards());
+      if (!files.length) throw new Error('The folder has no images in it (or it is not shared with anyone who has the link).');
+      await st.setDriveFolder({ folder: ref, link: link.trim(), at: new Date().toISOString(), files: files.length, index, keys });
+      setRep(report);
+    } catch (e) { setErr((e as Error).message); } finally { setBusy(''); }
+  };
+  const fetchDecks = async () => {
+    const want = new Set<string>(); for (const d of allDecks(st.decks, st.pool)) for (const id of [d.avatar, ...d.spellbook, ...d.atlas, ...(d.collection ?? [])]) if (id) want.add(id);
+    const ids = [...want].filter((id) => !useStore.getState().art[id] && useStore.getState().artVariants[id]?.length);
+    setPrefetch({ done: 0, of: ids.length }); let done = 0;
+    await Promise.all(ids.map(async (id) => { const vs = useStore.getState().artVariants[id]; const choice = useStore.getState().settings.artChoice?.[id];
+      const v = choice && vs.includes(choice) ? choice : orderVariants(useStore.getState().pool[id], vs)[0];
+      await st.artBlob(id, v); setPrefetch({ done: ++done, of: ids.length }); }));
+    await st.reloadArt(); setPrefetch(null);
+  };
+  return (<>
+    <h3>From a Google Drive folder (best for phones)</h3>
+    <p>Each card's art is fetched from the folder the first time the card is shown, shrunk, and kept in this browser up to the size below. The phone never holds the whole set. This browser talks to Google directly; nothing is uploaded.</p>
+    <div className="row">
+      <label className="field grow"><span>Drive folder link</span><input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://drive.google.com/drive/folders/…" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+    </div>
+    <div className="row">
+      <button className="primary" disabled={!!busy || !link.trim() || !haveAccess} onClick={connect}>{ix ? 'Re-read folder' : 'Connect folder'}</button>
+      <button disabled={!!busy} onClick={() => setLink(OFFICIAL_ART_FOLDER)} data-tip="The official image folder linked from api.sorcerytcg.com, shared with anyone who has the link">Use the official art folder</button>
+      {ix && <button disabled={!!busy} onClick={async () => { await st.setDriveFolder(null); setRep(null); }}>Disconnect</button>}
+    </div>
+    {!BUILT_IN_KEY && <details open={!signedIn && !key}><summary>Google API key {key ? '(set)' : signedIn ? '(not needed while signed in with Google)' : '(needed once)'}</summary>
+      <p className="note">A folder shared as "Anyone with the link" is read with a Google API key, with no sign-in. The key is not a password: it only identifies this app to Google, and it can be limited to this site. To make one: in Google Cloud Console create a project, turn on the Google Drive API (APIs &amp; Services, Library), then APIs &amp; Services, Credentials, Create credentials, API key. Under the key's restrictions, set Websites to <code>{location.origin}/*</code> and limit it to the Google Drive API.</p>
+      <label className="field"><span>Google API key</span><input value={key} onChange={(e) => st.setSettings({ googleApiKey: e.target.value.trim() })} placeholder="AIza…" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+    </details>}
+    {busy && <p className="banner" role="status">{busy}</p>}
+    {err && <p className="note warn">{err}</p>}
+    {ix && <div className="statrow" role="status">
+      <div><span className="big">{Object.keys(ix.index).length.toLocaleString()}</span><small>card images in the folder ({ix.files.toLocaleString()} files, read {new Date(ix.at).toLocaleDateString()})</small></div>
+      <div><span className="big">{st.driveStats.count.toLocaleString()}</span><small>of them kept on this device</small></div>
+      <div><span className="big">{mb(st.driveStats.bytes)}</span><small>of {(st.settings.driveCapMb ?? DRIVE_CAP_MB) >= 1e5 ? 'no limit' : mb((st.settings.driveCapMb ?? DRIVE_CAP_MB) * 1e6)}</small></div>
+    </div>}
+    {rep && <div className="report">
+      <p><b>{rep.matched.toLocaleString()}</b> cards found in {rep.files.toLocaleString()} images. <b>{rep.missing.length}</b> synced cards have no image there; <b>{rep.unmatched.length}</b> images matched no card.</p>
+      {rep.missing.length > 0 && <details><summary>Cards without an image in the folder ({rep.missing.length})</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
+      {rep.unmatched.length > 0 && <details><summary>Images that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
+    </div>}
+    {ix && <div className="row">
+      <label className="field inline"><span>Keep up to</span><select value={st.settings.driveCapMb ?? DRIVE_CAP_MB} onChange={(e) => st.setSettings({ driveCapMb: Number(e.target.value) })}>
+        {[50, 100, 150, 300, 600, 1e5].map((n) => <option key={n} value={n}>{n >= 1e5 ? 'No limit' : `${n} MB`}</option>)}</select></label>
+      <label className="field inline"><span>Image size</span><select value={st.settings.driveArtPx ?? DRIVE_ART_PX} onChange={(e) => st.setSettings({ driveArtPx: Number(e.target.value) })}>
+        <option value={520}>Small (phone board)</option><option value={760}>Medium</option><option value={1100}>Sharp (large screens)</option></select></label>
+      <button disabled={!!prefetch} onClick={fetchDecks} data-tip="Fetch now the art of every card in your decks, for play without a connection">{prefetch ? `Fetching ${prefetch.done} of ${prefetch.of}…` : 'Fetch art for my decks now'}</button>
+      {st.driveStats.count > 0 && <button onClick={() => st.clearDriveCache()}>Clear Drive art from this device</button>}
+    </div>}
+    <details><summary>Using your own folder, or setting this up for a friend</summary>
+      <ol className="steps">
+        <li>The official art folder works as it is: choose "Use the official art folder", then "Connect folder".</li>
+        <li>For a copy in your own Google Drive: put the card images (PNG, JPG or WebP, loose, not zipped; subfolders are fine) in one folder. Keep the file names as they come, such as <code>008-trappers_rest-pd-s.png</code>, since cards are matched by file name.</li>
+        <li>In Drive, open the folder's Share window. Under General access choose "Anyone with the link" as Viewer, then Copy link.</li>
+        <li>Paste the link above and choose "Connect folder". Each phone or computer connects once; the art it fetches stays on that device.</li>
+      </ol>
+      <p className="note">Anyone who has a folder's link can see the images in it. A private folder can be read instead while signed in with Google (the Google Drive sign-in below), which needs a Google OAuth client ID.</p>
+    </details>
+  </>);
 }
 
 /** Art zips read straight from the user's own Google Drive (src/data/driveArt.ts). */

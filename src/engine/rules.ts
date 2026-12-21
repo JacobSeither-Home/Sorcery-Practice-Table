@@ -1085,6 +1085,7 @@ export function cellsFor(s: GameState, d: CardDef, i: number, origins0: Loc[], p
   if (e.op === 'voidSite') return origins0[0] ? orthAdjacent(origins0[0].c).filter((c0) => !!s.sites[c0]?.inst && !Object.values(s.units).some((u) => u.avatar && u.c === c0)) : [];
   if (e.op === 'locusts') return origins0[0] ? nearby(origins0[0].c).filter((c0) => !!s.sites[c0]?.inst) : [];
   if (e.op === 'pathfind' && e.stay) return origins0[0] ? orthAdjacent(origins0[0].c).filter((c0) => (!s.sites[c0] || !s.sites[c0]!.inst) && !siteMark(s, c0, 'No sites here')) : [];
+  if (e.op === 'playSiteHand') return p !== undefined ? siteCells(s, p) : [];
   if (e.op === 'pathfind') { const av = p !== undefined ? s.units[s.players[p].avatar] : undefined; return av ? orthAdjacent(av.c).filter((c0) => (!s.sites[c0] || !s.sites[c0]!.inst) && !siteMark(s, c0, 'No sites here')) : []; }
   if (e.op === 'starfall') return origins0[0] ? auraArea(origins0[0].c, origins0[0].one).filter((c0) => !!s.sites[c0]?.inst) : [];
   // "… near the caster or an allied Dragon" (Incinerate): allied units of that kind count as origins too
@@ -1232,6 +1233,13 @@ function checkChoices(s: GameState, p: PlayerId, d: CardDef, idx: number[], ch: 
       if (e.op === 'displace' && (c?.cell === undefined || !displaceCells(s, okU ? { target: c!.target } : { perm: c!.perm }).includes(c.cell))) return no('Choose the square one diagonal step away where it lands.', 'Teleport');
     }
     if (e.x && c?.n !== undefined && (!Number.isInteger(c.n) || c.n < 0 || c.n > 99)) return no('Choose a number from 0 up.');
+    if (e.op === 'playSiteHand') {
+      if (!s.players[p].hand.some((x) => cardOf(s, x).type === 'Site')) return no('You have no site in hand to play. Choose to draw a site instead.', 'Site');
+      if (!c?.card || !s.players[p].hand.includes(c.card) || cardOf(s, c.card).type !== 'Site') return no('Choose a site from your hand to play.', 'Site');
+      const ok = siteCells(s, p); if (!ok.length) return no('There is no square where you can play a site. Choose to draw a site instead.', 'Site');
+      if (c.cell === undefined || !ok.includes(c.cell)) return no(sitesOf(s, p).length ? 'A site must go on a void or rubble square next to a site you control (not diagonally).' : "Your first site goes on your Avatar's square.", 'Site');
+      continue;
+    }
     if (e.who === 'atTarget' && !e.refCell) { const ok = cellsFor(s, d, i, origins, p); if (!ok.length) return no(`${d.name} has no location in range.`); if (c?.cell === undefined || !ok.includes(c.cell)) return no('Choose a location in range.'); }
     if (e.op === 'shoot' && (!c?.dir || Math.abs(c.dir[0]) + Math.abs(c.dir[1]) !== 1)) return no('Choose a direction to shoot.');
     if (e.op === 'pull' && e.dest !== 'body') { const v = c?.target ? s.units[c.target] : undefined; if (c?.cell === undefined || !isWater(s, c.cell)) return no('Choose a water site.'); if (!v || v.r !== 'surface' || !orthAdjacent(c.cell).includes(v.c)) return no('Choose an aboveground unit next to that water site.'); }
@@ -1810,6 +1818,10 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         for (const v of Object.values(s.units).filter((u) => u.id !== id && u.c === at && u.r === 'surface')) { if (!s.units[id]) break; const dmg = power(s, s.units[id]); log(s, `${cd.name} strikes ${nm(v)} for ${dmg}.`, p); damageUnit(s, v, dmg, has(s, s.units[id], 'Lethal') && !v.avatar, { unit: s.units[id] }); }
         fire(s, inst, 'genesis', p, { c: at, r: 'surface' }, { unit: id });
         break; }
+      case 'playSiteHand': { // "Genesis → Play or draw a site": the site is played as the Avatar would, without tapping it
+        const inst = c2?.card; const at = c2?.cell;
+        if (!inst || at === undefined || !s.players[p].hand.includes(inst) || cardOf(s, inst).type !== 'Site' || !siteCells(s, p).includes(at)) { log(s, `${d.name}: no site is played.`, p); break; }
+        log(s, `${d.name}: ${pname(p)} plays a site from hand.`, p); placeHandSite(s, p, inst, at); break; }
       case 'playTop': { const top = s.players[p].atlas[0]; if (!loc || !top || s.sites[loc.c]) { log(s, `${d.name}: no site is played.`, p); break; }
         s.players[p].atlas.shift(); const at = loc.c;
         if (isTrap(cardOf(s, top))) { const face = `${p}trapface${s.nextId++}`; s.inst[face] = trapFace(s, cardOf(s, top)); s.sites[at] = { inst: face, owner: p, trap: top }; }
@@ -2800,6 +2812,21 @@ function fight(s: GameState, attackerId: string, enemyIds: string[], siteOwner: 
 }
 
 // ---------- legality ----------
+/** A site from hand is played to square c: a Trap goes face down, a Ward site is warded, +1 mana, its Genesis happens. Who pays for it (the Avatar's tap, a free site, a Genesis) is the caller's business. */
+function placeHandSite(s: GameState, p: PlayerId, inst: string, c: number): void {
+  const pl = s.players[p];
+  pl.hand.splice(pl.hand.indexOf(inst), 1);
+  if (isTrap(cardOf(s, inst))) { const face = `${p}trapface${s.nextId++}`; s.inst[face] = trapFace(s, cardOf(s, inst)); s.sites[c] = { inst: face, owner: p, trap: inst }; }
+  else s.sites[c] = { inst: inst, owner: p, ...(cardOf(s, inst).keywords.includes('Ward') ? { ward: true } : {}) };
+  const shown = s.sites[c]!.inst!; // a trap shows only its draft face
+  log(s, s.sites[c]!.trap ? `${pname(p)} plays a site face down: it counts as ${cardOf(s, shown).name} until it is sprung (+1 mana).` : `${pname(p)} plays ${cardOf(s, inst).name} (+1 mana).`); // the +1 comes from followMana below
+  (s.players[p].cast ??= { turn: s.turn, ids: [] }); if (s.players[p].cast!.turn !== s.turn) s.players[p].cast = { turn: s.turn, ids: [] };
+  s.players[p].cast!.ids.push('site:' + s.inst[shown]);
+  note(s, { k: 'site', p, c: c, card: s.inst[shown] }); sitePlayed(s, c, p);
+  if (cardOf(s, shown).thresholds.earth > 0 && poolHasKw(s, 'Rises on earth sites')) for (const z of pl.cemetery.filter((i) => cardOf(s, i).effects.some((e) => e.keyword === 'Rises on earth sites'))) { pl.cemetery.splice(pl.cemetery.indexOf(z), 1); const zid = `u${s.nextId++}`; s.units[zid] = { id: zid, inst: z, owner: p, c: c, r: 'surface', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: false }; log(s, `${cardOf(s, z).name} rises from the cemetery to the new site.`, p); }
+  fire(s, shown, 'genesis', p, { c: c, r: 'surface' }, { site: c });
+}
+
 function siteCells(s: GameState, p: PlayerId): number[] {
   const mine = sitesOf(s, p);
   const open = (c: number) => (!s.sites[c] || !s.sites[c]!.inst) && !siteMark(s, c, 'No sites here');
@@ -3217,16 +3244,7 @@ export function apply(state: GameState, a: Action): GameState {
     case 'drawSite': s.units[pl.avatar].tapped = true; drawCard(s, p, 'atlas'); log(s, `${pname(p)}'s Avatar taps to draw a site.`); break;
     case 'playSite': {
       { const d0 = cardOf(s, a.inst); const free = pl.freeSite?.turn === s.turn && (pl.freeSite.kind === 'water') === (d0.thresholds.water > 0 || d0.keywords.includes('Flood')); if (free) delete pl.freeSite; else s.units[pl.avatar].tapped = true; }
-      pl.hand.splice(pl.hand.indexOf(a.inst), 1);
-      if (isTrap(cardOf(s, a.inst))) { const face = `${p}trapface${s.nextId++}`; s.inst[face] = trapFace(s, cardOf(s, a.inst)); s.sites[a.c] = { inst: face, owner: p, trap: a.inst }; }
-      else s.sites[a.c] = { inst: a.inst, owner: p, ...(cardOf(s, a.inst).keywords.includes('Ward') ? { ward: true } : {}) };
-      const shown = s.sites[a.c]!.inst!; // a trap shows only its draft face
-      log(s, s.sites[a.c]!.trap ? `${pname(p)} plays a site face down: it counts as ${cardOf(s, shown).name} until it is sprung (+1 mana).` : `${pname(p)} plays ${cardOf(s, a.inst).name} (+1 mana).`); // the +1 comes from followMana below
-      (s.players[p].cast ??= { turn: s.turn, ids: [] }); if (s.players[p].cast!.turn !== s.turn) s.players[p].cast = { turn: s.turn, ids: [] };
-      s.players[p].cast!.ids.push('site:' + s.inst[shown]);
-      note(s, { k: 'site', p, c: a.c, card: s.inst[shown] }); sitePlayed(s, a.c, p);
-      if (cardOf(s, shown).thresholds.earth > 0 && poolHasKw(s, 'Rises on earth sites')) for (const z of pl.cemetery.filter((i) => cardOf(s, i).effects.some((e) => e.keyword === 'Rises on earth sites'))) { pl.cemetery.splice(pl.cemetery.indexOf(z), 1); const zid = `u${s.nextId++}`; s.units[zid] = { id: zid, inst: z, owner: p, c: a.c, r: 'surface', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: false }; log(s, `${cardOf(s, z).name} rises from the cemetery to the new site.`, p); }
-      fire(s, shown, 'genesis', p, { c: a.c, r: 'surface' }, { site: a.c });
+      placeHandSite(s, p, a.inst, a.c);
       // the Avatar's own "If you played an earth site, …" follow-ups
       const av = s.units[pl.avatar]; const avd = unitCard(s, av); const follow = avd.effects.map((e, i) => [e, i] as const).filter(([e]) => e.afterSite).map(([, i]) => i);
       if (follow.length) fire(s, av.inst, 'tap', p, { c: av.c, r: av.r }, { unit: av.id }, undefined, follow);
@@ -3585,6 +3603,9 @@ function choiceSets(s: GameState, p: PlayerId, d: CardDef, idx: number[], origin
     if (e.op === 'grid') { const g = GRIDS[e.gridOf ?? d.name]; if (g?.arms) base[i] = { dirs: [[0, p === 0 ? -1 : 1], [1, 0]] }; else if (g && g.turn !== 'fixed') base[i] = { dir: [0, p === 0 ? -1 : 1] }; }
     if (e.op === 'moveSite') { const cl = origins[0] ? siteMoveCells(s, origins[0].c) : []; if (!cl.length) return []; base[i] = { cell: cl[0] }; }
     if (e.op === 'moveAura') base[i] = e.optional ? { skip: true } : { cell: origins[0] ? auraSteps(origins[0].c)[0] : undefined }; // the AI leaves its auras where they are
+    if (e.op === 'playSiteHand') { // the AI plays its first site where it can, or else draws one
+      const site = s.players[p].hand.find((x) => cardOf(s, x).type === 'Site'); const cl = siteCells(s, p);
+      base[i] = site && cl.length ? { alt: 0, card: site, cell: cl[0] } : { alt: 1 }; continue; }
     if (e.who === 'atTarget' && !e.refCell && !['damage', 'destroy', 'banish', 'strike', 'tap', 'sink', 'choose'].includes(e.op)) { const cl = cellsFor(s, d, i, origins); if (!cl.length) return []; base[i] = { ...(base[i] ?? {}), cell: cl[0] }; }
     else if (e.who === 'atTarget' && !e.refCell) {
       // the AI aims area effects at squares with more enemies than allies

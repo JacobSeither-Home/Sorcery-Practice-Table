@@ -10,6 +10,7 @@ export const db = {
 export const artDb = {
   get: (k: string) => get<Blob>(k, art).catch(() => undefined),
   set: (k: string, v: Blob) => set(k, v, art),
+  del: (k: string) => del(k, art).catch(() => undefined),
   keys: () => keys<string>(art).catch(() => [] as string[]),
   clear: () => clear(art),
 };

@@ -1168,3 +1168,58 @@ describe('rule tickets 2026-11-15', () => {
     expect(s.log.some((l) => /needs 5 water threshold/.test(l.text))).toBe(true);
   });
 });
+
+describe('Reed Cord Measurer: "Genesis → Play or draw a site"', () => {
+  const read = (rules: string) => {
+    const c = makeCard({ name: 'Reed Cord Measurer', type: 'Minion', rules, cost: 3, attack: 1, defense: 1 });
+    c.effects = normalizeApiCards([{ id: c.id, name: c.name, engine: { type: 'Minion', rules, cost: 3, attack: 1, defense: 1, earth: 1, keywords: ['Genesis'] } }]).cards[0].effects;
+    cards[c.id] = c; forgetStatics(cards); return c.id;
+  };
+  const rig = () => {
+    const s = start(0); site(s, 0, AVATAR_START[0]); s.players[0].mana = 5; s.units[s.players[0].avatar].tapped = true; // already played its site this turn
+    const reed = read('Genesis → Play or draw a site.');
+    const play = cards[reed].effects.findIndex((e) => e.op === 'playSiteHand');
+    return { s, reed, play };
+  };
+  it('reads as an either/or: play a site from hand, or draw a site', () => {
+    const { reed, play } = rig();
+    expect(play).toBeGreaterThanOrEqual(0);
+    const draw = cards[reed].effects.findIndex((e) => e.op === 'draw');
+    expect(cards[reed].effects[draw]).toMatchObject({ on: 'genesis', deck: 'atlas', alt: { at: play, opt: 1 } });
+  });
+  it('plays a site from hand next to your sites without the Avatar, even when the Avatar is tapped', () => {
+    let { s, reed, play } = rig();
+    const r = give(s, 0, reed); const fieldInst = s.players[0].hand.find((x) => cards[s.inst[x]].type === 'Site')!;
+    const to = AVATAR_START[0] - 1; const sitesBefore = Object.values(s.sites).filter((x) => x?.owner === 0).length;
+    const choices = []; choices[play] = { alt: 0, card: fieldInst, cell: to };
+    const a: Action = { t: 'cast', inst: r, c: AVATAR_START[0], choices };
+    expect(reason(s, a)).toBe('');
+    s = apply(s, a);
+    expect(s.sites[to]?.inst).toBe(fieldInst);
+    expect(s.players[0].hand).not.toContain(fieldInst);
+    expect(Object.values(s.sites).filter((x) => x?.owner === 0).length).toBe(sitesBefore + 1);
+  });
+  it('refuses a square where a site cannot go, and explains why', () => {
+    const { s, reed, play } = rig();
+    const r = give(s, 0, reed); const fieldInst = s.players[0].hand.find((x) => cards[s.inst[x]].type === 'Site')!;
+    const choices = []; choices[play] = { alt: 0, card: fieldInst, cell: cell(0, 0) };
+    expect(reason(s, { t: 'cast', inst: r, c: AVATAR_START[0], choices })).toMatch(/next to a site you control/);
+  });
+  it('or draws a site', () => {
+    let { s, reed, play } = rig();
+    const r = give(s, 0, reed); const atlas = s.players[0].atlas.length; const hand = s.players[0].hand.length;
+    const choices = []; choices[play] = { alt: 1 };
+    s = apply(s, { t: 'cast', inst: r, c: AVATAR_START[0], choices });
+    expect(s.players[0].atlas.length).toBe(atlas - 1);
+    expect(s.players[0].hand.length).toBe(hand); // the Measurer left, the site came in
+  });
+  it('is offered to the AI as a legal cast', () => {
+    const { s, reed } = rig(); const r = give(s, 0, reed);
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === r)).toBe(true);
+  });
+  it("an Avatar's own Tap → Play or draw a site is still the Avatar ability, not an effect", () => {
+    const c = makeCard({ name: 'Test Avatar', type: 'Avatar', rules: 'Tap → Play or draw a site.' });
+    const fx = normalizeApiCards([{ id: c.id, name: c.name, engine: { type: 'Avatar', rules: 'Tap → Play or draw a site.' } }]).cards[0].effects;
+    expect(fx.some((e) => e.op === 'playSiteHand')).toBe(false);
+  });
+});
