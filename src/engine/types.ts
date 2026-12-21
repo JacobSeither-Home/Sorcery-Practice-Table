@@ -315,6 +315,7 @@ export type Who =
 
 /** Data-driven ability. Most cards are data entries, not code. */
 export interface Effect {
+  /** popUp: it fights the intruder once up (Awakened Mummies) */ fightIt?: boolean;
   on: Trigger;
   op: Op;
   n?: number;

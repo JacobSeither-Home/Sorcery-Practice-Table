@@ -1983,7 +1983,8 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         me.c = to.c; me.r = to.r; log(s, `${nm(me)} takes a step (${d.name}).`, p); react(s, 'enters', me); if (s.units[me.id]) loc = { c: me.c, r: me.r }; break; }
       case 'popUp': { const me = self ? s.units[self] : undefined; const it = subject ? s.units[subject] : undefined; // Pass-plug Serpent
         if (!me || !it || me.r !== 'under' || it.r !== 'surface' || !s.sites[it.c]?.inst || isDisabled(s, me)) break;
-        me.c = it.c; me.r = 'surface'; log(s, `${nm(me)} bursts up from underground beside ${nm(it)}.`, p); react(s, 'unburrows', me); if (s.units[me.id]) react(s, 'enters', me); break; }
+        me.c = it.c; me.r = 'surface'; log(s, `${nm(me)} bursts up from underground beside ${nm(it)}.`, p); react(s, 'unburrows', me); if (s.units[me.id]) react(s, 'enters', me);
+        if (e.fightIt && s.units[me.id] && s.units[it.id] && s.units[it.id].c === me.c && s.units[it.id].r === me.r) { log(s, `${nm(me)} fights ${nm(it)}.`, p); fight(s, me.id, [it.id], null); } break; }
       case 'whirl': { const tl = c?.cell; if (tl === undefined || xy(tl)[0] >= COLS - 1 || xy(tl)[1] >= ROWS - 1) { log(s, `${d.name}: no area chosen.`, p); break; } // Whirlwind
         const [x0, y0] = xy(tl); const ring = [cell(x0, y0), cell(x0 + 1, y0), cell(x0 + 1, y0 + 1), cell(x0, y0 + 1)]; const ccw = c?.alt === 1;
         const next = (k: number) => ring[(ring.indexOf(k) + (ccw ? 3 : 1)) % 4];

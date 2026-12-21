@@ -5406,3 +5406,16 @@ describe('Chanting allies into a free spell (rule cluster chant, 2026-12-21)', (
     const g2 = apply(g, { t: 'cast', inst: k }); expect(check(g2, { t: 'cast', inst: second }).ok).toBe(false); // only one of them
   });
 });
+describe('Lying in wait underground (rule cluster pop-up, Awakened Mummies, 2026-12-21)', () => {
+  it("'Summon this burrowed safely. When an enemy unit moves onto the ground above them, they unburrow and fight.'", () => {
+    const txt = 'Summon Test Tomb Guard burrowed safely. When an enemy unit moves onto the ground above them, they unburrow and fight.';
+    const mum = T('Test Tomb Guard', 'Minion', { cost: 0, attack: 3, defense: 3, keywords: ['Burrowing'], effects: effectsFromText('Minion', txt, 'Test Tomb Guard') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2));
+    s = apply(s, { t: 'cast', inst: give(s, 0, mum), c: cell(2, 2) });
+    const m = Object.values(s.units).find((u) => s.inst[u.inst] === mum)!; expect(m.r).toBe('under');
+    s.active = 1; const foe = unit(s, 1, cell(2, 1), T('Test Raider', 'Minion', { attack: 2, defense: 2 })); site(s, 1, cell(2, 1));
+    s = apply(s, { t: 'move', unit: foe, path: [{ c: cell(2, 2), r: 'surface' }] });
+    while (s.queue?.length) s = apply(s, { t: 'trigger' });
+    expect(s.units[m.id]?.r).toBe('surface'); expect(s.units[foe]).toBeUndefined(); // up, and the raider fell in the fight
+  });
+});
