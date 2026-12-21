@@ -5138,3 +5138,17 @@ describe('A step and a second attack (rule cluster blade-step, 2026-12-21)', () 
     expect(followUps(s, s.units[me]).length).toBe(0); // only after the first attack each turn
   });
 });
+describe('Casting a named card submerged from the collection (rule cluster pick, 2026-12-21)', () => {
+  it("Elder Ruins: 'Sacrifice a minion here → Cast a Shoggoth submerged here from your collection.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const deep = T('Test Deepthing', 'Minion', { attack: 6, defense: 6, keywords: ['Submerge'] });
+    const txt = 'Sacrifice a minion here → Cast a Test Deepthing submerged here from your collection.';
+    const er = T('Test Sunken Ruin', 'Site', { rules: txt, water: 1, effects: effectsFromText('Site', txt, 'Test Sunken Ruin') });
+    const s = start(0); const k0 = `0t${Object.keys(s.inst).length}`; s.inst[k0] = er; s.sites[cell(1, 3)] = { inst: k0, owner: 0 };
+    const fod = unit(s, 0, cell(1, 3), T('Test Fodder', 'Minion', { attack: 1, defense: 1 }));
+    const fx = cards[er].effects.findIndex((e) => e.op === 'pick'); const cost = cards[er].effects.findIndex((e) => e.isCost);
+    const ch: Choice[] = []; ch[cost] = { target: fod }; ch[fx] = { cards: ['card:' + deep] };
+    const g = apply(s, { t: 'ability', src: { site: cell(1, 3) }, fx: cost, choices: ch });
+    const dt = Object.values(g.units).find((u) => cards[g.inst[u.inst]].name === 'Test Deepthing'); expect(dt?.c).toBe(cell(1, 3)); expect(g.units[fod]).toBeUndefined();
+  });
+});
