@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import { type CardDef, ELEMENTS } from '../engine';
-import { useStore } from '../store';
+import { useArt, useStore } from '../store';
 
 /** Which card the pointer is over; the right rail shows it large. */
 export const useHover = create<{ card: CardDef | null; set: (c: CardDef | null) => void }>((set) => ({ card: null, set: (card) => set({ card }) }));
@@ -87,7 +87,7 @@ export function RulesText({ text }: { text: string }) {
  *  cost and threshold at the top left, power at the top right, a picture window, then the name, type line and text.
  *  The stand-in is tinted by element, or by card type when the card has no element. */
 export function CardFace({ card, size = 'md' }: { card: CardDef; size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' }) {
-  const art = useStore((s) => s.art[card.id]);
+  const art = useArt(card.id);
   const wide = card.type === 'Site';
   if (art) return <div className={`card ${size} art ${wide ? 'wide' : ''}`}><img src={art} alt={card.name} draggable={false} /></div>;
   const el = mainElement(card); const signs = ELEMENTS.filter((e) => card.thresholds[e] > 0);
@@ -172,7 +172,7 @@ export const useStatusPop = create<{ name: string; text: string; card?: CardDef;
 /** The status card, shown above the unit while one of its tags is hovered. */
 export function StatusPop() {
   const pop = useStatusPop();
-  const art = useStore((s) => (pop ? s.art[pop.card?.id ?? 'status:' + pop.name.toLowerCase()] : undefined));
+  const art = useArt(pop ? pop.card?.id ?? 'status:' + pop.name.toLowerCase() : undefined);
   if (!pop) return null;
   const W = 190, H = art || pop.card ? W * 1.4 : 118;
   const left = Math.max(8, Math.min(innerWidth - W - 8, pop.rect.left + pop.rect.width / 2 - W / 2));

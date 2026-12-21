@@ -2,7 +2,10 @@ import { create } from 'zustand';
 import { type Action, type CardDef, type DeckList, type Effect, type GameState, type PlayerId, actor, apply, check, createGame, normalizeApiCards } from './engine';
 import { isOfficialDeck, resolveOfficial } from './data/officialDecks';
 import { db } from './data/db';
-import { type ArtReport, loadArtUrls, variantBlob } from './data/artSync';
+import { type ArtReport, artKey, loadArtUrls, orderVariants, variantBlob } from './data/artSync';
+import { BUILT_IN_KEY, DRIVE_INDEX, type DriveFolderIndex, driveCache, folderVariants } from './data/driveFolder';
+import { driveToken } from './data/driveArt';
+import { useEffect } from 'react';
 import { type Difficulty, chooseAction } from './ai/ai';
 import { type Link, type Msg, deckHash, newRoomCode, openLink, stateHash } from './net/online';
 import { push as logError } from './feedback/feedback';
@@ -13,7 +16,10 @@ export interface Settings { artChoice: Record<string, string>; zoom: number; nam
   /** board cell size: fit the screen, or larger cells that scroll */ boardSize: 'fit' | 'roomy' | 'spacious';
   /** the card panel on the right of the table; off gives the board that width (the same card shows on hover and right-click) */ infoPanel?: boolean;
   /** pause after each opponent (AI) action until the player taps Continue */ stepOpponent: boolean;
-  /** Google OAuth client ID for reading art zips from the user's own Drive (not a secret) */ driveClientId?: string }
+  /** Google OAuth client ID for reading art zips from the user's own Drive (not a secret) */ driveClientId?: string;
+  /** Google API key for reading a Drive folder shared with anyone who has the link (not a secret; restricted to this site) */ googleApiKey?: string;
+  /** most megabytes of art fetched from a Drive folder kept on this device */ driveCapMb?: number;
+  /** long side, in pixels, that art fetched from a Drive folder is shrunk to */ driveArtPx?: number }
 export interface Toast { id: number; text: string; keyword?: string; tone: 'info' | 'error' }
 export interface Game { state: GameState; mode: Mode; difficulty: Difficulty; local: PlayerId; names: [string, string]; n: number }
 /** A game as saved after every move: the state with only the cards it uses. */
@@ -33,6 +39,16 @@ interface Store {
   /** cardId -> names of the images cached for it on this device (printings / alternate art) */
   artVariants: Record<string, string[]>;
   chooseArt: (cardId: string, variant: string) => Promise<void>;
+  /** the connected Drive folder of loose images (src/data/driveFolder.ts), if any */
+  driveFolder: DriveFolderIndex | null;
+  setDriveFolder: (ix: DriveFolderIndex | null) => Promise<void>;
+  /** a card is on screen: fetch its art from the Drive folder if this device does not have it */
+  wantArt: (cardId: string) => void;
+  /** one image of a card, from this device or else from the Drive folder */
+  artBlob: (cardId: string, variant: string) => Promise<Blob | undefined>;
+  /** Drive images kept on this device, and their size */
+  driveStats: { count: number; bytes: number };
+  clearDriveCache: () => Promise<void>;
   /** a running art load: visible from every screen, survives leaving Settings */
   artJob: string | null; artReport: ArtReport | null; artSyncedAt: string | null;
   runArtJob: (work: (progress: (text: string) => void) => Promise<ArtReport>) => Promise<void>;
@@ -78,11 +94,28 @@ export const buildPool = (apiRaw: unknown, overlays: Record<string, Effect[]>, c
   for (const c of custom) pool[c.id] = { ...c, effects: overlays[c.id] ?? c.effects };
   return pool;
 };
+export const DRIVE_CAP_MB = 150, DRIVE_ART_PX = 760;
+export const driveAuth = () => ({ token: driveToken(), key: (useStore.getState().settings.googleApiKey || BUILT_IN_KEY || '').trim() || undefined });
+const failedArt = new Set<string>(); let artErrorShown = '';
+const drive = driveCache({
+  index: () => useStore.getState().driveFolder, auth: driveAuth,
+  longSide: () => useStore.getState().settings.driveArtPx ?? DRIVE_ART_PX, capBytes: () => (useStore.getState().settings.driveCapMb ?? DRIVE_CAP_MB) * 1e6,
+  onError: (e) => { if (e.message !== artErrorShown) { artErrorShown = e.message; useStore.getState().toast(`Card art from Google Drive: ${e.message}`, 'error'); } },
+});
+const driveStatsNow = () => ({ count: drive.count(), bytes: drive.bytes() });
+/** The art of a card, fetched from the connected Drive folder the first time it is shown. */
+export function useArt(cardId: string | undefined): string | undefined {
+  const url = useStore((s) => (cardId ? s.art[cardId] : undefined));
+  const has = useStore((s) => !!s.driveFolder);
+  useEffect(() => { if (cardId && has) useStore.getState().wantArt(cardId); }, [cardId, has, !url]);
+  return url;
+}
+
 const DEFAULTS: Settings = { artChoice: {}, zoom: 1, name: 'Player', supabaseUrl: '', supabaseKey: '', reduceMotion: false, showLegal: true, pace: 1, boardSize: 'fit', stepOpponent: false };
 export const PACES = [{ v: 2.5, label: 'Very slow' }, { v: 1.6, label: 'Slow' }, { v: 1, label: 'Normal' }, { v: 0.6, label: 'Fast' }] as const;
 
 export const useStore = create<Store>((set, get) => ({
-  ready: false, view: 'play', apiRaw: null, syncedAt: null, overlays: {}, custom: [], pool: buildPool(null, {}, []), decks: [], art: {}, artVariants: {}, artJob: null, artReport: null, artSyncedAt: null,
+  ready: false, view: 'play', apiRaw: null, syncedAt: null, overlays: {}, custom: [], pool: buildPool(null, {}, []), decks: [], art: {}, artVariants: {}, driveFolder: null, driveStats: { count: 0, bytes: 0 }, artJob: null, artReport: null, artSyncedAt: null,
   settings: DEFAULTS, game: null, online: null, savedAt: null, aiThinking: false, aiSettling: false, aiWaiting: false, canUndo: false, toasts: [],
   aiNext: () => { const r = aiGate; aiGate = null; useStore.setState({ aiWaiting: false }); r?.(); },
 
@@ -96,7 +129,7 @@ export const useStore = create<Store>((set, get) => ({
     });
     const saved = await db.get<SavedGame>(SAVE_KEY);
     if (saved?.v === 1) { try { get().restoreGame(saved); get().toast(`Game restored where you left off (turn ${saved.game.state.turn}).`); } catch (e) { logError(`restore: ${(e as Error).message}`); } }
-    set({ ready: true });
+    set({ ready: true, driveFolder: (await db.get<DriveFolderIndex>(DRIVE_INDEX)) ?? null });
     get().reloadArt();
     db.get<string>('art:syncedAt').then((v) => set({ artSyncedAt: v ?? null }));
   },
@@ -125,7 +158,30 @@ export const useStore = create<Store>((set, get) => ({
   saveDeck: (d, replace) => set((s) => { const decks = [...s.decks.filter((x) => x.name !== d.name && x.name !== replace), d]; db.set('decks', decks); return { decks }; }),
   deleteDeck: (name) => set((s) => { const decks = s.decks.filter((x) => x.name !== name); db.set('decks', decks); return { decks }; }),
   setSettings: (p) => { set((s) => { const settings = { ...s.settings, ...p }; db.set('settings', settings); return { settings }; }); if (p.stepOpponent === false) get().aiNext(); },
-  reloadArt: async () => { const old = get().art; const { urls, variants } = await loadArtUrls(get().pool, get().settings.artChoice ?? {}); set({ art: urls, artVariants: variants }); Object.values(old).forEach((u) => URL.revokeObjectURL(u)); },
+  reloadArt: async () => {
+    const old = get().art; const { urls, variants } = await loadArtUrls(get().pool, get().settings.artChoice ?? {});
+    for (const [id, vs] of Object.entries(folderVariants(get().driveFolder))) variants[id] = [...new Set([...(variants[id] ?? []), ...vs])];
+    set({ art: urls, artVariants: variants, driveStats: driveStatsNow() }); Object.values(old).forEach((u) => URL.revokeObjectURL(u));
+  },
+  setDriveFolder: async (ix) => { await db.set(DRIVE_INDEX, ix); failedArt.clear(); artErrorShown = ''; set({ driveFolder: ix }); await get().reloadArt(); },
+  wantArt: (id) => {
+    const s = get(); const ix = s.driveFolder; if (!ix) return;
+    const vs = s.artVariants[id]; if (!vs?.length) return;
+    const choice = s.settings.artChoice?.[id]; const v = choice && vs.includes(choice) ? choice : orderVariants(s.pool[id], vs)[0];
+    const key = artKey(id, v);
+    if (s.art[id]) { drive.touch(key); return; }
+    if (!ix.index[key] || failedArt.has(key)) return;
+    drive.get(key).then((b) => {
+      if (get().art[id]) return;
+      set({ art: { ...get().art, [id]: URL.createObjectURL(b) }, driveStats: driveStatsNow() });
+    }).catch(() => { failedArt.add(key); });
+  },
+  artBlob: async (id, v) => {
+    const b = await variantBlob(id, v); if (b) return b;
+    const key = artKey(id, v); if (!get().driveFolder?.index[key]) return undefined;
+    try { const got = await drive.get(key); set({ driveStats: driveStatsNow() }); return got; } catch { return undefined; }
+  },
+  clearDriveCache: async () => { await drive.clear(); failedArt.clear(); await get().reloadArt(); },
   runArtJob: async (work) => {
     if (get().artJob) return;
     set({ artJob: 'Reading files…', artReport: null });
@@ -145,7 +201,7 @@ export const useStore = create<Store>((set, get) => ({
     } finally { set({ artJob: null }); }
   },
   chooseArt: async (cardId, variant) => {
-    const b = await variantBlob(cardId, variant); if (!b) return;
+    const b = await get().artBlob(cardId, variant); if (!b) return;
     const old = get().art[cardId];
     get().setSettings({ artChoice: { ...(get().settings.artChoice ?? {}), [cardId]: variant } });
     set({ art: { ...get().art, [cardId]: URL.createObjectURL(b) } });
