@@ -1473,7 +1473,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
       if (e.other) victims = victims.filter((u) => u.id !== self && u.id !== castBy);
       if (['destroy', 'banish', 'bounce', 'teleport', 'buff', 'grant', 'tap', 'sink', 'swallow', 'control'].includes(e.op)) victims = victims.filter((u) => { const pr = protectedFrom(s, u, d, !!self && d.type === 'Minion'); if (pr) log(s, `${nm(u)} is protected from ${d.name}.`, p); return !pr; });
       victims = victims.filter((u) => fits(s, e, u, undefined, undefined, p) && !(e.notKw && has(s, u, e.notKw)));
-      if (e.random && victims.length > e.random) { const pick: Unit[] = []; const pool = victims.slice(); while (pick.length < e.random && pool.length) pick.push(pool.splice(Math.floor(rand(s) * pool.length), 1)[0]); victims = pick; }
+      if (e.random && e.op !== 'discard' && victims.length > e.random) { const pick: Unit[] = []; const pool = victims.slice(); while (pick.length < e.random && pool.length) pick.push(pool.splice(Math.floor(rand(s) * pool.length), 1)[0]); victims = pick; }
     }
     const players: PlayerId[] = e.who === 'opponent' ? [other(p)] : e.who === 'controller' ? [p] : e.who === 'allAvatars' ? [p, other(p)] : [];
     const nm = (u: Unit) => unitCard(s, u).name;
