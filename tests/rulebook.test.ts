@@ -4894,3 +4894,16 @@ describe('Paying with a random card (rule cluster or-discard, 2026-12-21)', () =
     expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(true);
   });
 });
+describe('Tapping near a relic (rule cluster idol-tap, 2026-12-21)', () => {
+  it("False Idol: 'Whenever a nearby minion taps, its opponent draws a spell.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Whenever a nearby minion taps, its opponent draws a spell.';
+    const fi = T('Test Idol', 'Artifact', { rules: txt, effects: effectsFromText('Artifact', txt, 'Test Idol') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 0, cell(0, 0)); site(s, 0, cell(0, 1));
+    const ki = `1t${Object.keys(s.inst).length}`; s.inst[ki] = fi; s.perms.push({ id: 'm900', inst: ki, owner: 1, c: cell(2, 3), kind: 'artifact' });
+    const w = unit(s, 0, cell(2, 3), T('Test Walker', 'Minion', { attack: 1, defense: 1 })); const far = unit(s, 0, cell(0, 0), T('Test Walker', 'Minion', { attack: 1, defense: 1 }));
+    const n1 = s.players[1].hand.length;
+    s = apply(s, { t: 'move', unit: far, path: [{ c: cell(0, 1), r: 'surface' }] }); expect(s.players[1].hand.length).toBe(n1);
+    s = apply(s, { t: 'move', unit: w, path: [{ c: cell(2, 2), r: 'surface' }] }); expect(s.players[1].hand.length).toBe(n1 + 1);
+  });
+});

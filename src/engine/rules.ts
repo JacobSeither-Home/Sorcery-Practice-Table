@@ -3472,6 +3472,7 @@ export function apply(state: GameState, a: Action): GameState {
   const p = actor(s); const pl = s.players[p];
   const before = new Set(Object.keys(s.units)); const fromHand = a.t === 'cast' && pl.hand.includes(a.inst) ? a.inst : undefined;
   const vind = a.t !== 'endTurn' && poolHasKw(s, 'Vindictive') ? vindSnap(s, p) : null;
+  const idol = poolHasKw(s, 'Tapping near it draws the opponent a spell') ? Object.values(s.units).filter((u) => !u.avatar && !u.tapped).map((u) => u.id) : null;
   const deadBefore = poolHasKw(s, 'Cemeteries are closed') ? new Set([...s.players[0].cemetery, ...s.players[1].cemetery]) : null;
   // a follow-up is offered only straight after the action that granted it
   if (!(a.t === 'step' || (a.t === 'shoot' && a.from !== undefined) || a.t === 'respond' || a.t === 'allocate' || a.t === 'trigger')) for (const u of Object.values(s.units)) if (u.follow && u.owner === p) delete u.follow;
@@ -3732,6 +3733,9 @@ export function apply(state: GameState, a: Action): GameState {
     case 'manual': manual(s, a); break;
   }
   if (vind?.length) vindCheck(s, p, vind);
+  if (idol?.length) for (const m of s.perms) { if (permOff(s, m) || !cardOf(s, m.inst).effects.some((e) => e.keyword === 'Tapping near it draws the opponent a spell')) continue; // False Idol
+    const c0 = m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c;
+    for (const id of idol) { const u = s.units[id]; if (!u?.tapped || !nearby(c0).includes(u.c) || s.phase === 'over') continue; log(s, `${cardOf(s, m.inst).name}: ${unitCard(s, u).name} taps, so ${pname(other(u.owner))} draws a spell.`, other(u.owner)); drawCard(s, other(u.owner), 'spellbook'); } }
   // Order of the White Wing: "If a minion would be summoned nearby and it wasn't cast from hand, banish it."
   for (const u of Object.values(s.units)) if (!before.has(u.id) && !u.avatar && u.inst !== fromHand && Object.values(s.units).some((w) => w.id !== u.id && !isDisabled(s, w) && unitCard(s, w).effects.some((e) => e.on === 'static' && e.keyword === 'Banishes minions summoned nearby') && sameRegion(s, w, u) && nearby(w.c).includes(u.c))) removeUnit(s, u, 'banish', 'Order of the White Wing: not cast from hand');
   for (const u of Object.values(s.units)) if (!before.has(u.id) && !u.avatar && s.units[u.id]) { note(s, { k: 'summon', p: u.owner, card: unitCard(s, u).id, unit: u.id, c: u.c }); arrivedCast = u.inst === fromHand;
