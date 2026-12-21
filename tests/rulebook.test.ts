@@ -4012,3 +4012,87 @@ describe('Rule clusters, fifth pass, ninth batch (2026-12-21)', () => {
   });
 });
 const nearbyOf = (c: number) => { const [x, y] = [c % 5, Math.floor(c / 5)]; const out: number[] = []; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (x + dx >= 0 && x + dx < 5 && y + dy >= 0 && y + dy < 4) out.push(cell(x + dx, y + dy)); return out; };
+
+describe('Rule clusters, fifth pass, tenth batch (2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const explore = (g: GameState, depth = 5): GameState[] => {
+    if (!(g.pending || g.queue?.length) || depth === 0) return [g];
+    const opts = g.pending ? [{ t: 'respond', units: [] } as Action] : legalActions(g).filter((x) => x.t === 'trigger').slice(0, 40);
+    return opts.flatMap((a) => explore(apply(g, a), depth - 1));
+  };
+  const minion = (name: string, a: number, d: number, extra: Partial<CardDef> = {}) => T(name, 'Minion', { attack: a, defense: d, ...extra });
+  const perm = (s: GameState, p: PlayerId, c: number, cardId: string, kind: 'aura' | 'artifact', extra: Record<string, unknown> = {}) => { const k = `${p}m${Object.keys(s.inst).length}`; s.inst[k] = cardId; s.perms.push({ id: 'p' + k, inst: k, owner: p, c, kind, ...extra }); return k; };
+  const attacks = (s: GameState, u: string, foe: string) => legalActions(s).filter((a): a is Extract<Action, { t: 'move' }> => a.t === 'move' && a.unit === u && a.attack?.unit === foe);
+  const moves = (s: GameState, u: string) => legalActions(s).filter((a): a is Extract<Action, { t: 'move' }> => a.t === 'move' && a.unit === u);
+  const zap = (n: number) => T(`Test Zap ${n}`, 'Magic', { cost: 0, thresholds: free, effects: [{ on: 'cast', op: 'damage', n, who: 'target', range: 'any', only: 'minion' }] });
+
+  it("attacks-undefended: \"Units attacked by this can't be defended.\" leaves the defender no choice of defenders", async () => {
+    const ru = await rd('Minion', 'Test Ruffians', "Units attacked by this can't be defended.", { attack: 3, defense: 3 });
+    const s = start(0); site(s, 0, cell(1, 1)); site(s, 1, cell(1, 0), 'Mill Pond'); const me = unit(s, 0, cell(1, 1), ru); forgetStatics(cards);
+    const foe = unit(s, 1, cell(1, 0), minion('Test Victim', 1, 9)); unit(s, 1, cell(1, 0), minion('Test Defender', 5, 5));
+    const g = apply(s, attacks(s, me, foe)[0]);
+    expect(!g.pending || legalActions(g).every((a) => a.t !== 'respond' || a.units.length === 0)).toBe(true);
+  });
+  it('truesight: "Bearer has Ranged and can see stealthed enemies." lets the bearer attack a Stealth enemy', async () => {
+    const tc = await rd('Artifact', 'Test Truesight', 'Bearer has Ranged and can see stealthed enemies.');
+    const s = start(0); site(s, 0, cell(1, 1)); site(s, 1, cell(1, 0), 'Mill Pond'); const me = unit(s, 0, cell(1, 1), minion('Test Hunter', 3, 3));
+    const foe = unit(s, 1, cell(1, 0), minion('Test Sneak', 1, 1, { keywords: ['Stealth'] }));
+    expect(attacks(s, me, foe).length).toBe(0);
+    perm(s, 0, cell(1, 1), tc, 'artifact', { carrier: me }); forgetStatics(cards);
+    expect(attacks(s, me, foe).length).toBeGreaterThan(0);
+  });
+  it('wrap-all: "Can move as if the opposite edges of the realm were connected."', async () => {
+    const jp = await rd('Minion', 'Test Puffins', 'Airborne, Submerge\n\nCan move as if the opposite edges of the realm were connected.', { attack: 2, defense: 2, keywords: ['Airborne', 'Submerge'] });
+    const s = start(0); site(s, 0, cell(0, 1)); site(s, 0, cell(4, 1)); const u = unit(s, 0, cell(0, 1), jp); forgetStatics(cards);
+    expect(moves(s, u).some((m) => m.path.some((l) => l.c === cell(4, 1)))).toBe(true);
+  });
+  it("follows-avatar: \"This automatically follows you and can't move itself away.\" moves with its Avatar", async () => {
+    const cb = await rd('Minion', 'Test Cerberus', "Must be summoned to your location.\n\nThis automatically follows you and can't move itself away.", { attack: 5, defense: 5 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); const av = s.players[0].avatar; const c = unit(s, 0, cell(2, 3), cb); forgetStatics(cards);
+    expect(moves(s, c).length).toBe(0);
+    const mv = moves(s, av).find((m) => m.path[m.path.length - 1].c === cell(1, 3) && !m.attack)!;
+    expect(explore(apply(s, mv))[0].units[c].c).toBe(cell(1, 3));
+  });
+  it('hellmouth: "Evil minions nearby or being summoned nearby have Burrowing."', async () => {
+    const { has } = await import('../src/engine/rules');
+    const hm = await rd('Site', 'Test Hellmouth', 'Evil minions nearby or being summoned nearby have Burrowing.');
+    const s = start(0); s.inst['0hm'] = hm; s.sites[cell(2, 2)] = { inst: '0hm', owner: 0 }; site(s, 0, cell(2, 3)); forgetStatics(cards);
+    const evil = unit(s, 0, cell(2, 3), minion('Test Imp', 1, 1, { subtypes: ['Demon'] })), good = unit(s, 0, cell(2, 3), minion('Test Monk', 1, 1));
+    expect(has(s, s.units[evil], 'Burrowing')).toBe(true); expect(has(s, s.units[good], 'Burrowing')).toBe(false);
+  });
+  it("hemogolem: \"Damage dealt to units by this's strikes heals you, but damage it takes is dealt to you as well.\"", async () => {
+    const hg = await rd('Minion', 'Test Hemogolem', "Damage dealt to units by this's strikes heals you, but damage it takes is dealt to you as well.", { attack: 4, defense: 4 });
+    let s = start(0); site(s, 0, cell(1, 1)); site(s, 1, cell(1, 0), 'Mill Pond'); const me = unit(s, 0, cell(1, 1), hg); forgetStatics(cards); s.players[0].life = 10;
+    const foe = unit(s, 1, cell(1, 0), minion('Test Brawler', 2, 9));
+    s = explore(apply(s, attacks(s, me, foe)[0]))[0];
+    expect(s.units[foe].damage).toBe(4); expect(s.players[0].life).toBe(10 + 4 - 2);
+  });
+  it('bodyguard: "If a nearby Avatar or royalty would take damage, this may take that damage instead."', async () => {
+    const rb = await rd('Minion', 'Test Bodyguard', 'If a nearby Avatar or royalty (King, Queen, Prince, or Princess) would take damage, this may take that damage instead.', { attack: 4, defense: 4 });
+    let s = start(0); site(s, 1, cell(2, 0), 'Mill Pond'); site(s, 0, cell(2, 3)); const g = unit(s, 1, cell(2, 0), rb); forgetStatics(cards);
+    const king = unit(s, 1, cell(2, 0), minion('Test King', 1, 3, { subtypes: ['King'] }));
+    s = explore(apply(s, { t: 'cast', inst: give(s, 0, zap(2)), target: king }))[0];
+    expect(s.units[king].damage + s.units[g].damage).toBe(2);
+  });
+  it('provides-mana-first: "This site provides an additional (1) and (E)(F)(W)(A)."', async () => {
+    const { manaIncome, thresholdOf } = await import('../src/engine/rules');
+    const sh = await rd('Artifact', 'Test Shrine', 'Genesis → Teleport all Dragons here.\n\nThis site provides an additional (1) and (E)(F)(W)(A).');
+    const s = start(0); site(s, 0, cell(2, 3)); const m0 = manaIncome(s, 0), t0 = thresholdOf(s, 0); perm(s, 0, cell(2, 3), sh, 'artifact'); forgetStatics(cards);
+    const t1 = thresholdOf(s, 0);
+    expect(manaIncome(s, 0)).toBe(m0 + 1); expect([t1.air - t0.air, t1.earth - t0.earth, t1.fire - t0.fire, t1.water - t0.water]).toEqual([1, 1, 1, 1]);
+  });
+  it('void-gate: "Minions here can traverse the void, gaining Voidwalk until leaving it."', async () => {
+    const pg = await rd('Site', 'Test Planar Gate', 'Minions here can traverse the void, gaining Voidwalk until leaving it.');
+    const s = start(0); s.inst['0pg'] = pg; s.sites[cell(1, 1)] = { inst: '0pg', owner: 0 }; forgetStatics(cards); const u = unit(s, 0, cell(1, 1), minion('Test Walker', 1, 1));
+    expect(moves(s, u).some((m) => m.path.some((l) => !s.sites[l.c]))).toBe(true);
+  });
+  it("fixes-site: \"This's site can't be moved, destroyed, or modified.\"", async () => {
+    const bk = await rd('Minion', 'Test Knockers', "Burrowing\n\nThis's site can't be moved, destroyed, or modified.", { attack: 3, defense: 3 });
+    const hole = await rd('Site', 'Test Sinkhole', 'Sacrifice this → Destroy a nearby site.');
+    let s = start(0); s.inst['0sh'] = hole; s.sites[cell(2, 3)] = { inst: '0sh', owner: 0 }; site(s, 1, cell(2, 2), 'Mill Pond'); unit(s, 1, cell(2, 2), bk); forgetStatics(cards);
+    const a: Action = { t: 'ability', src: { site: cell(2, 3) }, fx: 0, choices: [{ cell: cell(2, 2) }] };
+    if (check(s, a).ok) s = explore(apply(s, a))[0];
+    expect(s.sites[cell(2, 2)]?.inst).toBeTruthy();
+  });
+});
