@@ -89,6 +89,8 @@ export type Op =
   | 'siteRite'
   /** the site where the unit chosen earlier on the line stands becomes a named site from your collection (Codex "Transform": the same object) */
   | 'siteInto'
+  /** this site becomes a minion of a kind (Effect.sub[0]), leaving Rubble (flooded with Effect.flood) underneath (Horns of Behemoth, Island Leviathan) */
+  | 'siteRise'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
@@ -480,6 +482,8 @@ export interface Effect {
   sacTarget?: boolean;
   /** shoot: the projectile starts where the unit chosen for the effect before it was (Bone Spear: "Sacrifice an Undead to shoot a projectile from its location") */
   fromPrev?: boolean;
+  /** siteRise: the Rubble left is flooded for good */
+  flood?: boolean;
   /** siteRite: what the ally does to its site */
   rite?: 'ward' | 'strike';
   /** transform / siteInto: the named card it becomes, taken from your collection (Gilman House, Consecrate) */

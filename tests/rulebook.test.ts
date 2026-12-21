@@ -4782,3 +4782,16 @@ describe('Transforming into a card from your collection (rule clusters transform
     const g = apply(s, { t: 'cast', inst: k, choices: [{ target: fiend }] }); expect(g.players[1].life).toBe(life - 3);
   });
 });
+
+describe('A site that rises as a minion (rule cluster site-rise, 2026-12-21)', () => {
+  it("Island Leviathan: '(W)×8 — May transform into a Monster. Place flooded Rubble underneath.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { isEvil } = await import('../src/engine/rules');
+    const txt = '(W)(W) — May transform into a Monster. Place flooded Rubble underneath.';
+    const il = T('Test Leviathan', 'Site', { rules: txt, attack: 8, defense: 8, effects: effectsFromText('Site', txt, 'Test Leviathan') });
+    const s = start(0); const k0 = `0t${Object.keys(s.inst).length}`; s.inst[k0] = il; s.sites[cell(2, 3)] = { inst: k0, owner: 0 }; site(s, 0, cell(1, 3), 'Mill Pond'); site(s, 0, cell(3, 3), 'Mill Pond');
+    const fx = cards[il].effects.findIndex((e) => e.op === 'siteRise');
+    const g = apply(s, { t: 'ability', src: { site: cell(2, 3) }, fx });
+    const u = Object.values(g.units).find((x) => x.inst === k0)!; expect(u.c).toBe(cell(2, 3)); expect(isEvil(g, u)).toBe(true);
+    expect(g.sites[cell(2, 3)]).toEqual({ inst: null, owner: null, flooded: true });
+  });
+});

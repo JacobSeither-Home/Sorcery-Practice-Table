@@ -817,14 +817,15 @@ export function protectedFrom(s: GameState, u: Unit, src: CardDef | undefined, f
 export function isEvil(s: GameState, u: Unit): boolean {
   if (u.avatar) return false;
   if (poolHasKw(s, 'No minion is Evil') && Object.values(s.units).some((x) => cardOf(s, x.inst).effects.some((e) => e.keyword === 'No minion is Evil') && !isDisabled(s, x) && !silenced(s, x))) return false; // Saint of Redemption
-  return unitCard(s, u).subtypes.some((x) => /^(undead|demon|monster|evil)$/i.test(x)) || !!u.mods?.some((m) => m.kw === 'Is Demon');
+  return unitCard(s, u).subtypes.some((x) => /^(undead|demon|monster|evil)$/i.test(x)) || !!u.mods?.some((m) => m.kw === 'Is Demon' || m.kw === 'Is Monster' || m.kw === 'Is Undead');
 }
 /** Evil as player p's cards see it: Persecutor's brand makes an enemy Evil to the branding player's cards this turn
  *  (Codex "Ward": the branded minion keeps its Ward mark, so warded() uses isEvil, not this). */
 export const isEvilFor = (s: GameState, u: Unit, p?: PlayerId) => isEvil(s, u) || (p !== undefined && !!u.mods?.some((m) => m.kw === `Branded by ${p}` && m.turn === s.turn));
 /** Subtype filter: "Evil" means Undead, Demons and Monsters (Codex "Evil"). */
+const cap0 = (x: string) => x.charAt(0).toUpperCase() + x.slice(1).toLowerCase();
 function subMatch(s: GameState, u: Unit, subs: string[], p?: PlayerId): boolean {
-  return subs.some((x) => (/^evil$/i.test(x) ? isEvilFor(s, u, p) : unitCard(s, u).subtypes.some((y) => y.toLowerCase() === x.toLowerCase())));
+  return subs.some((x) => (/^evil$/i.test(x) ? isEvilFor(s, u, p) : unitCard(s, u).subtypes.some((y) => y.toLowerCase() === x.toLowerCase()) || !!u.mods?.some((m) => m.kw === `Is ${cap0(x)}`)));
 }
 function breakWard(s: GameState, u: Unit, why: string) { u.ward = false; log(s, `${unitCard(s, u).name}'s Ward breaks (${why}).`, null); }
 // ---------- rulebook p28 "Carrying Units": one mechanism for every "May carry …" unit ----------
@@ -2354,6 +2355,11 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         if (!st?.inst || !nd) { if (!nd) log(s, `${d.name}: ${e.intoName} is not in the card pool.`, p); break; }
         const old = st.inst; const inst = `${p}col${s.nextId++}`; s.inst[inst] = nd.id; st.inst = inst; delete st.trap;
         log(s, `${cardOf(s, old).name} transforms into ${nd.name}; ${cardOf(s, old).name} is banished (${d.name}).`, p); break; }
+      case 'siteRise': { const c0 = src && 'site' in src ? src.site : undefined; const st = c0 !== undefined ? s.sites[c0] : undefined; if (c0 === undefined || !st?.inst || st.owner === null) break; // rule cluster site-rise
+        const inst = st.inst; const owner = st.owner; const flood = e.flood || d.effects.some((x) => x.keyword === 'Flooded rubble'); s.sites[c0] = { inst: null, owner: null, ...(flood ? { flooded: true } : {}) };
+        const id = `u${s.nextId++}`; const kind = e.sub?.[0];
+        s.units[id] = { id, inst, owner, c: c0, r: 'surface', tapped: false, damage: 0, enteredTurn: 0, avatar: false, stealthLost: false, lance: false, ...(kind ? { mods: [{ atk: 0, def: 0, kw: `Is ${kind}`, from: d.id }] } : {}) };
+        log(s, `${d.name} rises as a ${kind ?? 'minion'}, leaving ${flood ? 'flooded ' : ''}Rubble underneath.`, p); break; }
       case 'choose': break;
       case 'control': for (const v of victims) {
         if (v.avatar || v.owner === p || (e.tappedOnly && !v.tapped)) continue;
