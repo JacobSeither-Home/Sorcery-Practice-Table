@@ -3440,6 +3440,26 @@ function shotTarget(s: GameState, u: Unit, dx: number, dy: number, pick?: string
 }
 
 // ---------- apply ----------
+/** Vindictive Nation: "Opponent loses 1, 3, or 7 life respectively if they modify, move, or destroy a nearby allied site." */
+type VindRow = { q: PlayerId; from: string; c: number; inst: string; key: string };
+const vindKey = (st: Site) => JSON.stringify([st.inst, st.trap ?? null, st.silenced ?? null, st.flooded ?? false, st.attuned ?? null, st.frozenBy ?? null]);
+function vindSnap(s: GameState, p: PlayerId): VindRow[] {
+  const out: VindRow[] = [];
+  for (let c0 = 0; c0 < CELLS; c0++) { const st = s.sites[c0]; if (!st?.inst || st.trap || st.owner === null || st.owner === p || siteSilenced(s, c0) || !cardOf(s, st.inst).effects.some((e) => e.keyword === 'Vindictive')) continue;
+    for (const c1 of nearby(c0)) { const o = s.sites[c1]; if (o?.inst && o.owner === st.owner) out.push({ q: st.owner, from: st.inst, c: c1, inst: o.trap ?? o.inst, key: vindKey(o) }); } }
+  return out;
+}
+function vindCheck(s: GameState, p: PlayerId, rows: VindRow[]) {
+  const where = (inst: string) => s.sites.findIndex((x) => !!x?.inst && (x.trap ?? x.inst) === inst);
+  const done = new Set<string>();
+  for (const r of rows) { if (done.has(r.from + r.c)) continue; const now = s.sites[r.c]; const at = where(r.inst); let n = 0, what = '';
+    if (at === r.c) { if (vindKey(now!) !== r.key) { n = 1; what = 'modifies'; } }
+    else if (at >= 0) { n = 3; what = 'moves'; }
+    else if (now?.inst && now.owner === r.q) { n = 1; what = 'modifies'; } // transformed into another site
+    else if (r.inst !== r.from) { n = 7; what = 'destroys'; }
+    if (!n) continue; done.add(r.from + r.c);
+    log(s, `${pname(p)} ${what} a site near ${cardOf(s, r.from).name} and loses ${n} life.`, p); loseLife(s, p, n); }
+}
 export function apply(state: GameState, a: Action): GameState {
   curOffer = undefined;
   const chk = check(state, a);
@@ -3447,6 +3467,7 @@ export function apply(state: GameState, a: Action): GameState {
   const s = clone(state);
   const p = actor(s); const pl = s.players[p];
   const before = new Set(Object.keys(s.units)); const fromHand = a.t === 'cast' && pl.hand.includes(a.inst) ? a.inst : undefined;
+  const vind = a.t !== 'endTurn' && poolHasKw(s, 'Vindictive') ? vindSnap(s, p) : null;
   const deadBefore = poolHasKw(s, 'Cemeteries are closed') ? new Set([...s.players[0].cemetery, ...s.players[1].cemetery]) : null;
   // a follow-up is offered only straight after the action that granted it
   if (!(a.t === 'step' || (a.t === 'shoot' && a.from !== undefined) || a.t === 'respond' || a.t === 'allocate' || a.t === 'trigger')) for (const u of Object.values(s.units)) if (u.follow && u.owner === p) delete u.follow;
@@ -3704,6 +3725,7 @@ export function apply(state: GameState, a: Action): GameState {
     }
     case 'manual': manual(s, a); break;
   }
+  if (vind?.length) vindCheck(s, p, vind);
   // Order of the White Wing: "If a minion would be summoned nearby and it wasn't cast from hand, banish it."
   for (const u of Object.values(s.units)) if (!before.has(u.id) && !u.avatar && u.inst !== fromHand && Object.values(s.units).some((w) => w.id !== u.id && !isDisabled(s, w) && unitCard(s, w).effects.some((e) => e.on === 'static' && e.keyword === 'Banishes minions summoned nearby') && sameRegion(s, w, u) && nearby(w.c).includes(u.c))) removeUnit(s, u, 'banish', 'Order of the White Wing: not cast from hand');
   for (const u of Object.values(s.units)) if (!before.has(u.id) && !u.avatar && s.units[u.id]) { note(s, { k: 'summon', p: u.owner, card: unitCard(s, u).id, unit: u.id, c: u.c }); arrivedCast = u.inst === fromHand;

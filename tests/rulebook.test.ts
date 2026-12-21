@@ -4831,3 +4831,19 @@ describe("Pushing 'another' unit away (rule cluster push-another, 2026-12-21)", 
     expect(s.units[old].c).toBe(cell(1, 2)); expect(s.units[nw].c).toBe(cell(2, 2));
   });
 });
+
+describe('Punishing harm to sites (rule cluster vindictive, 2026-12-21)', () => {
+  it("Vindictive Nation: 'Opponent loses 1, 3, or 7 life respectively if they modify, move, or destroy a nearby allied site.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Opponent loses 1, 3, or 7 life respectively if they modify, move, or destroy a nearby allied site.';
+    const vn = T('Test Grudge Hold', 'Site', { rules: txt, effects: effectsFromText('Site', txt, 'Test Grudge Hold') });
+    const s = start(0); const k0 = `1t${Object.keys(s.inst).length}`; s.inst[k0] = vn; s.sites[cell(2, 1)] = { inst: k0, owner: 1 };
+    site(s, 1, cell(2, 0)); site(s, 1, cell(4, 0)); site(s, 0, cell(2, 3));
+    const quake = T('Test Quake', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'destroySite', who: 'atTarget', range: 'any' }] });
+    const k = give(s, 0, quake); const life = s.players[0].life;
+    const g = apply(s, { t: 'cast', inst: k, choices: [{ cell: cell(2, 0) }] });
+    expect(g.players[0].life).toBe(life - 7);
+    const g2 = apply(s, { t: 'cast', inst: k, choices: [{ cell: cell(4, 0) }] }); // not nearby
+    expect(g2.players[0].life).toBe(life);
+  });
+});
