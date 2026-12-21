@@ -2325,6 +2325,11 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
           const inst = `${p}col${s.nextId++}`; s.inst[inst] = hh.id; const was = nm(v); v.inst = inst; log(s, `${was} transforms into ${hh.name}; ${was} is banished (${d.name}).`, p); break; }
         const card = c?.card; if (!card || !pl.hand.includes(card)) break; const nd = cardOf(s, card); if (nd.type !== 'Minion' || !nd.subtypes.some((x) => /^monster$/i.test(x))) break;
         pl.hand.splice(pl.hand.indexOf(card), 1); const was = nm(v); v.inst = card; log(s, `${was} transforms into ${nd.name}; ${was} is banished (${d.name}).`, p); break; }
+      case 'terraform': { if (!loc) break; const x0 = xy(loc.c)[0]; // Terraform: "this column" read as the caster's column; the old sites go to their owners' cemeteries (no primary source for either)
+        const ys = Array.from({ length: ROWS }, (_, k) => (p === 0 ? ROWS - 1 - k : k));
+        for (const y0 of ys) { const c0 = cell(x0, y0); const st = s.sites[c0]; if (!st?.inst || st.owner === null || siteFixed(s, c0)) continue; const q = st.owner; const top = s.players[q].atlas.shift(); if (!top) continue;
+          const old = st.trap ?? st.inst; s.players[Number(old[0]) as PlayerId].cemetery.push(old); s.sites[c0] = { inst: top, owner: q }; log(s, `${cardOf(s, old).name} is replaced by ${cardOf(s, top).name} (${d.name}).`, p); }
+        break; }
       case 'twister': { const v = victims[0]; if (!v || v.avatar || pinned(s, v, p)) break; // Chaos Twister: a digital table can't blow a card off a hand; it lands on a random site (no primary source for this stand-in)
         const where = s.sites.map((st, k) => (st?.inst ? k : -1)).filter((k) => k >= 0); if (!where.length) break; const to = where[Math.floor(rand(s) * where.length)];
         const pw = power(s, v); v.c = to; v.r = 'surface'; log(s, `${nm(v)} is blown away and lands on ${cardOf(s, s.sites[to]!.inst!).name}.`, p);

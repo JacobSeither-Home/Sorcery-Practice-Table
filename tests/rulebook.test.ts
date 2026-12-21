@@ -5517,3 +5517,13 @@ describe('Blown off the hand (rule cluster twister, 2026-12-21)', () => {
     expect(g.sites[g.units[v].c]?.inst).toBeTruthy(); expect(g.units[v].damage).toBe(3);
   });
 });
+describe('Remaking a column of sites (rule cluster terraform, 2026-12-21)', () => {
+  it("Terraform: 'Replace sites in this column with ones from the top of their controller's atlas, starting at your back row going forwards.'", () => {
+    const tf = T('Test Terraform', 'Magic', { cost: 0, effects: effectsFromText('Magic', "Replace sites in this column with ones from the top of their controller's atlas, starting at your back row going forwards.", 'Test Terraform') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); site(s, 0, cell(1, 3));
+    const old0 = s.sites[cell(2, 3)]!.inst!, old1 = s.sites[cell(2, 2)]!.inst!; const t0 = s.players[0].atlas[0], t1 = s.players[1].atlas[0];
+    const g = apply(s, { t: 'cast', inst: give(s, 0, tf) });
+    expect(g.sites[cell(2, 3)]!.inst).toBe(t0); expect(g.sites[cell(2, 2)]!.inst).toBe(t1); expect(g.sites[cell(2, 2)]!.owner).toBe(1);
+    expect(g.players[0].cemetery).toContain(old0); expect(g.players[1].cemetery).toContain(old1); expect(g.sites[cell(1, 3)]!.inst).toBe(s.sites[cell(1, 3)]!.inst);
+  });
+});
