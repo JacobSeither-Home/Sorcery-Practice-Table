@@ -5269,3 +5269,17 @@ describe('Swapping in an Exceptional site (rule cluster ersatz, 2026-12-21)', ()
     expect(g.sites[cell(2, 3)]!.inst).toBe(kx); expect(g.players[0].cemetery).not.toContain(k0); expect(g.players[0].hand).not.toContain(k0); expect(g.players[0].collection).toEqual([ko]);
   });
 });
+describe("Replacing someone's grand site (rule cluster heirloom, 2026-12-21)", () => {
+  it("Heirloom Lost: 'You may play this to replace any player's Elite or Unique site, under their control.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = "You may play this to replace any player's Elite or Unique site, under their control.";
+    const hl = T('Test Old Manor', 'Site', { rules: txt, effects: effectsFromText('Site', txt, 'Test Old Manor') });
+    const el = T('Test Palace', 'Site', { rarity: 'Elite' });
+    const s = start(0); site(s, 0, cell(2, 3)); const k1 = `1t${Object.keys(s.inst).length}`; s.inst[k1] = el; s.sites[cell(0, 0)] = { inst: k1, owner: 1 }; site(s, 1, cell(4, 0));
+    const k = give(s, 0, hl);
+    expect(check(s, { t: 'playSite', inst: k, c: cell(4, 0) }).ok).toBe(false);
+    expect(legalActions(s).some((a) => a.t === 'playSite' && a.inst === k && a.c === cell(0, 0))).toBe(true);
+    const g = apply(s, { t: 'playSite', inst: k, c: cell(0, 0) });
+    expect(g.sites[cell(0, 0)]).toMatchObject({ inst: k, owner: 1 }); expect(g.players[1].cemetery).toContain(k1);
+  });
+});
