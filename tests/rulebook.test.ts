@@ -3831,3 +3831,106 @@ describe('Self-play findings, 2026-12-21: carrying', () => {
     expect(legalActions(s).some((a) => (a.t === 'pickup' || a.t === 'drop') && a.unit === h)).toBe(false);
   });
 });
+
+describe('Rule clusters, fifth pass, eighth batch (2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const explore = (g: GameState, depth = 5): GameState[] => {
+    if (!(g.pending || g.queue?.length) || depth === 0) return [g];
+    const opts = g.pending ? [{ t: 'respond', units: [] } as Action] : legalActions(g).filter((x) => x.t === 'trigger').slice(0, 40);
+    return opts.flatMap((a) => explore(apply(g, a), depth - 1));
+  };
+  const outcomes = (s: GameState, k: string) => legalActions(s).filter((a) => (a.t === 'cast' || a.t === 'playSite') && a.inst === k).flatMap((a) => explore(apply(s, a)));
+  const uses = (s: GameState, pred: (a: Extract<Action, { t: 'ability' }>) => boolean) => legalActions(s).filter((a): a is Extract<Action, { t: 'ability' }> => a.t === 'ability' && pred(a)).flatMap((a) => explore(apply(s, a)));
+  const minion = (name: string, a: number, d: number, extra: Partial<CardDef> = {}) => T(name, 'Minion', { attack: a, defense: d, ...extra });
+  const perm = (s: GameState, p: PlayerId, c: number, cardId: string, kind: 'aura' | 'artifact', extra: Record<string, unknown> = {}) => { const k = `${p}m${Object.keys(s.inst).length}`; s.inst[k] = cardId; s.perms.push({ id: 'p' + k, inst: k, owner: p, c, kind, ...extra }); return k; };
+  const zap = (n: number) => T(`Test Zap ${n}`, 'Magic', { cost: 0, thresholds: free, effects: [{ on: 'cast', op: 'damage', n, who: 'target', range: 'any', only: 'minion' }] });
+  const placeSite = (s: GameState, p: PlayerId, c: number, cardId: string) => { const k = `${p}s${Object.keys(s.inst).length}`; s.inst[k] = cardId; s.sites[c] = { inst: k, owner: p }; return k; };
+
+  it('barren-mana: "Provides no mana." adds nothing to mana income', async () => {
+    const { manaIncome } = await import('../src/engine/rules');
+    const rub = await rd('Site', 'Test Rubble', 'Provides no mana.');
+    const s = start(0); site(s, 0, cell(2, 3)); const before = manaIncome(s, 0); placeSite(s, 0, cell(1, 3), rub); forgetStatics(cards);
+    expect(manaIncome(s, 0)).toBe(before);
+  });
+  it('barren-no-void: "Provides no mana or threshold if not adjacent to the void."', async () => {
+    const { manaIncome } = await import('../src/engine/rules');
+    const col = await rd('Site', 'Test Colour', 'Provides no mana or threshold if not adjacent to the void.');
+    const s = start(0); site(s, 0, cell(2, 3)); placeSite(s, 0, cell(1, 3), col); forgetStatics(cards); const withVoid = manaIncome(s, 0);
+    for (const c of [cell(0, 3), cell(1, 2), cell(0, 2), cell(2, 2)]) site(s, 0, c); forgetStatics(cards);
+    expect(withVoid).toBe(2); expect(manaIncome(s, 0)).toBe(withVoid - 1 + 4);
+  });
+  it('barren-occupied: "Provides no mana or threshold unless completely empty."', async () => {
+    const { manaIncome } = await import('../src/engine/rules');
+    const par = await rd('Site', 'Test Paradise', 'Provides no mana or threshold unless completely empty.');
+    const s = start(0); site(s, 0, cell(2, 3)); placeSite(s, 0, cell(1, 3), par); forgetStatics(cards); const empty = manaIncome(s, 0);
+    unit(s, 0, cell(1, 3), minion('Test Picnic', 1, 1));
+    expect(manaIncome(s, 0)).toBe(empty - 1);
+  });
+  it('provide-per-avatar: "Provides (2) for each nearby enemy Avatar."', async () => {
+    const { manaIncome } = await import('../src/engine/rules');
+    const fin = await rd('Minion', 'Test Finwife', 'Submerge\n\nProvides (2) for each nearby enemy Avatar.', { attack: 2, defense: 2 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 1)); const before = manaIncome(s, 0); unit(s, 0, cell(2, 1), fin); forgetStatics(cards);
+    expect(manaIncome(s, 0)).toBe(before + 2);
+  });
+  it('raise-all: "At the start of your turn, surface or unburrow each minion occupying target site nearby."', async () => {
+    const mud = await rd('Site', 'Test Mudflow', 'At the start of your turn, surface or unburrow each minion occupying target site nearby.');
+    let s = start(0); placeSite(s, 0, cell(2, 3), mud); site(s, 1, cell(2, 2), 'Mill Pond'); const mole = unit(s, 1, cell(2, 2), minion('Test Mole', 1, 1), { r: 'under' });
+    s = apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' });
+    const gs = explore(apply(s, { t: 'endTurn' }));
+    expect(gs.some((g) => g.units[mole].r === 'surface')).toBe(true);
+  });
+  it('slide-column: "Genesis → Slide all units at land sites in this column one step left or right."', async () => {
+    const ms = await rd('Site', 'Test Mudslide', 'Genesis → Slide all units at land sites in this column one step left or right.');
+    const s = start(0); for (const c of [cell(2, 3), cell(1, 2), cell(1, 1), cell(0, 2), cell(2, 2)]) site(s, 0, c); const a = unit(s, 0, cell(1, 2), minion('Test Rock', 1, 1));
+    const k = give(s, 0, ms); const play = legalActions(s).find((x) => x.t === 'playSite' && x.inst === k && x.c === cell(1, 3));
+    expect(play).toBeDefined();
+    expect(explore(apply(s, play!)).some((g) => g.units[a]?.c === cell(0, 2) || g.units[a]?.c === cell(2, 2))).toBe(true);
+  });
+  it('summon-submerged: "(W)(W)(W) — Genesis → Summon three submerged Frog tokens here."', async () => {
+    T('Frog', 'Minion', { attack: 1, defense: 1, category: 'Token' } as Partial<CardDef>);
+    const tp = await rd('Site', 'Test Tadpoles', 'Genesis → Summon three submerged Frog tokens here.', { water: true } as Partial<CardDef>);
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, tp);
+    expect(outcomes(s, k).some((g) => Object.values(g.units).filter((u) => cards[g.inst[u.inst]]?.name === 'Frog' && g.sites[u.c]?.inst === k).length === 3)).toBe(true);
+  });
+  it('kelp: "Genesis → Deal 1 damage to each minion at target site in this body of water."', async () => {
+    const kelp = await rd('Site', 'Test Kelp', 'Genesis → Deal 1 damage to each minion at target site in this body of water.', { thresholds: { ...free, water: 1 } });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 2), 'Mill Pond'); site(s, 0, cell(0, 2), 'Mill Pond');
+    const a = unit(s, 1, cell(0, 2), minion('Test Eel', 1, 3)), b = unit(s, 1, cell(0, 2), minion('Test Crab', 1, 3));
+    const k = give(s, 0, kelp); const play = legalActions(s).find((x) => x.t === 'playSite' && x.inst === k && x.c === cell(1, 3))!;
+    const g0 = apply(s, play);
+    const tr = legalActions(g0).filter((x) => x.t === 'trigger' && !x.skip);
+    const any = [...tr, ...tr.map((x) => ({ ...x, choices: [{ cell: cell(0, 2) }] } as Action))].filter((x) => check(g0, x).ok).flatMap((x) => explore(apply(g0, x)));
+    expect(any.some((g) => g.units[a].damage === 1 && g.units[b].damage === 1)).toBe(true);
+  });
+  it('teleport-self-nearby: "Once on your turn, this may teleport to another nearby location. Tap all other units there on arrival."', async () => {
+    const tg = await rd('Minion', 'Test Giant', 'Charge\n\nOnce on your turn, this may teleport to another nearby location. Tap all other units there on arrival.', { attack: 4, defense: 4 });
+    const s = start(0); site(s, 0, cell(1, 1)); site(s, 1, cell(1, 0), 'Mill Pond'); const g = unit(s, 0, cell(1, 1), tg); const foe = unit(s, 1, cell(1, 0), minion('Test Gnome', 1, 1));
+    const fx = cards[tg].effects.findIndex((e) => e.on === 'activated');
+    const a: Action = { t: 'ability', src: { unit: g }, fx, choices: [{ cell: cell(1, 0) }] };
+    const ok = check(s, a); expect(ok).toEqual({ ok: true });
+    const r = explore(apply(s, a)); expect(r.some((x) => x.units[g].c === cell(1, 0) && x.units[foe].tapped)).toBe(true);
+  });
+  it('cast-on-enemy: "Must be cast to an allied site occupied by an enemy."', async () => {
+    const wt = await rd('Minion', 'Test Trunks', 'Must be cast to an allied site occupied by an enemy.', { cost: 1, attack: 4, defense: 4, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); s.players[0].mana = 3; unit(s, 1, cell(1, 3), minion('Test Intruder', 1, 1));
+    const k = give(s, 0, wt); const cs = legalActions(s).filter((a): a is Extract<Action, { t: 'cast' }> => a.t === 'cast' && a.inst === k);
+    expect(cs.length).toBeGreaterThan(0); expect(cs.every((a) => a.c === cell(1, 3))).toBe(true);
+  });
+  it('burn-out: "At the start of your turn, destroy affected sites and everything here, including this."', async () => {
+    const yb = await rd('Aura', 'Test Year of Blaze', 'At the start of your turn, destroy affected sites and everything here, including this.');
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(1, 1), 'Mill Pond'); const k = perm(s, 0, cell(1, 1), yb, 'aura', { one: true });
+    const a = unit(s, 1, cell(1, 1), minion('Test Farmer', 1, 1));
+    s = apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' });
+    const gs = explore(apply(s, { t: 'endTurn' }));
+    expect(gs.some((g) => !g.units[a] && !g.sites[cell(1, 1)]?.inst && !g.perms.some((m) => m.inst === k))).toBe(true);
+  });
+  it('token-where-died: "Whenever this kill an enemy, summon a Skeleton token where it died."', async () => {
+    T('Skeleton', 'Minion', { attack: 1, defense: 1, category: 'Token' } as Partial<CardDef>);
+    const sa = await rd('Minion', 'Test Archers', 'Ranged\n\nWhenever this kill an enemy, summon a Skeleton token where it died.', { attack: 3, defense: 3, keywords: ['Ranged'] });
+    const s = start(0); site(s, 0, cell(1, 1)); site(s, 1, cell(1, 0), 'Mill Pond'); const me = unit(s, 0, cell(1, 1), sa); const foe = unit(s, 1, cell(1, 0), minion('Test Goblin', 1, 1));
+    const att = legalActions(s).filter((a) => (a.t === 'move' && a.unit === me && a.attack?.unit === foe) || (a.t === 'shoot' && a.unit === me));
+    const gs = att.flatMap((a) => explore(apply(s, a)));
+    expect(gs.some((g) => !g.units[foe] && Object.values(g.units).some((u) => cards[g.inst[u.inst]]?.name === 'Skeleton' && u.c === cell(1, 0) && u.owner === 0))).toBe(true);
+  });
+});
