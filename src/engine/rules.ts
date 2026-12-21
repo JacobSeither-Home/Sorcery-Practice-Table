@@ -105,7 +105,7 @@ export function isWater(s: GameState, c: number): boolean {
   const d = cardOf(s, site.inst);
   if (d.thresholds.water > 0 || d.keywords.includes('Flood') || s.players?.some((pl) => pl?.flooded === c) || s.floods?.some((f) => f.c === c && f.turn === s.turn)) return true; // Codex "Flooded": a flooded site is a water site
   if (siteMark(s, c, 'Flood')) return true;
-  return Object.values(s.units).some((u) => u.c === c && unitCard(s, u).effects.some((e) => e.on === 'static' && e.op === 'grant' && e.keyword === 'Flood' && e.who === 'siteHere'));
+  return poolHasKw(s, 'Flood') && Object.values(s.units).some((u) => u.c === c && unitCard(s, u).effects.some((e) => e.on === 'static' && e.op === 'grant' && e.keyword === 'Flood' && e.who === 'siteHere'));
 }
 export const isLand = (s: GameState, c: number) => !!s.sites[c] && !isWater(s, c);
 export function sitesOf(s: GameState, p: PlayerId): number[] {
@@ -115,13 +115,16 @@ export function sitesOf(s: GameState, p: PlayerId): number[] {
 }
 const barrenCache = new WeakMap<object, boolean>(); const costCache = new WeakMap<object, boolean>();
 /** Does the site at `c` provide nothing right now? ("Only provides mana and threshold while in your back row", "This site doesn't provide threshold") */
+/** Could this unit's text have such an effect? Its printed card answers it, unless it is a copy of another card.
+ *  (Silence only takes text away; becoming another type or a Warden adds none.) A quick test before the full unitCard(). */
+function mayHave(s: GameState, u: Unit, pred: (e: Effect) => boolean): boolean { return !!u.mods?.some((m) => m.copy) || cardOf(s, u.inst).effects.some(pred); }
 export function siteBarren(s: GameState, c: number): 'all' | 'threshold' | 'mana' | null {
   let any = barrenCache.get(s.cards); if (any === undefined) { any = Object.values(s.cards).some((d) => d.effects.some((e) => e.barren)); barrenCache.set(s.cards, any); }
   const st = s.sites[c]; if (!any || !st?.inst || st.owner === null) return null;
   let out: 'all' | 'threshold' | 'mana' | null = null; const owner = st.owner;
   const see = (d: CardDef, at: Loc, self?: string) => { for (const e of d.effects) if (e.on === 'static' && e.barren && condHolds(s, e.when, owner, at, self)) out = out && out !== e.barren ? 'all' : e.barren; };
   if (!siteSilenced(s, c)) see(cardOf(s, st.inst), { c, r: 'surface' });
-  for (const u of Object.values(s.units)) if (u.c === c && !u.avatar && unitCard(s, u).effects.some((e) => e.barren) && !isDisabled(s, u)) see(unitCard(s, u), u, u.id);
+  for (const u of Object.values(s.units)) if (u.c === c && !u.avatar && mayHave(s, u, (e) => !!e.barren) && unitCard(s, u).effects.some((e) => e.barren) && !isDisabled(s, u)) see(unitCard(s, u), u, u.id);
   return out;
 }
 let thMemo: { s: GameState; m: (Thresholds | undefined)[] } | null = null;
@@ -175,7 +178,7 @@ export const manaIncome = (s: GameState, p: PlayerId) => auraMana(s, p) + sitesO
 // static abilities of cards in the realm ("Other allies here have +1 power", "Bearer has Airborne").
 const staticCache = new WeakMap<object, Set<string>>();
 /** The index of cards with static abilities is kept per card table; call this after changing a table in place. */
-export function forgetStatics(cards: Record<string, CardDef>) { staticCache.delete(cards); provideCache.delete(cards); preventCache.delete(cards); disablerCache.delete(cards); barrenCache.delete(cards); costCache.delete(cards); silencerCache.delete(cards); lastPool = null; dmgCache.delete(cards); kwCache.delete(cards); lentCache.delete(cards); topCache.delete(cards); }
+export function forgetStatics(cards: Record<string, CardDef>) { staticCache.delete(cards); siteSilencerCache.delete(cards); provideCache.delete(cards); preventCache.delete(cards); disablerCache.delete(cards); barrenCache.delete(cards); costCache.delete(cards); silencerCache.delete(cards); lastPool = null; dmgCache.delete(cards); kwCache.delete(cards); lentCache.delete(cards); topCache.delete(cards); }
 const disablerCache = new WeakMap<object, boolean>();
 /** Can anything in this game disable through always-on text? (keeps the common case fast) */
 function disablers(s: GameState): boolean {
@@ -2495,7 +2498,15 @@ export function siteSilenced(s: GameState, c: number): boolean {
   let v = siteMemo.m.get(c); if (v === undefined) { v = siteSilenced0(s, c); siteMemo.m.set(c, v); }
   return v;
 }
+/** Does any card in this game silence sites by its text? (Most games have none: then only a site's own marks matter.) */
+const siteSilencerCache = new WeakMap<object, boolean>();
+function siteSilencers(s: GameState): boolean {
+  let v = siteSilencerCache.get(s.cards);
+  if (v === undefined) { v = Object.values(s.cards).some((d) => d.effects.some((e) => (e.who === 'affectedSites' && (e.keyword === 'Silenced' || e.keyword === 'Drowned')) || e.keyword === 'Disables its site' || e.keyword === 'Silences other nearby sites' || e.keyword === 'Silences the site in front' || e.fx?.some((x) => x.keyword === 'Silenced'))); siteSilencerCache.set(s.cards, v); }
+  return v;
+}
 function siteSilenced0(s: GameState, c: number): boolean {
+  if (!siteSilencers(s) && !s.ongoing?.length) { const st = s.sites[c]; if (!st?.silenced && !st?.frozenBy) return false; }
   if (siteMark(s, c, 'Silenced') || siteMark(s, c, 'Drowned')) return true; // Acid Rain; Atlantean Fate: "lose all other abilities"
   if (s.sites[c]?.frozenBy) return true; // Hibernal Legion
   if (poolHasKw(s, 'Disables its site') && s.perms.some((m) => m.kind === 'artifact' && (m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c) === c && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Disables its site'))) return true; // Blightstone
@@ -2503,7 +2514,7 @@ function siteSilenced0(s: GameState, c: number): boolean {
   // Fields of Phyxis: "The site directly in front is silenced" (in front as its controller sees it; Codex "Forward")
   if (poolHasKw(s, 'Silences other nearby sites') && !phyxis.includes(c)) for (const b of nearby(c)) { const st = s.sites[b]; if (b === c || !st?.inst || st.trap || !cardOf(s, st.inst).effects.some((e) => e.keyword === 'Silences other nearby sites')) continue;
     phyxis.push(c); try { if (!siteSilenced(s, b)) return true; } finally { phyxis.pop(); } }
-  if (silencers(s) && !phyxis.includes(c)) for (let b = 0; b < CELLS; b++) { const st = s.sites[b]; if (b === c || !st?.inst || st.owner === null || st.trap) continue;
+  if (poolHasKw(s, 'Silences the site in front') && !phyxis.includes(c)) for (let b = 0; b < CELLS; b++) { const st = s.sites[b]; if (b === c || !st?.inst || st.owner === null || st.trap) continue;
     if (!cardOf(s, st.inst).effects.some((e) => e.on === 'static' && e.keyword === 'Silences the site in front') || forwardCells({ c: b, owner: st.owner }, 1)[0] !== c) continue;
     phyxis.push(c); try { if (!siteSilenced(s, b)) return true; } finally { phyxis.pop(); } }
   const z = s.sites[c]?.silenced; if (!z) return false;
@@ -2904,7 +2915,7 @@ const no = (reason: string, keyword?: string): Check => ({ ok: false, reason, ke
 /** While a read-only question about state `s` is being answered (check, legalActions), what is worked out about the realm can be kept. */
 let frozen: GameState | null = null; let frozenRealm: RealmCard[] | null = null;
 /** Run a query that only reads `s` with the per-pass memos on (see check / legalActions). */
-function readFrozen<T>(s: GameState, f: () => T): T {
+export function readFrozen<T>(s: GameState, f: () => T): T {
   if (frozen === s) return f();
   const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null;
   try { return f(); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }

@@ -8,7 +8,7 @@
 //           own hand, and which cards have not been seen yet).
 // The AI only plays what the engine can resolve. A spell whose text is not automated would do
 // nothing for it, so those are left out of its options (see aiActions).
-import { type Action, type GameState, type PlayerId, type Unit, actor, apply, cardOf, clone, has, legalActions, moveOf, other, sitesOf, unitCard, xy } from '../engine';
+import { type Action, type GameState, type PlayerId, type Unit, actor, apply, cardOf, clone, has, legalActions, moveOf, readFrozen, other, sitesOf, unitCard, xy } from '../engine';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
@@ -21,7 +21,9 @@ function steps(s: GameState, u: Unit, c: number): number {
 }
 const range = (s: GameState, u: Unit) => (unitCard(s, u).keywords.includes('Immobile') ? 0 : 1 + moveOf(s, u));
 
-export function evaluate(s: GameState, me: PlayerId): number {
+/** How good `s` is for `me`. A pure read of `s`, so the engine's per-state memos are on. */
+export function evaluate(s: GameState, me: PlayerId): number { return readFrozen(s, () => evaluate0(s, me)); }
+function evaluate0(s: GameState, me: PlayerId): number {
   if (s.winner !== null) return s.winner === me ? 10000 : -10000;
   let v = 0;
   for (const p of [0, 1] as PlayerId[]) {
