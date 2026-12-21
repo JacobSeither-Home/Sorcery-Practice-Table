@@ -1431,13 +1431,13 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
   let removed = 0; // minions and auras banished on this line ("Draw a spell for each")
   let objAt: Loc | undefined; // where the minion, artifact or aura chosen on this line was ("each unit at its location")
   const dropPerm = (m: Permanent, verb: string) => { const k = s.perms.indexOf(m); if (k < 0) return; s.perms.splice(k, 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${d.name} ${verb} ${cardOf(s, m.inst).name}.`, p); };
-  let declined = false; let prevAt: Loc | undefined; // where the unit chosen for the effect before was
+  let declined = false; let prevAt: Loc | undefined; let prevU: string | undefined; // the unit chosen for an effect before, and where it was
   let asked = false; // the other player answers first: the rest of the line waits in the queue
   for (const i of idx) {
     if (asked) break;
     const e = d.effects[i]; const c = ch[i] ?? undefined;
     if (e.fromPrev && prevAt) loc = prevAt;
-    if (c?.target && s.units[c.target]) prevAt = { c: s.units[c.target].c, r: s.units[c.target].r };
+    if (c?.target && s.units[c.target]) { prevAt = { c: s.units[c.target].c, r: s.units[c.target].r }; prevU = c.target; }
     if (s.phase === 'over') return;
     if (e.ifPrev && declined) continue;
     declined = false;
@@ -1561,6 +1561,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
           if (!hit) { log(s, `${d.name}'s projectile hits nothing.`, p); break; }
           lastHit = hit.id; hitAt = { c: hit.c, r: hit.r };
           if (e.explode) { log(s, `${d.name} explodes on ${nm(hit)}.`, p); continue; }
+          if (e.tether) { log(s, `${d.name}'s projectile hits ${nm(hit)}.`, p); continue; } // Grapple Shot: it deals no damage
           if (e.onHit === 'holyWater') { if (hit.avatar) { log(s, `${d.name} hits ${nm(hit)}: no effect on an Avatar.`, p); continue; } if (isEvilFor(s, hit, p)) { log(s, `${d.name} hits ${nm(hit)}: it is Evil and is banished.`, p); removeUnit(s, hit, 'banish', d.name); } else { hit.ward = true; log(s, `${d.name} hits ${nm(hit)}: it gains a Ward.`, p); } continue; }
           if (e.drag && !pinned(s, hit, p)) { log(s, `${d.name}'s projectile hits ${nm(hit)} and drags it here.`, p); if (self) s.units[self].stealthLost = true, s.units[self].acted = s.turn; hit.c = loc.c; hit.r = loc.r; react(s, 'enters', hit); continue; } // Codex "Forced Movement"
           const at: Loc = { c: hit.c, r: hit.r };
@@ -2320,6 +2321,10 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
       case 'flank': { const at = c2?.cell; const to = c2?.to; if (at === undefined || to === undefined || !knightCells(at).includes(to)) { if (c2?.units?.length) log(s, `${d.name}: that is not a knight's move.`, p); break; } // rule cluster flank
         for (const id of c2?.units ?? []) { const u = s.units[id]; if (!u || u.owner !== p || u.c !== at) continue; u.c = to; u.r = 'surface'; log(s, `${nm(u)} teleports a knight's move away (${d.name}).`, p);
           if (!s.sites[to] && !u.avatar && !has(s, u, 'Voidwalk')) removeUnit(s, u, 'banish', 'the void'); else react(s, 'enters', u); }
+        break; }
+      case 'grapple': { const me = prevU ? s.units[prevU] : undefined; const them = lastHit ? s.units[lastHit] : undefined; if (!me || !them || !hitAt) break; // rule cluster grapple
+        if (me.c !== hitAt.c || me.r !== hitAt.r) { me.c = hitAt.c; me.r = hitAt.r; log(s, `${nm(me)} is dragged to ${nm(them)} (${d.name}).`, p); react(s, 'enters', me); }
+        if (e.strikeHit && c2?.skip !== true && s.units[me.id] && s.units[them.id] && them.c === me.c) { const dmg = power(s, me); log(s, `${nm(me)} strikes ${nm(them)} for ${dmg} (${d.name}).`, p); damageUnit(s, them, dmg, has(s, me, 'Lethal') && !them.avatar, { unit: me }); }
         break; }
       case 'choose': break;
       case 'control': for (const v of victims) {

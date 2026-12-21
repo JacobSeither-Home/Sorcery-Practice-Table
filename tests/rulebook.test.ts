@@ -4717,3 +4717,17 @@ describe('Dragging the hit unit down (rule cluster shoot-drag, 2026-12-21)', () 
     expect(g.units[foe]).toBeUndefined(); // dragged here and submerged: a minion without Submerge dies (rulebook p13)
   });
 });
+
+describe('A grappling shot (rule cluster grapple, 2026-12-21)', () => {
+  it("Grapple Shot: 'An ally shoots a projectile. If it hits a unit, the ally is dragged to that location, and may strike the hit unit when it arrives.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'An ally shoots a projectile. If it hits a unit, the ally is dragged to that location, and may strike the hit unit when it arrives.';
+    const gs = T('Test Grapple', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Grapple') });
+    const s = start(0); site(s, 0, cell(0, 3)); site(s, 1, cell(0, 0));
+    const me = unit(s, 0, cell(0, 3), T('Test Hooker', 'Minion', { attack: 3, defense: 3 })); const foe = unit(s, 1, cell(0, 0), T('Test Mark', 'Minion', { attack: 1, defense: 5 }));
+    const k = give(s, 0, gs);
+    const g = apply(s, { t: 'cast', inst: k, choices: [{ target: me }, { dir: [0, -1] }] });
+    expect(g.units[me].c).toBe(cell(0, 0)); expect(g.units[foe].damage).toBe(3);
+    const g2 = apply(s, { t: 'cast', inst: k, choices: [{ target: me }, { dir: [0, -1] }, { skip: true }] }); expect(g2.units[me].c).toBe(cell(0, 0)); expect(g2.units[foe].damage).toBe(0);
+  });
+});

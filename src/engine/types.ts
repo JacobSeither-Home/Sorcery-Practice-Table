@@ -81,6 +81,8 @@ export type Op =
   | 'swapEnds'
   /** any number of allies at one location (Choice.cell, Choice.units) teleport a chess knight's move away (Choice.to) (Flanking Maneuver) */
   | 'flank'
+  /** the ally chosen earlier on the line is dragged to where its projectile hit, and may strike the unit it hit (Grapple Shot) */
+  | 'grapple'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
@@ -472,6 +474,10 @@ export interface Effect {
   sacTarget?: boolean;
   /** shoot: the projectile starts where the unit chosen for the effect before it was (Bone Spear: "Sacrifice an Undead to shoot a projectile from its location") */
   fromPrev?: boolean;
+  /** shoot: the projectile only marks what it hits (Grapple Shot) */
+  tether?: boolean;
+  /** grapple: the ally may strike the hit unit when it arrives */
+  strikeHit?: boolean;
   /** avenge: what this does to the killer */
   avenge?: 'strike' | 'drag';
   /** only disabled units ("disabled minions nearby") */
