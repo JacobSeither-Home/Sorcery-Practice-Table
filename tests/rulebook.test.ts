@@ -5378,3 +5378,16 @@ describe('Reactivating a Trap (rule cluster retrap, 2026-12-21)', () => {
     expect(g.units[foe].damage).toBe(2); expect(g.players[0].mana).toBe(m0 - 1);
   });
 });
+describe('Transforming into one of your next spells (rule cluster shapeshift, 2026-12-21)', () => {
+  it("Shapeshift: 'An allied minion tries to transform. Look at your next five spells: you may choose a minion among them to be the new form. Put the rest on the bottom in a random order.'", () => {
+    const txt = 'An allied minion tries to transform. Look at your next five spells: you may choose a minion among them to be the new form. Put the rest on the bottom in a random order.';
+    const sp = T('Test Shift', 'Magic', { cost: 0, effects: effectsFromText('Magic', txt, 'Test Shift') }); expect(cards[sp].effects.length).toBe(1);
+    const s = start(0); site(s, 0, cell(2, 3));
+    const pup = unit(s, 0, cell(2, 3), T('Test Pup', 'Minion', { attack: 1 }));
+    const drake = T('Test Drake', 'Minion', { attack: 5 }); const k = `0t${Object.keys(s.inst).length}`; s.inst[k] = drake; s.players[0].spellbook.splice(2, 0, k);
+    const top = s.players[0].spellbook.slice(0, 5); const n = s.players[0].spellbook.length;
+    const g = apply(s, { t: 'cast', inst: give(s, 0, sp), choices: [{ target: pup, card: k }] });
+    expect(g.inst[g.units[pup].inst]).toBe(drake); // same unit, new form
+    expect(g.players[0].spellbook.length).toBe(n - 1); expect(g.players[0].spellbook.slice(-4).sort()).toEqual(top.filter((x) => x !== k).sort());
+  });
+});
