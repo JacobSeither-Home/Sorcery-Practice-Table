@@ -5572,3 +5572,13 @@ describe('Artifacts beneath the sites (rule cluster underground artifacts, 2026-
     const g = apply(s, { t: 'cast', inst: give(s, 0, sp), choices: [{ perms: [ring] }] }); expect(g.perms.find((x) => x.id === ring)!.under).toBe(true);
   });
 });
+describe('Burying and raising what is here (rule cluster undertake, 2026-12-21)', () => {
+  it("Undertaker Engine: 'At the end of your turn, you may burrow and/or unburrow any combination of artifacts and minions at this site.'", () => {
+    const ue = T('Test Gravedigger Engine', 'Artifact', { cost: 0, keywords: ['Burrowing'], effects: effectsFromText('Artifact', 'At the end of your turn, you may burrow and/or unburrow any combination of artifacts and minions at this site.', 'Test Gravedigger Engine') });
+    let s = start(0); site(s, 0, cell(2, 3)); const k = `0t${Object.keys(s.inst).length}`; s.inst[k] = ue; s.perms.push({ id: 'pUE', inst: k, owner: 0, c: cell(2, 3), kind: 'artifact' });
+    const mole = unit(s, 0, cell(2, 3), T('Test Mole 3', 'Minion', { attack: 1, keywords: ['Burrowing'] })), foe = unit(s, 1, cell(2, 3), T('Test Walker 2', 'Minion', { attack: 1 }));
+    const fx = cards[ue].effects.findIndex((e) => e.op === 'undertake');
+    s = apply(s, { t: 'endTurn' }); while (s.queue?.length) { const ch: Choice[] = []; ch[fx] = { units: [mole, foe], perms: ['pUE'] }; s = apply(s, { t: 'trigger', choices: ch }); }
+    expect(s.units[mole].r).toBe('under'); expect(s.units[foe]).toBeUndefined(); expect(s.perms.find((m) => m.id === 'pUE')!.under).toBe(true);
+  });
+});
