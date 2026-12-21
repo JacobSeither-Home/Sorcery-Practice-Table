@@ -4566,3 +4566,16 @@ describe('Sacrificing the same (rule cluster suffer-same, 2026-12-21)', () => {
     expect(g.units[t2]).toBeUndefined(); expect(g.units[t1]).toBeDefined(); expect(g.perms.some((x) => x.id === 'pa1')).toBe(false); // the artifact is owed too
   });
 });
+
+describe('A minion that counts as another (rule cluster counts-as, 2026-12-21)', () => {
+  it("Moonsong Talagelum: 'Counts as a Grey Wolves and has +1 power for each other Grey Wolves nearby.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { power } = await import('../src/engine/rules');
+    const wt = 'Has +1 power for each other Test Wolves nearby.'; const mt = 'Airborne\r\n\r\nCounts as a Test Wolves and has +1 power for each other Test Wolves nearby.';
+    const wolf = T('Test Wolves', 'Minion', { rules: wt, attack: 1, defense: 1, effects: effectsFromText('Minion', wt, 'Test Wolves') });
+    const moon = T('Test Moonsong', 'Minion', { rules: mt, attack: 3, defense: 3, keywords: ['Airborne'], effects: effectsFromText('Minion', mt, 'Test Moonsong') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2));
+    const w1 = unit(s, 0, cell(2, 3), wolf), w2 = unit(s, 0, cell(2, 2), wolf), m = unit(s, 0, cell(2, 3), moon);
+    expect(power(s, s.units[m])).toBe(5); // two Wolves nearby
+    expect(power(s, s.units[w1])).toBe(3); // the other Wolves, and the Moonsong counting as one
+  });
+});

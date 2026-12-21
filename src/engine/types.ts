@@ -477,7 +477,7 @@ export interface Effect {
   /** atTarget: only land or water sites ("target land site") */
   siteKind?: 'land' | 'water';
   /** buff: multiply by a count ("+1 power for each adjacent site") */
-  per?: { kind: 'oppUniqueDead' | 'bearerElements' | 'bearerMagicCast' | 'subHere' | 'sameNearby' | 'adjacentSites' | 'wards' | 'deadSub' | 'sameInCemetery' | 'voidsInRow' | 'nearbySites' | 'bodySites'; sub?: string; el?: Element; /** bodySites: which kind of body */ body?: 'water' | 'land' };
+  per?: { kind: 'oppUniqueDead' | 'bearerElements' | 'bearerMagicCast' | 'subHere' | 'sameNearby' | 'adjacentSites' | 'wards' | 'deadSub' | 'sameInCemetery' | 'voidsInRow' | 'nearbySites' | 'bodySites'; sub?: string; /** sameNearby: units of this name (Moonsong Talagelum counts Grey Wolves) */ name?: string; el?: Element; /** bodySites: which kind of body */ body?: 'water' | 'land' };
   /** prevent: damage removed (undefined = all of it), and which sources it applies to */
   less?: number; fromMinPower?: number; fromSub?: string[]; fromMagic?: boolean; fromElement?: string; fromSite?: string[];
   /** the number comes from the game: the (A) on spells you cast this turn, or the (F) on dead minions banished for the cost */

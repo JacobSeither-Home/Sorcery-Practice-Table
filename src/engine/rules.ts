@@ -442,7 +442,7 @@ function countFor(s: GameState, per: NonNullable<Effect['per']>, d: CardDef, p: 
     case 'bearerMagicCast': return 0;
     case 'oppUniqueDead': return s.players[other(p)].cemetery.filter((i) => cardOf(s, i).type === 'Minion' && cardOf(s, i).rarity === 'Unique').length;
     case 'subHere': return Object.values(s.units).filter((u) => !u.avatar && u.r === 'surface' && (at.aura ? auraArea(at.c, at.one).includes(u.c) : u.c === at.c) && cardOf(s, u.inst).subtypes.some((y) => y.toLowerCase() === (per.sub ?? '').toLowerCase())).length;
-    case 'sameNearby': return Object.values(s.units).filter((u) => u.id !== self && unitCard(s, u).name === d.name && sameRegion(s, u, at) && nearby(at.c).includes(u.c)).length;
+    case 'sameNearby': { const nm0 = per.name ?? d.name; return Object.values(s.units).filter((u) => u.id !== self && countsAs(s, u, nm0) && sameRegion(s, u, at) && nearby(at.c).includes(u.c)).length; }
     case 'adjacentSites': return [at.c, ...orthAdjacent(at.c)].filter((c) => s.sites[c]?.inst).length;
     case 'nearbySites': return nearby(at.c).filter((c) => s.sites[c]?.inst && (!per.el || (per.el === 'water' ? isWater(s, c) : cardOf(s, s.sites[c]!.inst!).thresholds[per.el] > 0))).length;
     case 'wards': return Object.values(s.units).filter((u) => u.ward).length + s.sites.filter((st) => st?.ward).length;
@@ -608,6 +608,8 @@ export function stepPath(s: GameState, u: Unit, cells: number[], n: number): Loc
 }
 /** A Document: an artifact of that kind (Book Burners). */
 export const isDocument = (s: GameState, inst: string) => cardOf(s, inst).subtypes.some((x) => /^document$/i.test(x));
+/** A unit of this name, or one that "counts as" it (Moonsong Talagelum: "Counts as a Grey Wolves"). */
+export const countsAs = (s: GameState, u: Unit, name: string) => { const d = unitCard(s, u); return d.name === name || d.effects.some((e) => e.on === 'static' && e.keyword === `Counts as ${name}`); };
 /** Units still in the realm that killed one of p's allies last turn (Codex "Kill Credit"). */
 export function killersOf(s: GameState, p: PlayerId): Unit[] {
   const ids = new Set(happened(s, 'death', s.turn - 1).filter((h) => h.p === p && h.killer && h.killerOwner !== p).map((h) => h.killer!));

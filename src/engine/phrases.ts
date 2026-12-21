@@ -1223,6 +1223,8 @@ export const RULES: Rule[] = [
   { id: 'keep-one-2', label: 'Kill the rest', re: /^kill the rest\.$/i, build: () => [] }, // part of keep-one
   { id: 'suffer-same', label: 'Sacrifice up to one minion, artifact, and aura', re: /^sacrifice up to one minion, artifact,? and aura\.$/i, build: () => [{ op: 'suffer', who: 'controller' }, { op: 'suffer', who: 'controller', trigger: 'asked' }] },
   { id: 'suffer-same-2', label: 'Your opponent must sacrifice the same', re: /^your opponent must sacrifice the same\.$/i, build: () => [] }, // part of suffer-same
+  { id: 'counts-as', label: 'Counts as a <name> and has +1 power for each other <name> nearby', re: /^counts as an? (.+?) and has \+(\d+) power for each other \1 nearby\.$/i,
+    build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: `Counts as ${m[1]}`, until: 'permanent' }, { op: 'buff', who: 'self', atk: +m[2], def: +m[2], until: 'permanent', per: { kind: 'sameNearby', name: m[1] } }] : null) },
   // Bearserker: "You may pay the difference in cost to transform a Mortal or Bear into this from hand, untapped."
   { id: 'transform-from-hand', label: 'Pay the difference in cost to transform a <kind> into this from hand', re: /^(?:you may )?pay the difference in cost to transform an? (\w+)(?: or (\w+))? into this from (?:your )?hand(, untapped)?\.$/i,
     build: (m) => { const sb = [m[1], m[2]].filter(Boolean).map((x) => subOf(x) ?? cap(x)); return [{ trigger: 'activated', op: 'transform', who: 'target', only: 'allyMinion', range: 'any', targets: false, sub: sb, fromHand: true, payDiff: true, optional: true, ...(m[3] ? { untap: true } : {}) }]; } },
