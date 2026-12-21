@@ -1218,6 +1218,7 @@ export const RULES: Rule[] = [
   // Mirage: "You may play this to a site you own and control, returning that site to your hand."
   { id: 'replace-own-site', label: 'You may play this to a site you own and control, returning that site to your hand', re: /^(?:you may )?play this to a site you own and control, returning that site to your hand\.$/i,
     build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Replaces your own site', until: 'permanent' }] : null) },
+  { id: 'edge-void', label: 'Must always be adjacent to the void', re: /^must always be adjacent to the void\.$/i, build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Next to the void', until: 'permanent' }] : null) },
   // Bearserker: "You may pay the difference in cost to transform a Mortal or Bear into this from hand, untapped."
   { id: 'transform-from-hand', label: 'Pay the difference in cost to transform a <kind> into this from hand', re: /^(?:you may )?pay the difference in cost to transform an? (\w+)(?: or (\w+))? into this from (?:your )?hand(, untapped)?\.$/i,
     build: (m) => { const sb = [m[1], m[2]].filter(Boolean).map((x) => subOf(x) ?? cap(x)); return [{ trigger: 'activated', op: 'transform', who: 'target', only: 'allyMinion', range: 'any', targets: false, sub: sb, fromHand: true, payDiff: true, optional: true, ...(m[3] ? { untap: true } : {}) }]; } },

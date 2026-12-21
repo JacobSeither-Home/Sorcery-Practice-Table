@@ -3121,6 +3121,12 @@ function check0(s: GameState, a: Action): Check {
       const corner = allows(d, 'Play to any corner') && [0, 4, 15, 19].includes(a.c) && (!s.sites[a.c] || !s.sites[a.c]!.inst);
       const over = allows(d, 'Replaces your own site') && !!s.sites[a.c]?.inst && s.sites[a.c]!.owner === p && (s.sites[a.c]!.trap ?? s.sites[a.c]!.inst!).startsWith(String(p)); // Mirage: a site you own and control
       if (!corner && !over && !siteCells(s, p).includes(a.c)) return no(sitesOf(s, p).length ? 'A site must go on a void or rubble square next to a site you control (not diagonally).' : "Your first site goes on your Avatar's square.", 'Site');
+      { // Edge of the World: "Must always be adjacent to the void" (rule cluster edge-void)
+        const voidNear = (c0: number, filled: number) => orthAdjacent(c0).some((x) => x !== filled && !s.sites[x]);
+        if (allows(d, 'Next to the void') && !voidNear(a.c, a.c)) return no(`${d.name} must always be adjacent to the void.`, 'Site');
+        const edge = orthAdjacent(a.c).find((x) => s.sites[x]?.inst && !s.sites[x]!.trap && !siteSilenced(s, x) && allows(cardOf(s, s.sites[x]!.inst!), 'Next to the void') && !voidNear(x, a.c));
+        if (edge !== undefined && !s.sites[a.c]) return no(`${cardOf(s, s.sites[edge]!.inst!).name} must always be adjacent to the void: this would fill its last one.`, 'Site');
+      }
       return { ok: true };
     }
     case 'cast': {

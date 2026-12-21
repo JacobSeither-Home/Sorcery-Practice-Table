@@ -4516,3 +4516,16 @@ describe('Playing a site over your own (rule cluster replace-own-site, 2026-12-2
     expect(g.sites[cell(2, 3)]!.inst).toBe(k); expect(g.players[0].hand).toContain(old); expect(g.units[me].c).toBe(cell(2, 3));
   });
 });
+
+describe('A site that keeps to the void (rule cluster edge-void, 2026-12-21)', () => {
+  it("Edge of the World: 'Must always be adjacent to the void.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const ew = T('Test Edge', 'Site', { rules: 'Must always be adjacent to the void.', effects: effectsFromText('Site', 'Must always be adjacent to the void.', 'Test Edge') });
+    const s = start(0); site(s, 0, cell(0, 3)); site(s, 0, cell(1, 3)); site(s, 0, cell(0, 2)); site(s, 0, cell(1, 1)); site(s, 0, cell(2, 2));
+    const k = give(s, 0, ew);
+    expect(check(s, { t: 'playSite', inst: k, c: cell(1, 2) }).ok).toBe(false); // every neighbour is a site
+    expect(check(s, { t: 'playSite', inst: k, c: cell(2, 3) })).toEqual({ ok: true });
+    const g = apply(s, { t: 'playSite', inst: k, c: cell(2, 3) }); g.units[g.players[0].avatar].tapped = false;
+    const k2 = give(g, 0, id('Cinder Field')); expect(check(g, { t: 'playSite', inst: k2, c: cell(3, 3) }).ok).toBe(false); // its last void
+  });
+});
