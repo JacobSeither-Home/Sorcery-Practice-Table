@@ -2767,6 +2767,7 @@ export function followUps(s: GameState, u: Unit): Action[] {
   const f = u.follow; if (!f || f.turn !== s.turn) return [];
   const out: Action[] = [];
   if (f.kind === 'step') { const at: Loc = { c: u.c, r: u.r }; for (const c of nearby(u.c)) for (const r of ['surface', 'under'] as const) { const to = { c, r }; if ((c !== u.c || r !== u.r) && stepOk(s, u, at, to)) out.push({ t: 'step', unit: u.id, to }); } }
+  if (f.kind === 'attack') for (const attack of attackTargets(s, u, { c: u.c, r: u.r })) if (attack.unit) out.push({ t: 'move', unit: u.id, path: [], attack });
   if (f.kind === 'shot') (f.from ?? []).forEach((at, i) => { for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const th = projectileCandidates(s, u.owner, at, dx, dy, rangedOf(s, u), u.id); for (const h of th) out.push({ t: 'shoot', unit: u.id, dx, dy, from: i, hit: h.id }); } });
   return out;
 }
@@ -3422,7 +3423,8 @@ function check0(s: GameState, a: Action): Check {
     case 'move': {
       const u = s.units[a.unit];
       if (!u || u.owner !== p) return no('That is not your unit.');
-      const can = canAct(s, u); if (!can.ok) return can;
+      const bladeAtk = u.follow?.kind === 'attack' && u.follow.turn === s.turn && !a.path.length && !!a.attack; // Bladedancer: the attack after her step
+      const can = bladeAtk ? { ok: true } as Check : canAct(s, u); if (!can.ok) return can;
       if (!a.path.length && !a.attack) return no('Choose a square to move to or something to attack.', 'Move and Attack');
       { let cost = 0, at: Loc = { c: u.c, r: u.r }; for (const to of a.path) { cost += stepCost(s, u, at, to); at = to; }
         if (cost > 1 + moveOf(s, u)) return no(`${unitCard(s, u).name} can take ${1 + moveOf(s, u)} step(s) per move.`, 'Movement'); }
@@ -3764,8 +3766,9 @@ export function apply(state: GameState, a: Action): GameState {
       log(s, `${unitCard(s, by).name} taps to release ${unitCard(s, u).name}.`); break;
     }
     case 'step': {
-      const u = s.units[a.unit]; const from = u.c; const fromL: Loc = { c: u.c, r: u.r }; delete u.follow;
+      const u = s.units[a.unit]; const from = u.c; const fromL: Loc = { c: u.c, r: u.r }; const atkNext = !!u.follow?.atk; delete u.follow;
       u.c = a.to.c; u.r = a.to.r; log(s, `${unitCard(s, u).name} takes a step.`);
+      if (atkNext) u.follow = { turn: s.turn, kind: 'attack' };
       crossWalls(s, u, fromL, a.to); if (!s.units[u.id]) break;
       if (a.to.c !== from) react(s, 'enters', u);
       break;
@@ -3814,6 +3817,7 @@ export function apply(state: GameState, a: Action): GameState {
     case 'manual': manual(s, a); break;
   }
   if (vind?.length) vindCheck(s, p, vind);
+  if (a.t === 'move' && a.attack && s.units[a.unit] && s.phase !== 'over' && has(s, s.units[a.unit], 'Steps after first attack') && s.used?.[`blade:${a.unit}`] !== s.turn) { (s.used ??= {})[`blade:${a.unit}`] = s.turn; s.units[a.unit].follow = { turn: s.turn, kind: 'step', atk: true }; } // Bladedancer
   if (idol?.length) for (const m of s.perms) { if (permOff(s, m) || !cardOf(s, m.inst).effects.some((e) => e.keyword === 'Tapping near it draws the opponent a spell')) continue; // False Idol
     const c0 = m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c;
     for (const id of idol) { const u = s.units[id]; if (!u?.tapped || !nearby(c0).includes(u.c) || s.phase === 'over') continue; log(s, `${cardOf(s, m.inst).name}: ${unitCard(s, u).name} taps, so ${pname(other(u.owner))} draws a spell.`, other(u.owner)); drawCard(s, other(u.owner), 'spellbook'); } }

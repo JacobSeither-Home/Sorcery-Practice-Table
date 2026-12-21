@@ -685,7 +685,7 @@ export interface Unit {
   released?: boolean;
   /** a follow-up it may take straight away: a step after a ranged strike (Kite Archer), or a ranged strike from a
    *  location it passed while moving (Skirmishers of Mu). Ends when its controller does anything else. */
-  follow?: { turn: number; kind: 'step' | 'shot'; from?: Loc[] };
+  follow?: { turn: number; kind: 'step' | 'shot' | 'attack'; from?: Loc[]; /** Bladedancer: the step may be followed by an attack */ atk?: boolean };
   lance: boolean;
   /** control taken by an effect: who controlled it before, and until when ("this turn") */
   /** control changed: `was` the controller before; `turn` set for "this turn"; `by` = the id of the unit whose ongoing

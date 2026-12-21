@@ -5119,3 +5119,22 @@ describe('Attacking three at once (rule cluster multi-attack, 2026-12-21)', () =
     expect([a, b, c].every((id) => !s.units[id])).toBe(true);
   });
 });
+describe('A step and a second attack (rule cluster blade-step, 2026-12-21)', () => {
+  it("Bladedancer: 'After her first attack each turn, this may take a step. When she does, she may attack a unit there.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { followUps } = await import('../src/engine/rules');
+    const txt = 'After her first attack each turn, Test Dancer may take a step. When she does, she may attack a unit there.';
+    let s = start(0); const me = s.players[0].avatar; const k = s.units[me].inst; cards[s.inst[k]] = { ...cards[s.inst[k]], rules: txt, effects: [...cards[s.inst[k]].effects, ...effectsFromText('Avatar', txt, 'Test Dancer')] };
+    site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3));
+    const a = unit(s, 1, cell(2, 3), T('Test Dummy', 'Minion', { attack: 0, defense: 9 })); const b = unit(s, 1, cell(1, 3), T('Test Dummy', 'Minion', { attack: 0, defense: 1 }));
+    s.units[me].c = cell(2, 3);
+    s = apply(s, { t: 'move', unit: me, path: [], attack: { unit: a } });
+    while (s.pending) s = s.pending.kind === 'allocate' ? apply(s, { t: 'allocate', split: { [a]: 1 } }) : apply(s, { t: 'respond', units: [] });
+    expect(followUps(s, s.units[me]).some((x) => x.t === 'step' && x.to.c === cell(1, 3))).toBe(true);
+    s = apply(s, { t: 'step', unit: me, to: { c: cell(1, 3), r: 'surface' } });
+    expect(followUps(s, s.units[me]).some((x) => x.t === 'move' && x.attack?.unit === b)).toBe(true);
+    s = apply(s, { t: 'move', unit: me, path: [], attack: { unit: b } });
+    while (s.pending) s = apply(s, { t: 'respond', units: [] });
+    expect(s.units[b]).toBeUndefined();
+    expect(followUps(s, s.units[me]).length).toBe(0); // only after the first attack each turn
+  });
+});
