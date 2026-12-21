@@ -610,6 +610,8 @@ export function stepPath(s: GameState, u: Unit, cells: number[], n: number): Loc
 export const isDocument = (s: GameState, inst: string) => cardOf(s, inst).subtypes.some((x) => /^document$/i.test(x));
 /** A unit of this name, or one that "counts as" it (Moonsong Talagelum: "Counts as a Grey Wolves"). */
 export const countsAs = (s: GameState, u: Unit, name: string) => { const d = unitCard(s, u); return d.name === name || d.effects.some((e) => e.on === 'static' && e.keyword === `Counts as ${name}`); };
+/** Squares next to a site where Imperial Road lets a site be played: void or Rubble, not marked against sites. */
+export function roadCells(s: GameState, c: number): number[] { return orthAdjacent(c).filter((x) => x !== c && (!s.sites[x] || !s.sites[x]!.inst) && !siteMark(s, x, 'No sites here')); }
 /** Units still in the realm that killed one of p's allies last turn (Codex "Kill Credit"). */
 export function killersOf(s: GameState, p: PlayerId): Unit[] {
   const ids = new Set(happened(s, 'death', s.turn - 1).filter((h) => h.p === p && h.killer && h.killerOwner !== p).map((h) => h.killer!));
@@ -1064,7 +1066,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach'].includes(e.op) || (e.op === 'transform' && !e.fromHand) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite'].includes(e.op) || (e.op === 'transform' && !e.fromHand) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -2287,6 +2289,13 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         for (const [id, cells] of Object.entries(c2?.paths ?? {})) { const u = s.units[id]; if (!u || u.owner !== p) continue;
           for (const to of stepPath(s, u, cells, e.steps ?? 2)) { if (!s.units[id]) break; u.c = to.c; u.r = to.r; log(s, `${nm(u)} takes a step (${d.name}).`, p); react(s, 'enters', u); } }
         break; }
+      case 'roadSite': { if (!loc) break; // rule cluster road-site
+        if (e.on !== 'asked') { const ask = d.effects.findIndex((x) => x.op === 'roadSite' && x.on === 'asked'); const inst = src && 'site' in src ? s.sites[src.site]?.inst : undefined; if (ask < 0 || !inst) break;
+          for (const q of [other(p), p]) (s.queue ??= []).push({ id: `q${s.nextId++}`, by: q, inst, fx: [ask], loc });
+          break; }
+        const card = c2?.card; const at = c2?.cell; const pl = s.players[p];
+        if (!card || at === undefined || !pl.hand.includes(card) || cardOf(s, card).type !== 'Site' || !roadCells(s, loc.c).includes(at)) { log(s, `${pname(p)} plays no site (${d.name}).`, p); break; }
+        log(s, `${d.name}: ${pname(p)} plays a site beside it.`, p); placeHandSite(s, p, card, at); break; }
       case 'choose': break;
       case 'control': for (const v of victims) {
         if (v.avatar || v.owner === p || (e.tappedOnly && !v.tapped)) continue;
@@ -3806,6 +3815,8 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
         for (let k = 0; k < (e.steps ?? 2); k++) { const nx = orthAdjacent(at).filter((x) => !!s.sites[x]?.inst && dist(x) < dist(at) && stepPath(s, u, [...path, x], e.steps ?? 2).length === path.length + 1)[0]; if (nx === undefined) break; path.push(nx); at = nx; }
         if (path.length) paths[u.id] = path; }
       if (!Object.keys(paths).length) return []; base[i] = { paths }; continue; }
+    if (e.op === 'roadSite' && e.on === 'asked') { const site = s.players[p].hand.find((x) => cardOf(s, x).type === 'Site'); const cl = origins[0] ? roadCells(s, origins[0].c) : [];
+      base[i] = site && cl.length ? { card: site, cell: cl[0] } : { skip: true }; continue; }
     if (e.op === 'transform' && !e.fromHand) { const card = s.players[p].hand.find((x) => transformCardOk(s, d, e, x)); if (!card) return []; base[i] = { ...(base[i] ?? {}), card }; }
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }

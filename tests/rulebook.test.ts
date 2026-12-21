@@ -4593,3 +4593,22 @@ describe('Each ally takes steps (rule cluster step-each, 2026-12-21)', () => {
     expect(legalActions(s).some((x) => x.t === 'cast' && x.inst === k)).toBe(true);
   });
 });
+
+describe('Both players may build beside a site (rule cluster road-site, 2026-12-21)', () => {
+  it("Imperial Road: 'Genesis → Target opponent, then you, may play a site adjacent to this one.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Genesis → Target opponent, then you, may play a site adjacent to this one.';
+    const ir = T('Test Road', 'Site', { rules: txt, effects: effectsFromText('Site', txt, 'Test Road') });
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, ir);
+    const theirs = give(s, 1, id('Mill Pond')); const mine = give(s, 0, id('Cinder Field'));
+    let g = apply(s, { t: 'playSite', inst: k, c: cell(2, 2) });
+    const ask = cards[ir].effects.findIndex((e) => e.on === 'asked');
+    let n = 0; while (g.queue?.length && g.queue[0].fx[0] !== ask && n++ < 4) g = apply(g, { t: 'trigger', id: g.queue[0].id });
+    expect(g.queue?.map((q) => q.by)).toEqual([1, 0]);
+    const ch = (card: string, c0: number) => { const a: Choice[] = []; a[ask] = { card, cell: c0 }; return a; };
+    g = apply(g, { t: 'trigger', id: g.queue![0].id, choices: ch(theirs, cell(1, 2)) });
+    expect(g.sites[cell(1, 2)]?.owner).toBe(1); expect(g.players[1].hand).not.toContain(theirs);
+    g = apply(g, { t: 'trigger', id: g.queue![0].id, choices: ch(mine, cell(1, 2)) }); expect(g.players[0].hand).toContain(mine); // taken
+    expect(g.sites[cell(3, 2)]).toBeFalsy();
+  });
+});

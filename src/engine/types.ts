@@ -73,6 +73,8 @@ export type Op =
   | 'suffer'
   /** one at a time, each ally takes up to N steps (Choice.paths) (Tactical Move) */
   | 'stepEach'
+  /** the opponent, then you, may play a site from hand (Choice.card) to a void or Rubble adjacent to this one (Choice.cell) (Imperial Road) */
+  | 'roadSite'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
