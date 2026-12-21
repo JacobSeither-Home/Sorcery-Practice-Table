@@ -4795,3 +4795,19 @@ describe('A site that rises as a minion (rule cluster site-rise, 2026-12-21)', (
     expect(g.sites[cell(2, 3)]).toEqual({ inst: null, owner: null, flooded: true });
   });
 });
+
+describe('Attacking a toll keeper (rule cluster troll-toll, 2026-12-21)', () => {
+  it("Bridge Troll: 'Whenever an enemy attacks this, they must spend all of their remaining mana to give to you on your next turn.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Whenever an enemy attacks Test Troll, they must spend all of their remaining mana to give to you on your next turn.';
+    const tr = T('Test Troll', 'Minion', { rules: txt, attack: 1, defense: 9, effects: effectsFromText('Minion', txt, 'Test Troll') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2));
+    const atk = unit(s, 0, cell(2, 3), T('Test Raider', 'Minion', { attack: 1, defense: 3 })); const troll = unit(s, 1, cell(2, 2), tr);
+    s.players[0].mana = 4;
+    s = apply(s, { t: 'move', unit: atk, path: [{ c: cell(2, 2), r: 'surface' }], attack: { unit: troll } });
+    while (s.pending) s = apply(s, { t: 'pass' } as never);
+    expect(s.players[0].mana).toBe(0); expect(s.players[1].owed).toBe(4);
+    s = apply(s, { t: 'endTurn' });
+    expect(s.players[1].mana).toBe(s.players[1].income! + 4); expect(s.players[1].owed).toBeUndefined();
+  });
+});

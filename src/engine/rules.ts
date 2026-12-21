@@ -755,6 +755,7 @@ function startTurn(s: GameState, p: PlayerId) {
   for (const st of s.sites) if (st?.silenced?.next === p || (st?.silenced?.while !== undefined && !s.units[st.silenced.while])) delete st.silenced; // rulebook p16 Start Phase: "Until next turn" effects end
   for (const u of Object.values(s.units)) if (u.mods?.some((m) => m.next === p)) { u.mods = u.mods.filter((m) => m.next !== p); if (!u.mods.length) delete u.mods; }
   s.players[p].mana = s.players[p].income = manaIncome(s, p);
+  if (s.players[p].owed) { log(s, `${pname(p)} gains ${s.players[p].owed} mana paid as a toll.`, p); s.players[p].mana += s.players[p].owed!; delete s.players[p].owed; }
   if (s.turn === 1) { s.phase = 'main'; log(s, `Turn 1 — ${pname(p)}. The first player skips the draw.`); fireAll(s, p, 'startTurn'); return; }
   const pl = s.players[p];
   if (!pl.spellbook.length && !pl.atlas.length) { log(s, `${pname(p)} must draw from an empty deck and loses.`); win(s, other(p)); return; }
@@ -3616,6 +3617,8 @@ export function apply(state: GameState, a: Action): GameState {
         note(s, { k: 'attack', p, unit: u.id, c: at.c }); attackFirstTarget = a.attack.unit;
         if (a.attack.unit && s.units[a.attack.unit]?.mods?.some((m) => m.kw === 'Betrayed')) { log(s, `${pname(p)} draws a card: the betrayed Avatar is attacked.`, p); drawCard(s, p, 'spellbook'); }
         react(s, 'attacks', u);
+        { const tu = a.attack.unit ? s.units[a.attack.unit] : undefined; // Bridge Troll: "Whenever an enemy attacks this, they must spend all of their remaining mana to give to you on your next turn"
+          if (tu && tu.owner !== p && has(s, tu, 'Attacking it costs all remaining mana')) { const n = Math.max(0, s.players[p].mana); s.players[p].mana = 0; s.players[tu.owner].owed = (s.players[tu.owner].owed ?? 0) + n; log(s, `${pname(p)} pays all ${n} remaining mana as a toll to ${unitCard(s, tu).name}.`, p); } }
         if (!s.units[u.id] || (a.attack.unit && !s.units[a.attack.unit])) break;
         const what = a.attack.site ? 'the site' : unitCard(s, s.units[a.attack.unit!]).name;
         log(s, `${unitCard(s, u).name} ${a.path.length ? 'moves and ' : ''}attacks ${what}.`);

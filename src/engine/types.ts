@@ -716,6 +716,8 @@ export interface PlayerState {
   named?: string;
   /** Koschei's Egg: the artifact holding this player's soul */
   egg?: string;
+  /** Bridge Troll: mana this player gains at the start of their next turn */
+  owed?: number;
   /** Hemogoblin: maximum life was set to this */
   lifeCap?: number;
   /** timed changes to what this player's spells cost */
