@@ -491,6 +491,8 @@ export interface Effect {
   square?: boolean;
   /** siteSwap: which sites it may change places with */
   swapWhere?: 'adjacent' | 'backRowEmpty';
+  /** a target on the Rivers connected to this site (River Rapids) */
+  riverRun?: boolean;
   fromHand?: boolean;
   /** transform: the cost is the difference in cost between the card from hand and the unit it replaces */
   payDiff?: boolean;

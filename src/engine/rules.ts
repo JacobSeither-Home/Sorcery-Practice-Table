@@ -289,6 +289,13 @@ function moveSite(s: GameState, from: number, to: number) {
   for (const m of s.perms) if (m.c === from && m.kind === 'artifact' && !m.carrier) m.c = to;
   s.sites[to] = s.sites[from]; s.sites[from] = null;
 }
+/** River Rapids: the Rivers connected to the River at c, sharing borders. */
+export function riverRun(s: GameState, c: number): number[] {
+  const river = (k: number) => { const st = s.sites[k]; return !!st?.inst && !st.trap && cardOf(s, st.inst).subtypes.some((x) => /^river$/i.test(x)); };
+  if (!river(c)) return []; const seen = new Set([c]); const todo = [c];
+  while (todo.length) { const k = todo.pop()!; for (const n of orthAdjacent(k)) if (!seen.has(n) && river(n)) { seen.add(n); todo.push(n); } }
+  return [...seen];
+}
 /** Two sites change places with everything at them (Atlas Wanderers, Baba Yaga's Hut); units are not considered to have moved (rulebook p28). */
 function swapSites(s: GameState, a: number, b: number) {
   const ua = Object.values(s.units).filter((u) => u.c === a), ub = Object.values(s.units).filter((u) => u.c === b);
@@ -1241,6 +1248,7 @@ export function targetsFor(s: GameState, p: PlayerId, d: CardDef, i: number, ori
     if (e.other && u.id === self) return false;
     if (!fits(s, e, u, self, Math.floor((d.attack + d.defense) / 2), p)) return false;
     if (e.inBody && !origins.some((o) => bodyOfKind(s, o.c, 'water').includes(u.c))) return false; // "Staying within this body of water"
+    if (e.riverRun) return origins.some((o) => riverRun(s, o.c).includes(u.c)) && u.r === 'surface'; // River Rapids
     if (e.square) return origins.some((o) => o.c === u.c); // its square, above or below (Unland Eel)
     return origins.some((o) => inRange(s, o, u, e.range, targeted));
   }).map((u) => u.id);

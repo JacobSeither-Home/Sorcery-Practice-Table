@@ -4979,3 +4979,19 @@ describe('A hunter in its body of water (rule cluster hunt, 2026-12-21)', () => 
     expect(s.units[w]).toBeUndefined(); expect(s.units[shark].c).toBe(cell(2, 2)); expect(s.units[shark].damage).toBe(1);
   });
 });
+describe('Pushing along a river (rule cluster push-river, 2026-12-21)', () => {
+  it("River Rapids: 'Once on your turn, you may push a minion on connected Rivers one step.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Once on your turn, you may push a minion on connected Rivers one step.';
+    const rr = T('Test River Rapids', 'Site', { rules: txt, subtypes: ['River'], effects: effectsFromText('Site', txt, 'Test River Rapids') });
+    const rv = T('Test River', 'Site', { subtypes: ['River'] });
+    const s = start(0); const k0 = `0t${Object.keys(s.inst).length}`; s.inst[k0] = rr; s.sites[cell(2, 2)] = { inst: k0, owner: 0 };
+    const k1 = `0t${Object.keys(s.inst).length}`; s.inst[k1] = rv; s.sites[cell(2, 1)] = { inst: k1, owner: 0 }; site(s, 1, cell(1, 1)); site(s, 1, cell(4, 1));
+    const v = unit(s, 1, cell(2, 1), T('Test Rafter', 'Minion', { attack: 1, defense: 1 })); const off = unit(s, 1, cell(4, 1), T('Test Rafter', 'Minion', { attack: 1, defense: 1 }));
+    const fx = cards[rr].effects.findIndex((e) => e.op === 'push');
+    const ch: Choice[] = []; ch[fx] = { target: v, cell: cell(1, 1) };
+    const g = apply(s, { t: 'ability', src: { site: cell(2, 2) }, fx, choices: ch }); expect(g.units[v].c).toBe(cell(1, 1));
+    const ch2: Choice[] = []; ch2[fx] = { target: off, cell: cell(3, 1) };
+    expect(check(s, { t: 'ability', src: { site: cell(2, 2) }, fx, choices: ch2 }).ok).toBe(false); // not on a connected River
+  });
+});
