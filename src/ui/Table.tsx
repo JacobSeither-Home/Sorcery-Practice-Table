@@ -5,7 +5,7 @@ import {
   actor, attackTargets, cardOf, cell, check, codexUrl, defenseOf, has, isDisabled, power, summonCells, isWater, other, playableSiteCells, reach, responders,
   sitesOf, summoningSick, thresholdOf, unitCard, validTargets, xy, autoSplit, strikeOf, shotCandidates, warded, followUps, castersFor, cellsFor, siteMoveCells, pathMatters, moveOf, type Choice,
 } from '../engine';
-import { type Game, useStore } from '../store';
+import { type Game, useArt, useStore } from '../store';
 import { type CardDef } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
@@ -651,7 +651,7 @@ export function Table() {
 
 /** The top edge of a carried artifact, peeking out above its bearer, with its name. */
 function AttachTab({ card }: { card: CardDef }) {
-  const art = useStore((st) => st.art[card.id]);
+  const art = useArt(card.id);
   return <span className="attach-tab" style={art ? { backgroundImage: `url(${art})` } : undefined} {...hoverProps(card)}><b>{card.name}</b></span>;
 }
 /**
@@ -668,7 +668,7 @@ function ElementAura({ s }: { s: GameState }) {
   return <div className="table-aura" aria-hidden>{ELEMENTS.map((e) => <i key={e} className={e} style={{ ['--i' as string]: Math.min(1, (total[e] ?? 0) / 6) }} />)}</div>;
 }
 function SiteArt({ id, upright }: { id: string; upright?: boolean }) {
-  const art = useStore((st) => st.art[id]);
+  const art = useArt(id);
   return art ? <div className={`site-art-box ${upright ? 'upright' : ''}`}><img src={art} alt="" draggable={false} /></div> : null;
 }
 
@@ -682,7 +682,7 @@ function sheen(e: React.PointerEvent<HTMLElement>) {
 function UnitToken({ s, u, pace, selected, target, dropping, onClick }: { s: GameState; u: Unit; pace: number; selected: boolean; target: boolean; dropping?: boolean; onClick: (e: React.MouseEvent) => void }) {
   const d = unitCard(s, u);
   const carried = s.perms.filter((m) => m.carrier === u.id);
-  const art = useStore((st) => st.art[d.id]);
+  const art = useArt(d.id);
   const atk = power(s, u); const def = defenseOf(s, u); const boosted = atk !== d.attack || !!u.mods?.length;
   const life = u.avatar ? s.players[u.owner].life : def - u.damage;
   const disabled = isDisabled(s, u);
