@@ -969,6 +969,7 @@ export interface CardFilter {
   type?: CardType[]; minion?: boolean; sub?: string[]; name?: string; same?: boolean; maxCost?: number;
   rarity?: string[]; kw?: string; diedThisTurn?: boolean; notType?: CardType[];
   /** any one of these fits ("a Mortal or artifact") */ anyOf?: CardFilter[];
+  /** the name holds this word ("an Ordinary rat": Rat King) */ nameHas?: string;
 }
 export type Zone = 'spellbook' | 'atlas' | 'hand' | 'cemetery' | 'anyCemetery' | 'collection' | 'oppHand' | 'oppSpellbook' | 'oppCollection';
 /** One "choose cards from a zone" step: search, look at, reveal, return, summon or cast from a zone. */
@@ -988,7 +989,7 @@ export interface ZonePick {
   /** shuffle the deck afterwards */
   shuffle?: boolean;
   /** summon/cast: where (the ability's location, or a square the player chooses) */
-  where?: 'here' | 'choose' | 'avatar';
+  where?: 'here' | 'choose' | 'avatar' | 'adjacentEach';
   /** summon/cast: submerged ("Cast a Shoggoth submerged here") */
   under?: boolean;
   /** the chosen card is shown to everyone */

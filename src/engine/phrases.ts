@@ -359,8 +359,9 @@ function readPick(ss: string[], k: number, self: string): { fx: Omit<Effect, 'on
     else {
       const f = next(/^(You may )?(summon|reveal and draw|draw|put) (.+?) from among them(?: into your hand)?(?: to each other adjacent site)?(?:, then shuffle)?\.$/i);
       if (!f) return null;
-      const cf = cardFilter(f[3], self); if (!cf) return null; optional = !!f[1];
-      pick = { zones: [zone], top: n, take: cf.count, filter: cf.filter, to: /summon/i.test(f[2]) ? 'summon' : 'hand', where: 'here', reveal: true, rest: /then shuffle/i.test(f[0]) ? 'shuffle' : 'stay' };
+      const each = / to each other adjacent site/i.test(f[0]);
+      const cf = cardFilter(f[3], self) ?? (each && (m = f[3].match(/^an? (ordinary|exceptional|elite|unique) ([a-z]+)$/i)) ? { count: 1 as const, filter: { rarity: [m[1][0].toUpperCase() + m[1].slice(1).toLowerCase()], nameHas: m[2], minion: true } } : null); if (!cf) return null; optional = !!f[1];
+      pick = { zones: [zone], top: n, take: each ? 8 : cf.count, filter: cf.filter, to: /summon/i.test(f[2]) ? 'summon' : 'hand', where: each ? 'adjacentEach' : 'here', reveal: true, rest: /then shuffle/i.test(f[0]) ? 'shuffle' : 'stay' };
     }
     if (next(/^(?:Put the rest (?:at|on) the bottom(?: of your (?:spellbook|atlas))?(?: in (?:a random|any) order)?|Bottom the rest)\.$/i)) pick.rest = 'bottom';
     else if (next(/^(?:Then )?shuffle\.$/i)) pick.rest = 'shuffle';

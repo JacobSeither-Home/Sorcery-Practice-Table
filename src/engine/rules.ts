@@ -2604,6 +2604,7 @@ function matchesFilter(s: GameState, f: CardFilter | undefined, d: CardDef, self
   if (f.anyOf && !f.anyOf.some((g) => matchesFilter(s, g, d, self, p, inst))) return false;
   if (f.same && d.name !== self.name) return false;
   if (f.name && d.name.toLowerCase() !== f.name.toLowerCase()) return false;
+  if (f.nameHas && !new RegExp(`\\b${f.nameHas}s?\\b`, 'i').test(d.name)) return false;
   if (f.type && !f.type.includes(d.type)) return false;
   if (f.notType?.includes(d.type)) return false;
   if (f.minion && d.type !== 'Minion') return false;
@@ -2659,9 +2660,12 @@ function resolvePick(s: GameState, d: CardDef, e: Effect, p: PlayerId, loc: Loc 
   let summonAt: Loc | null = loc;
   if ((pk.to === 'summon' || pk.to === 'cast') && pk.where === 'choose' && c?.cell !== undefined) summonAt = { c: c.cell, r: 'surface' };
   if ((pk.to === 'summon' || pk.to === 'cast') && pk.where === 'avatar') { const av = s.units[s.players[p].avatar]; summonAt = { c: av.c, r: av.r }; }
-  for (const key of chosenKeys) {
+  const eachAdj = pk.where === 'adjacentEach' && loc ? orthAdjacent(loc.c).filter((x) => s.sites[x]) : null; // Rat King: one to each other adjacent site
+  if (eachAdj) chosenKeys = chosenKeys.slice(0, eachAdj.length);
+  for (const [ki, key] of chosenKeys.entries()) {
     const o = opts.find((x) => x.key === key)!;
     const cd = s.cards[o.cardId];
+    if (eachAdj) summonAt = { c: eachAdj[ki], r: 'surface' };
     if (pk.to === 'cast') {
       const pl = s.players[p];
       if (pl.mana < cd.cost) { log(s, `${pname(p)} cannot pay ${cd.cost} mana to cast ${cd.name}.`, p); continue; }

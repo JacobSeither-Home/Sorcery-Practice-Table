@@ -5337,3 +5337,19 @@ describe('Gathering Beasts up to X (rule cluster assort, 2026-12-21)', () => {
     expect(check(s, { t: 'cast', inst: k, choices: ch(5, [ks[0], ks[2]]) }).ok).toBe(false); // X = 5 is more mana than there is
   });
 });
+describe('Summoning one to each other adjacent site from the top spells (rule cluster pick, Rat King, 2026-12-21)', () => {
+  it("'Search your top six spells. You may summon an Ordinary rat from among them to each other adjacent site. Put the rest at the bottom of your spellbook.'", () => {
+    const txt = 'Genesis → Search your top six spells. You may summon an Ordinary rat from among them to each other adjacent site. Put the rest at the bottom of your spellbook.';
+    const king = T('Test Rat Monarch', 'Minion', { cost: 0, attack: 3, rarity: 'Elite', effects: effectsFromText('Minion', txt, 'Test Rat Monarch') });
+    const s = start(0); for (const c of [cell(2, 3), cell(1, 3), cell(3, 3)]) site(s, 0, c);
+    const rat = T('Test Sewer Rats', 'Minion', { cost: 1, rarity: 'Ordinary' }), pirate = T('Test Pirate', 'Minion', { cost: 1, rarity: 'Ordinary' });
+    const ks = [rat, rat, rat, pirate].map((x) => { const k = `0t${Object.keys(s.inst).length}`; s.inst[k] = x; s.players[0].spellbook.unshift(k); return k; });
+    const k = give(s, 0, king); const fx = cards[king].effects.findIndex((e) => e.op === 'pick');
+    const ch: Choice[] = []; ch[fx] = { cards: [ks[0], ks[1], ks[2], ks[3]] };
+    const g = apply(s, { t: 'cast', inst: k, c: cell(2, 3), choices: ch });
+    const rats = Object.values(g.units).filter((u) => g.inst[u.inst] === rat);
+    expect(rats.map((u) => u.c).sort()).toEqual([cell(1, 3), cell(3, 3)].sort()); // one to each adjacent site, the third stays
+    expect(Object.values(g.units).some((u) => g.inst[u.inst] === pirate)).toBe(false); // "rat" is not a word of "Pirate"
+    expect(g.players[0].spellbook.slice(-4)).toEqual(expect.arrayContaining([ks[2], ks[3]]));
+  });
+});
