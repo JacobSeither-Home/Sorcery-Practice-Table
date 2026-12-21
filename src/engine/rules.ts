@@ -2325,6 +2325,13 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
           const inst = `${p}col${s.nextId++}`; s.inst[inst] = hh.id; const was = nm(v); v.inst = inst; log(s, `${was} transforms into ${hh.name}; ${was} is banished (${d.name}).`, p); break; }
         const card = c?.card; if (!card || !pl.hand.includes(card)) break; const nd = cardOf(s, card); if (nd.type !== 'Minion' || !nd.subtypes.some((x) => /^monster$/i.test(x))) break;
         pl.hand.splice(pl.hand.indexOf(card), 1); const was = nm(v); v.inst = card; log(s, `${was} transforms into ${nd.name}; ${was} is banished (${d.name}).`, p); break; }
+      case 'rockPull': { const rock = src && 'perm' in src ? s.perms.find((m) => m.id === src.perm) : undefined; if (!rock || rock.carrier) break; const [rx, ry] = xy(rock.c); // Red Rock of Ravannis
+        const moved = new Set<string>();
+        for (const m of s.perms.filter((x) => x.kind === 'artifact' && x.id !== rock.id)) { const b = m.carrier ? s.units[m.carrier] : undefined; const at = b ? b.c : m.c; if (at === rock.c) continue;
+          const [x0, y0] = xy(at); const dx = Math.sign(rx - x0), dy = Math.sign(ry - y0); const to = Math.abs(rx - x0) >= Math.abs(ry - y0) ? cell(x0 + dx, y0) : cell(x0, y0 + dy); if (to < 0) continue;
+          if (b) { if (to === rock.c || moved.has(b.id) || forceProof(s, b, p) || (!s.sites[to] && !has(s, b, 'Voidwalk'))) continue; moved.add(b.id); b.c = to; if (!s.sites[to]) b.r = 'surface'; for (const o of s.perms) if (o.carrier === b.id) o.c = to; log(s, `${d.name} pulls ${cardOf(s, m.inst).name} and ${nm(b)} one step closer.`, p); react(s, 'enters', b); }
+          else { m.c = to; log(s, `${d.name} pulls ${cardOf(s, m.inst).name} one step closer.`, p); } }
+        break; }
       case 'terraform': { if (!loc) break; const x0 = xy(loc.c)[0]; // Terraform: "this column" read as the caster's column; the old sites go to their owners' cemeteries (no primary source for either)
         const ys = Array.from({ length: ROWS }, (_, k) => (p === 0 ? ROWS - 1 - k : k));
         for (const y0 of ys) { const c0 = cell(x0, y0); const st = s.sites[c0]; if (!st?.inst || st.owner === null || siteFixed(s, c0)) continue; const q = st.owner; const top = s.players[q].atlas.shift(); if (!top) continue;
@@ -2841,6 +2848,7 @@ function canOperate(s: GameState, u: Unit, r: RealmRegion): boolean {
 function stepOk(s: GameState, u: Unit, from: Loc, to: Loc): boolean {
   if (!s.sites[to.c] && to.r !== 'surface') return false; // a void square has one location
   if (wallStops(s, u, from, to)) return false;
+  if (from.c !== to.c && poolHasKw(s, "Artifacts can't be carried here") && s.perms.some((m) => m.carrier === u.id) && s.perms.some((m) => m.kind === 'artifact' && !m.carrier && m.c === to.c && cardOf(s, m.inst).effects.some((e) => e.keyword === "Artifacts can't be carried here"))) return false; // Red Rock of Ravannis
   // rulebook p33 "Ground Movement": a step between the surfaces of two sites, unless Airborne
   if (from.c !== to.c && entryBlocked(s, u, to.c, from.r === 'surface' && to.r === 'surface' && !!s.sites[from.c])) return false;
   const rf = regionOf(s, from), rt = regionOf(s, to);
@@ -3611,6 +3619,7 @@ function check0(s: GameState, a: Action): Check {
         for (const k of us) if (s.units[k]?.carriedBy !== u.id) return no('It can only drop what it carries.'); }
       if (!a.perms.length) return { ok: true };
       if (a.t === 'pickup') {
+        if (a.perms.length && poolHasKw(s, "Artifacts can't be carried here") && s.perms.some((m) => m.kind === 'artifact' && !m.carrier && m.c === u.c && cardOf(s, m.inst).effects.some((e) => e.keyword === "Artifacts can't be carried here"))) return no(`Artifacts can't be carried at ${s.sites[u.c] ? cardOf(s, s.sites[u.c]!.inst!).name : 'this location'} (Red Rock of Ravannis).`);
         if (u.pickedTurn === s.turn) return no(`${unitCard(s, u).name} has already picked up this turn (rulebook p25: once per turn).`);
         const pockets = unitCard(s, u).effects.some((e) => e.keyword === 'Picks pockets');
         for (const k of a.perms) { const m = s.perms.find((x) => x.id === k); const cd = m ? cardOf(s, m.inst) : undefined; const at = m?.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m?.c;
@@ -4340,7 +4349,7 @@ function legal0(s: GameState): Action[] {
     for (const r of releasers(s, p, u)) out.push({ t: 'release', unit: u.id, by: r.id });
     if (u.owner === p && u.pickedTurn !== s.turn && !isDisabled(s, u)) for (const t of Object.values(s.units)) if (t.id !== u.id && t.r === u.r && (t.c === u.c || orthAdjacent(u.c).includes(t.c)) && !t.carriedBy && !carryBlock(s, u, t)) out.push({ t: 'pickup', unit: u.id, perms: [], units: [t.id] });
     if (u.owner === p && u.dropTurn !== s.turn && u.acted !== s.turn && !isDisabled(s, u)) { const held = carriedUnits(s, u); if (held.length) out.push({ t: 'drop', unit: u.id, perms: [], units: held.map((x) => x.id) }); }
-    if (u.owner === p && s.perms.length && u.pickedTurn !== s.turn && !isDisabled(s, u)) { const loose = s.perms.filter((m) => m.kind === 'artifact' && !m.carrier && m.c === u.c && !cardOf(s, m.inst).subtypes.includes('Monument')).map((m) => m.id); if (loose.length) out.push({ t: 'pickup', unit: u.id, perms: loose }); }
+    if (u.owner === p && s.perms.length && u.pickedTurn !== s.turn && !isDisabled(s, u)) { const loose = s.perms.filter((m) => m.kind === 'artifact' && !m.carrier && m.c === u.c && !cardOf(s, m.inst).subtypes.includes('Monument')).map((m) => m.id); const pa: Action = { t: 'pickup', unit: u.id, perms: loose }; if (loose.length && check(s, pa).ok) out.push(pa); }
     if (u.owner !== p || !canAct(s, u).ok) continue;
     for (const path of reach(s, u).values()) {
       if (mazeBlocks(s, u, path)) continue;

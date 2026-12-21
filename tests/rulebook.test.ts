@@ -5527,3 +5527,18 @@ describe('Remaking a column of sites (rule cluster terraform, 2026-12-21)', () =
     expect(g.players[0].cemetery).toContain(old0); expect(g.players[1].cemetery).toContain(old1); expect(g.sites[cell(1, 3)]!.inst).toBe(s.sites[cell(1, 3)]!.inst);
   });
 });
+describe('A monument that draws artifacts in (rule cluster rock-pull, 2026-12-21)', () => {
+  it("Red Rock of Ravannis: 'Artifacts can't be carried here. At the end of each turn, pull each artifact one step towards this site, along with its bearer.'", () => {
+    const txt = "Artifacts can't be carried here.\n\nAt the end of each turn, pull each artifact one step towards this site, along with its bearer.";
+    const rock = T('Test Lodestone', 'Artifact', { cost: 0, subtypes: ['Monument'], effects: effectsFromText('Artifact', txt, 'Test Lodestone') });
+    const ring = T('Test Ring', 'Artifact', { cost: 0 });
+    const s = start(0); for (const x of [0, 1, 2, 3]) site(s, 0, cell(x, 3));
+    const add = (cid: string, c: number, carrier?: string) => { const k = `0t${Object.keys(s.inst).length}`; s.inst[k] = cid; const id = `p${s.nextId++}`; s.perms.push({ id, inst: k, owner: 0, c, kind: 'artifact', ...(carrier ? { carrier } : {}) }); return id; };
+    add(rock, cell(0, 3)); const r1 = add(ring, cell(3, 3)); const bearer = unit(s, 0, cell(2, 3), T('Test Porter', 'Minion', { attack: 1 })); add(ring, cell(2, 3), bearer);
+    const b2 = unit(s, 0, cell(1, 3), T('Test Courier', 'Minion', { attack: 1 })), free = unit(s, 0, cell(1, 3), T('Test Walker', 'Minion', { attack: 1 })); add(ring, cell(1, 3), b2);
+    expect(check(s, { t: 'move', unit: b2, path: [{ c: cell(0, 3), r: 'surface' }] }).ok).toBe(false); // carrying an artifact
+    expect(check(s, { t: 'move', unit: free, path: [{ c: cell(0, 3), r: 'surface' }] }).ok).toBe(true);
+    const g = apply(s, { t: 'endTurn' });
+    expect(g.perms.find((m) => m.id === r1)!.c).toBe(cell(2, 3)); expect(g.units[bearer].c).toBe(cell(1, 3)); expect(g.units[b2].c).toBe(cell(1, 3));
+  });
+});
