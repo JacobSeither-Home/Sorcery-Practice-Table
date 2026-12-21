@@ -13,6 +13,8 @@ const parts = (r) => (r ?? '').split('+').filter(Boolean);
 const tested = new Set();
 for (const f of fs.readdirSync('tests').filter((f) => f.endsWith('.test.ts'))) {
   const src = fs.readFileSync(`tests/${f}`, 'utf8');
+  // a '// covers: a, b' comment marks clusters whose tests can't be found from a wording (keyed by card name)
+  for (const m of src.matchAll(/\/\/ covers: ([\w, -]+?)(?: \(|$)/gm)) for (const r of m[1].split(/,\s*/)) tested.add(r.trim());
   // every string, short ones included, so that a short string's closing quote never opens a long one
   for (const m of src.matchAll(/'((?:[^'\\\n]|\\.)*)'|`([^`\n]*)`|"((?:[^"\\\n]|\\.)*)"/g)) {
     if ((m[1] ?? m[2] ?? m[3]).length < 12) continue;

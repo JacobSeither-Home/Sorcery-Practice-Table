@@ -832,6 +832,7 @@ describe('printed keywords', () => {
   });
 });
 
+// covers: damage-grid (these grids are keyed by card name, so the cluster meter cannot reach them from a wording alone)
 describe('damage grids (Codex "Damage Grid"; grids read from the card images)', () => {
   const read = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
   const board = () => { const s = start(0); for (let c = 0; c < 20; c++) site(s, c < 10 ? 1 : 0, c, c < 10 ? 'Mill Pond' : 'Cinder Field'); s.players[0].mana = 20; return s; };
@@ -3023,7 +3024,7 @@ describe('Rule clusters, fourth pass (2026-12-20)', () => {
     expect(gs.some((g) => g.units[foe]?.tapped && g.units[foe]?.c === cell(2, 3))).toBe(true);
   });
   it('bearer-next-spell: "This turn, bearer\'s next Fire spell requires no threshold and costs ③ less to cast." lets the bearer cast a ③ Fire spell for nothing', async () => {
-    const mix = await rd('Artifact', 'Test Mix Ignis', "Sacrifice Test Mix Ignis → This turn, bearer's next Fire spell requires no threshold and costs ③ less to cast.");
+    const mix = await rd('Artifact', 'Test Mix Ignis', "Sacrifice this → This turn, bearer's next Fire spell requires no threshold and costs ③ less to cast.");
     const fx0 = cards[mix].effects.findIndex((e) => e.rule === 'bearer-next-spell'); expect(fx0).toBeGreaterThanOrEqual(0);
     const blaze = T('Test Blaze', 'Magic', { cost: 3, thresholds: { air: 0, earth: 0, fire: 3, water: 0 }, effects: [{ on: 'cast', op: 'damage', n: 1, who: 'target', range: 'nearby' }] });
     let s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 0;
@@ -3033,6 +3034,30 @@ describe('Rule clusters, fourth pass (2026-12-20)', () => {
     const use = legalActions(s).find((a) => a.t === 'ability' && 'perm' in a.src && a.src.perm === 'p' + k0); expect(use).toBeDefined();
     s = apply(s, use!);
     expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(true);
+  });
+});
+
+describe('Rule clusters, fourth pass: ablaze and rise (2026-12-20)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const nextTurnOf0 = (s: GameState) => { s = apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' }); s = apply(s, { t: 'endTurn' }); let n = 0; while (s.queue?.length && n++ < 5) { const t = legalActions(s).find((a) => a.t === 'trigger' && !a.skip); s = apply(s, t ?? { t: 'trigger', skip: true }); } return s; };
+  it('ablaze: "At the start of your turn, destroy this site, minions atop it, and this." burns the site, the minions there and the aura', async () => {
+    const fire = await rd('Aura', 'Test Hamlet Fire', 'Conjure atop an Ordinary or Exceptional site.\n\nAt the start of your turn, destroy this site, minions atop it, and this.');
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(1, 1), 'Mill Pond');
+    const a = unit(s, 1, cell(1, 1), T('Test Villager', 'Minion', { attack: 1, defense: 1 }));
+    const k = `0a${Object.keys(s.inst).length}`; s.inst[k] = fire; s.perms.push({ id: 'p' + k, inst: k, owner: 0, c: cell(1, 1), kind: 'aura', one: true });
+    s = nextTurnOf0(s);
+    expect(s.units[a]).toBeUndefined(); expect(s.sites[cell(1, 1)]?.inst ?? null).toBeNull(); expect(s.perms.some((m) => m.inst === k)).toBe(false);
+  });
+  it('rise: "(1), Sacrifice a Skeleton token → Summon this from your cemetery there." brings the minion back where the token was', async () => {
+    const skel = T('Skeleton', 'Minion', { attack: 1, defense: 1, category: 'Token' } as Partial<CardDef>);
+    const jumble = await rd('Minion', 'Test Bone Jumble', '(1), Sacrifice a Skeleton token → Summon Test Bone Jumble from your cemetery there.', { attack: 2, defense: 2 });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); s.players[0].mana = 3;
+    const sk = unit(s, 0, cell(2, 2), skel);
+    s.inst['0bj'] = jumble; s.players[0].cemetery.push('0bj');
+    const use = legalActions(s).find((a) => a.t === 'ability' && 'grave' in a.src && a.src.grave === '0bj'); expect(use).toBeDefined();
+    s = apply(s, use!);
+    expect(s.units[sk]).toBeUndefined(); expect(s.players[0].cemetery).not.toContain('0bj');
+    expect(Object.values(s.units).some((u) => u.inst === '0bj' && u.c === cell(2, 2))).toBe(true);
   });
 });
 
