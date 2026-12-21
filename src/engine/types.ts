@@ -31,7 +31,7 @@ export type Trigger = 'cast' | 'genesis' | 'deathrite' | 'tap' | 'activated' | '
   | 'trap';
 export const TRIGGERS: Trigger[] = ['cast', 'genesis', 'deathrite', 'tap', 'activated', 'startTurn', 'endTurn', 'static', 'dies', 'damaged', 'attacks', 'enters', 'kills', 'casts', 'stops', 'trap'];
 /** Which events a reaction listens to, relative to the card that has it. */
-export interface EventFilter { self?: boolean; side?: 'enemy' | 'ally'; minion?: boolean; range?: 'here' | 'nearby'; sub?: string[]; other?: boolean; /** units without this keyword ("a non-Airborne minion") */ notKw?: string; /** casts: only magic */ magic?: boolean; /** enters: a corner of the realm it has not entered before */ corner?: boolean; /** enters: a water site in the aura's area */ affectedWater?: boolean; /** stops: at a site this artifact has not stopped at before */ newSite?: boolean; /** enters: only the first unit ever to do so (Dark Alley) */ first?: boolean; /** the event's unit is an Avatar */ avatar?: boolean; /** a Knight, Sir or Dame */ knightly?: boolean; /** kills: the victim was the strongest enemy minion */ strongest?: boolean; /** enters: a site its controller controls, near this card (Druid) */ nearAlliedSite?: boolean; /** enters: into the void / a site from the void */ intoVoid?: boolean; fromVoid?: boolean; /** summons: only a minion cast from hand */ cast?: boolean; /** or a minion with one of these names */ names?: string[] }
+export interface EventFilter { self?: boolean; side?: 'enemy' | 'ally'; minion?: boolean; range?: 'here' | 'nearby'; sub?: string[]; other?: boolean; /** units without this keyword ("a non-Airborne minion") */ notKw?: string; /** casts: only magic */ magic?: boolean; /** enters: a corner of the realm it has not entered before */ corner?: boolean; /** enters: a water site in the aura's area */ affectedWater?: boolean; /** stops: at a site this artifact has not stopped at before */ newSite?: boolean; /** enters: only the first unit ever to do so (Dark Alley) */ first?: boolean; /** the event's unit is an Avatar */ avatar?: boolean; /** a Knight, Sir or Dame */ knightly?: boolean; /** kills: the victim was the strongest enemy minion */ strongest?: boolean; /** enters: a site its controller controls, near this card (Druid) */ nearAlliedSite?: boolean; /** enters: into the void / a site from the void */ intoVoid?: boolean; fromVoid?: boolean; /** summons: only a minion cast from hand */ cast?: boolean; /** or a minion with one of these names */ names?: string[]; /** enters: the first time each turn (Troll Bridge) */ turnFirst?: boolean; /** enters: a unit with no ally of its own there (Troll Bridge: "a lone enemy") */ lone?: boolean }
 export type Op =
   /** this unit becomes a copy of the minion just picked, until its controller's next turn (Assimilator Snail; Mod.copy) */
   | 'becomeCopy'
@@ -55,6 +55,42 @@ export type Op =
   | 'gather'
   /** the target ally becomes the copy of this card from your hand (Choice.card) (Codex "Transform") */
   | 'transform'
+  /** the unit that killed an ally last turn: this teleports to it and strikes it, or drags it here from an adjacent site (Bitter Departed, Megalurker) */
+  | 'avenge'
+  /** exchange life totals with the opponent (Twist of Fate) */
+  | 'swapLife'
+  /** move a nearby Ward (Choice.target: a unit's, Choice.cell: a site's) onto a nearby minion or site (Choice.onto) (Seraphim) */
+  | 'moveWard'
+  /** the chosen ally takes up to N steps (Choice.cells, in order), then strikes each enemy at every location of its path (Whirling Blades) */
+  | 'stepStrike'
+  /** any number of enemies at the chosen location (Choice.units) take a step together to an adjacent square (Choice.to) (Led Astray) */
+  | 'herd'
+  /** banish a Document artifact from the realm (Choice.perm) or a magic from a cemetery (Choice.cards) (Book Burners) */
+  | 'burnBook'
+  /** each player keeps one of their minions (Choice.target), the rest die; the caster chooses, then the other player is asked (Fields of Camlann) */
+  | 'camlann'
+  /** sacrifice up to one minion (Choice.target), artifact and aura (Choice.perms); then the other player sacrifices one of each kind chosen (Symmetric Suffering) */
+  | 'suffer'
+  /** one at a time, each ally takes up to N steps (Choice.paths) (Tactical Move) */
+  | 'stepEach'
+  /** the opponent, then you, may play a site from hand (Choice.card) to a void or Rubble adjacent to this one (Choice.cell) (Imperial Road) */
+  | 'roadSite'
+  /** the other player answers this line's 'asked' effects (Chorus of Condemnation: they discard a card of their choice) */
+  | 'ask'
+  /** exchange the top and bottom spells of the other player's spellbook (Riddle Sphinx, answered by the opponent) */
+  | 'swapEnds'
+  /** any number of allies at one location (Choice.cell, Choice.units) teleport a chess knight's move away (Choice.to) (Flanking Maneuver) */
+  | 'flank'
+  /** the ally chosen earlier on the line is dragged to where its projectile hit, and may strike the unit it hit (Grapple Shot) */
+  | 'grapple'
+  /** the unit that entered pays a card or is struck: its controller is asked to discard (Choice.card) or take this card's strike (Troll Bridge) */
+  | 'toll'
+  /** the chosen ally Wards its site, or strikes it (Consecrate, Desecrate) */
+  | 'siteRite'
+  /** the site where the unit chosen earlier on the line stands becomes a named site from your collection (Codex "Transform": the same object) */
+  | 'siteInto'
+  /** this site becomes a minion of a kind (Effect.sub[0]), leaving Rubble (flooded with Effect.flood) underneath (Horns of Behemoth, Island Leviathan) */
+  | 'siteRise'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
@@ -235,7 +271,9 @@ export type Who =
   /** one minion, artifact or aura the player chooses (Effect.kinds): Choice.target for a minion, Choice.perm for an artifact or aura */
   | 'object'
   /** the units where the thing chosen earlier on the line was ("each unit at its location") */
-  | 'atObject';
+  | 'atObject'
+  /** the unit the projectile shot earlier on the line hit (Nelly Longarms: "Nelly may submerge it") */
+  | 'hit';
 
 /** Data-driven ability. Most cards are data entries, not code. */
 export interface Effect {
@@ -312,6 +350,10 @@ export interface Effect {
   /** summon restriction: "Must be cast to an allied site occupied by an enemy" */
   onEnemyOccupied?: boolean;
   /** castRule: where it must be cast ("to an outer column", "to a corner void", "submerged") */
+  /** push: every victim, each to its own square (Choice.pushes) */
+  pushEach?: boolean;
+  /** a spell cast only as a reaction, during the other player's attack (Dodge Roll: an ally is attacked; Valor: an ally defends) */
+  reaction?: 'attacked' | 'defends';
   castWhere?: 'outerColumn' | 'cornerVoid' | 'submerged' | 'noAlliesNearby' | 'noEnemies' | 'waterSite' | 'burrowed' | 'eliteSite' | 'avatar' | 'backRow' | 'underAny' | 'corner' | 'anyMinion' | 'anyCarrier' | 'onMortal';
   /** silence: the site also provides no threshold meanwhile (Sinterfee) */
   noThreshold?: boolean;
@@ -341,6 +383,10 @@ export interface Effect {
   sacUser?: boolean;
   noEnter?: { minPower?: number; side?: 'ally' | 'enemy'; ground?: boolean; occupied?: boolean };
   /** castRule: mana off the cost; may be cast from the cemetery (and is banished afterwards); may be cast by any ally (of these subtypes) */
+  /** castRule: the spell's (X) is the difference between the players' life totals (Twist of Fate) */
+  costIs?: 'lifeDiff';
+  /** castRule: the spell costs n less for each minion given up as it is cast (Choice.units: allied minions, Choice.cards: minion cards in hand or cemetery) (Gnarled Wendigo, I Am Colossus!) */
+  feed?: { n: number; from: ('here' | 'realm' | 'hand' | 'cemetery')[]; how: 'sacrifice' | 'banish' };
   less2?: number; fromCemetery?: boolean; banishAfter?: boolean; byAlly?: boolean; bySub?: string[];
   /** only while / if this holds ("while Warded", "if you're on Death's Door", "during enemy turns" …) */
   when?: Cond;
@@ -424,6 +470,30 @@ export interface Effect {
   named?: string;
   /** activated: the ability is used while the card is in your cemetery; banishSelf: and the card is banished as part of the cost */
   fromGrave?: boolean; banishSelf?: boolean;
+  /** an ability used from its owner's hand (rule cluster transform-from-hand: "Transform an ally into this from your hand") */
+  fromHand?: boolean;
+  /** transform: the cost is the difference in cost between the card from hand and the unit it replaces */
+  payDiff?: boolean;
+  /** transform: the card from hand must be of this kind (Sinister Pond: "into Evil") */
+  intoSub?: string;
+  /** transform: the unit is untapped afterwards (Bearserker) */
+  untap?: boolean;
+  /** transform: the ally is sacrificed instead and the card from hand is summoned to its location (Moon Clan Werewolf) */
+  sacTarget?: boolean;
+  /** shoot: the projectile starts where the unit chosen for the effect before it was (Bone Spear: "Sacrifice an Undead to shoot a projectile from its location") */
+  fromPrev?: boolean;
+  /** siteRise: the Rubble left is flooded for good */
+  flood?: boolean;
+  /** siteRite: what the ally does to its site */
+  rite?: 'ward' | 'strike';
+  /** transform / siteInto: the named card it becomes, taken from your collection (Gilman House, Consecrate) */
+  intoName?: string;
+  /** shoot: the projectile only marks what it hits (Grapple Shot) */
+  tether?: boolean;
+  /** grapple: the ally may strike the hit unit when it arrives */
+  strikeHit?: boolean;
+  /** avenge: what this does to the killer */
+  avenge?: 'strike' | 'drag';
   /** only disabled units ("disabled minions nearby") */
   disabledOnly?: boolean;
   /** destroyPerms: artifacts only, at every nearby square instead of a chosen one ("Destroy all artifacts … nearby") */
@@ -441,7 +511,7 @@ export interface Effect {
   /** atTarget: only land or water sites ("target land site") */
   siteKind?: 'land' | 'water';
   /** buff: multiply by a count ("+1 power for each adjacent site") */
-  per?: { kind: 'oppUniqueDead' | 'bearerElements' | 'bearerMagicCast' | 'subHere' | 'sameNearby' | 'adjacentSites' | 'wards' | 'deadSub' | 'sameInCemetery' | 'voidsInRow' | 'nearbySites' | 'bodySites'; sub?: string; el?: Element; /** bodySites: which kind of body */ body?: 'water' | 'land' };
+  per?: { kind: 'oppUniqueDead' | 'bearerElements' | 'bearerMagicCast' | 'subHere' | 'sameNearby' | 'adjacentSites' | 'wards' | 'deadSub' | 'sameInCemetery' | 'voidsInRow' | 'nearbySites' | 'bodySites'; sub?: string; /** sameNearby: units of this name (Moonsong Talagelum counts Grey Wolves) */ name?: string; el?: Element; /** bodySites: which kind of body */ body?: 'water' | 'land' };
   /** prevent: damage removed (undefined = all of it), and which sources it applies to */
   less?: number; fromMinPower?: number; fromSub?: string[]; fromMagic?: boolean; fromElement?: string; fromSite?: string[];
   /** the number comes from the game: the (A) on spells you cast this turn, or the (F) on dead minions banished for the cost */
@@ -504,7 +574,7 @@ export interface Effect {
 }
 
 /** One choice made in the cast pop-up for the effect at the same index. */
-export interface Choice { /** several chosen squares (Waypoint Portal, Scorched Earth) */ cells?: number[]; /** cards chosen from a zone: instance ids, or "card:<id>" for a named card from the collection */ cards?: string[]; /** a card in hand (discard by choice) */ card?: string; target?: string; /** who 'object': the chosen artifact or aura (a Permanent id) */ perm?: string; n?: number; deck?: 'spellbook' | 'atlas'; skip?: boolean; /** scry: put the card on the bottom */ bottom?: boolean; /** "put them back in any order": instance ids of the looked-at cards that go back, nearest the top first */ order?: string[]; /** a chosen square (who: 'atTarget') */ cell?: number; /** a projectile's direction */ dir?: [number, number]; /** which unit the projectile hits when several are where it lands (rulebook p34) */ hit?: string; /** op chain: the extra targets, in order */ chain?: string[]; /** either/or: which option (0 or 1) */ alt?: number; /** shots aimed one by one */ dirs?: [number, number][]; /** grid: mirrored (or, for Flame Wave, from the right edge) */ flip?: boolean }
+export interface Choice { /** stepEach: each ally's steps, in order (Tactical Move) */ paths?: Record<string, number[]>; /** suffer: the artifacts and auras chosen (Symmetric Suffering) */ perms?: string[]; /** herd: the units chosen, and the square they step to together (Led Astray) */ units?: string[]; to?: number; /** moveWard: where the Ward goes (Seraphim) */ onto?: { unit?: string; site?: number }; /** several chosen squares (Waypoint Portal, Scorched Earth) */ cells?: number[]; /** cards chosen from a zone: instance ids, or "card:<id>" for a named card from the collection */ cards?: string[]; /** a card in hand (discard by choice) */ card?: string; target?: string; /** who 'object': the chosen artifact or aura (a Permanent id) */ perm?: string; n?: number; deck?: 'spellbook' | 'atlas'; skip?: boolean; /** scry: put the card on the bottom */ bottom?: boolean; /** "put them back in any order": instance ids of the looked-at cards that go back, nearest the top first */ order?: string[]; /** a chosen square (who: 'atTarget') */ cell?: number; /** a projectile's direction */ dir?: [number, number]; /** push each (Nightmare, Scatter): where each unit goes, by unit id; a unit left out stays */ pushes?: Record<string, number>; /** which unit the projectile hits when several are where it lands (rulebook p34) */ hit?: string; /** op chain: the extra targets, in order */ chain?: string[]; /** either/or: which option (0 or 1) */ alt?: number; /** shots aimed one by one */ dirs?: [number, number][]; /** grid: mirrored (or, for Flame Wave, from the right edge) */ flip?: boolean }
 
 /** Normalized card definition the engine plays with. Built from CardAPIDTO, the practice set, or custom entries. */
 export interface CardDef {
@@ -672,7 +742,7 @@ export type Pending = {
 
 /** Where an ability comes from on the table. */
 /** `grave`: a card in its owner's cemetery whose ability is used from there ("Banish this from your cemetery → …") */
-export type Source = { unit: string } | { site: number } | { perm: string } | { grave: string };
+export type Source = { unit: string } | { site: number } | { perm: string } | { grave: string } | { hand: string };
 
 /** A triggered ability waiting for its controller to make choices (targets, numbers) or to skip it. */
 export interface Queued {
@@ -798,7 +868,10 @@ export type Action =
   /** Pick Up / Drop, two of the basic abilities (rulebook p21, p25): once a turn each; Drop only before the unit has interacted with the realm that turn */
   | { t: 'pickup'; unit: string; perms: string[]; units?: string[] }
   | { t: 'drop'; unit: string; perms: string[]; units?: string[] }
-  | { t: 'respond'; units: string[]; removeOriginal?: boolean }
+  /** `evade`: instead of defending, the attacked unit gets away and the attack does not happen (Wills-o'-the-Wisp teleports,
+   *  Witherwing Hero returns a weaker ally to hand, Dodge Roll from hand steps it to an adjacent location).
+   *  `boost`: a reaction spell from hand cast on a defender as it defends (Valor). */
+  | { t: 'respond'; units: string[]; removeOriginal?: boolean; evade?: { how: 'teleport' | 'step' | 'bounce'; to?: number; inst?: string }; boost?: { inst: string; unit: string } }
   /** split the attacker's strike among the enemies in a fight: damage per enemy unit id, adding up to its strike */
   | { t: 'allocate'; split: Record<string, number> }
   | { t: 'endTurn' }
