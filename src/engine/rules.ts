@@ -2677,7 +2677,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         if (!e.isCost && poolHasKw(s, "Opponent can't destroy nearby sites") && Object.values(s.units).some((x) => x.owner !== p && !isDisabled(s, x) && nearby(x.c).includes(cc!.cell!) && unitCard(s, x).effects.some((k) => k.keyword === "Opponent can't destroy nearby sites"))) { log(s, `${cardOf(s, st.inst).name} can't be destroyed by ${pname(p)} (Order of the Sacred Oak).`, p); break; }
         if (e.isCost) { s.players[st.owner ?? p].cemetery.push(st.inst); s.sites[cc!.cell!] = { inst: null, owner: null }; log(s, `${pname(p)} sacrifices ${cardOf(s, st.inst).name}; Rubble is left.`, p); break; } // Codex "Sacrifice"
         if (st.ward) { st.ward = false; log(s, `The site's Ward breaks instead (${d.name}).`, p); break; }
-        s.players[Number(st.inst[0]) as PlayerId].cemetery.push(st.inst); log(s, `${d.name} destroys ${cardOf(s, st.inst).name}; it leaves Rubble.`, p);
+        s.players[Number(st.inst[0]) as PlayerId].cemetery.push(st.inst); if (st.below) s.players[Number(st.below[0]) as PlayerId].cemetery.push(st.below); log(s, `${d.name} destroys ${cardOf(s, st.inst).name}; it leaves Rubble.`, p);
         s.sites[cc!.cell!] = { inst: null, owner: null };
         break;
       }
@@ -3529,7 +3529,8 @@ function check0(s: GameState, a: Action): Check {
       const corner = allows(d, 'Play to any corner') && [0, 4, 15, 19].includes(a.c) && (!s.sites[a.c] || !s.sites[a.c]!.inst);
       const over = allows(d, 'Replaces your own site') && !!s.sites[a.c]?.inst && s.sites[a.c]!.owner === p && (s.sites[a.c]!.trap ?? s.sites[a.c]!.inst!).startsWith(String(p)); // Mirage: a site you own and control
       const heir = allows(d, 'Replaces an Elite or Unique site') && !!s.sites[a.c]?.inst && !s.sites[a.c]!.trap && ['Elite', 'Unique'].includes(cardOf(s, s.sites[a.c]!.inst!).rarity ?? '') && !siteFixed(s, a.c); // Heirloom Lost
-      if (!corner && !over && !ersatz && !heir && !siteCells(s, p).includes(a.c)) return no(sitesOf(s, p).length ? 'A site must go on a void or rubble square next to a site you control (not diagonally).' : "Your first site goes on your Avatar's square.", 'Site');
+      const babel = allows(d, 'Babel apex') && !!s.sites[a.c]?.inst && s.sites[a.c]!.owner === p && !s.sites[a.c]!.trap && allows(cardOf(s, s.sites[a.c]!.inst!), 'Babel base'); // The Tower of Babel
+      if (!corner && !over && !ersatz && !heir && !babel && !siteCells(s, p).includes(a.c)) return no(sitesOf(s, p).length ? 'A site must go on a void or rubble square next to a site you control (not diagonally).' : "Your first site goes on your Avatar's square.", 'Site');
       { const why = edgeBlocks(s, d, a.c); if (why) return no(why, 'Site'); }
       return { ok: true };
     }
@@ -3791,7 +3792,10 @@ export function apply(state: GameState, a: Action): GameState {
     case 'playSite': {
       { const d0 = cardOf(s, a.inst); const free = pl.freeSite?.turn === s.turn && (pl.freeSite.kind === 'water') === (d0.thresholds.water > 0 || d0.keywords.includes('Flood')); if (free) delete pl.freeSite; else s.units[pl.avatar].tapped = true; }
       if (!pl.hand.includes(a.inst) && ersatzOk(s, p, a.inst, a.c)) { log(s, `${cardOf(s, s.sites[a.c]!.inst!).name} is banished; ${pname(p)} plays ${cardOf(s, a.inst).name} from the collection in its place.`, p); pl.collection = (pl.collection ?? []).filter((x) => x !== a.inst); pl.hand.push(a.inst); s.sites[a.c] = null; } // Ersatz Platz
-      if (allows(cardOf(s, a.inst), 'Replaces an Elite or Unique site') && s.sites[a.c]?.inst && s.sites[a.c]!.owner !== null) { const st = s.sites[a.c]!; const was = st.owner!; const old = st.inst!; // Heirloom Lost
+      if (allows(cardOf(s, a.inst), 'Babel apex') && s.sites[a.c]?.inst && s.sites[a.c]!.owner === p && allows(cardOf(s, s.sites[a.c]!.inst!), 'Babel base')) { const base = s.sites[a.c]!.inst!; s.sites[a.c] = null; placeHandSite(s, p, a.inst, a.c); s.sites[a.c]!.below = base; // The Tower of Babel is built
+        log(s, `${pname(p)} builds The Tower of Babel!`, p); drawCard(s, p, 'spellbook'); const grp = `babel${s.nextId++}`;
+        for (const k of pl.hand) if (cardOf(s, k).type !== 'Site') (s.offers ??= []).push({ inst: k, p, turn: s.turn, free: true, group: grp, from: cardOf(s, a.inst).name }); }
+      else if (allows(cardOf(s, a.inst), 'Replaces an Elite or Unique site') && s.sites[a.c]?.inst && s.sites[a.c]!.owner !== null) { const st = s.sites[a.c]!; const was = st.owner!; const old = st.inst!; // Heirloom Lost
         s.players[Number(old[0]) as PlayerId].cemetery.push(old); s.sites[a.c] = null; placeHandSite(s, p, a.inst, a.c); s.sites[a.c]!.owner = was; log(s, `${cardOf(s, a.inst).name} replaces ${cardOf(s, old).name}, under ${pname(was)}'s control.`, p); }
       else { const old = s.sites[a.c]?.inst ? s.sites[a.c]!.trap ?? s.sites[a.c]!.inst! : undefined; // Mirage: the site it replaces returns to its owner's hand
         placeHandSite(s, p, a.inst, a.c);
@@ -4385,6 +4389,7 @@ function legal0(s: GameState): Action[] {
       const fit = (c: number) => !edgeBlocks(s, d, c);
       for (const c of cells) if (fit(c)) out.push({ t: 'playSite', inst, c });
       if (allows(d, 'Replaces an Elite or Unique site')) for (let c = 0; c < CELLS; c++) { const st = s.sites[c]; if (!cells.includes(c) && st?.inst && !st.trap && ['Elite', 'Unique'].includes(cardOf(s, st.inst).rarity ?? '') && !siteFixed(s, c)) out.push({ t: 'playSite', inst, c }); }
+      if (allows(d, 'Babel apex')) for (const c of sitesOf(s, p)) { const st = s.sites[c]; if (st?.inst && !st.trap && allows(cardOf(s, st.inst), 'Babel base')) out.push({ t: 'playSite', inst, c }); } // build The Tower of Babel
       if (allows(d, 'Play to any corner')) for (const c of [0, 4, 15, 19]) if (!cells.includes(c) && (!s.sites[c] || !s.sites[c]!.inst) && fit(c)) out.push({ t: 'playSite', inst, c });
     }
     if (pl.collection?.length && poolHasKw(s, 'Makes way for an Exceptional site')) for (let c = 0; c < CELLS; c++) for (const inst of pl.collection) if (ersatzOk(s, p, inst, c) && !edgeBlocks(s, cardOf(s, inst), c)) out.push({ t: 'playSite', inst, c }); // Ersatz Platz

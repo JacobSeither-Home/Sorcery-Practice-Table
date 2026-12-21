@@ -5653,3 +5653,16 @@ describe('A flood that sweeps enemies away (rule cluster evict, 2026-12-21)', ()
     expect(g.units[foe].c).toBe(cell(2, 1)); expect(g.units[mine].c).toBe(cell(2, 2)); expect(isWater(g, cell(2, 2))).toBe(true);
   });
 });
+describe('Building The Tower of Babel (rule cluster babel, 2026-12-21)', () => {
+  it("The Base of Babel and The Apex of Babel: play the Apex atop the Base; draw a spell, then a spell may be cast for free", () => {
+    const base = T('The Base of Babel', 'Site', { rules: 'x', effects: effectsFromText('Site', 'You may build The Tower of Babel by playing The Apex of Babel atop this.', 'The Base of Babel') });
+    const apex = T('The Apex of Babel', 'Site', { rules: 'x', effects: effectsFromText('Site', 'When the Tower of Babel is built, draw a spell, then you may cast a spell for free.', 'The Apex of Babel') });
+    expect(cards[base].effects[0].keyword).toBe('Babel base'); expect(cards[apex].effects[0].keyword).toBe('Babel apex');
+    const s = start(0); site(s, 0, cell(2, 3)); const k0 = s.sites[cell(2, 3)]!.inst!; s.inst[k0] = base; s.players[0].mana = 0;
+    const big = T('Test Big Spell', 'Magic', { cost: 7, effects: [{ on: 'cast', op: 'heal', n: 1, who: 'controller' }] }); const bk = give(s, 0, big);
+    const n = s.players[0].hand.length; const a = give(s, 0, apex);
+    const g = apply(s, { t: 'playSite', inst: a, c: cell(2, 3) });
+    expect(g.sites[cell(2, 3)]!.inst).toBe(a); expect(g.sites[cell(2, 3)]!.below).toBe(k0); expect(g.players[0].hand.length).toBe(n + 1);
+    expect(check(g, { t: 'cast', inst: bk }).ok).toBe(true); // free
+  });
+});
