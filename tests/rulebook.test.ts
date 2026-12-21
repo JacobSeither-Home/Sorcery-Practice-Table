@@ -5419,3 +5419,9 @@ describe('Lying in wait underground (rule cluster pop-up, Awakened Mummies, 2026
     expect(s.units[m.id]?.r).toBe('surface'); expect(s.units[foe]).toBeUndefined(); // up, and the raider fell in the fight
   });
 });
+describe('Damage grids: the flow sentence after the name is replaced (rule cluster damage-grid, 2026-12-21)', () => {
+  it("Lava Flow: 'Lava flows from the caster's site in a cardinal direction.' is set up by the grid's direction choice", () => {
+    const fx = effectsFromText('Magic', "Lava flows from the caster's site in a cardinal direction. Deal damage to each other unit occupying a site in the area of effect:", 'Lava Flow');
+    expect(fx.map((e) => e.op)).toEqual(['grid']);
+  });
+});

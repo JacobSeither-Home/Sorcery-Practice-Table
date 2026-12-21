@@ -1752,7 +1752,7 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
       // that only set it up (choose a direction, where it flows from) are asked for by the grid's own pop-up line
       if (GRIDS[name]) {
         const g = GRIDS[name]; const base = { on, line: lineNo, rule: 'damage-grid', auto: true, ...(cost ? { cost } : {}) };
-        if (/^(?:choose (?:a|two different) (?:cardinal )?directions?(?: from (?:the caster|this))?|lava flows from the caster'?s site in a cardinal direction|this flows horizontally, from one edge of the realm to the other|you may break an allied ward to center this spell on that location instead of the caster'?s)\.$/i.test(sentence)) continue;
+        if (/^(?:choose (?:a|two different) (?:cardinal )?directions?(?: from (?:the caster|this))?|(?:lava|this) flows from the caster'?s site in a cardinal direction|this flows horizontally, from one edge of the realm to the other|you may break an allied ward to center this spell on that location instead of the caster'?s)\.$/i.test(sentence)) continue;
         if (g.anchor === 'impact' && /^shoot a projectile\.$/i.test(sentence)) { rl.effects.push({ ...base, op: 'shoot', who: 'controller', n: 0, explode: true, text: sentence }); continue; }
         if (/area of effect|affected (?:locations|sites)/i.test(sentence)) {
           const pre: Omit<Effect, 'on'>[] = /^destroy target site and /i.test(sentence) ? [{ op: 'destroySite', who: 'atTarget', range: 'any', targets: true }] : [];
