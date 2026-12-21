@@ -289,6 +289,20 @@ function moveSite(s: GameState, from: number, to: number) {
   for (const m of s.perms) if (m.c === from && m.kind === 'artifact' && !m.carrier) m.c = to;
   s.sites[to] = s.sites[from]; s.sites[from] = null;
 }
+/** Two sites change places with everything at them (Atlas Wanderers, Baba Yaga's Hut); units are not considered to have moved (rulebook p28). */
+function swapSites(s: GameState, a: number, b: number) {
+  const ua = Object.values(s.units).filter((u) => u.c === a), ub = Object.values(s.units).filter((u) => u.c === b);
+  const ma = s.perms.filter((m) => m.c === a && !m.carrier), mb = s.perms.filter((m) => m.c === b && !m.carrier);
+  for (const u of ua) u.c = b; for (const u of ub) u.c = a; for (const m of ma) m.c = b; for (const m of mb) m.c = a;
+  const st = s.sites[a]; s.sites[a] = s.sites[b]; s.sites[b] = st;
+}
+/** Where a site may change places to: an adjacent site, or (Baba Yaga's Hut) an empty site in your back row. */
+export function siteSwapCells(s: GameState, e: Effect, c0: number, p: PlayerId): number[] {
+  if (siteFixed(s, c0) || (e.swapWhere === 'backRowEmpty' && s.used?.[`hut:${s.sites[c0]?.inst}`] === s.turn)) return [];
+  const ok = (c: number) => c !== c0 && !!s.sites[c]?.inst && !siteFixed(s, c);
+  if (e.swapWhere === 'backRowEmpty') { const row = p === 0 ? ROWS - 1 : 0; return Array.from({ length: COLS }, (_, x) => cell(x, row)).filter((c) => ok(c) && !Object.values(s.units).some((u) => u.c === c) && !s.perms.some((m) => m.c === c && !m.carrier)); }
+  return orthAdjacent(c0).filter(ok);
+}
 /** Allied warded units a player chose to break (Divine Lance), without repeats. */
 function wardChain(s: GameState, p: PlayerId, ids?: string[]): string[] { return [...new Set(ids ?? [])].filter((id) => s.units[id]?.owner === p && warded(s, s.units[id])); }
 /** The damage effect a chain repeats: the targeted damage before it on the card. */
@@ -1086,7 +1100,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'siteSwap', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -2366,6 +2380,9 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         if (!st?.inst || !nd) { if (!nd) log(s, `${d.name}: ${e.intoName} is not in the card pool.`, p); break; }
         const old = st.inst; const inst = `${p}col${s.nextId++}`; s.inst[inst] = nd.id; st.inst = inst; delete st.trap;
         log(s, `${cardOf(s, old).name} transforms into ${nd.name}; ${cardOf(s, old).name} is banished (${d.name}).`, p); break; }
+      case 'siteSwap': { const c0 = src && 'site' in src ? src.site : self && s.units[self] ? s.units[self].c : loc?.c; if (c0 === undefined || !s.sites[c0]?.inst) break; // rule cluster site-swap
+        const to = c?.cell; if (to === undefined || !siteSwapCells(s, e, c0, p).includes(to)) { log(s, `${d.name}: no site changes places.`, p); break; }
+        const nm0 = cardOf(s, s.sites[c0]!.inst!).name, nm1 = cardOf(s, s.sites[to]!.inst!).name; if (e.swapWhere === 'backRowEmpty') (s.used ??= {})[`hut:${s.sites[c0]!.inst}`] = s.turn; swapSites(s, c0, to); log(s, `${nm0} and ${nm1} change places, carrying everything with them.`, p); break; }
       case 'siteRise': { const c0 = src && 'site' in src ? src.site : undefined; const st = c0 !== undefined ? s.sites[c0] : undefined; if (c0 === undefined || !st?.inst || st.owner === null) break; // rule cluster site-rise
         const inst = st.inst; const owner = st.owner; const flood = e.flood || d.effects.some((x) => x.keyword === 'Flooded rubble'); s.sites[c0] = { inst: null, owner: null, ...(flood ? { flooded: true } : {}) };
         const id = `u${s.nextId++}`; const kind = e.sub?.[0];
@@ -3925,6 +3942,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
         for (let k = 0; k < (e.steps ?? 2); k++) { const nx = orthAdjacent(at).filter((x) => !!s.sites[x]?.inst && dist(x) < dist(at) && stepPath(s, u, [...path, x], e.steps ?? 2).length === path.length + 1)[0]; if (nx === undefined) break; path.push(nx); at = nx; }
         if (path.length) paths[u.id] = path; }
       if (!Object.keys(paths).length) return []; base[i] = { paths }; continue; }
+    if (e.op === 'siteSwap') { const c0 = self && s.units[self] ? s.units[self].c : origins[0]?.c; const cl = c0 === undefined ? [] : siteSwapCells(s, e, c0, p); if (!cl.length) { if (e.optional) { base[i] = { skip: true }; continue; } return []; } base[i] = { cell: cl[0] }; continue; }
     if (e.op === 'roadSite' && e.on === 'asked') { const site = s.players[p].hand.find((x) => cardOf(s, x).type === 'Site'); const cl = origins[0] ? roadCells(s, origins[0].c) : [];
       base[i] = site && cl.length ? { card: site, cell: cl[0] } : { skip: true }; continue; }
     if (e.op === 'flank') { base[i] = { units: [] }; continue; } // the AI keeps its allies where they are

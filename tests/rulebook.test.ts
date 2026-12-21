@@ -4922,3 +4922,30 @@ describe('Dragging a minion under (rule cluster drag-down, 2026-12-21)', () => {
     expect(s.units[v]).toBeUndefined(); // a minion without Submerge drowns (rulebook p13)
   });
 });
+describe('Sites that change places (rule cluster site-swap, 2026-12-21)', () => {
+  it("Atlas Wanderers: 'Genesis → This site and an adjacent site change places, carrying along everything of normal size.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Genesis → This site and an adjacent site change places, carrying along everything of normal size.';
+    const aw = T('Test Wanderers', 'Minion', { rules: txt, cost: 0, attack: 3, defense: 3, effects: effectsFromText('Minion', txt, 'Test Wanderers') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3), 'Mill Pond');
+    const by = unit(s, 0, cell(1, 3), T('Test Bystander', 'Minion', { attack: 1, defense: 1 }));
+    const k = give(s, 0, aw); const fx = cards[aw].effects.findIndex((e) => e.op === 'siteSwap'); const ch: Choice[] = []; ch[fx] = { cell: cell(1, 3) };
+    const a0 = s.sites[cell(2, 3)]!.inst, b0 = s.sites[cell(1, 3)]!.inst;
+    const g = apply(s, { t: 'cast', inst: k, c: cell(2, 3), choices: ch });
+    expect(g.sites[cell(1, 3)]!.inst).toBe(a0); expect(g.sites[cell(2, 3)]!.inst).toBe(b0);
+    expect(g.units[by].c).toBe(cell(2, 3)); expect(Object.values(g.units).find((u) => u.inst === k)!.c).toBe(cell(1, 3));
+  });
+  it("Baba Yaga's Hut: 'Once on your turn, this may swap positions with an empty site in your back row.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Once on your turn, this may swap positions with an empty site in your back row.';
+    const bh = T('Test Hut', 'Site', { rules: txt, effects: effectsFromText('Site', txt, 'Test Hut') });
+    const s = start(0); const k0 = `0t${Object.keys(s.inst).length}`; s.inst[k0] = bh; s.sites[cell(1, 2)] = { inst: k0, owner: 0 }; site(s, 0, cell(0, 3)); site(s, 0, cell(4, 3));
+    const fx = cards[bh].effects.findIndex((e) => e.op === 'siteSwap');
+    const ch: Choice[] = []; ch[fx] = { cell: cell(0, 3) };
+    const g = apply(s, { t: 'ability', src: { site: cell(1, 2) }, fx, choices: ch });
+    expect(g.sites[cell(0, 3)]!.inst).toBe(k0);
+    const ch2: Choice[] = []; ch2[fx] = { cell: cell(2, 3) }; // the Avatar's site is not empty
+    const g2 = apply(s, { t: 'ability', src: { site: cell(1, 2) }, fx, choices: ch2 }); expect(g2.sites[cell(1, 2)]!.inst).toBe(k0);
+    expect(legalActions(g).some((a) => a.t === 'ability' && 'site' in a.src && a.src.site === cell(0, 3))).toBe(false); // once per turn, even after moving
+  });
+});

@@ -97,6 +97,8 @@ export type Op =
   | 'siteRise'
   /** Pass-plug Serpent: this, if underground, comes up where the enemy entered */
   | 'popUp'
+  /** this site (or this minion's site) changes places with another, carrying everything (Atlas Wanderers, Baba Yaga's Hut) */
+  | 'siteSwap'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
@@ -483,6 +485,8 @@ export interface Effect {
   orDiscard?: boolean;
   /** a target at its square in any region ("drag another minion here down") */
   square?: boolean;
+  /** siteSwap: which sites it may change places with */
+  swapWhere?: 'adjacent' | 'backRowEmpty';
   fromHand?: boolean;
   /** transform: the cost is the difference in cost between the card from hand and the unit it replaces */
   payDiff?: boolean;
