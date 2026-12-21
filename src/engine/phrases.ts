@@ -1200,7 +1200,19 @@ export const RULES: Rule[] = [
   { id: 'pull-void', label: "Pull it into a void it's adjacent to", re: /^pull it into a void it'?s adjacent to\.$/i,
     build: () => [{ op: 'teleport', who: 'target', ref: true, dest: 'adjacentVoid', move: 'drag' }] },
   { id: 'transform-from-hand', label: 'Transform an ally … into this from your hand', re: /^transform an ally(?: with (\w+))? into this from your hand\.$/i,
-    build: (m) => [{ op: 'transform', who: 'target', only: 'allyMinion', range: 'any', targets: false, ...(m[1] ? { kw: KEYWORDS.find((k) => k.toLowerCase() === m[1].toLowerCase()) } : {}) }] },
+    build: (m) => [{ op: 'transform', who: 'target', only: 'allyMinion', range: 'any', targets: false, fromHand: true, ...(m[1] ? { kw: KEYWORDS.find((k) => k.toLowerCase() === m[1].toLowerCase()) } : {}) }] },
+  // Bearserker: "You may pay the difference in cost to transform a Mortal or Bear into this from hand, untapped."
+  { id: 'transform-from-hand', label: 'Pay the difference in cost to transform a <kind> into this from hand', re: /^(?:you may )?pay the difference in cost to transform an? (\w+)(?: or (\w+))? into this from (?:your )?hand(, untapped)?\.$/i,
+    build: (m) => { const sb = [m[1], m[2]].filter(Boolean).map((x) => subOf(x) ?? cap(x)); return [{ trigger: 'activated', op: 'transform', who: 'target', only: 'allyMinion', range: 'any', targets: false, sub: sb, fromHand: true, payDiff: true, optional: true, ...(m[3] ? { untap: true } : {}) }]; } },
+  // Sir Gareth: "Reveal from hand → Transform an allied Mortal into this."
+  { id: 'transform-from-hand', label: 'Reveal from hand → Transform an allied <kind> into this', re: /^reveal (?:this )?from (?:your )?hand → transform an allied (\w+) into this\.$/i,
+    build: (m) => [{ trigger: 'activated', op: 'transform', who: 'target', only: 'allyMinion', range: 'any', targets: false, sub: [subOf(m[1]) ?? cap(m[1])], fromHand: true }] },
+  // Moon Clan Werewolf: "Sacrifice an allied Mortal → Summon this from your hand to the Mortal's location."
+  { id: 'transform-from-hand', label: "Sacrifice an allied <kind> → Summon this from your hand to its location", re: /^sacrifice an allied (\w+) → summon this from (?:your )?hand to the \w+'?s location\.$/i,
+    build: (m) => [{ trigger: 'activated', op: 'transform', who: 'target', only: 'allyMinion', range: 'any', targets: false, sub: [subOf(m[1]) ?? cap(m[1])], fromHand: true, sacTarget: true }] },
+  // Sinister Pond: "Mortals here may transform into Evil from hand by paying the difference in cost."
+  { id: 'transform-from-hand', label: 'Mortals here may transform into <kind> from hand by paying the difference in cost', re: /^(\w+) here may transform into (\w+) from hand by paying the difference in cost\.$/i,
+    build: (m) => [{ trigger: 'activated', op: 'transform', who: 'target', only: 'allyMinion', range: 'here', targets: false, sub: [subOf(m[1].replace(/s$/i, '')) ?? cap(m[1].replace(/s$/i, ''))], intoSub: subOf(m[2]) ?? cap(m[2]), payDiff: true, optional: true, repeat: true }] },
   { id: 'token-where-died', label: 'Summon a <token> where it died', re: /^summon an? (skeleton|foot soldier|frog) token where it died\.$/i,
     build: (m) => [{ op: 'summon', who: 'controller', n: 1, token: m[1].replace(/\b\w/g, (c) => c.toUpperCase()), places: 'whereDied' }] },
   { id: 'another-adjacent-location', label: 'Deal N damage to each unit at another target adjacent location', re: /^deal (\d+) damage to each (unit|minion) at another target adjacent location\.$/i,

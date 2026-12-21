@@ -4324,3 +4324,65 @@ describe('Pushing several units (rule cluster push-each, 2026-12-21)', () => {
     expect(legalActions(s).some((x) => x.t === 'cast' && x.inst === k)).toBe(true);
   });
 });
+
+describe('Abilities used from hand: transforming an ally (rule cluster transform-from-hand, 2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const minion = (name: string, cost: number, extra: Partial<CardDef> = {}) => T(name, 'Minion', { attack: 1, defense: 1, cost, thresholds: free, ...extra });
+  const fxOf = (d: string) => cards[d].effects.findIndex((e) => e.op === 'transform');
+  const on = (fx: number, c: Choice) => { const ch: Choice[] = []; ch[fx] = c; return ch; };
+  it("'(3) → Transform an ally with Submerge into this from your hand.': used from hand, the ally keeps its place and is not summoned anew", async () => {
+    const sm = await rd('Minion', 'Test Mutants', 'Submerge\r\n\r\n(3) → Transform an ally with Submerge into Test Mutants from your hand.', { cost: 5, attack: 4, defense: 4, thresholds: free, keywords: ['Submerge'] });
+    const s = start(0); site(s, 0, cell(2, 3), 'Mill Pond'); s.players[0].mana = 3;
+    const frog = unit(s, 0, cell(2, 3), minion('Test Frog', 1, { keywords: ['Submerge'] }), { tapped: true }); const dry = unit(s, 0, cell(2, 3), minion('Test Clerk', 1));
+    const k = give(s, 0, sm); const fx = fxOf(sm);
+    expect(check(s, { t: 'ability', src: { hand: k }, fx, choices: on(fx, { target: dry }) }).ok).toBe(false); // no Submerge
+    const a: Action = { t: 'ability', src: { hand: k }, fx, choices: on(fx, { target: frog }) };
+    expect(check(s, a)).toEqual({ ok: true });
+    expect(legalActions(s).some((x) => x.t === 'ability' && 'hand' in x.src && x.src.hand === k)).toBe(true);
+    const g = apply(s, a); expect(g.units[frog].inst).toBe(k); expect(g.units[frog].tapped).toBe(true); expect(g.players[0].hand).not.toContain(k); expect(g.players[0].mana).toBe(0);
+  });
+  it("'(W)(W) — You may pay the difference in cost to transform a Mortal or Bear into this from hand, untapped.'", async () => {
+    const bs = await rd('Minion', 'Test Bearserker', '(W)(W) -- You may pay the difference in cost to transform a Mortal or Bear into Test Bearserker from hand, untapped.', { cost: 5, attack: 5, defense: 4, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3), 'Mill Pond'); site(s, 0, cell(1, 3), 'Mill Pond'); s.players[0].mana = 3;
+    const man = unit(s, 0, cell(2, 3), minion('Test Farmer', 2, { subtypes: ['Mortal'] }), { tapped: true }); const elf = unit(s, 0, cell(2, 3), minion('Test Sprite', 2, { subtypes: ['Faerie'] }));
+    const k = give(s, 0, bs); const fx = fxOf(bs);
+    expect(check(s, { t: 'ability', src: { hand: k }, fx, choices: on(fx, { target: elf }) }).ok).toBe(false);
+    const a: Action = { t: 'ability', src: { hand: k }, fx, choices: on(fx, { target: man }) };
+    expect(check(s, a)).toEqual({ ok: true });
+    s.players[0].mana = 2; expect(check(s, a).ok).toBe(false); s.players[0].mana = 3; // 5 − 2 = 3 mana
+    const g = apply(s, a); expect(g.units[man].inst).toBe(k); expect(g.units[man].tapped).toBe(false); expect(g.players[0].mana).toBe(0);
+    const s2 = start(0); site(s2, 0, cell(2, 3)); s2.players[0].mana = 9; const m2 = unit(s2, 0, cell(2, 3), minion('Test Farmer B', 2, { subtypes: ['Mortal'] })); const k2 = give(s2, 0, bs);
+    expect(check(s2, { t: 'ability', src: { hand: k2 }, fx, choices: on(fx, { target: m2 }) }).ok).toBe(false); // needs two water
+  });
+  it("'Reveal from hand → Transform an allied Mortal into this.'", async () => {
+    const sg = await rd('Minion', 'Test Sir', '(A)(W) — Reveal from hand → Transform an allied Mortal into Test Sir.', { cost: 4, attack: 3, defense: 4, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3), 'Mill Pond'); site(s, 0, cell(1, 3), 'Mill Pond');
+    const fx = fxOf(sg); expect(cards[sg].effects[fx].need).toEqual({ air: 1, water: 1 });
+    const man = unit(s, 0, cell(2, 3), minion('Test Squire', 1, { subtypes: ['Mortal'] })); const k = give(s, 0, sg);
+    cards[sg].effects[fx].need = { water: 1 }; // the test sites give no air
+    const g = apply(s, { t: 'ability', src: { hand: k }, fx, choices: on(fx, { target: man }) });
+    expect(g.units[man].inst).toBe(k); expect(g.players[0].mana).toBe(s.players[0].mana);
+  });
+  it("'Sacrifice an allied Mortal → Summon this from your hand to the Mortal's location.'", async () => {
+    const ww = await rd('Minion', 'Test Werewolf', "Sacrifice an allied Mortal → Summon Test Werewolf from your hand to the Mortal's location.", { cost: 3, attack: 3, defense: 3, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3));
+    const man = unit(s, 0, cell(1, 3), minion('Test Villager', 1, { subtypes: ['Mortal'] })); const k = give(s, 0, ww); const fx = fxOf(ww);
+    const g = apply(s, { t: 'ability', src: { hand: k }, fx, choices: on(fx, { target: man }) });
+    expect(g.units[man]).toBeUndefined(); const wolf = Object.values(g.units).find((u) => u.inst === k)!;
+    expect(wolf.c).toBe(cell(1, 3)); expect(wolf.enteredTurn).toBe(g.turn); expect(g.players[0].hand).not.toContain(k);
+  });
+  it("Sinister Pond: 'Mortals here may transform into Evil from hand by paying the difference in cost.'", async () => {
+    const sp = await rd('Site', 'Test Sinister Pond', 'Mortals here may transform into Evil from hand by paying the difference in cost.');
+    const s = start(0); const k0 = `0t${Object.keys(s.inst).length}`; s.inst[k0] = sp; s.sites[cell(2, 3)] = { inst: k0, owner: 0 }; s.players[0].income! += 1; site(s, 0, cell(1, 3)); s.players[0].mana = 2;
+    const man = unit(s, 0, cell(2, 3), minion('Test Peasant', 1, { subtypes: ['Mortal'] })); const away = unit(s, 0, cell(1, 3), minion('Test Peasant B', 1, { subtypes: ['Mortal'] }));
+    const ghoul = give(s, 0, minion('Test Ghoul', 3, { subtypes: ['Undead'] })); const knight = give(s, 0, minion('Test Knight', 3, { subtypes: ['Mortal'] }));
+    const fx = fxOf(sp);
+    expect(check(s, { t: 'ability', src: { site: cell(2, 3) }, fx, choices: on(fx, { target: man, card: knight }) }).ok).toBe(false); // not Evil
+    expect(check(s, { t: 'ability', src: { site: cell(2, 3) }, fx, choices: on(fx, { target: away, card: ghoul }) }).ok).toBe(false); // not here
+    const a: Action = { t: 'ability', src: { site: cell(2, 3) }, fx, choices: on(fx, { target: man, card: ghoul }) };
+    expect(check(s, a)).toEqual({ ok: true });
+    const g = apply(s, a); expect(g.units[man].inst).toBe(ghoul); expect(g.players[0].mana).toBe(0);
+    expect(legalActions(s).some((x) => x.t === 'ability' && 'site' in x.src && x.src.site === cell(2, 3))).toBe(true);
+  });
+});

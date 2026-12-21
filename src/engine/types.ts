@@ -428,6 +428,16 @@ export interface Effect {
   named?: string;
   /** activated: the ability is used while the card is in your cemetery; banishSelf: and the card is banished as part of the cost */
   fromGrave?: boolean; banishSelf?: boolean;
+  /** an ability used from its owner's hand (rule cluster transform-from-hand: "Transform an ally into this from your hand") */
+  fromHand?: boolean;
+  /** transform: the cost is the difference in cost between the card from hand and the unit it replaces */
+  payDiff?: boolean;
+  /** transform: the card from hand must be of this kind (Sinister Pond: "into Evil") */
+  intoSub?: string;
+  /** transform: the unit is untapped afterwards (Bearserker) */
+  untap?: boolean;
+  /** transform: the ally is sacrificed instead and the card from hand is summoned to its location (Moon Clan Werewolf) */
+  sacTarget?: boolean;
   /** only disabled units ("disabled minions nearby") */
   disabledOnly?: boolean;
   /** destroyPerms: artifacts only, at every nearby square instead of a chosen one ("Destroy all artifacts … nearby") */
@@ -676,7 +686,7 @@ export type Pending = {
 
 /** Where an ability comes from on the table. */
 /** `grave`: a card in its owner's cemetery whose ability is used from there ("Banish this from your cemetery → …") */
-export type Source = { unit: string } | { site: number } | { perm: string } | { grave: string };
+export type Source = { unit: string } | { site: number } | { perm: string } | { grave: string } | { hand: string };
 
 /** A triggered ability waiting for its controller to make choices (targets, numbers) or to skip it. */
 export interface Queued {

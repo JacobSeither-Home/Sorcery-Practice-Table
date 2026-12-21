@@ -1278,15 +1278,25 @@ export function sourcesOf(s: GameState, p: PlayerId): { src: Source; inst: strin
 export function sourceOf(s: GameState, src: Source): { inst: string; owner: PlayerId; loc: Loc; unit?: Unit; tapped: boolean } | null {
   if ('unit' in src) { const u = s.units[src.unit]; return u ? { inst: u.inst, owner: u.owner, loc: { c: u.c, r: u.r }, unit: u, tapped: u.tapped } : null; }
   if ('perm' in src) { const m = s.perms.find((x) => x.id === src.perm); if (!m) return null; const b = m.carrier ? s.units[m.carrier] : undefined; return { inst: m.inst, owner: m.owner, loc: b ? { c: b.c, r: b.r } : { c: m.c, r: 'surface', ...(m.kind === 'aura' ? { aura: true, ...(m.one ? { one: true } : {}) } : {}) }, tapped: !!m.tapped }; }
+  if ('hand' in src) { const o = ([0, 1] as PlayerId[]).find((q) => s.players[q].hand.includes(src.hand)); if (o === undefined) return null; const av = s.units[s.players[o].avatar]; return { inst: src.hand, owner: o, loc: { c: av.c, r: av.r }, tapped: false }; }
   if ('grave' in src) { const o = ([0, 1] as PlayerId[]).find((q) => s.players[q].cemetery.includes(src.grave)); if (o === undefined) return null; const av = s.units[s.players[o].avatar]; return { inst: src.grave, owner: o, loc: { c: av.c, r: av.r }, tapped: false }; }
   const st = s.sites[src.site]; return st?.inst && st.owner !== null ? { inst: st.trap ?? st.inst, owner: st.owner, loc: { c: src.site, r: 'surface' }, tapped: !!st.tapped } : null;
 }
 /** Cards in a player's cemetery with an ability that is used from there. */
 export function graveSources(s: GameState, p: PlayerId): { src: Source; inst: string; loc: Loc; unit?: Unit }[] {
   const av = s.units[s.players[p].avatar];
-  return s.players[p].cemetery.filter((i) => cardOf(s, i).effects.some((e) => e.fromGrave)).map((i) => ({ src: { grave: i }, inst: i, loc: { c: av.c, r: av.r } }));
+  return [...s.players[p].cemetery.filter((i) => cardOf(s, i).effects.some((e) => e.fromGrave)).map((i) => ({ src: { grave: i } as Source, inst: i, loc: { c: av.c, r: av.r } })),
+    // and cards in hand with an ability used from there (rule cluster transform-from-hand)
+    ...s.players[p].hand.filter((i) => cardOf(s, i).effects.some((e) => e.fromHand)).map((i) => ({ src: { hand: i } as Source, inst: i, loc: { c: av.c, r: av.r } }))];
 }
-const srcKey = (src: Source) => ('unit' in src ? 'u' + src.unit : 'perm' in src ? 'm' + src.perm : 'grave' in src ? 'g' + src.grave : 's' + src.site);
+const srcKey = (src: Source) => ('unit' in src ? 'u' + src.unit : 'perm' in src ? 'm' + src.perm : 'grave' in src ? 'g' + src.grave : 'hand' in src ? 'h' + src.hand : 's' + src.site);
+/** An ability's mana cost. "Pay the difference in cost to transform …" (Bearserker, Sinister Pond): the new card's cost less the old one's. */
+function abilityCost(s: GameState, src: Source, d: CardDef, e: Effect, fx: number, choices?: Choice[]): number {
+  if (!e.payDiff) return e.cost ?? 0;
+  const i = effectsOn(d, e.on, fx).find((k) => d.effects[k].op === 'transform'); const c = i === undefined ? undefined : choices?.[i];
+  const v = c?.target ? s.units[c.target] : undefined; const card = 'hand' in src ? src.hand : c?.card;
+  return v && card ? Math.max(0, cardOf(s, card).cost - unitCard(s, v).cost) : 0;
+}
 const selfUnit = (s: GameState, src?: Source) => (src && 'unit' in src ? src.unit : undefined);
 const bearerOf = (s: GameState, src?: Source) => (src && 'perm' in src ? s.perms.find((m) => m.id === src.perm)?.carrier : undefined);
 
@@ -1778,10 +1788,16 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         for (const v of Object.values(s.units).filter((u) => !u.avatar && u.c === c2.cell && u.r === 'surface')) { v.r = 'under'; log(s, `${nm(v)} is submerged (${d.name}).`, p); if (!canOperate(s, v, regionOf(s, v))) { log(s, `${nm(v)} can't survive underwater and dies (rulebook p13).`, p); drownUnit(s, v); } }
         break; }
       case 'transform': { // Codex "Transform": same object (no summoning sickness, no Genesis); the old card is banished
-        const v = c?.target ? s.units[c.target] : undefined; const card = c?.card;
-        if (!v || !card || !s.players[p].hand.includes(card) || cardOf(s, card).name !== d.name) break;
-        s.players[p].hand.splice(s.players[p].hand.indexOf(card), 1); const old = v.inst; v.inst = card;
-        log(s, `${cardOf(s, old).name} transforms into ${d.name}; ${cardOf(s, old).name} is banished.`, p); break; }
+        const v = c?.target ? s.units[c.target] : undefined; const card = src && 'hand' in src ? src.hand : c?.card;
+        if (!v || !card || !s.players[p].hand.includes(card) || !transformCardOk(s, d, e, card)) break;
+        const nd = cardOf(s, card); s.players[p].hand.splice(s.players[p].hand.indexOf(card), 1);
+        if (e.sacTarget) { // Moon Clan Werewolf: the ally is sacrificed and this is summoned to its location
+          const at = { c: v.c, r: v.r }; log(s, `${unitCard(s, v).name} is sacrificed (${nd.name}).`, p); killUnit(s, v, true);
+          const id = `u${s.nextId++}`;
+          s.units[id] = { id, inst: card, owner: p, c: at.c, r: at.r, tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: nd.keywords.includes('Lance'), ...(nd.keywords.includes('Ward') ? { ward: true } : {}) };
+          log(s, `${pname(p)} summons ${nd.name} from hand.`, p); fire(s, card, 'genesis', p, at, { unit: id }); break; }
+        const old = v.inst; v.inst = card; if (e.untap) v.tapped = false;
+        log(s, `${cardOf(s, old).name} transforms into ${nd.name}; ${cardOf(s, old).name} is banished.`, p); break; }
       case 'creep': { const m = src && 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; if (!m) break;
         const open = orthAdjacent(m.c).filter((c0) => !m.visited?.includes(c0));
         if (!open.length) { dispelPerm(s, m, 'nowhere new to spread'); break; }
@@ -2285,7 +2301,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
 function sacrifice(s: GameState, src: Source) {
   if ('unit' in src) { const u = s.units[src.unit]; if (u && !u.avatar) { log(s, `${unitCard(s, u).name} is sacrificed.`, u.owner); killUnit(s, u, true); } return; }
   if ('perm' in src) { const i = s.perms.findIndex((m) => m.id === src.perm); if (i >= 0) { const [m] = s.perms.splice(i, 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${cardOf(s, m.inst).name} is sacrificed.`, m.owner); } return; }
-  if ('grave' in src) return;
+  if ('grave' in src || 'hand' in src) return;
   const st = s.sites[src.site]; if (!st?.inst) return;
   s.players[Number(st.inst[0]) as PlayerId].cemetery.push(st.inst); log(s, `${cardOf(s, st.inst).name} is sacrificed and leaves Rubble.`, st.owner);
   s.sites[src.site] = { inst: null, owner: null };
@@ -2941,6 +2957,12 @@ function casterFor(s: GameState, p: PlayerId, d: CardDef, idx: number[], ch: (Ch
   return cheap.find((u) => checkChoices(s, p, d, idx, ch, [{ c: u.c, r: u.r }]).ok && affordable(s, p, d, at, u).ok) ?? cheap.find((u) => checkChoices(s, p, d, idx, ch, [{ c: u.c, r: u.r }]).ok) ?? cheap[0];
 }
 const discounted = (dc: { sub?: string }, d: CardDef) => (dc.sub ? d.type === 'Minion' && d.subtypes.some((x) => x.toLowerCase() === dc.sub!.toLowerCase()) : evilCard(d));
+/** Which card from hand may a transform bring in: the ability's own card, or any of a kind (Sinister Pond: "into Evil"). */
+function transformCardOk(s: GameState, d: CardDef, e: Effect, card: string): boolean {
+  const nd = cardOf(s, card); if (nd.type !== 'Minion') return false;
+  if (e.intoSub) return /^evil$/i.test(e.intoSub) ? evilCard(nd) || nd.subtypes.some((x) => /^evil$/i.test(x)) : nd.subtypes.some((x) => x.toLowerCase() === e.intoSub!.toLowerCase());
+  return nd.name === d.name;
+}
 const evilCard = (d: CardDef) => d.type === 'Minion' && d.subtypes.some((x) => /^(undead|demon|monster)$/i.test(x));
 function affordable(s: GameState, p: PlayerId, d: CardDef, at?: number, caster?: Unit): Check {
   const { cost, noThreshold, life } = spellTerms(s, p, d, at, caster);
@@ -3100,6 +3122,7 @@ function check0(s: GameState, a: Action): Check {
       if (!e || (e.on !== 'tap' && e.on !== 'activated' && e.on !== 'trap') || e.afterSite) return no(`${d.name} has no ability to use there.`);
       if (!lentTo && src.unit && silenced(s, src.unit)) return no(`${d.name} is silenced: it has lost its abilities.`, 'Silenced');
       if (lentTo && src0!.unit && (silenced(s, src0!.unit) || isDisabled(s, src0!.unit))) return no(`${d.name} is silenced or disabled, so it gives no ability.`);
+      if (('hand' in a.src) !== !!e.fromHand) return no(e.fromHand ? `${d.name} uses that ability from your hand.` : `${d.name} is in your hand, and that ability works only in the realm.`);
       if (('grave' in a.src) !== !!e.fromGrave) return no(e.fromGrave ? `${d.name} uses that ability from your cemetery.` : `${d.name} is in the cemetery, and that ability works only in the realm.`);
       if (e.on === 'trap') { // Codex "Trap": pay X to flip a face-down trap; not while it is silenced or disabled
         const st = 'site' in a.src ? s.sites[a.src.site] : null;
@@ -3124,7 +3147,7 @@ function check0(s: GameState, a: Action): Check {
         if (src.unit) { const can = canAct(s, src.unit); if (!can.ok) return can; }
         else if (src.tapped) return no(`${d.name} is already tapped. A tap ability can be used again after it untaps at the start of your turn.`, 'Tap');
       } else if (!e.repeat && s.used?.[`${srcKey(a.src)}:${e.line ?? a.fx}`] === s.turn) return no(`${d.name}'s ability can be used once per turn.`, 'Activated ability');
-      const cost = e.cost ?? 0;
+      const cost = abilityCost(s, a.src, d, e, a.fx, a.choices);
       if (cost > pl.mana) return no(`That ability costs ${cost} mana and you have ${pl.mana}.`, 'Mana');
       for (const i of effectsOn(d, e.on, a.fx)) { const ce = d.effects[i]; if (ce.isCost && ce.op === 'pick' && (!pickOptions(s, p, d, ce).length || !(a.choices?.[i]?.cards?.length))) return no(pickOptions(s, p, d, ce).length ? 'Choose the dead minion to banish for the cost.' : 'That ability\'s cost is to banish a dead minion, and no cemetery has one.', 'Banish'); }
       for (const i of effectsOn(d, e.on, a.fx)) { const ce = d.effects[i]; if (ce.isCost && ce.op === 'discard' && !pl.hand.some((x) => (ce.deck === 'atlas' ? cardOf(s, x).type === 'Site' : ce.deck === 'spellbook' ? cardOf(s, x).type !== 'Site' : true) && (!ce.ofEl || cardOf(s, x).thresholds[ce.ofEl] > 0))) return no(`That ability's cost is to discard a ${ce.ofEl ? ce.ofEl + ' ' : ''}${ce.deck === 'atlas' ? 'site' : ce.deck === 'spellbook' ? 'spell' : 'card'}, and you have none in hand.`, 'Discard'); }
@@ -3133,6 +3156,10 @@ function check0(s: GameState, a: Action): Check {
       if (!needMet(s, p, e)) return no(`That ability needs ${ELEMENTS.filter((el) => e.need![el]).map((el) => `${e.need![el]} ${el}`).join(' and ')} threshold, from the element symbols on sites you control.`, 'Threshold');
       if (e.banishDead && !pl.cemetery.some((i) => cardOf(s, i).type === 'Minion' && cardOf(s, i).thresholds[e.banishDead!] > 0)) return no(`You have no dead ${e.banishDead} minions to banish.`);
       const idx = effectsOn(d, e.on, a.fx);
+      for (const i of idx) if (d.effects[i].op === 'transform') { // rule cluster transform-from-hand
+        const card = 'hand' in a.src ? a.src.hand : a.choices?.[i]?.card;
+        if (!card || !pl.hand.includes(card) || !transformCardOk(s, d, d.effects[i], card)) return no(d.effects[i].intoSub ? `Choose ${/^[aeiou]/i.test(d.effects[i].intoSub!) ? 'an' : 'a'} ${d.effects[i].intoSub} minion from your hand to transform into.` : `${d.name} must be in your hand.`, 'Transform');
+      }
       return checkChoices(s, p, d, idx, a.choices ?? [], [src.loc], src.unit?.id);
     }
     case 'move': {
@@ -3353,7 +3380,7 @@ export function apply(state: GameState, a: Action): GameState {
       if (e.oncePerGame) (s.usedGame ??= {})[`${srcKey(a.src)}:${e.line ?? a.fx}`] = true;
       if (e.on === 'trap' && 'site' in a.src) { const st = s.sites[a.src.site]!; st.inst = st.trap!; delete st.trap; log(s, `${pname(p)} springs a trap: ${d.name}!`, p); }
       if (src.unit && s.units[src.unit.id]) s.units[src.unit.id].stealthLost = true, s.units[src.unit.id].acted = s.turn; // Codex "Interact" / rulebook p34: activating a special ability ends Stealth
-      if (e.cost) pl.mana -= e.cost;
+      const paid = abilityCost(s, a.src, d, e, a.fx, a.choices); if (paid) pl.mana -= paid;
       if (e.sacUser && lentTo && s.units[lentTo.id]) { log(s, `${pname(p)} sacrifices ${unitCard(s, lentTo).name} (${d.name}).`, p); killUnit(s, s.units[lentTo.id], true); }
       if (e.banishSelf && 'grave' in a.src) { const g = a.src.grave; pl.cemetery = pl.cemetery.filter((i) => i !== g); log(s, `${pname(p)} banishes ${d.name} from the cemetery.`); }
       if (e.banishDead) {
@@ -3362,7 +3389,7 @@ export function apply(state: GameState, a: Action): GameState {
         pl.banished = dead.reduce((n, i) => n + cardOf(s, i).thresholds[e.banishDead!], 0);
         log(s, `${pname(p)} banishes ${dead.length} dead ${e.banishDead} minion(s) (${pl.banished} ${e.banishDead}).`);
       }
-      log(s, `${pname(p)} uses ${d.name}${e.on === 'tap' ? ' (tap)' : ''}${e.cost ? `, paying ${e.cost} mana` : ''}.`);
+      log(s, `${pname(p)} uses ${d.name}${'hand' in a.src ? ' from hand' : ''}${e.on === 'tap' ? ' (tap)' : ''}${paid ? `, paying ${paid} mana` : ''}.`);
       resolve(s, d, effectsOn(d, e.on, a.fx), p, src.loc, a.choices ?? [], a.src);
       if (e.sacrifice) sacrifice(s, a.src);
       break;
@@ -3662,6 +3689,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'voidSite') { const cl = origins[0] ? orthAdjacent(origins[0].c).filter((c0) => !!s.sites[c0]?.inst && s.sites[c0]!.owner !== p && !Object.values(s.units).some((u) => u.c === c0 && (u.avatar || u.owner === p))) : []; base[i] = cl.length ? { cell: cl[0] } : { skip: true }; continue; }
     if (e.op === 'goblet') { const m = s.perms.find((x) => cardOf(s, x.inst).id === d.id && origins.some((o) => o.c === (x.carrier && s.units[x.carrier] ? s.units[x.carrier].c : x.c))); if (!m) return []; if (m.full !== undefined) { base[i] = { alt: 0 }; continue; }
       const here = Object.values(s.units).filter((u) => !u.avatar && u.owner === p && origins.some((o) => o.c === u.c)).sort((a, b) => power(s, a) - power(s, b)); if (!here.length) return []; base[i] = { target: here[0].id }; continue; }
+    if (e.op === 'transform' && !e.fromHand) { const card = s.players[p].hand.find((x) => transformCardOk(s, d, e, x)); if (!card) return []; base[i] = { ...(base[i] ?? {}), card }; }
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }
     if (e.op === 'grid') { const g = GRIDS[e.gridOf ?? d.name]; if (g?.arms) base[i] = { dirs: [[0, p === 0 ? -1 : 1], [1, 0]] }; else if (g && g.turn !== 'fixed') base[i] = { dir: [0, p === 0 ? -1 : 1] }; }
