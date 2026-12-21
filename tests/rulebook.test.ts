@@ -5313,12 +5313,27 @@ describe('A cost of X (rule cluster x-cost, 2026-12-21)', () => {
   it("Arcane Barrage (cost X): 'Shoot X projectiles in the same direction, one at a time. Each deals 1 damage.' costs the X chosen", async () => {
     const { normalizeApiCards } = await import('../src/engine/cards');
     const raw = [{ name: 'Test Volley', slug: 'test-volley', engine: { type: 'Magic', rarity: 'Ordinary', rules: 'Shoot X projectiles in the same direction, one at a time. Each deals 1 damage.', cost: null, air: 0, earth: 0, fire: 0, water: 0, subtypes: [], keywords: [] }, printings: [] }];
-    const d = normalizeApiCards(raw).cards[0]; cards[d.id] = d; forgetStatics();
+    const d = normalizeApiCards(raw).cards[0]; cards[d.id] = d; forgetStatics(cards);
     expect(d.effects.some((e) => e.op === 'castRule' && e.costIs === 'x')).toBe(true);
     const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 2;
     const k = give(s, 0, d.id); const fx = d.effects.findIndex((e) => e.x);
     const ch = (n: number) => { const c: Choice[] = []; c[fx] = { n, dir: [0, -1] }; return c; };
     expect(check(s, { t: 'cast', inst: k, choices: ch(3) }).ok).toBe(false);
     const g = apply(s, { t: 'cast', inst: k, choices: ch(2) }); expect(g.players[0].mana).toBe(0);
+  });
+});
+describe('Gathering Beasts up to X (rule cluster assort, 2026-12-21)', () => {
+  it("Assorted Animals: 'Search your spellbook for different Beasts with a combined mana cost of X or less, reveal them, and put them in your hand. Shuffle your spellbook.'", async () => {
+    const { normalizeApiCards } = await import('../src/engine/cards');
+    const raw = [{ name: 'Test Menagerie', slug: 'test-menagerie', engine: { type: 'Magic', rarity: 'Exceptional', rules: 'Search your spellbook for different Beasts with a combined mana cost of X or less, reveal them, and put them in your hand. Shuffle your spellbook.', cost: null, air: 0, earth: 0, fire: 0, water: 0, subtypes: [], keywords: [] }, printings: [] }];
+    const d = normalizeApiCards(raw).cards[0]; cards[d.id] = d; forgetStatics(cards);
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 4;
+    const wolf = T('Test Wolf', 'Minion', { cost: 2, subtypes: ['Beast'] }), bear = T('Test Bear', 'Minion', { cost: 3, subtypes: ['Beast'] });
+    const ks = [wolf, wolf, bear].map((x) => { const k = `0t${Object.keys(s.inst).length}`; s.inst[k] = x; s.players[0].spellbook.push(k); return k; });
+    const k = give(s, 0, d.id); const fx = d.effects.findIndex((e) => e.op === 'assort');
+    const ch = (n: number, cs: string[]) => { const c: Choice[] = []; c[fx] = { n, cards: cs }; return c; };
+    expect(apply(s, { t: 'cast', inst: k, choices: ch(4, [ks[0], ks[1]]) }).players[0].hand).not.toContain(ks[0]); // not different
+    const g = apply(s, { t: 'cast', inst: k, choices: ch(2, [ks[0]]) }); expect(g.players[0].hand).toContain(ks[0]); expect(g.players[0].mana).toBe(2);
+    expect(check(s, { t: 'cast', inst: k, choices: ch(5, [ks[0], ks[2]]) }).ok).toBe(false); // X = 5 is more mana than there is
   });
 });
