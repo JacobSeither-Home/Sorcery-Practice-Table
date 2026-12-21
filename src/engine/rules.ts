@@ -619,7 +619,7 @@ function feedOf(s: GameState, p: PlayerId, e: Effect, f: NonNullable<typeof curF
   const cards = [...new Set(f.ch?.cards ?? [])].filter((k) => k !== f.inst && cardOf(s, k).type === 'Minion' && ((from.includes('hand') && pl.hand.includes(k)) || (from.includes('cemetery') && pl.cemetery.includes(k))));
   return { units, cards };
 }
-const feedFor = (s: GameState, a: Action): typeof curFeed => { if (a.t !== 'cast') return undefined; const d = cardOf(s, a.inst); const i = d.effects.findIndex((e) => e.op === 'castRule' && !!e.feed); return i < 0 ? undefined : { d: d.id, ch: a.choices?.[i] ?? undefined, at: a.c, inst: a.inst }; };
+const feedFor = (s: GameState, a: Action): typeof curFeed => { if (a.t !== 'cast') return undefined; const d = cardOf(s, a.inst); const i = d.effects.findIndex((e) => e.op === 'castRule' && (!!e.feed || !!e.orDiscard)); return i < 0 ? undefined : { d: d.id, ch: a.choices?.[i] ?? undefined, at: a.c, inst: a.inst }; };
 /** Squares a chess knight's move from c (Flanking Maneuver). */
 export function knightCells(c: number): number[] { const [x, y] = xy(c); return [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]].map(([dx, dy]) => cell(x + dx, y + dy)).filter((v) => v >= 0); }
 /** Edge of the World: "Must always be adjacent to the void" (rule cluster edge-void). Why a site can't go to c, or ''. */
@@ -3073,6 +3073,7 @@ const modFits = (s: GameState, m: CostMod, p: PlayerId, d: CardDef, at?: number,
 export function spellTerms(s: GameState, p: PlayerId, d: CardDef, at?: number, caster?: Unit): { cost: number; noThreshold: boolean; life: boolean; once: CostMod[] } {
   let c = d.cost; let noThreshold = false, life = false, zero = false; const once: CostMod[] = []; let alt: number | undefined;
   for (const e of d.effects) if (e.op === 'castRule' && e.feed && curFeed?.d === d.id) { const f = feedOf(s, p, e, curFeed); c -= e.feed.n * (f.units.length + f.cards.length); }
+  const byDiscard = d.effects.some((e) => e.op === 'castRule' && e.orDiscard) && curFeed?.d === d.id && curFeed.ch?.alt === 1 && s.players[p].hand.some((k) => k !== curFeed!.inst); // Aramos Mercenaries
   for (const e of d.effects) if (e.op === 'castRule' && e.costIs === 'lifeDiff') c = Math.abs(s.players[p].life - s.players[(1 - p) as PlayerId].life);
   for (const e of d.effects) if (e.op === 'castRule' && e.less2 && condHolds(s, e.when, p, null)) c -= e.less2;
   for (const e of d.effects) if (e.op === 'castRule' && e.lessPer && at !== undefined) {
@@ -3098,7 +3099,7 @@ export function spellTerms(s: GameState, p: PlayerId, d: CardDef, at?: number, c
   if (at !== undefined && s.players[p].portals?.includes(at) && d.type === 'Minion' && s.players[p].portalTurn !== s.turn) c -= 1; // Harbinger
   const dc = s.players[p].discount; if (dc && dc.turn === s.turn && at === dc.c && discounted(dc, d)) { c -= dc.n; noThreshold = true; } // Den of Evil
   for (const m of s.players[p].costMods ?? []) if (modFits(s, m, p, d, at, caster)) { c -= m.n ?? 0; if (m.zero) zero = true; if (m.life) life = true; if (m.noThreshold) noThreshold = true; if (m.once) once.push(m); }
-  if (zero) c = 0;
+  if (zero || byDiscard) c = 0;
   if (curOffer && cardOf(s, curOffer.inst).id === d.id) { c -= curOffer.less ?? 0; if (curOffer.free) zero = true; if (curOffer.noThreshold || curOffer.free) noThreshold = true; if (zero) c = 0; }
   if (alt !== undefined) { const th = thresholdOf(s, p); const met = noThreshold || ELEMENTS.every((el) => th[el] >= d.thresholds[el]); if (!met || alt < c) { c = alt; noThreshold = true; } }
   return { cost: Math.max(0, c), noThreshold, life, once };
@@ -3519,6 +3520,7 @@ export function apply(state: GameState, a: Action): GameState {
         const terms = spellTerms(s, p, d, at, caster); curFeed = undefined;
         for (const u of fed.units) if (s.units[u.id]) { if (feedE!.feed!.how === 'banish') { log(s, `${pname(p)} banishes ${unitCard(s, u).name} to help cast ${d.name}.`, p); removeUnit(s, u, 'banish', d.name); } else { log(s, `${pname(p)} sacrifices ${unitCard(s, u).name} to help cast ${d.name}.`, p); killUnit(s, u, true); } }
         for (const k of fed.cards) { pl.hand = pl.hand.filter((x) => x !== k); pl.cemetery = pl.cemetery.filter((x) => x !== k); log(s, `${pname(p)} banishes ${cardOf(s, k).name} to help cast ${d.name}.`, p); }
+        if (curFeed === undefined && d.effects.some((e) => e.op === 'castRule' && e.orDiscard) && feedFor(s, a)?.ch?.alt === 1) { const rest = pl.hand.filter((k) => k !== a.inst); if (rest.length) { const k = rest[Math.floor(rand(s) * rest.length)]; pl.hand = pl.hand.filter((x) => x !== k); pl.cemetery.push(k); log(s, `${pname(p)} discards ${cardOf(s, k).name} at random instead of paying for ${d.name}.`, p); } }
         if (terms.life) { log(s, `${d.name} costs ${terms.cost} life instead of mana.`, p); loseLife(s, p, terms.cost); } else pl.mana -= terms.cost;
         if (terms.once.length) { const left = (pl.costMods ?? []).filter((m) => !terms.once.includes(m)); if (left.length) pl.costMods = left; else delete pl.costMods; } }
       if (pl.discount?.turn === s.turn && a.c === pl.discount.c && discounted(pl.discount, d)) delete pl.discount;
@@ -4018,6 +4020,9 @@ function legal0(s: GameState): Action[] {
     const d = cardOf(s, inst);
     // a cost change for one caster only ("bearer's next Fire spell") is not seen by affordable() without that caster: check in full
     const placeCost = (d.type === 'Minion' && (d.effects.some((e) => e.lessPer) || !!pl.portals?.length || pl.discount?.turn === s.turn)) || !!pl.costMods?.some((m) => m.by);
+    { const od = d.type === 'Minion' ? d.effects.findIndex((e) => e.op === 'castRule' && e.orDiscard) : -1; // Aramos Mercenaries: pay with a random card from hand
+      if (od >= 0 && pl.hand.includes(inst) && pl.hand.some((x) => x !== inst) && !seen.has(d.id + '~')) { seen.add(d.id + '~');
+        for (const c of summonCells(s, p, d)) for (const choices of choiceSets(s, p, d, effectsOn(d, 'genesis'), [{ c, r: 'surface' }])) { const ch = [...choices]; ch[od] = { alt: 1 }; const a1: Action = { t: 'cast', inst, c, choices: ch }; if (check(s, a1).ok) out.push(a1); } } }
     if (d.type === 'Site' || d.type === 'Avatar' || seen.has(d.id) || (!placeCost && !costlyCards(s) && !affordable(s, p, d).ok)) continue; seen.add(d.id);
     if (d.effects.some((ce) => ce.isCost && ce.op === 'discard' && !pl.hand.some((x) => x !== inst && (ce.deck === 'atlas' ? cardOf(s, x).type === 'Site' : ce.deck === 'spellbook' ? cardOf(s, x).type !== 'Site' : true)))) continue;
     if (!pl.hand.includes(inst) && !castRules(d).some((e) => e.fromCemetery)) continue;

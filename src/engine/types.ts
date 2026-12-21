@@ -477,6 +477,8 @@ export interface Effect {
   /** an ability used from its owner's hand (rule cluster transform-from-hand: "Transform an ally into this from your hand") */
   /** "another …": not the unit the triggered ability is about */
   notSubject?: boolean;
+  /** castRule (Aramos Mercenaries): choice alt 1 = discard a random card instead of paying the mana cost */
+  orDiscard?: boolean;
   fromHand?: boolean;
   /** transform: the cost is the difference in cost between the card from hand and the unit it replaces */
   payDiff?: boolean;

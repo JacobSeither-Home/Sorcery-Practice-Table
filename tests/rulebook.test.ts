@@ -4879,3 +4879,18 @@ describe('Coming up under an intruder (rule cluster pop-up, 2026-12-21)', () => 
     expect(s.units[sn].c).toBe(cell(2, 2)); expect(s.units[sn].r).toBe('surface');
   });
 });
+describe('Paying with a random card (rule cluster or-discard, 2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  it("Aramos Mercenaries: 'You may discard a random card rather than pay this spell's mana cost.'", async () => {
+    const am = await rd('Minion', 'Test Sellswords', "You may discard a random card rather than pay this spell's mana cost.", { cost: 3, attack: 3, defense: 3, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 0;
+    const k = give(s, 0, am); const other = give(s, 0, T('Test Pebble', 'Magic', { cost: 1 })); s.players[0].hand = [k, other];
+    const fx = cards[am].effects.findIndex((e) => e.op === 'castRule');
+    expect(check(s, { t: 'cast', inst: k, c: cell(2, 3) }).ok).toBe(false);
+    const ch: Choice[] = []; ch[fx] = { alt: 1 };
+    const g = apply(s, { t: 'cast', inst: k, c: cell(2, 3), choices: ch });
+    expect(Object.values(g.units).some((u) => u.inst === k)).toBe(true); expect(g.players[0].cemetery).toContain(other); expect(g.players[0].hand).toEqual([]);
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(true);
+  });
+});

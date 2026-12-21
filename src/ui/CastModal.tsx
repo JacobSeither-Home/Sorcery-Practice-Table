@@ -188,6 +188,8 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
             return <div className="chips targets"><small>{verb} to pay {f.n} less each:</small>{units.map((u) => <button key={u.id} className={`chip ${on.includes(u.id) ? 'on' : ''}`} onClick={() => set(fi, { units: on.includes(u.id) ? on.filter((x) => x !== u.id) : [...on, u.id] })}>{unitCard(s, u).name}</button>)}
               {cardsIn.map((k) => <button key={k} className={`chip ${onC.includes(k) ? 'on' : ''}`} onClick={() => set(fi, { cards: onC.includes(k) ? onC.filter((x) => x !== k) : [...onC, k] })}>{cardOf(s, k).name}<small> ({s.players[pl.p].hand.includes(k) ? 'hand' : 'cemetery'})</small></button>)}
               {!units.length && !cardsIn.length && <small className="none"> — none</small>}</div>; })()}
+          {req.k === 'cast' && (() => { const fi = d.effects.findIndex((e) => e.op === 'castRule' && !!e.orDiscard); if (fi < 0) return null; const on = choices[fi]?.alt === 1;
+            return <div className="chips targets"><small>Pay with:</small><button className={`chip ${!on ? 'on' : ''}`} onClick={() => set(fi, { alt: 0 })}>Mana</button><button className={`chip ${on ? 'on' : ''}`} onClick={() => set(fi, { alt: 1 })}>A random card from hand</button></div>; })()}
           {others.length > 0 && <div className="spell-other"><b>Its other abilities</b>{others.map((e, i) => <p key={i}><span className="trig">{TRIGGER_SHORT[e.on]}</span> {describe(e)}{e.op === 'manual' ? <em> (by hand)</em> : ''}</p>)}</div>}
           {manualLines.length > 0 && req.k === 'hand' && <HandTools g={g} lines={manualLines} p={pl.p} />}
           {why && phase === 'choose' && <div className="spell-why" role="alert"><b>Not allowed:</b> {why}
