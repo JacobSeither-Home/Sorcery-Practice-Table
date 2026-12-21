@@ -3549,3 +3549,74 @@ describe('Rule clusters, fifth pass, fourth batch (2026-12-21)', () => {
     expect(gs.some((g) => Object.values(g.units).some((u) => u.inst === '0sd' && g.sites[u.c]?.inst === k))).toBe(true);
   });
 });
+
+describe('Rule clusters, fifth pass, fifth batch (2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const explore = (g: GameState, depth = 4): GameState[] => {
+    if (!(g.pending || g.queue?.length) || depth === 0) return [g];
+    const opts = g.pending ? [{ t: 'respond', units: [] } as Action] : legalActions(g).filter((x) => x.t === 'trigger').slice(0, 40);
+    return opts.flatMap((a) => explore(apply(g, a), depth - 1));
+  };
+  const outcomes = (s: GameState, k: string) => legalActions(s).filter((a) => (a.t === 'cast' || a.t === 'playSite') && a.inst === k).flatMap((a) => explore(apply(s, a)));
+  const minion = (name: string, a: number, d: number, extra: Partial<CardDef> = {}) => T(name, 'Minion', { attack: a, defense: d, ...extra });
+  const zap = (n: number) => T(`Test Zap ${n}`, 'Magic', { cost: 0, thresholds: free, effects: [{ on: 'cast', op: 'damage', n, who: 'target', range: 'any', only: 'minion' }] });
+
+  it('discard-choose: "Genesis → Discard a spell. Draw a spell." swaps a spell in hand for the top one', async () => {
+    const sis = await rd('Minion', 'Test Sisters', 'Spellcaster\n\nGenesis → Discard a spell. Draw a spell.', { cost: 1, attack: 1, defense: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3; const k = give(s, 0, sis); const h = s.players[0].hand.length, c = s.players[0].cemetery.length, top = s.players[0].spellbook[0];
+    expect(outcomes(s, k).some((g) => g.players[0].hand.length === h - 1 && g.players[0].cemetery.length === c + 1 && g.players[0].hand.includes(top))).toBe(true);
+  });
+  it('draw-per-void-minion: "Genesis → Draw a spell for each minion in the void." draws one per minion off the sites', async () => {
+    const star = await rd('Minion', 'Test Stargazer', 'Genesis → Draw a spell for each minion in the void.', { cost: 1, attack: 2, defense: 2, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3; unit(s, 1, cell(0, 0), minion('Test Wraith A', 1, 1)); unit(s, 1, cell(4, 0), minion('Test Wraith B', 1, 1));
+    const k = give(s, 0, star); const h = s.players[0].hand.length;
+    expect(outcomes(s, k).some((g) => g.players[0].hand.length === h - 1 + 2)).toBe(true);
+  });
+  it('give-keyword-to: "Genesis → You may give Stealth to a nearby allied minion."', async () => {
+    const { has } = await import('../src/engine/rules');
+    const tree = await rd('Site', 'Test Hideout', 'Genesis → You may give Stealth to a nearby allied minion.');
+    const s = start(0); site(s, 0, cell(2, 3)); const a = unit(s, 0, cell(2, 3), minion('Test Scout', 1, 1));
+    expect(outcomes(s, give(s, 0, tree)).some((g) => has(g, g.units[a], 'Stealth'))).toBe(true);
+  });
+  it('vanguard: "This has +2 power if they alone are the furthest forward of your units."', async () => {
+    const { power } = await import('../src/engine/rules');
+    const van = await rd('Minion', 'Test Vanguard', 'This has +2 power if they alone are the furthest forward of your units.', { attack: 2, defense: 2 });
+    const s = start(0); site(s, 0, cell(1, 1)); const v = unit(s, 0, cell(1, 1), van); forgetStatics(cards);
+    expect(power(s, s.units[v])).toBe(4);
+    unit(s, 0, cell(3, 1), minion('Test Peer', 1, 1)); expect(power(s, s.units[v])).toBe(2);
+  });
+  it('first-damage: "The first time this would take damage each turn, prevent that damage."', async () => {
+    const tur = await rd('Minion', 'Test Turtles', 'The first time this would take damage each turn, prevent that damage.', { attack: 2, defense: 5 });
+    let s = start(0); site(s, 0, cell(2, 3)); const t = unit(s, 1, cell(2, 3), tur); forgetStatics(cards);
+    const z1 = give(s, 0, zap(2)), z2 = give(s, 0, zap(2));
+    s = explore(apply(s, { t: 'cast', inst: z1, target: t }))[0]; expect(s.units[t].damage).toBe(0);
+    s = explore(apply(s, { t: 'cast', inst: z2, target: t }))[0]; expect(s.units[t].damage).toBe(2);
+  });
+  it('gains-dead-power: "Whenever another nearby minion dies, this permanently gains its power."', async () => {
+    const { power } = await import('../src/engine/rules');
+    const mass = await rd('Minion', 'Test Mass', 'Whenever another nearby minion dies, this permanently gains its power.', { attack: 0, defense: 3 });
+    let s = start(0); site(s, 0, cell(2, 3)); const m = unit(s, 0, cell(2, 3), mass); const v = unit(s, 1, cell(2, 3), minion('Test Ogre', 3, 3));
+    s = explore(apply(s, { t: 'manual', op: 'destroy', unit: v })).find((g) => power(g, g.units[m]) === 3)!;
+    expect(s).toBeDefined();
+  });
+  it('damage-up-nearby: "Genesis → Damage dealt to nearby units is increased by 1 this turn."', async () => {
+    const hol = await rd('Site', 'Test Hollow', 'Genesis → Damage dealt to nearby units is increased by 1 this turn.');
+    const s = start(0); site(s, 0, cell(2, 3)); const foe = unit(s, 1, cell(2, 3), minion('Test Wall', 1, 6));
+    const g0 = outcomes(s, give(s, 0, hol))[0]; const z = give(g0, 0, zap(1));
+    expect(explore(apply(g0, { t: 'cast', inst: z, target: foe }))[0].units[foe].damage).toBe(2);
+  });
+  it('site-flooded: "This site is flooded. It is a water site." makes a land site count as water while it is there', async () => {
+    const { isWater } = await import('../src/engine/rules');
+    const nai = await rd('Minion', 'Test Naiads', 'Submerge\n\nThis site is flooded. It is a water site.', { attack: 2, defense: 2 });
+    const s = start(0); site(s, 0, cell(1, 3)); expect(isWater(s, cell(1, 3))).toBe(false);
+    unit(s, 0, cell(1, 3), nai); forgetStatics(cards); expect(isWater(s, cell(1, 3))).toBe(true);
+  });
+  it('kills-all-there: "Whenever this enters a void location, he kills all enemies there."', async () => {
+    const vari = await rd('Minion', 'Test Evictor', 'Voidwalk\n\nWhenever this enters a void location, he kills all enemies there.', { attack: 2, defense: 2, keywords: ['Voidwalk'] });
+    const s = start(0); site(s, 0, cell(1, 1)); const v = unit(s, 0, cell(1, 1), vari); const foe = unit(s, 1, cell(1, 0), minion('Test Drifter', 1, 9, { keywords: ['Voidwalk'] }));
+    const mv = legalActions(s).filter((a): a is Extract<Action, { t: 'move' }> => a.t === 'move' && a.unit === v && a.path[a.path.length - 1].c === cell(1, 0) && !a.attack);
+    expect(mv.length).toBeGreaterThan(0);
+    expect(mv.flatMap((a) => explore(apply(s, a))).some((g) => !g.units[foe])).toBe(true);
+  });
+});
