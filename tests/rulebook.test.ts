@@ -3705,3 +3705,13 @@ describe('Rule clusters, fifth pass, sixth batch (2026-12-21)', () => {
     expect(s.units[u]).toBeDefined(); expect(s.units[u].damage).toBe(0); expect(s.perms.some((m) => m.inst === k)).toBe(false);
   });
 });
+
+describe('Self-play findings, 2026-12-21', () => {
+  it('a player whose decks a start-of-turn effect emptied still draws, and loses ("Winning the Game")', () => {
+    let s = start(0); s = apply(s, { t: 'endTurn' }); expect(s.phase).toBe('draw');
+    s.players[1].spellbook = []; s.players[1].atlas = []; // as if a start-of-turn effect had just milled them
+    const acts = legalActions(s); expect(acts.length).toBeGreaterThan(0);
+    s = apply(s, acts[0]);
+    expect(s.phase).toBe('over'); expect(s.winner).toBe(0);
+  });
+});

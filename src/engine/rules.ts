@@ -3001,7 +3001,8 @@ function check0(s: GameState, a: Action): Check {
   }
   if (s.phase === 'draw') {
     if (a.t !== 'draw') return no('Draw a card from your spellbook or atlas first: every turn starts with a draw (except the first player\'s first turn).', 'Start phase');
-    if (!pl[a.deck].length) return no(`Your ${a.deck} is empty. Drawing from an empty deck loses the game, so choose the other one.`, 'Winning');
+    // rulebook "Winning the Game": a player who attempts to draw from an empty deck loses. With both empty (a start-of-turn effect can empty them) the draw is still taken, and loses.
+    if (!pl[a.deck].length && (pl.spellbook.length || pl.atlas.length)) return no(`Your ${a.deck} is empty. Drawing from an empty deck loses the game, so choose the other one.`, 'Winning');
     return { ok: true };
   }
   const avatar = s.units[pl.avatar];
@@ -3238,7 +3239,7 @@ export function apply(state: GameState, a: Action): GameState {
       if (s.players[0].mulliganDone && s.players[1].mulliganDone) startTurn(s, s.first);
       break;
     }
-    case 'draw': drawCard(s, p, a.deck); s.phase = 'main'; log(s, `${pname(p)} draws from the ${a.deck}.`); break;
+    case 'draw': if (!s.players[p][a.deck].length) { log(s, `${pname(p)} must draw from an empty deck and loses.`); win(s, other(p)); break; } drawCard(s, p, a.deck); s.phase = 'main'; log(s, `${pname(p)} draws from the ${a.deck}.`); break;
     case 'drawSite': s.units[pl.avatar].tapped = true; drawCard(s, p, 'atlas'); log(s, `${pname(p)}'s Avatar taps to draw a site.`); break;
     case 'playSite': {
       { const d0 = cardOf(s, a.inst); const free = pl.freeSite?.turn === s.turn && (pl.freeSite.kind === 'water') === (d0.thresholds.water > 0 || d0.keywords.includes('Flood')); if (free) delete pl.freeSite; else s.units[pl.avatar].tapped = true; }
@@ -3665,7 +3666,7 @@ function legal0(s: GameState): Action[] {
     return out;
   }
   if (s.phase === 'mulligan') return [{ t: 'mulligan', cards: [] }];
-  if (s.phase === 'draw') { for (const deck of ['spellbook', 'atlas'] as const) if (pl[deck].length) out.push({ t: 'draw', deck }); return out; }
+  if (s.phase === 'draw') { for (const deck of ['spellbook', 'atlas'] as const) if (pl[deck].length) out.push({ t: 'draw', deck }); if (!out.length) out.push({ t: 'draw', deck: 'spellbook' }); return out; }
   const avatar = s.units[pl.avatar];
   if (!avatar.tapped) {
     const cells = siteCells(s, p); const seen = new Set<string>();
