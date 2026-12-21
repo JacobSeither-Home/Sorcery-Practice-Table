@@ -1126,7 +1126,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'quest' && e.on === 'asked') || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'siteSwap', 'whirl', 'stampede', 'trade', 'constrict', 'mimic', 'assort', 'grasp', 'shapeshift', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'quest' && e.on === 'asked') || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'siteSwap', 'whirl', 'stampede', 'trade', 'constrict', 'mimic', 'assort', 'grasp', 'shapeshift', 'chant', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -2317,6 +2317,13 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         } else if (c2?.cell !== undefined && c2.target && s.units[c2.target]) { const v = s.units[c2.target]; v.c = c2.cell; v.r = 'surface'; log(s, `${d.name} pulls ${nm(v)} in.`, p); react(s, 'enters', v); }
         break;
       }
+      case 'chant': { // Dhol Chants: tap nearby allies, reveal that many spells, one may be cast for free (this turn); the rest go to the bottom
+        const at = loc?.c; if (at === undefined) break; const pl = s.players[p]; let n0 = 0;
+        for (const id of new Set(c?.units ?? [])) { const u = s.units[id]; if (!u || u.owner !== p || u.tapped || !nearby(at).includes(u.c)) continue; u.tapped = true; n0++; }
+        const top = pl.spellbook.splice(0, n0); pl.spellbook.push(...top); const grp = `chant${s.nextId++}`;
+        log(s, `${pname(p)} taps ${n0} ${n0 === 1 ? 'ally' : 'allies'} and reveals ${top.map((k) => cardOf(s, k).name).join(', ') || 'nothing'} (${d.name}); one may be cast for free.`, p);
+        for (const k of top) (s.offers ??= []).push({ inst: k, p, turn: s.turn, free: true, group: grp, from: d.name });
+        break; }
       case 'shapeshift': { // Shapeshift: Codex "Transform" (same object, the old card is banished); the rest of the five go to the bottom in a random order
         const v = c?.target ? s.units[c.target] : undefined; const book = s.players[p].spellbook; const top = book.slice(0, e.n ?? 5);
         const card = c?.card && top.includes(c.card) && cardOf(s, c.card).type === 'Minion' ? c.card : undefined;
@@ -3672,7 +3679,7 @@ export function apply(state: GameState, a: Action): GameState {
       if (offer) { leaveZone(s, a.inst); log(s, `${pname(p)} casts ${d.name} by ${offer.from}.`, p); }
       else leaveZone(s, a.inst); // from hand, or from a cemetery
       // once cast, a card is offered nowhere else (a private draw kept for later, a top-of-spellbook permission)
-      if (s.offers?.some((o) => o.inst === a.inst)) { s.offers = s.offers.filter((o) => o.inst !== a.inst); if (!s.offers.length) delete s.offers; }
+      if (s.offers?.some((o) => o.inst === a.inst)) { const grp = s.offers.find((o) => o.inst === a.inst)?.group; s.offers = s.offers.filter((o) => o.inst !== a.inst && (!grp || o.group !== grp)); if (!s.offers.length) delete s.offers; }
       if (d.type === 'Minion' && a.c !== undefined && pl.portals?.includes(a.c) && pl.portalTurn !== s.turn) pl.portalTurn = s.turn; // Harbinger: once on your turn
       const on: Trigger = d.type === 'Magic' ? 'cast' : 'genesis';
       const idx = effectsOn(d, on);
@@ -4107,6 +4114,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       for (const c0 of [me.c, ...orthAdjacent(me.c)]) { if (c0 !== me.c && !stepOk(s, me, { c: me.c, r: me.r }, { c: c0, r: me.r })) continue; for (const v of Object.values(s.units)) if (v.c === c0 && v.r === me.r && !v.avatar && v.owner !== p && !v.carriedBy && power(s, v) > bp) { bp = power(s, v); best = { ...(c0 !== me.c ? { cell: c0 } : {}), units: [v.id] }; } }
       if (!best) return []; base[i] = best; continue; }
     if (e.op === 'mimic') { const m = s.perms.filter((x) => x.kind === 'artifact' && x.owner !== p && !cardOf(s, x.inst).subtypes.includes('Monument')).sort((a, b) => cardOf(s, b.inst).cost - cardOf(s, a.inst).cost)[0]; base[i] = m ? { perm: m.id } : { skip: true }; continue; }
+    if (e.op === 'chant') { const at = origins[0]?.c; base[i] = { units: at === undefined ? [] : Object.values(s.units).filter((u) => u.owner === p && !u.avatar && !u.tapped && nearby(at).includes(u.c)).slice(0, 3).map((u) => u.id) }; continue; } // the AI chants with up to three idle minions
     if (e.op === 'shapeshift') { const mine = Object.values(s.units).filter((u) => u.owner === p && !u.avatar).sort((a, b) => power(s, a) - power(s, b))[0]; // the AI turns its weakest minion into the strongest it sees
       const best = s.players[p].spellbook.slice(0, e.n ?? 5).filter((k) => cardOf(s, k).type === 'Minion').sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack)[0];
       base[i] = mine && best && cardOf(s, best).attack > power(s, mine) ? { target: mine.id, card: best } : mine ? { target: mine.id } : {}; continue; }

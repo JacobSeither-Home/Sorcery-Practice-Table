@@ -124,7 +124,7 @@ export type Op =
   /** Mimic: a carriable artifact turns out to be this minion */
   | 'mimic'
   /** Assorted Animals: different Beasts from the spellbook with combined cost X or less, to hand */
-  | 'assort' | 'grasp' | 'retrap' | 'shapeshift'
+  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
@@ -835,7 +835,7 @@ export interface CostMod extends SpellFilter {
 /** Something that happened this turn or last, for cards that ask ("if an ally died last turn", "the first Knight you cast each turn"). */
 export interface Hist { t: number; k: 'cast' | 'death' | 'draw' | 'summon' | 'site' | 'attack'; p: PlayerId; /** card id (draw: the deck) */ card?: string; /** the unit that cast / died / was summoned / attacked */ unit?: string; c?: number; killer?: string; killerOwner?: PlayerId }
 /** A card a player may cast this turn from somewhere other than their hand, or on special terms (Silver Bullet, Skeleton Mage, Sea Raider, Merlin). */
-export interface Offer { inst: string; p: PlayerId; turn: number; /** it stays castable on later turns (a spell drawn by an Omphalos or by Runeling) */ keep?: boolean; /** the artifact that casts it: the spell happens where it is */ perm?: string; /** the unit that casts it */ by?: string; free?: boolean; noThreshold?: boolean; less?: number;
+export interface Offer { inst: string; p: PlayerId; turn: number; /** only one card of the group may be cast (Dhol Chants) */ group?: string; /** it stays castable on later turns (a spell drawn by an Omphalos or by Runeling) */ keep?: boolean; /** the artifact that casts it: the spell happens where it is */ perm?: string; /** the unit that casts it */ by?: string; free?: boolean; noThreshold?: boolean; less?: number;
   /** banished after it resolves, or (a minion) when it dies */ banish?: boolean; /** the minion becomes Undead */ undead?: boolean; /** a minion must be summoned to this square */ here?: number; /** the minion arrives disabled until its controller's next turn */ disabled?: boolean; from: string }
 export interface GameState {
   /** static, shared between clones */

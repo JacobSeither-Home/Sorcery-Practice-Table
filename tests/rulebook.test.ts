@@ -5391,3 +5391,18 @@ describe('Transforming into one of your next spells (rule cluster shapeshift, 20
     expect(g.players[0].spellbook.length).toBe(n - 1); expect(g.players[0].spellbook.slice(-4).sort()).toEqual(top.filter((x) => x !== k).sort());
   });
 });
+describe('Chanting allies into a free spell (rule cluster chant, 2026-12-21)', () => {
+  it("Dhol Chants: 'Tap any number of nearby allies. Reveal that many spells from the top of your spellbook and cast one for free. Put the rest at the bottom of your spellbook.'", () => {
+    const txt = 'Tap any number of nearby allies. Reveal that many spells from the top of your spellbook and cast one for free. Put the rest at the bottom of your spellbook.';
+    const sp = T('Test Chants', 'Magic', { cost: 0, effects: effectsFromText('Magic', txt, 'Test Chants') }); expect(cards[sp].effects.map((e) => e.op)).toEqual(['chant']);
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 0;
+    const a = unit(s, 0, cell(2, 3), T('Test Drummer', 'Minion', { attack: 1 })), b = unit(s, 0, cell(2, 3), T('Test Singer', 'Minion', { attack: 1 }));
+    const bolt = T('Test Free Bolt', 'Magic', { cost: 3, effects: [{ on: 'cast', op: 'heal', n: 1, who: 'controller' }] });
+    const k = `0t${Object.keys(s.inst).length}`; s.inst[k] = bolt; s.players[0].spellbook.unshift(k); const second = s.players[0].spellbook[1];
+    const g = apply(s, { t: 'cast', inst: give(s, 0, sp), choices: [{ units: [a, b] }] });
+    expect(g.units[a].tapped && g.units[b].tapped).toBe(true);
+    expect(g.players[0].spellbook.slice(-2)).toEqual([k, second]);
+    expect(check(g, { t: 'cast', inst: k }).ok).toBe(true); // free, though no mana is left
+    const g2 = apply(g, { t: 'cast', inst: k }); expect(check(g2, { t: 'cast', inst: second }).ok).toBe(false); // only one of them
+  });
+});
