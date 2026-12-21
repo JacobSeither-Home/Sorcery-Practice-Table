@@ -5283,3 +5283,17 @@ describe("Replacing someone's grand site (rule cluster heirloom, 2026-12-21)", (
     expect(g.sites[cell(0, 0)]).toMatchObject({ inst: k, owner: 1 }); expect(g.players[1].cemetery).toContain(k1);
   });
 });
+describe('Constricting a minion (rule cluster constrict, 2026-12-21)', () => {
+  it("Tringh Constrictor: 'Tap → This may take a step, then it constricts target minion here and carries it disabled. The next time this would untap, it instead kills that minion if it's still constricted.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { isDisabled } = await import('../src/engine/rules');
+    const txt = "Tap → Test Python may take a step, then it constricts target minion here and carries it disabled. The next time Test Python would untap, it instead kills that minion if it's still constricted.";
+    const tc = T('Test Python', 'Minion', { rules: txt, attack: 3, defense: 4, effects: effectsFromText('Minion', txt, 'Test Python') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2));
+    const py = unit(s, 0, cell(2, 3), tc); s.units[py].enteredTurn = -1; const v = unit(s, 1, cell(2, 2), T('Test Rabbit', 'Minion', { attack: 1, defense: 1 }));
+    const fx = cards[tc].effects.findIndex((e) => e.op === 'constrict'); const ch: Choice[] = []; ch[fx] = { cell: cell(2, 2), units: [v] };
+    s = apply(s, { t: 'ability', src: { unit: py }, fx, choices: ch });
+    expect(s.units[py].c).toBe(cell(2, 2)); expect(s.units[v].carriedBy).toBe(py); expect(isDisabled(s, s.units[v])).toBe(true);
+    s = apply(s, { t: 'endTurn' }); s = apply(apply(s, { t: 'draw', deck: 'spellbook' }), { t: 'endTurn' });
+    expect(s.units[v]).toBeUndefined(); expect(s.units[py].tapped).toBe(true);
+  });
+});
