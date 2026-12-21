@@ -5507,3 +5507,13 @@ describe('A bolt that changes direction (rule cluster ball-lightning, 2026-12-21
     expect(g2.units[a].damage).toBe(4); expect(g2.units[b].damage).toBe(0);
   });
 });
+describe('Blown off the hand (rule cluster twister, 2026-12-21)', () => {
+  it("Chaos Twister: the minion lands on a site and deals damage equal to its power to each unit atop it, itself included", () => {
+    const txt = 'Place target minion on the back of your hand, then blow it off from a height of at least one foot. Deal damage equal to its power to each unit atop the site it lands on, including itself.';
+    const tw = T('Test Twister', 'Magic', { cost: 0, effects: effectsFromText('Magic', txt, 'Test Twister') }); expect(cards[tw].effects.map((e) => e.op)).toEqual(['twister']);
+    const s = start(0); for (const c of [cell(2, 3), cell(2, 2)]) site(s, 0, c);
+    const v = unit(s, 1, cell(2, 2), T('Test Ogre', 'Minion', { attack: 3, defense: 9 }));
+    const g = apply(s, { t: 'cast', inst: give(s, 0, tw), choices: [{ target: v }] });
+    expect(g.sites[g.units[v].c]?.inst).toBeTruthy(); expect(g.units[v].damage).toBe(3);
+  });
+});

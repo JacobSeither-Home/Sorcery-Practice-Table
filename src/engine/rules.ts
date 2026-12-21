@@ -2325,6 +2325,11 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
           const inst = `${p}col${s.nextId++}`; s.inst[inst] = hh.id; const was = nm(v); v.inst = inst; log(s, `${was} transforms into ${hh.name}; ${was} is banished (${d.name}).`, p); break; }
         const card = c?.card; if (!card || !pl.hand.includes(card)) break; const nd = cardOf(s, card); if (nd.type !== 'Minion' || !nd.subtypes.some((x) => /^monster$/i.test(x))) break;
         pl.hand.splice(pl.hand.indexOf(card), 1); const was = nm(v); v.inst = card; log(s, `${was} transforms into ${nd.name}; ${was} is banished (${d.name}).`, p); break; }
+      case 'twister': { const v = victims[0]; if (!v || v.avatar || pinned(s, v, p)) break; // Chaos Twister: a digital table can't blow a card off a hand; it lands on a random site (no primary source for this stand-in)
+        const where = s.sites.map((st, k) => (st?.inst ? k : -1)).filter((k) => k >= 0); if (!where.length) break; const to = where[Math.floor(rand(s) * where.length)];
+        const pw = power(s, v); v.c = to; v.r = 'surface'; log(s, `${nm(v)} is blown away and lands on ${cardOf(s, s.sites[to]!.inst!).name}.`, p);
+        for (const u of Object.values(s.units).filter((x) => x.c === to && x.r === 'surface')) if (s.units[u.id]) { log(s, `${nm(u)} takes ${pw} damage.`, p); damageUnit(s, u, pw, false, { card: d }); }
+        if (s.units[v.id]) react(s, 'enters', v); break; }
       case 'ballLightning': { if (!loc) break; const dirs = c?.dirs ?? (c?.dir ? [c.dir] : []); let at: Loc = loc; let prev: [number, number] | undefined; // Ball Lightning
         for (let k = 0; k < (e.falloff ?? []).length && (s.phase as string) !== 'over'; k++) { const dv = dirs[k]; if (!dv || (prev && dv[0] === prev[0] && dv[1] === prev[1])) break;
           const hit = boltNext(s, p, at, dv[0], dv[1], k === 0); if (!hit) { log(s, `${d.name} flies off and fades.`, p); break; }
