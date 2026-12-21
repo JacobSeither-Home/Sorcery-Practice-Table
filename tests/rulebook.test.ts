@@ -5471,3 +5471,26 @@ describe('Eating corpses and spitting them out (rule cluster regurg, 2026-12-21)
     expect(s.units[foe].damage).toBe(3); expect(s.units[g].gut).toBeUndefined();
   });
 });
+describe('Rolling snow (rule cluster snow, 2026-12-21)', () => {
+  it("Snowball: 'Shoot a piercing projectile. It picks up all other units along its path and carries them with it. When it stops, units there take damage equal to the number of units in the snowball.'", () => {
+    const txt = 'Shoot a piercing projectile. It picks up all other units along its path and carries them with it. When it stops, units there take damage equal to the number of units in the snowball.';
+    const sb = T('Test Snowball', 'Magic', { cost: 0, effects: effectsFromText('Magic', txt, 'Test Snowball') }); expect(cards[sb].effects.map((e) => e.op)).toEqual(['snow']);
+    const s = start(0); for (const x of [2, 3, 4]) site(s, 0, cell(x, 3));
+    const a = unit(s, 1, cell(3, 3), T('Test Elf', 'Minion', { attack: 1, defense: 5 })), b = unit(s, 1, cell(4, 3), T('Test Orc', 'Minion', { attack: 1, defense: 5 }));
+    const g = apply(s, { t: 'cast', inst: give(s, 0, sb), choices: [{ dir: [1, 0] }] });
+    expect(g.units[a].c).toBe(cell(4, 3)); expect(g.units[a].damage).toBe(2); expect(g.units[b].damage).toBe(2);
+  });
+  it("When the Peaks Fell: snow rolls forward from chosen allied sites, carrying surface units; 3 damage and disabled", async () => {
+    const { isDisabled } = await import('../src/engine/rules');
+    const txt = 'Choose any number of allied sites. Snow rolls forward from them, picking up surface units in its path and carrying them as far as possible. When it stops, they take 3 damage and are disabled until your next turn.';
+    const pk = T('Test Peaks', 'Magic', { cost: 0, effects: effectsFromText('Magic', txt, 'Test Peaks') }); expect(cards[pk].effects.map((e) => e.op)).toEqual(['snow']);
+    const s = start(0); for (const y of [3, 2, 1]) site(s, 0, cell(1, y));
+    const v = unit(s, 1, cell(1, 2), T('Test Yeti', 'Minion', { attack: 1, defense: 5 }));
+    const g = apply(s, { t: 'cast', inst: give(s, 0, pk), choices: [{ cells: [cell(1, 3)] }] });
+    expect(g.units[v].c).toBe(cell(1, 1)); expect(g.units[v].damage).toBe(3); expect(isDisabled(g, g.units[v])).toBe(true);
+  });
+  it("Avalanche: 'Trap (2) → Snow flows forward, carrying and disabling surface units until your next turn.'", () => {
+    const fx = effectsFromText('Site', 'Trap (2) → Snow flows forward, carrying and disabling surface units until your next turn.', 'Test Avalanche');
+    expect(fx.map((e) => [e.on, e.op, e.snow])).toEqual([['trap', 'snow', 'avalanche']]);
+  });
+});

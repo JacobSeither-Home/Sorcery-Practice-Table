@@ -124,7 +124,7 @@ export type Op =
   /** Mimic: a carriable artifact turns out to be this minion */
   | 'mimic'
   /** Assorted Animals: different Beasts from the spellbook with combined cost X or less, to hand */
-  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg'
+  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
@@ -317,6 +317,7 @@ export type Who =
 export interface Effect {
   /** popUp: it fights the intruder once up (Awakened Mummies) */ fightIt?: boolean;
   /** dream: the follow-up is asked whether or not it still sleeps (Monstermorphosis) */ always?: boolean;
+  /** snow: how it rolls (Snowball: a projectile; Peaks: forward from chosen allied sites; Avalanche: forward from this site) */ snow?: 'ball' | 'peaks' | 'avalanche';
   on: Trigger;
   op: Op;
   n?: number;

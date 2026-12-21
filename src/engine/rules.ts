@@ -1127,7 +1127,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'quest' && e.on === 'asked') || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'siteSwap', 'whirl', 'stampede', 'trade', 'constrict', 'mimic', 'assort', 'grasp', 'shapeshift', 'chant', 'monsterMorph', 'regurg', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'quest' && e.on === 'asked') || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'siteSwap', 'whirl', 'stampede', 'trade', 'constrict', 'mimic', 'assort', 'grasp', 'shapeshift', 'chant', 'monsterMorph', 'regurg', 'snow', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -2325,6 +2325,19 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
           const inst = `${p}col${s.nextId++}`; s.inst[inst] = hh.id; const was = nm(v); v.inst = inst; log(s, `${was} transforms into ${hh.name}; ${was} is banished (${d.name}).`, p); break; }
         const card = c?.card; if (!card || !pl.hand.includes(card)) break; const nd = cardOf(s, card); if (nd.type !== 'Minion' || !nd.subtypes.some((x) => /^monster$/i.test(x))) break;
         pl.hand.splice(pl.hand.indexOf(card), 1); const was = nm(v); v.inst = card; log(s, `${was} transforms into ${nd.name}; ${was} is banished (${d.name}).`, p); break; }
+      case 'snow': { // Snowball / When the Peaks Fell / Avalanche: rolls over sites, picking up surface units and carrying them to where it stops
+        const roll = (from: number, dx: number, dy: number, skip: (u: Unit, k: number) => boolean): Unit[] => { const path = snowPath(s, from, dx, dy); const got: Unit[] = [];
+          path.forEach((c0, k) => { for (const u of Object.values(s.units)) if (u.c === c0 && u.r === 'surface' && !u.carriedBy && !got.includes(u) && !skip(u, k) && !forceProof(s, u, p)) got.push(u); });
+          const end = path[path.length - 1]; for (const u of got) { if (u.c !== end) { u.c = end; } } if (got.length) log(s, `${d.name} rolls ${got.map((u) => nm(u)).join(', ')} to the end of its path.`, p); return got; };
+        if (e.snow === 'ball') { if (!loc || !c?.dir) break; const got = roll(loc.c, c.dir[0], c.dir[1], (u, k) => u.id === self || (k === 0 && u.owner === p)); const n0 = got.length;
+          for (const u of got) if (s.units[u.id]) { log(s, `${nm(u)} takes ${n0} damage in the snowball.`, p); damageUnit(s, u, n0, false, { card: d }); }
+          for (const u of got) if (s.units[u.id]) react(s, 'enters', u); break; }
+        const dy0 = p === 0 ? -1 : 1; const done = new Set<string>();
+        const froms = e.snow === 'avalanche' ? (loc ? [loc.c] : []) : [...new Set(c?.cells ?? [])].filter((c0) => s.sites[c0]?.inst && s.sites[c0]!.owner === p);
+        for (const f of froms) { const got = roll(f, 0, dy0, (u) => done.has(u.id)); for (const u of got) done.add(u.id);
+          for (const u of got) { if (e.snow === 'peaks' && s.units[u.id]) { log(s, `${nm(u)} takes 3 damage.`, p); damageUnit(s, u, 3, false, { card: d }); } if (s.units[u.id]) { (u.mods ??= []).push({ atk: 0, def: 0, kw: 'Disabled', next: p, from: d.name }); } }
+          for (const u of got) if (s.units[u.id]) react(s, 'enters', u); }
+        break; }
       case 'regurg': { const me = self ? s.units[self] : undefined; if (!me || !loc) break; // Regurgitator
         if (me.gut === undefined) { const k = c?.cards?.[0]; const q = ([0, 1] as PlayerId[]).find((x) => !!k && s.players[x].cemetery.includes(k)); if (!k || q === undefined || cardOf(s, k).type !== 'Minion') { log(s, `${nm(me)} finds nothing to eat.`, p); break; }
           s.players[q].cemetery.splice(s.players[q].cemetery.indexOf(k), 1); me.gut = cardOf(s, k).attack; log(s, `${nm(me)} eats ${cardOf(s, k).name}; it is banished (${d.name}).`, p); break; }
@@ -2947,6 +2960,12 @@ export function pathMatters(s: GameState, u: Unit): boolean {
 }
 const sqName = (c: number) => `${'ABCDE'[xy(c)[0]]}${4 - xy(c)[1]}`;
 /** Codex "Forward": away from the controller's starting edge. The squares `n` steps ahead, stopping at the edge of the realm. */
+/** Snow (Snowball, When the Peaks Fell, Avalanche): the squares it rolls over from `from` in a direction, as far as there are sites. */
+export function snowPath(s: GameState, from: number, dx: number, dy: number): number[] {
+  const [x, y] = xy(from); const out = [from];
+  for (let k = 1; k < 9; k++) { const c0 = cell(x + dx * k, y + dy * k); if (c0 < 0 || !s.sites[c0]?.inst) break; out.push(c0); }
+  return out;
+}
 export function forwardCells(u: { c: number; owner: PlayerId }, n: number): number[] {
   const [x, y] = xy(u.c); const dy = u.owner === 0 ? -1 : 1; const out: number[] = [];
   for (let k = 1; k <= n; k++) { const c = cell(x, y + dy * k); if (c < 0) break; out.push(c); }
@@ -4134,6 +4153,10 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'mimic') { const m = s.perms.filter((x) => x.kind === 'artifact' && x.owner !== p && !cardOf(s, x.inst).subtypes.includes('Monument')).sort((a, b) => cardOf(s, b.inst).cost - cardOf(s, a.inst).cost)[0]; base[i] = m ? { perm: m.id } : { skip: true }; continue; }
     if (e.op === 'monsterMorph') { const v = fitSubj ? s.units[fitSubj] : undefined; const mon = s.players[p].hand.filter((k) => { const cd = cardOf(s, k); return cd.type === 'Minion' && cd.subtypes.some((x) => /^monster$/i.test(x)); }).sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack)[0];
       base[i] = !v ? {} : v.owner === p ? (mon && cardOf(s, mon).attack > power(s, v) ? { card: mon } : { skip: true }) : { skip: true }; continue; } // the AI only improves its own minions
+    if (e.op === 'snow') { const score = (path: number[], k0: (u: Unit) => boolean) => Object.values(s.units).filter((u) => path.includes(u.c) && u.r === 'surface' && !k0(u)).reduce((a, u) => a + (u.owner === p ? -1 : 1) * (u.avatar ? 2 : 1), 0); // the AI rolls snow over more enemies than allies
+      if (e.snow === 'ball') { const o = origins[0]; if (!o) return []; let best: [number, number] | undefined, bs = 0; for (const dv of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) { const sc = score(snowPath(s, o.c, dv[0], dv[1]), (u) => u.id === self || (u.c === o.c && u.owner === p)); if (sc > bs) { bs = sc; best = dv; } } base[i] = { dir: best ?? [0, p === 0 ? -1 : 1] }; continue; }
+      if (e.snow === 'peaks') { base[i] = { cells: sitesOf(s, p).filter((c0) => score(snowPath(s, c0, 0, p === 0 ? -1 : 1), () => false) > 0) }; continue; }
+      continue; }
     if (e.op === 'regurg') { const me = self ? s.units[self] : undefined; if (!me) return [];
       if (me.gut === undefined) { const dead = ([0, 1] as PlayerId[]).flatMap((q) => s.players[q].cemetery).filter((k) => cardOf(s, k).type === 'Minion').sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack); base[i] = dead.length ? { cards: [dead[0]] } : {}; continue; }
       const dirs = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]).filter(([dx, dy]) => { const h = projectileHit(s, p, { c: me.c, r: me.r }, dx, dy, 9, me.id); return !!h && h.owner !== p; }); // the AI spits at an enemy, or anywhere it can
