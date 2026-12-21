@@ -4671,3 +4671,33 @@ describe('Minions given up to help cast a spell (rule cluster feed-cost, 2026-12
     const g = apply(s, act); expect(g.units[u]).toBeUndefined(); expect(g.players[0].hand).not.toContain(h); expect(g.players[0].cemetery).not.toContain(dead); expect(g.players[0].cemetery).not.toContain(s.units[u].inst);
   });
 });
+
+describe('A riddle about the top spell (rule cluster scry-riddle, 2026-12-21)', () => {
+  it("Riddle Sphinx: 'Look at your topmost spell. You may put it on the bottom of your spellbook, then an opponent may exchange your top and bottommost spells. Draw a card.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Airborne\r\n\r\nGenesis → Look at your topmost spell. You may put it on the bottom of your spellbook, then an opponent may exchange your top and bottommost spells. Draw a card.';
+    const rs = T('Test Sphinx', 'Minion', { rules: txt, cost: 0, attack: 4, defense: 4, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, keywords: ['Airborne'], effects: effectsFromText('Minion', txt, 'Test Sphinx') });
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, rs);
+    const book = s.players[0].spellbook; const top = book[0], second = book[1], bottom = book[book.length - 1];
+    const fx = cards[rs].effects.findIndex((e) => e.op === 'scry'); const ch: Choice[] = []; ch[fx] = { bottom: true };
+    let g = apply(s, { t: 'cast', inst: k, c: cell(2, 3), choices: ch });
+    expect(g.queue?.[0]?.by).toBe(1);
+    g = apply(g, { t: 'trigger', id: g.queue![0].id }); // the opponent exchanges them
+    expect(g.queue?.[0]?.by).toBe(0); g = apply(g, { t: 'trigger', id: g.queue![0].id }); // then the draw
+    const b2 = g.players[0].spellbook; expect(b2[b2.length - 1]).toBe(second); expect(g.players[0].hand).toContain(top); void bottom;
+  });
+});
+
+describe("A knight's-move teleport (rule cluster flank, 2026-12-21)", () => {
+  it("Flanking Maneuver: 'Teleport any number of allies at one location to another location a chess knight's move away. Draw a card.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = "Teleport any number of allies at one location to another location a chess knight's move away. Draw a card.";
+    const fm = T('Test Flank', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Flank') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(3, 1)); site(s, 0, cell(1, 1));
+    const a = unit(s, 0, cell(2, 3), T('Test Rider A', 'Minion', { attack: 1, defense: 1 })), b = unit(s, 0, cell(2, 3), T('Test Rider B', 'Minion', { attack: 1, defense: 1 }));
+    const k = give(s, 0, fm); const n0 = s.players[0].hand.length;
+    const g = apply(s, { t: 'cast', inst: k, choices: [{ cell: cell(2, 3), units: [a], to: cell(3, 1) }] });
+    expect(g.units[a].c).toBe(cell(3, 1)); expect(g.units[b].c).toBe(cell(2, 3)); expect(g.players[0].hand.length).toBe(n0);
+    const g2 = apply(s, { t: 'cast', inst: k, choices: [{ cell: cell(2, 3), units: [a, b], to: cell(2, 1) }] }); expect(g2.units[a].c).toBe(cell(2, 3)); // two straight steps is not a knight's move
+  });
+});

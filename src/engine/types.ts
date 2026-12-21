@@ -77,6 +77,10 @@ export type Op =
   | 'roadSite'
   /** the other player answers this line's 'asked' effects (Chorus of Condemnation: they discard a card of their choice) */
   | 'ask'
+  /** exchange the top and bottom spells of the other player's spellbook (Riddle Sphinx, answered by the opponent) */
+  | 'swapEnds'
+  /** any number of allies at one location (Choice.cell, Choice.units) teleport a chess knight's move away (Choice.to) (Flanking Maneuver) */
+  | 'flank'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
