@@ -1127,7 +1127,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'quest' && e.on === 'asked') || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'siteSwap', 'whirl', 'stampede', 'trade', 'constrict', 'mimic', 'assort', 'grasp', 'shapeshift', 'chant', 'monsterMorph', 'regurg', 'snow', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'quest' && e.on === 'asked') || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'siteSwap', 'whirl', 'stampede', 'trade', 'constrict', 'mimic', 'assort', 'grasp', 'shapeshift', 'chant', 'monsterMorph', 'regurg', 'snow', 'ballLightning', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -2325,6 +2325,11 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
           const inst = `${p}col${s.nextId++}`; s.inst[inst] = hh.id; const was = nm(v); v.inst = inst; log(s, `${was} transforms into ${hh.name}; ${was} is banished (${d.name}).`, p); break; }
         const card = c?.card; if (!card || !pl.hand.includes(card)) break; const nd = cardOf(s, card); if (nd.type !== 'Minion' || !nd.subtypes.some((x) => /^monster$/i.test(x))) break;
         pl.hand.splice(pl.hand.indexOf(card), 1); const was = nm(v); v.inst = card; log(s, `${was} transforms into ${nd.name}; ${was} is banished (${d.name}).`, p); break; }
+      case 'ballLightning': { if (!loc) break; const dirs = c?.dirs ?? (c?.dir ? [c.dir] : []); let at: Loc = loc; let prev: [number, number] | undefined; // Ball Lightning
+        for (let k = 0; k < (e.falloff ?? []).length && (s.phase as string) !== 'over'; k++) { const dv = dirs[k]; if (!dv || (prev && dv[0] === prev[0] && dv[1] === prev[1])) break;
+          const hit = boltNext(s, p, at, dv[0], dv[1], k === 0); if (!hit) { log(s, `${d.name} flies off and fades.`, p); break; }
+          const dmg = e.falloff![k]; at = { c: hit.c, r: hit.r }; prev = dv; log(s, `${d.name} strikes ${nm(hit)} for ${dmg}.`, p); damageUnit(s, hit, dmg, false, { card: d }); }
+        break; }
       case 'snow': { // Snowball / When the Peaks Fell / Avalanche: rolls over sites, picking up surface units and carrying them to where it stops
         const roll = (from: number, dx: number, dy: number, skip: (u: Unit, k: number) => boolean): Unit[] => { const path = snowPath(s, from, dx, dy); const got: Unit[] = [];
           path.forEach((c0, k) => { for (const u of Object.values(s.units)) if (u.c === c0 && u.r === 'surface' && !u.carriedBy && !got.includes(u) && !skip(u, k) && !forceProof(s, u, p)) got.push(u); });
@@ -2965,6 +2970,13 @@ export function snowPath(s: GameState, from: number, dx: number, dy: number): nu
   const [x, y] = xy(from); const out = [from];
   for (let k = 1; k < 9; k++) { const c0 = cell(x + dx * k, y + dy * k); if (c0 < 0 || !s.sites[c0]?.inst) break; out.push(c0); }
   return out;
+}
+/** Ball Lightning: the next unit a bouncing bolt meets from `from` (the square it last hit), enemies first; none at that square itself. */
+export function boltNext(s: GameState, p: PlayerId, from: Loc, dx: number, dy: number, first: boolean): Unit | null {
+  if (first) return projectileHit(s, p, from, dx, dy, 9);
+  const [x, y] = xy(from.c); const region = regionOf(s, from);
+  for (let i = 1; i <= 9; i++) { const c0 = cell(x + dx * i, y + dy * i); if (c0 < 0) return null; const there = Object.values(s.units).filter((u) => u.c === c0 && regionOf(s, u) === region && (u.owner === p || !hasStealth(s, u))); if (there.length) return there.sort((a, b) => Number(a.owner === p) - Number(b.owner === p))[0]; }
+  return null;
 }
 export function forwardCells(u: { c: number; owner: PlayerId }, n: number): number[] {
   const [x, y] = xy(u.c); const dy = u.owner === 0 ? -1 : 1; const out: number[] = [];
@@ -4153,6 +4165,10 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'mimic') { const m = s.perms.filter((x) => x.kind === 'artifact' && x.owner !== p && !cardOf(s, x.inst).subtypes.includes('Monument')).sort((a, b) => cardOf(s, b.inst).cost - cardOf(s, a.inst).cost)[0]; base[i] = m ? { perm: m.id } : { skip: true }; continue; }
     if (e.op === 'monsterMorph') { const v = fitSubj ? s.units[fitSubj] : undefined; const mon = s.players[p].hand.filter((k) => { const cd = cardOf(s, k); return cd.type === 'Minion' && cd.subtypes.some((x) => /^monster$/i.test(x)); }).sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack)[0];
       base[i] = !v ? {} : v.owner === p ? (mon && cardOf(s, mon).attack > power(s, v) ? { card: mon } : { skip: true }) : { skip: true }; continue; } // the AI only improves its own minions
+    if (e.op === 'ballLightning') { const o = origins[0]; if (!o) return []; const out: [number, number][] = []; let at: Loc = o; let prev: [number, number] | undefined; const D: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      for (let k = 0; k < (e.falloff ?? []).length; k++) { const opts = D.filter((dv) => !prev || dv[0] !== prev[0] || dv[1] !== prev[1]); const dv = opts.find((x) => { const h = boltNext(s, p, at, x[0], x[1], k === 0); return !!h && h.owner !== p; }); if (!dv) break; // the AI bounces it only between enemies
+        const h = boltNext(s, p, at, dv[0], dv[1], k === 0)!; out.push(dv); at = { c: h.c, r: h.r }; prev = dv; }
+      base[i] = { dirs: out }; continue; }
     if (e.op === 'snow') { const score = (path: number[], k0: (u: Unit) => boolean) => Object.values(s.units).filter((u) => path.includes(u.c) && u.r === 'surface' && !k0(u)).reduce((a, u) => a + (u.owner === p ? -1 : 1) * (u.avatar ? 2 : 1), 0); // the AI rolls snow over more enemies than allies
       if (e.snow === 'ball') { const o = origins[0]; if (!o) return []; let best: [number, number] | undefined, bs = 0; for (const dv of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) { const sc = score(snowPath(s, o.c, dv[0], dv[1]), (u) => u.id === self || (u.c === o.c && u.owner === p)); if (sc > bs) { bs = sc; best = dv; } } base[i] = { dir: best ?? [0, p === 0 ? -1 : 1] }; continue; }
       if (e.snow === 'peaks') { base[i] = { cells: sitesOf(s, p).filter((c0) => score(snowPath(s, c0, 0, p === 0 ? -1 : 1), () => false) > 0) }; continue; }

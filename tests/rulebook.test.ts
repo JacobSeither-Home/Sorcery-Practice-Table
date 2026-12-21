@@ -5494,3 +5494,16 @@ describe('Rolling snow (rule cluster snow, 2026-12-21)', () => {
     expect(fx.map((e) => [e.on, e.op, e.snow])).toEqual([['trap', 'snow', 'avalanche']]);
   });
 });
+describe('A bolt that changes direction (rule cluster ball-lightning, 2026-12-21)', () => {
+  it("Ball Lightning: 'Shoot a projectile. It deals 4 damage on impact, then changes direction. Its next impact deals 2, then it changes direction. Its final impact deals 1.'", () => {
+    const txt = 'Shoot a projectile. It deals 4 damage on impact, then changes direction. Its next impact deals 2, then it changes direction. Its final impact deals 1.';
+    const bl = T('Test Bolt Ball', 'Magic', { cost: 0, effects: effectsFromText('Magic', txt, 'Test Bolt Ball') });
+    const s = start(0); for (const c of [cell(2, 3), cell(2, 2), cell(3, 2), cell(3, 3)]) site(s, 0, c);
+    const tough = { attack: 1, defense: 9 };
+    const a = unit(s, 1, cell(2, 2), T('Test A', 'Minion', tough)), b = unit(s, 1, cell(3, 2), T('Test B', 'Minion', tough)), c = unit(s, 1, cell(3, 3), T('Test C', 'Minion', tough));
+    const g = apply(s, { t: 'cast', inst: give(s, 0, bl), choices: [{ dirs: [[0, -1], [1, 0], [0, 1]] }] });
+    expect([g.units[a].damage, g.units[b].damage, g.units[c].damage]).toEqual([4, 2, 1]);
+    const g2 = apply(s, { t: 'cast', inst: give(s, 0, bl), choices: [{ dirs: [[0, -1], [0, -1]] }] }); // it must change direction
+    expect(g2.units[a].damage).toBe(4); expect(g2.units[b].damage).toBe(0);
+  });
+});
