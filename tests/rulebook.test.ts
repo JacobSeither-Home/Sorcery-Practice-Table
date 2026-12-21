@@ -4158,3 +4158,105 @@ describe('Rule clusters, fifth pass: either/or (2026-12-21)', () => {
     expect(gs.some((g) => g.units[av].c === cell(2, 2))).toBe(true);
   });
 });
+
+describe('Rule clusters, fifth pass, twelfth batch (2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const explore = (g: GameState, depth = 5): GameState[] => {
+    if (!(g.pending || g.queue?.length) || depth === 0) return [g];
+    const opts = g.pending ? [{ t: 'respond', units: [] } as Action] : legalActions(g).filter((x) => x.t === 'trigger').slice(0, 40);
+    return opts.flatMap((a) => explore(apply(g, a), depth - 1));
+  };
+  const outcomes = (s: GameState, k: string) => legalActions(s).filter((a) => (a.t === 'cast' || a.t === 'playSite') && a.inst === k).flatMap((a) => explore(apply(s, a)));
+  const uses = (s: GameState, pred: (a: Extract<Action, { t: 'ability' }>) => boolean) => legalActions(s).filter((a): a is Extract<Action, { t: 'ability' }> => a.t === 'ability' && pred(a)).flatMap((a) => explore(apply(s, a)));
+  const minion = (name: string, a: number, d: number, extra: Partial<CardDef> = {}) => T(name, 'Minion', { attack: a, defense: d, ...extra });
+  const perm = (s: GameState, p: PlayerId, c: number, cardId: string, kind: 'aura' | 'artifact', extra: Record<string, unknown> = {}) => { const k = `${p}m${Object.keys(s.inst).length}`; s.inst[k] = cardId; s.perms.push({ id: 'p' + k, inst: k, owner: p, c, kind, ...extra }); return k; };
+  const byUnit = (u: string) => (a: Extract<Action, { t: 'ability' }>) => 'unit' in a.src && a.src.unit === u;
+
+  it('destroy-everything-else: "Break Stealth → Destroy everything else here, including this site."', async () => {
+    const as = await rd('Minion', 'Test Asmodeus', 'Stealth\n\nBreak Stealth → Destroy everything else here, including this site.', { attack: 3, defense: 3, keywords: ['Stealth'] });
+    const s = start(0); site(s, 1, cell(1, 1), 'Mill Pond'); const me = unit(s, 0, cell(1, 1), as); const foe = unit(s, 1, cell(1, 1), minion('Test Guest', 1, 9)); const art = perm(s, 1, cell(1, 1), T('Test Vase', 'Artifact'), 'artifact');
+    const gs = uses(s, byUnit(me));
+    expect(gs.some((g) => !!g.units[me] && !g.units[foe] && !g.perms.some((m) => m.inst === art) && !g.sites[cell(1, 1)]?.inst)).toBe(true);
+  });
+  it('teleport-random: "At the start of your turn, this teleports to the top of a random site or void."', async () => {
+    const hh = await rd('Minion', 'Test Haunt', 'Spellcaster, Voidwalk\n\nAt the start of your turn, this teleports to the top of a random site or void.', { attack: 2, defense: 2, keywords: ['Voidwalk'] });
+    let s = start(0); site(s, 0, cell(2, 3)); const h = unit(s, 0, cell(2, 3), hh);
+    s = apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' });
+    const gs = explore(apply(s, { t: 'endTurn' }));
+    expect(gs.some((g) => g.log.some((l) => /Test Haunt/.test(l.text) && /teleport/i.test(l.text)) && g.units[h]?.r === 'surface')).toBe(true);
+  });
+  it('glory: "An ally fights each enemy near it, one at a time."', async () => {
+    const bg = await rd('Magic', 'Test Blaze of Glory', "An ally fights each enemy near it, one at a time. It doesn't die until it's done.", { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); s.players[0].mana = 3; const hero = unit(s, 0, cell(2, 3), minion('Test Hero', 4, 9));
+    const a = unit(s, 1, cell(2, 2), minion('Test Orc A', 1, 4)), b = unit(s, 1, cell(2, 3), minion('Test Orc B', 1, 4));
+    expect(outcomes(s, give(s, 0, bg)).some((g) => !g.units[a] && !g.units[b] && g.units[hero]?.damage === 2)).toBe(true);
+  });
+  it('call-sea: "Minions adjacent to target Water site step towards it. Then submerge all minions there."', async () => {
+    const cs = await rd('Magic', 'Test Call of the Sea', 'Minions adjacent to target Water site step towards it. Then submerge all minions there.', { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(1, 1), 'Mill Pond'); site(s, 1, cell(1, 2), 'Mill Pond'); s.players[0].mana = 3;
+    const fish = unit(s, 1, cell(1, 2), minion('Test Selkie', 1, 1, { keywords: ['Submerge'] }));
+    const k = give(s, 0, cs); const a: Action = { t: 'cast', inst: k, choices: [{ cell: cell(1, 1) }] }; expect(check(s, a)).toEqual({ ok: true });
+    expect(explore(apply(s, a)).some((g) => g.units[fish]?.c === cell(1, 1) && g.units[fish]?.r === 'under')).toBe(true);
+  });
+  it('swoop: "Tap → Teleport to target tapped minion to burrow it."', async () => {
+    const dc = await rd('Minion', 'Test Corvus', 'Airborne, Stealth\n\nTap → Teleport to target tapped minion to burrow it.', { attack: 5, defense: 5 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(0, 0)); const me = unit(s, 0, cell(2, 3), dc); /* a land site: nothing burrows into water */ const foe = unit(s, 1, cell(0, 0), minion('Test Sleeper', 1, 1), { tapped: true });
+    expect(uses(s, byUnit(me)).some((g) => g.units[me].c === cell(0, 0) && (g.units[foe]?.r === 'under' || !g.units[foe]))).toBe(true);
+  });
+  it("hurl: \"Tap → This throws an artifact he carries at target adjacent unit. It takes damage equal to the artifact's mana cost.\"", async () => {
+    const fe = await rd('Minion', 'Test Assassin', "Stealth\n\nTap → This throws an artifact he carries at target adjacent unit. It takes damage equal to the artifact's mana cost.", { attack: 2, defense: 2 });
+    const s = start(0); site(s, 0, cell(1, 1)); site(s, 1, cell(1, 0), 'Mill Pond'); const me = unit(s, 0, cell(1, 1), fe); perm(s, 0, cell(1, 1), T('Test Anvil', 'Artifact', { cost: 3 }), 'artifact', { carrier: me });
+    const foe = unit(s, 1, cell(1, 0), minion('Test Target', 1, 9));
+    expect(uses(s, byUnit(me)).some((g) => g.units[foe].damage === 3)).toBe(true);
+  });
+  it('settle: "Tap → Reveal and play your topmost site to an adjacent void or Rubble. This move there and lose this ability."', async () => {
+    const fs = await rd('Minion', 'Test Settlers', 'Tap → Reveal and play your topmost site to an adjacent void or Rubble. This move there and lose this ability.', { attack: 1, defense: 1 });
+    const s = start(0); site(s, 0, cell(2, 3)); const me = unit(s, 0, cell(2, 3), fs); const top = s.players[0].atlas[0];
+    expect(uses(s, byUnit(me)).some((g) => g.sites.some((x) => x?.inst === top) && g.sites[g.units[me].c]?.inst === top)).toBe(true);
+  });
+  it("throw-kill: 'Bearer has \"Tap → Throw this at any minion anywhere. It teleports to that minion's location and kills it.\"'", async () => {
+    const sp = await rd('Artifact', 'Test Spear', "Bearer has \"Tap → Throw this at any minion anywhere. It teleports to that minion's location and kills it.\"");
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(0, 0), 'Mill Pond'); const me = unit(s, 0, cell(2, 3), minion('Test Thrower', 2, 2)); const k = perm(s, 0, cell(2, 3), sp, 'artifact', { carrier: me });
+    const foe = unit(s, 1, cell(0, 0), minion('Test Far Foe', 5, 5));
+    const gs = legalActions(s).filter((a) => a.t === 'ability').flatMap((a) => explore(apply(s, a)));
+    expect(gs.some((g) => !g.units[foe] && g.perms.find((m) => m.inst === k)?.c === cell(0, 0) && g.units[me].tapped)).toBe(true);
+  });
+  it('pounce: "Whenever an enemy casts magic, this steps closer then strikes it if adjacent."', async () => {
+    const sg = await rd('Minion', 'Test Sturmgeist', 'Airborne\n\nWhenever an enemy casts magic, this steps closer then strikes it if adjacent.', { attack: 3, defense: 3, keywords: ['Airborne'] });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1), 'Mill Pond'); const g0 = unit(s, 1, cell(2, 1), sg);
+    s.players[0].mana = 3; const z = give(s, 0, T('Test Spark', 'Magic', { cost: 0, thresholds: free, effects: [{ on: 'cast', op: 'draw', n: 1, who: 'controller' }] }));
+    const gs = explore(apply(s, { t: 'cast', inst: z }));
+    const av = s.players[0].avatar; expect(gs.some((g) => g.units[g0].c === cell(2, 2) && g.players[0].life < s.players[0].life)).toBe(true); void av;
+  });
+  it('move-water: "Once on your turn, may move to an adjacent water site."', async () => {
+    const ls = await rd('Minion', 'Test Longship', 'Once on your turn, may move to an adjacent water site.', { attack: 4, defense: 4 });
+    const s = start(0); site(s, 0, cell(1, 1), 'Mill Pond'); site(s, 0, cell(1, 2), 'Mill Pond'); site(s, 0, cell(2, 1)); const me = unit(s, 0, cell(1, 1), ls);
+    const gs = uses(s, byUnit(me)); expect(gs.some((g) => g.units[me].c === cell(1, 2))).toBe(true); expect(gs.every((g) => g.units[me].c !== cell(2, 1))).toBe(true);
+  });
+  it('control-here-until-leaves: "Genesis → Gain control of all tapped minions here until this leaves the realm."', async () => {
+    const pm = await rd('Minion', 'Test Puppeteer', 'Airborne\n\nGenesis → Gain control of all tapped minions here until this leaves the realm.', { cost: 1, attack: 1, defense: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3; const t1 = unit(s, 1, cell(2, 3), minion('Test Puppet', 2, 2), { tapped: true }), up = unit(s, 1, cell(2, 3), minion('Test Awake', 2, 2));
+    expect(outcomes(s, give(s, 0, pm)).some((g) => g.units[t1].owner === 0 && g.units[up].owner === 1)).toBe(true);
+  });
+  it('summon-anywhere: "Summon seven Frog tokens."', async () => {
+    T('Frog', 'Minion', { attack: 1, defense: 1, category: 'Token' } as Partial<CardDef>);
+    const pf = await rd('Magic', 'Test Plague of Frogs', 'Summon seven Frog tokens.', { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3;
+    expect(outcomes(s, give(s, 0, pf)).some((g) => Object.values(g.units).filter((u) => cards[g.inst[u.inst]]?.name === 'Frog').length === 7)).toBe(true);
+  });
+  it('mutate: "At the start of your turn, this gains a random mutation until the end of turn: Airborne, Ranged, Lethal, or +3 power."', async () => {
+    const { has, power } = await import('../src/engine/rules');
+    const rb = await rd('Minion', 'Test Boggart', 'At the start of your turn, this gains a random mutation until the end of turn: Airborne, Ranged, Lethal, or +3 power.', { attack: 3, defense: 3 });
+    let s = start(0); site(s, 0, cell(2, 3)); const b = unit(s, 0, cell(2, 3), rb);
+    s = apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' });
+    const gs = explore(apply(s, { t: 'endTurn' }));
+    expect(gs.some((g) => ['Airborne', 'Ranged', 'Lethal'].some((k) => has(g, g.units[b], k)) || power(g, g.units[b]) === 6)).toBe(true);
+  });
+  it('sphinx: "Genesis → Banish two identical spells from cemeteries to draw a spell."', async () => {
+    const sx = await rd('Site', 'Test Sarcophagus', 'Genesis → Banish two identical spells from cemeteries to draw a spell.');
+    const s = start(0); site(s, 0, cell(2, 3)); for (const [x, q] of [['0z1', 0], ['1z2', 1]] as const) { s.inst[x] = id('Kiln Brute'); s.players[q].cemetery.push(x); }
+    const k = give(s, 0, sx); const h = s.players[0].hand.length;
+    expect(outcomes(s, k).some((g) => !g.players[0].cemetery.includes('0z1') && !g.players[1].cemetery.includes('1z2') && g.players[0].hand.length === h)).toBe(true);
+  });
+});
