@@ -3061,6 +3061,34 @@ describe('Rule clusters, fourth pass: ablaze and rise (2026-12-20)', () => {
   });
 });
 
+describe('Carrying minions against their will (2026-12-20)', () => {
+  const rd = async (name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Minion', { rules: txt, ...extra, effects: effectsFromText('Minion', txt, name) }); };
+  it("'Can pick up adjacent weaker enemy minions. They're disabled while carried.' takes an enemy from next door, disabled, and carries it along", async () => {
+    const { isDisabled } = await import('../src/engine/rules');
+    const bog = await rd('Test Bogey', "Can pick up adjacent weaker enemy minions. They're disabled while carried.", { attack: 3, defense: 3 });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 0, cell(1, 3));
+    const b = unit(s, 0, cell(2, 3), bog);
+    const kid = unit(s, 1, cell(2, 2), T('Test Child', 'Minion', { attack: 1, defense: 1 })), big = unit(s, 1, cell(2, 2), T('Test Brute', 'Minion', { attack: 4, defense: 4 }));
+    const mine = unit(s, 0, cell(2, 3), T('Test Friend', 'Minion', { attack: 1, defense: 1 }));
+    const ups = legalActions(s).filter((a) => a.t === 'pickup' && a.unit === b).map((a) => (a as { units?: string[] }).units?.[0]);
+    expect(ups).toContain(kid); expect(ups).not.toContain(big); expect(ups).not.toContain(mine);
+    s = apply(s, { t: 'pickup', unit: b, perms: [], units: [kid] });
+    expect(s.units[kid].c).toBe(cell(2, 3)); expect(isDisabled(s, s.units[kid])).toBe(true);
+    s = apply(s, { t: 'move', unit: b, path: [{ c: cell(1, 3), r: 'surface' }] });
+    expect(s.units[kid].c).toBe(cell(1, 3));
+  });
+  it("'Can pick up a single minion, disabling them, but can't move while carrying them.' holds one minion and stays put", async () => {
+    const { isDisabled, has } = await import('../src/engine/rules');
+    const par = await rd('Test Parasite', "Can pick up a single minion, disabling them, but can't move while carrying them.", { attack: 2, defense: 2 });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2));
+    const h = unit(s, 0, cell(2, 3), par); const v = unit(s, 1, cell(2, 3), T('Test Host', 'Minion', { attack: 5, defense: 5 }));
+    expect(has(s, s.units[h], 'Immobile')).toBe(false);
+    s = apply(s, { t: 'pickup', unit: h, perms: [], units: [v] });
+    expect(isDisabled(s, s.units[v])).toBe(true); expect(has(s, s.units[h], 'Immobile')).toBe(true);
+    expect(check(s, { t: 'move', unit: h, path: [{ c: cell(2, 2), r: 'surface' }] }).ok).toBe(false);
+  });
+});
+
 describe('Self-play findings, 2026-12-20', () => {
   it('a waiting trigger lists only choices the rules accept, even after its unit moved (Purge Juggernaut)', async () => {
     const txt = 'At the start of your turn, Test Juggernaut taps and moves to an adjacent location. Kill all other minions there.';

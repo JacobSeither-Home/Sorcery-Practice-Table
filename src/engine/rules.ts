@@ -505,6 +505,7 @@ export function isDisabled(s: GameState, u: Unit): boolean {
   if (u.mods?.some((m) => m.kw === "Can't be disabled") || txt.never) { if (!k.includes('Disabled')) return false; }
   if ((k.includes('Disabled') && !u.released) || (!u.released && txt.shackled) || (u.mods?.some((m) => m.kw === 'Disabled') && !unmodifiable(card))) return true;
   if (u.belly && s.units[u.belly]) return true; // swallowed
+  if (u.carriedBy) { const c = s.units[u.carriedBy]; if (c && c.id !== u.id && carriesDisabled(s, c)) return true; } // Bodach Bogeyman, Hyperparasite
   if (u.caged) return true; // Cage of Sidrak
   if (u.ice) return true;
   if (!u.released && card.effects.some((e) => e.keyword === 'Sleeps until a Mortal or Beast dies nearby')) return true; // Hollow One
@@ -550,6 +551,7 @@ export function has(s: GameState, u: Unit, kw: string): boolean {
   if (b?.includes(kw)) return true;
   // rulebook p28: a carrier's Airborne, Burrowing, Submerge or Voidwalk is conferred on the units it carries
   if (u.carriedBy && CONFERRED.includes(kw)) { const c = s.units[u.carriedBy]; if (c && c.id !== u.id && !c.carriedBy) return has(s, c, kw); }
+  if (kw === 'Immobile' && carryRule(s, u)?.stays && carriedUnits(s, u).length) return true; // Hyperparasite: can't move while carrying
   return false;
 }
 const CONFERRED = ['Airborne', 'Burrowing', 'Submerge', 'Voidwalk'];
@@ -788,6 +790,7 @@ export function carryRule(s: GameState, u: Unit): Effect['carry'] | undefined {
   if (isDisabled(s, u)) return undefined;
   return unitCard(s, u).effects.find((e) => e.on === 'static' && !!e.carry)?.carry;
 }
+function carriesDisabled(s: GameState, c: Unit): boolean { const d = unitCard(s, c); return d.effects.some((e) => e.on === 'static' && (e.carry?.disables || e.keyword === 'Disables what it carries')); }
 export const carriedUnits = (s: GameState, u: Unit) => Object.values(s.units).filter((x) => x.carriedBy === u.id);
 /** Why `u` can't pick up `t` now, or null if it can. */
 /** "May be carried by any Beast" (Sir Tom Thumb): the carried unit's own text lets a carrier of that type take one ally */
@@ -797,8 +800,9 @@ export function carryBlock(s: GameState, u: Unit, t: Unit, adding = 1): string |
   const r = carryRule(s, u) ?? riderRule(s, u, t); const nm = unitCard(s, u).name, tn = unitCard(s, t).name;
   if (!r) return `${nm} can't carry units.`;
   if (t.id === u.id || t.carriedBy) return `${tn} is already carried.`;
-  if (t.c !== u.c || t.r !== u.r) return `${tn} isn't at ${nm}'s location.`;
+  if (r.adjacent ? !(t.r === u.r && (t.c === u.c || orthAdjacent(u.c).includes(t.c))) : (t.c !== u.c || t.r !== u.r)) return `${tn} isn't ${r.adjacent ? 'at or next to' : 'at'} ${nm}'s location.`;
   if (r.side === 'ally' && t.owner !== u.owner) return `${nm} carries only allies.`;
+  if (r.side === 'enemy' && t.owner === u.owner) return `${nm} carries only enemies.`;
   if ((r.minion || r.side === 'any') && t.avatar) return `${nm} can't carry an Avatar.`;
   if (r.weaker && power(s, t) >= power(s, u)) return `${tn} isn't weaker than ${nm}.`;
   if (carriedUnits(s, u).length + adding > r.n) return `${nm} can carry ${r.n === 1 ? 'only one unit' : `at most ${r.n}`}.`;
@@ -3365,7 +3369,7 @@ export function apply(state: GameState, a: Action): GameState {
     case 'respond': resolvePending(s, a.units, !!a.removeOriginal); break;
     case 'allocate': { const pd = s.pending!; s.pending = null; fight(s, pd.attacker, pd.foes ?? [], null, a.split); break; }
     case 'pickup': { const u = s.units[a.unit]; u.pickedTurn = s.turn;
-      for (const k of a.units ?? []) { const t = s.units[k]; t.carriedBy = u.id; t.carriedAt = { c: u.c, r: u.r }; log(s, `${unitCard(s, u).name} picks up ${unitCard(s, t).name}.`, p); }
+      for (const k of a.units ?? []) { const t = s.units[k]; t.c = u.c; t.r = u.r; t.carriedBy = u.id; t.carriedAt = { c: u.c, r: u.r }; log(s, `${unitCard(s, u).name} picks up ${unitCard(s, t).name}.`, p); }
       for (const k of a.perms) { const m = s.perms.find((x) => x.id === k)!; const cd = cardOf(s, m.inst); m.carrier = u.id; m.c = u.c; m.owner = u.owner; log(s, `${unitCard(s, u).name} picks up ${cd.name}.`, p);
         if (cd.effects.some((e) => e.keyword === 'Treasures')) { drawCard(s, u.owner, 'spellbook'); delete m.carrier; m.c = Math.floor(rand(s) * CELLS); log(s, `${cd.name}: ${pname(u.owner)} draws a card, and the Treasures teleport to a random square.`, p); } }
       break; }
@@ -3663,7 +3667,7 @@ function legal0(s: GameState): Action[] {
   for (const u of Object.values(s.units)) {
     if (u.owner === p) for (const f of followUps(s, u)) out.push(f);
     for (const r of releasers(s, p, u)) out.push({ t: 'release', unit: u.id, by: r.id });
-    if (u.owner === p && u.pickedTurn !== s.turn) for (const t of Object.values(s.units)) if (t.id !== u.id && t.c === u.c && t.r === u.r && !t.carriedBy && !carryBlock(s, u, t)) out.push({ t: 'pickup', unit: u.id, perms: [], units: [t.id] });
+    if (u.owner === p && u.pickedTurn !== s.turn) for (const t of Object.values(s.units)) if (t.id !== u.id && t.r === u.r && (t.c === u.c || orthAdjacent(u.c).includes(t.c)) && !t.carriedBy && !carryBlock(s, u, t)) out.push({ t: 'pickup', unit: u.id, perms: [], units: [t.id] });
     if (u.owner === p && u.dropTurn !== s.turn && u.acted !== s.turn) { const held = carriedUnits(s, u); if (held.length) out.push({ t: 'drop', unit: u.id, perms: [], units: held.map((x) => x.id) }); }
     if (u.owner === p && s.perms.length && u.pickedTurn !== s.turn && !isDisabled(s, u)) { const loose = s.perms.filter((m) => m.kind === 'artifact' && !m.carrier && m.c === u.c && !cardOf(s, m.inst).subtypes.includes('Monument')).map((m) => m.id); if (loose.length) out.push({ t: 'pickup', unit: u.id, perms: loose }); }
     if (u.owner !== p || !canAct(s, u).ok) continue;

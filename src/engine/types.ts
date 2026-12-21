@@ -484,7 +484,7 @@ export interface Effect {
   /** grant: the keyword given */
   keyword?: string;
   /** rulebook p28 "Carrying Units": what this unit may carry ("May carry an ally", "… any number of allied minions") */
-  carry?: { n: number; side: 'ally' | 'any'; minion: boolean; weaker?: boolean };
+  carry?: { n: number; side: 'ally' | 'enemy' | 'any'; minion: boolean; weaker?: boolean; /** may pick up from an adjacent location (the unit comes here) */ adjacent?: boolean; /** what it carries is disabled */ disables?: boolean; /** can't move while carrying */ stays?: boolean };
   /** buff/grant: how long it lasts (static abilities last while the card is in the realm) */
   until?: 'turn' | 'next' | 'permanent' | 'hurt' | 'release';
   /** activated abilities: the card itself is sacrificed as part of the cost */
