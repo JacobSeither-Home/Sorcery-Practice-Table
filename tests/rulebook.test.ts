@@ -5055,3 +5055,17 @@ describe('Sharing out power as damage (rule cluster assault, 2026-12-21)', () =>
     expect(apply(s, { t: 'cast', inst: k, choices: ch2 }).units[a]).toBeUndefined();
   });
 });
+describe('A straight-line charge (rule cluster stampede, 2026-12-21)', () => {
+  it("Bull Demons of Adum: 'Tap → Move three steps in a cardinal direction. When this enters each location, they strike each untapped unit there.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Tap → Move three steps in a cardinal direction. When Test Bulls enter each location, they strike each untapped unit there.';
+    const bd = T('Test Bulls', 'Minion', { rules: txt, attack: 3, defense: 6, subtypes: ['Demon'], effects: effectsFromText('Minion', txt, 'Test Bulls') });
+    const s = start(0); for (const x of [0, 1, 2, 3, 4]) site(s, x < 2 ? 0 : 1, cell(x, 1));
+    const b = unit(s, 0, cell(0, 1), bd); s.units[b].enteredTurn = -1;
+    const v1 = unit(s, 1, cell(1, 1), T('Test Ox', 'Minion', { attack: 1, defense: 2 })); const v2 = unit(s, 1, cell(2, 1), T('Test Ox', 'Minion', { attack: 1, defense: 2 })); s.units[v2].tapped = true;
+    const v3 = unit(s, 1, cell(4, 1), T('Test Ox', 'Minion', { attack: 1, defense: 2 }));
+    const fx = cards[bd].effects.findIndex((e) => e.op === 'stampede'); const ch: Choice[] = []; ch[fx] = { cell: cell(1, 1) };
+    const g = apply(s, { t: 'ability', src: { unit: b }, fx, choices: ch });
+    expect(g.units[b].c).toBe(cell(3, 1)); expect(g.units[v1]).toBeUndefined(); expect(g.units[v2]).toBeDefined(); expect(g.units[v3]).toBeDefined();
+  });
+});

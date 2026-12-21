@@ -111,6 +111,8 @@ export type Op =
   | 'dungeon'
   /** Abyssal Assault: an allied Monster deals its power as 1-damage pieces to units near it */
   | 'assault'
+  /** Bull Demons of Adum: move straight up to three steps, striking each untapped unit at each location entered */
+  | 'stampede'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
