@@ -600,6 +600,12 @@ export function shuffle<T>(s: GameState, a: T[]): T[] {
 }
 /** Remember something that happened, for cards that ask about this turn or the last ones. */
 function note(s: GameState, h: Omit<Hist, 't'>) { s.hist = [...(s.hist ?? []), { t: s.turn, ...h }]; }
+/** The steps a unit can take along the squares chosen, in order, up to n of them: each to an adjacent square on the same level (rule cluster step-strike). */
+export function stepPath(s: GameState, u: Unit, cells: number[], n: number): Loc[] {
+  const out: Loc[] = []; let at: Loc = { c: u.c, r: u.r };
+  for (const c0 of cells.slice(0, n)) { const to: Loc = { c: c0, r: u.r === 'surface' || !s.sites[c0] ? 'surface' : u.r }; if (!orthAdjacent(at.c).includes(c0) || c0 === at.c || !stepOk(s, u, at, to)) break; out.push(to); at = to; }
+  return out;
+}
 /** Units still in the realm that killed one of p's allies last turn (Codex "Kill Credit"). */
 export function killersOf(s: GameState, p: PlayerId): Unit[] {
   const ids = new Set(happened(s, 'death', s.turn - 1).filter((h) => h.p === p && h.killer && h.killerOwner !== p).map((h) => h.killer!));
@@ -1054,7 +1060,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly'].includes(e.op) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike'].includes(e.op) || (e.op === 'transform' && !e.fromHand) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -1408,9 +1414,11 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
   let removed = 0; // minions and auras banished on this line ("Draw a spell for each")
   let objAt: Loc | undefined; // where the minion, artifact or aura chosen on this line was ("each unit at its location")
   const dropPerm = (m: Permanent, verb: string) => { const k = s.perms.indexOf(m); if (k < 0) return; s.perms.splice(k, 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${d.name} ${verb} ${cardOf(s, m.inst).name}.`, p); };
-  let declined = false;
+  let declined = false; let prevAt: Loc | undefined; // where the unit chosen for the effect before was
   for (const i of idx) {
     const e = d.effects[i]; const c = ch[i] ?? undefined;
+    if (e.fromPrev && prevAt) loc = prevAt;
+    if (c?.target && s.units[c.target]) prevAt = { c: s.units[c.target].c, r: s.units[c.target].r };
     if (s.phase === 'over') return;
     if (e.ifPrev && declined) continue;
     declined = false;
@@ -2217,6 +2225,21 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
       case 'swapLife': { const o = (1 - p) as PlayerId; const A = s.players[p], B = s.players[o];
         if (A.deathsDoor || B.deathsDoor) { log(s, `${d.name}: a player is at death's door; resolve the exchange by hand.`, p); break; }
         [A.life, B.life] = [B.life, A.life]; log(s, `${pname(p)} and ${pname(o)} exchange life totals (${d.name}): ${A.life} and ${B.life}.`, p); break; }
+      case 'moveWard': { if (!loc) break; const near = nearby(loc.c); // rule cluster move-ward
+        const fromU = c?.target ? s.units[c.target] : undefined; const fromS = c?.cell !== undefined ? s.sites[c.cell] : undefined;
+        const toU = c?.onto?.unit ? s.units[c.onto.unit] : undefined; const toS = c?.onto?.site !== undefined ? s.sites[c.onto.site] : undefined;
+        const fromOk = fromU ? fromU.ward && near.includes(fromU.c) : !!(fromS?.ward && near.includes(c!.cell!));
+        const toOk = toU ? !toU.avatar && !toU.ward && near.includes(toU.c) && toU !== fromU : !!(toS?.inst && !toS.ward && near.includes(c!.onto!.site!) && toS !== fromS);
+        if (!fromOk || !toOk) { log(s, `${d.name}: no Ward is moved.`, p); break; }
+        if (fromU) fromU.ward = false; else fromS!.ward = false;
+        if (toU) toU.ward = true; else toS!.ward = true;
+        log(s, `${d.name} moves a Ward onto ${toU ? nm(toU) : 'a site'}.`, p); break; }
+      case 'stepStrike': { const me = victims[0]; if (!me || !s.units[me.id]) break; // rule cluster step-strike
+        const path = stepPath(s, me, c?.cells ?? [], e.steps ?? 2); const seen = [{ c: me.c, r: me.r }];
+        for (const to of path) { me.c = to.c; me.r = to.r; if (!seen.some((l) => l.c === to.c && l.r === to.r)) seen.push(to); log(s, `${nm(me)} takes a step (${d.name}).`, p); react(s, 'enters', me); if (!s.units[me.id]) break; }
+        for (const at of seen) for (const v of Object.values(s.units).filter((u) => u.owner !== me.owner && u.c === at.c && u.r === at.r)) {
+          if (!s.units[me.id]) break; if (!s.units[v.id]) continue; const dmg = power(s, me); log(s, `${nm(me)} strikes ${nm(v)} for ${dmg} (${d.name}).`, p); me.stealthLost = true, me.acted = s.turn; damageUnit(s, v, dmg, has(s, me, 'Lethal') && !v.avatar, { unit: me }); }
+        break; }
       case 'choose': break;
       case 'control': for (const v of victims) {
         if (v.avatar || v.owner === p || (e.tappedOnly && !v.tapped)) continue;
@@ -2976,7 +2999,7 @@ function casterFor(s: GameState, p: PlayerId, d: CardDef, idx: number[], ch: (Ch
 }
 const discounted = (dc: { sub?: string }, d: CardDef) => (dc.sub ? d.type === 'Minion' && d.subtypes.some((x) => x.toLowerCase() === dc.sub!.toLowerCase()) : evilCard(d));
 /** Which card from hand may a transform bring in: the ability's own card, or any of a kind (Sinister Pond: "into Evil"). */
-function transformCardOk(s: GameState, d: CardDef, e: Effect, card: string): boolean {
+export function transformCardOk(s: GameState, d: CardDef, e: Effect, card: string): boolean {
   const nd = cardOf(s, card); if (nd.type !== 'Minion') return false;
   if (e.intoSub) return /^evil$/i.test(e.intoSub) ? evilCard(nd) || nd.subtypes.some((x) => /^evil$/i.test(x)) : nd.subtypes.some((x) => x.toLowerCase() === e.intoSub!.toLowerCase());
   return nd.name === d.name;
@@ -3707,6 +3730,13 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'voidSite') { const cl = origins[0] ? orthAdjacent(origins[0].c).filter((c0) => !!s.sites[c0]?.inst && s.sites[c0]!.owner !== p && !Object.values(s.units).some((u) => u.c === c0 && (u.avatar || u.owner === p))) : []; base[i] = cl.length ? { cell: cl[0] } : { skip: true }; continue; }
     if (e.op === 'goblet') { const m = s.perms.find((x) => cardOf(s, x.inst).id === d.id && origins.some((o) => o.c === (x.carrier && s.units[x.carrier] ? s.units[x.carrier].c : x.c))); if (!m) return []; if (m.full !== undefined) { base[i] = { alt: 0 }; continue; }
       const here = Object.values(s.units).filter((u) => !u.avatar && u.owner === p && origins.some((o) => o.c === u.c)).sort((a, b) => power(s, a) - power(s, b)); if (!here.length) return []; base[i] = { target: here[0].id }; continue; }
+    if (e.op === 'stepStrike' && base[i]?.target && s.units[base[i]!.target!]) { // the AI's path: the one past the most enemies
+      const me = s.units[base[i]!.target!]; const foes = (at: Loc) => Object.values(s.units).filter((u) => u.owner !== me.owner && u.c === at.c && u.r === at.r).length;
+      let best: number[] = [], bestN = -1;
+      for (const a1 of [-1, ...orthAdjacent(me.c)]) for (const a2 of [-1, ...(a1 < 0 ? [] : orthAdjacent(a1))]) { const want = [a1, a2].filter((x) => x >= 0); const path = stepPath(s, me, want, e.steps ?? 2); if (path.length !== want.length) continue;
+        const k = [{ c: me.c, r: me.r }, ...path].filter((l, j, all) => all.findIndex((y) => y.c === l.c && y.r === l.r) === j).reduce((t0, l) => t0 + foes(l), 0); if (k > bestN) { bestN = k; best = want; } }
+      base[i] = { ...base[i], cells: best };
+    }
     if (e.op === 'transform' && !e.fromHand) { const card = s.players[p].hand.find((x) => transformCardOk(s, d, e, x)); if (!card) return []; base[i] = { ...(base[i] ?? {}), card }; }
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }

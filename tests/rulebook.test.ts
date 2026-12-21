@@ -4425,3 +4425,49 @@ describe('Exchanging life totals (rule cluster swap-life, 2026-12-21)', () => {
     const g = apply(s, { t: 'cast', inst: k }); expect(g.players[0].life).toBe(15); expect(g.players[1].life).toBe(6); expect(g.players[0].mana).toBe(0);
   });
 });
+
+describe('Moving a Ward (rule cluster move-ward, 2026-12-21)', () => {
+  it("Seraphim: 'At the end of your turn, you may transfer a nearby Ward onto a nearby minion or site.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Airborne, Ward\r\n\r\nAt the end of your turn, you may transfer a nearby Ward onto a nearby minion or site.';
+    const se = T('Test Seraph', 'Minion', { rules: txt, attack: 4, defense: 4, keywords: ['Airborne', 'Ward'], effects: effectsFromText('Minion', txt, 'Test Seraph') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 0, cell(0, 0));
+    const me = unit(s, 0, cell(2, 3), se, { ward: true }); const pal = unit(s, 0, cell(2, 2), T('Test Pal', 'Minion', { attack: 1, defense: 1 })); const far = unit(s, 0, cell(0, 0), T('Test Far Pal', 'Minion', { attack: 1, defense: 1 }));
+    let g = apply(s, { t: 'endTurn' }); const tr = legalActions(g).find((x) => x.t === 'trigger' && !x.skip)!; expect(tr).toBeDefined();
+    const fx = cards[se].effects.findIndex((e) => e.op === 'moveWard'); const ch = (c: Choice) => { const a: Choice[] = []; a[fx] = c; return a; };
+    const g1 = apply(g, { ...tr, choices: ch({ target: me, onto: { unit: far } }) } as Action); expect(g1.units[far].ward).toBeFalsy(); expect(g1.units[me].ward).toBe(true); // not nearby
+    g = apply(g, { ...tr, choices: ch({ target: me, onto: { unit: pal } }) } as Action); expect(g.units[pal].ward).toBe(true); expect(g.units[me].ward).toBe(false);
+    const g2 = apply(apply(s, { t: 'endTurn' }), { ...tr, choices: ch({ target: me, onto: { site: cell(2, 2) } }) } as Action); expect(g2.sites[cell(2, 2)]!.ward).toBe(true);
+  });
+});
+
+describe('Sacrificing a unit to shoot from its location (rule cluster sacrifice-shoot, 2026-12-21)', () => {
+  it("Bone Spear: 'Sacrifice an Undead to shoot a projectile from its location that deals 3 damage.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Sacrifice an Undead to shoot a projectile from its location that deals 3 damage.';
+    const bs = T('Test Spear', 'Magic', { rules: txt, cost: 1, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Spear') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(0, 3)); site(s, 1, cell(0, 1)); s.players[0].mana = 1;
+    const bones = unit(s, 0, cell(0, 3), T('Test Bones', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] })); const man = unit(s, 0, cell(2, 3), T('Test Man', 'Minion', { attack: 1, defense: 1, subtypes: ['Mortal'] }));
+    const foe = unit(s, 1, cell(0, 1), T('Test Foe', 'Minion', { attack: 1, defense: 4 }));
+    const k = give(s, 0, bs);
+    expect(check(s, { t: 'cast', inst: k, choices: [{ target: man }, { dir: [0, -1] }] }).ok).toBe(false); // not Undead
+    const g = apply(s, { t: 'cast', inst: k, choices: [{ target: bones }, { dir: [0, -1] }] });
+    expect(g.units[bones]).toBeUndefined(); expect(g.units[foe].damage).toBe(3); expect(g.units[man]).toBeDefined();
+  });
+});
+
+describe('Stepping, then striking along the way (rule cluster step-strike, 2026-12-21)', () => {
+  it("Whirling Blades: 'An ally may take up to two steps, and then strikes each enemy along their entire path.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'An ally may take up to two steps, and then strikes each enemy along their entire path.';
+    const wb = T('Test Blades', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Blades') });
+    const s = start(0); for (const c0 of [cell(2, 3), cell(2, 2), cell(2, 1), cell(3, 1)]) site(s, 0, c0);
+    const me = unit(s, 0, cell(2, 3), T('Test Dancer', 'Minion', { attack: 3, defense: 3 }));
+    const a = unit(s, 1, cell(2, 2), T('Test Foe A', 'Minion', { attack: 1, defense: 3 })), b = unit(s, 1, cell(2, 1), T('Test Foe B', 'Minion', { attack: 1, defense: 5 })), off = unit(s, 1, cell(3, 1), T('Test Foe C', 'Minion', { attack: 1, defense: 5 }));
+    const k = give(s, 0, wb);
+    const g = apply(s, { t: 'cast', inst: k, choices: [{ target: me, cells: [cell(2, 2), cell(2, 1)] }] });
+    expect(g.units[me].c).toBe(cell(2, 1)); expect(g.units[a]).toBeUndefined(); expect(g.units[b].damage).toBe(3); expect(g.units[off].damage).toBe(0);
+    const g2 = apply(s, { t: 'cast', inst: k, choices: [{ target: me, cells: [cell(3, 3)] }] }); expect(g2.units[me].c).toBe(cell(2, 3)); // no site there: not a step it can take
+    const ai = legalActions(s).find((x) => x.t === 'cast' && x.inst === k) as Extract<Action, { t: 'cast' }>; expect(ai.choices?.[0]?.cells?.length).toBe(2);
+  });
+});
