@@ -4297,3 +4297,30 @@ describe('Evading an attack, and spells cast during one (rule cluster evade-atta
     expect(power(g2, g2.units[guard])).toBe(6);
   });
 });
+
+describe('Pushing several units (rule cluster push-each, 2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const minion = (name: string, a: number, d: number, extra: Partial<CardDef> = {}) => T(name, 'Minion', { attack: a, defense: d, ...extra });
+  const settle = (g: GameState) => { let n = 0; while ((g.pending || g.queue?.length) && n++ < 8) { const opts = legalActions(g); g = apply(g, g.pending ? { t: 'respond', units: [] } : opts.find((x) => x.t === 'trigger' && !x.skip) ?? { t: 'trigger', skip: true }); } return g; };
+  it("Nightmare: 'At the end of your turn, for each enemy minion here, you may push it to an adjacent location or void.'", async () => {
+    const nm = await rd('Minion', 'Test Nightmare', 'At the end of your turn, for each enemy minion here, you may push it to an adjacent location or void.', { attack: 6, defense: 6 });
+    let s = start(0); site(s, 0, cell(1, 1)); site(s, 0, cell(2, 1)); unit(s, 0, cell(1, 1), nm);
+    const a = unit(s, 1, cell(1, 1), minion('Test Sleeper A', 1, 1)), b = unit(s, 1, cell(1, 1), minion('Test Sleeper B', 1, 1, { keywords: ['Voidwalk'] }));
+    s = apply(s, { t: 'endTurn' });
+    const tr = legalActions(s).find((x) => x.t === 'trigger' && !x.skip)!;
+    s = settle(apply(s, { ...tr, choices: [{ pushes: { [a]: cell(1, 0), [b]: cell(2, 1) } }] } as Action));
+    expect(s.units[a]).toBeUndefined(); // into the void: banished (rulebook p12)
+    expect(s.units[b].c).toBe(cell(2, 1));
+  });
+  it("Scatter: 'Push everything at target location one step, one at a time.'", async () => {
+    const sc = await rd('Magic', 'Test Scatter', 'Push everything at target location one step, one at a time.', { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 1), 'Cinder Field'); site(s, 1, cell(1, 1), 'Cinder Field'); site(s, 1, cell(3, 1), 'Cinder Field'); s.players[0].mana = 3;
+    const a = unit(s, 1, cell(2, 1), minion('Test Goat A', 1, 1)), b = unit(s, 1, cell(2, 1), minion('Test Goat B', 1, 1));
+    const k = give(s, 0, sc); const act: Action = { t: 'cast', inst: k, choices: [{ cell: cell(2, 1), pushes: { [a]: cell(1, 1), [b]: cell(3, 1) } }] };
+    expect(check(s, act)).toEqual({ ok: true });
+    const g = settle(apply(s, act)); expect(g.units[a].c).toBe(cell(1, 1)); expect(g.units[b].c).toBe(cell(3, 1));
+    expect(check(s, { ...act, choices: [{ cell: cell(2, 1), pushes: { [a]: cell(0, 0) } }] } as Action).ok).toBe(false);
+    expect(legalActions(s).some((x) => x.t === 'cast' && x.inst === k)).toBe(true);
+  });
+});

@@ -312,6 +312,8 @@ export interface Effect {
   /** summon restriction: "Must be cast to an allied site occupied by an enemy" */
   onEnemyOccupied?: boolean;
   /** castRule: where it must be cast ("to an outer column", "to a corner void", "submerged") */
+  /** push: every victim, each to its own square (Choice.pushes) */
+  pushEach?: boolean;
   /** a spell cast only as a reaction, during the other player's attack (Dodge Roll: an ally is attacked; Valor: an ally defends) */
   reaction?: 'attacked' | 'defends';
   castWhere?: 'outerColumn' | 'cornerVoid' | 'submerged' | 'noAlliesNearby' | 'noEnemies' | 'waterSite' | 'burrowed' | 'eliteSite' | 'avatar' | 'backRow' | 'underAny' | 'corner' | 'anyMinion' | 'anyCarrier' | 'onMortal';
@@ -506,7 +508,7 @@ export interface Effect {
 }
 
 /** One choice made in the cast pop-up for the effect at the same index. */
-export interface Choice { /** several chosen squares (Waypoint Portal, Scorched Earth) */ cells?: number[]; /** cards chosen from a zone: instance ids, or "card:<id>" for a named card from the collection */ cards?: string[]; /** a card in hand (discard by choice) */ card?: string; target?: string; /** who 'object': the chosen artifact or aura (a Permanent id) */ perm?: string; n?: number; deck?: 'spellbook' | 'atlas'; skip?: boolean; /** scry: put the card on the bottom */ bottom?: boolean; /** "put them back in any order": instance ids of the looked-at cards that go back, nearest the top first */ order?: string[]; /** a chosen square (who: 'atTarget') */ cell?: number; /** a projectile's direction */ dir?: [number, number]; /** which unit the projectile hits when several are where it lands (rulebook p34) */ hit?: string; /** op chain: the extra targets, in order */ chain?: string[]; /** either/or: which option (0 or 1) */ alt?: number; /** shots aimed one by one */ dirs?: [number, number][]; /** grid: mirrored (or, for Flame Wave, from the right edge) */ flip?: boolean }
+export interface Choice { /** several chosen squares (Waypoint Portal, Scorched Earth) */ cells?: number[]; /** cards chosen from a zone: instance ids, or "card:<id>" for a named card from the collection */ cards?: string[]; /** a card in hand (discard by choice) */ card?: string; target?: string; /** who 'object': the chosen artifact or aura (a Permanent id) */ perm?: string; n?: number; deck?: 'spellbook' | 'atlas'; skip?: boolean; /** scry: put the card on the bottom */ bottom?: boolean; /** "put them back in any order": instance ids of the looked-at cards that go back, nearest the top first */ order?: string[]; /** a chosen square (who: 'atTarget') */ cell?: number; /** a projectile's direction */ dir?: [number, number]; /** push each (Nightmare, Scatter): where each unit goes, by unit id; a unit left out stays */ pushes?: Record<string, number>; /** which unit the projectile hits when several are where it lands (rulebook p34) */ hit?: string; /** op chain: the extra targets, in order */ chain?: string[]; /** either/or: which option (0 or 1) */ alt?: number; /** shots aimed one by one */ dirs?: [number, number][]; /** grid: mirrored (or, for Flame Wave, from the right edge) */ flip?: boolean }
 
 /** Normalized card definition the engine plays with. Built from CardAPIDTO, the practice set, or custom entries. */
 export interface CardDef {

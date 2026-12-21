@@ -1049,7 +1049,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly'].includes(e.op) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly'].includes(e.op) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -1239,6 +1239,7 @@ function checkChoices(s: GameState, p: PlayerId, d: CardDef, idx: number[], ch: 
       continue;
     }
     if (e.who === 'atTarget' && !e.refCell) { const ok = cellsFor(s, d, i, origins, p); if (!ok.length) return no(`${d.name} has no location in range.`); if (c?.cell === undefined || !ok.includes(c.cell)) return no('Choose a location in range.'); }
+    if (e.op === 'push' && e.pushEach && c?.pushes && Object.entries(c.pushes).some(([id, to]) => !s.units[id] || !orthAdjacent(s.units[id].c).includes(to))) return no('Each unit is pushed one step, to a square next to it.');
     if (e.op === 'shoot' && (!c?.dir || Math.abs(c.dir[0]) + Math.abs(c.dir[1]) !== 1)) return no('Choose a direction to shoot.');
     if (e.op === 'pull' && e.dest !== 'body') { const v = c?.target ? s.units[c.target] : undefined; if (c?.cell === undefined || !isWater(s, c.cell)) return no('Choose a water site.'); if (!v || v.r !== 'surface' || !orthAdjacent(c.cell).includes(v.c)) return no('Choose an aboveground unit next to that water site.'); }
     if (e.op === 'slide' && (!c?.dir || c.dir[1] !== 0 || Math.abs(c.dir[0]) !== 1)) return no('Choose left or right.');
@@ -1890,11 +1891,19 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         me.c = v.c; me.r = 'surface'; log(s, `${nm(me)} teleports to ${nm(v)}.`, p); react(s, 'enters', me);
         if (s.units[v.id] && s.sites[v.c]?.inst && !isWater(s, v.c) && v.r !== 'under') { v.r = 'under'; log(s, `${nm(v)} is burrowed (${d.name}).`, p); if (!v.avatar && !canOperate(s, v, regionOf(s, v))) { log(s, `${nm(v)} can't survive underground and dies (rulebook p13).`, p); killUnit(s, v, true); } }
         break; }
-      case 'push': { const v = victims[0]; if (!v || c?.cell === undefined || !orthAdjacent(v.c).includes(c.cell)) { log(s, `${d.name}: nothing is pushed.`, p); break; }
-        if (pinned(s, v, p)) break;
-        if (!s.sites[c.cell] && !has(s, v, 'Voidwalk') && !v.avatar) { v.c = c.cell; log(s, `${d.name} pushes ${nm(v)} into the void: it is banished (rulebook p12).`, p); removeUnit(s, v, 'banish', 'the void'); break; }
-        if (v.avatar && !s.sites[c.cell]) break;
-        v.c = c.cell; v.r = 'surface'; log(s, `${d.name} pushes ${nm(v)} one step.`, p); react(s, 'enters', v); break; }
+      case 'push': {
+        const push1 = (v: Unit, to: number) => {
+          if (pinned(s, v, p)) return;
+          if (!s.sites[to] && !has(s, v, 'Voidwalk') && !v.avatar) { v.c = to; log(s, `${d.name} pushes ${nm(v)} into the void: it is banished (rulebook p12).`, p); removeUnit(s, v, 'banish', 'the void'); return; }
+          if (v.avatar && !s.sites[to]) return;
+          v.c = to; v.r = 'surface'; log(s, `${d.name} pushes ${nm(v)} one step.`, p); react(s, 'enters', v);
+        };
+        if (e.pushEach) { // one at a time, each to its own square
+          for (const v of victims) { const to = c2?.pushes?.[v.id]; if (to === undefined || !s.units[v.id] || !orthAdjacent(v.c).includes(to)) continue; push1(s.units[v.id], to); }
+          break;
+        }
+        const v = victims[0]; if (!v || c?.cell === undefined || !orthAdjacent(v.c).includes(c.cell)) { log(s, `${d.name}: nothing is pushed.`, p); break; }
+        push1(v, c.cell); break; }
       case 'siteToHand': { const st = loc ? s.sites[loc.c] : null; if (!st?.inst || !loc) break; const inst = st.trap ?? st.inst; s.players[Number(inst[0]) as PlayerId].hand.push(inst); s.sites[loc.c] = { inst: null, owner: null }; log(s, `${d.name} returns to its owner's hand, leaving Rubble.`, p); break; }
       case 'feignDeath': { const pl = s.players[p]; if (!pl.deathsDoor) { pl.deathsDoor = true; pl.ddTurn = s.turn; pl.feigned = true; log(s, `${d.name}: ${pname(p)} is on Death's Door until their next turn.`, p); } break; }
       case 'hushCourts': for (let c0 = 0; c0 < CELLS; c0++) { const st = s.sites[c0]; if (!st?.inst || (loc && c0 === loc.c) || !/\bCourt\b/.test(cardOf(s, st.inst).name)) continue; st.silenced = { next: p }; log(s, `${d.name}: ${cardOf(s, st.inst).name} is disabled until ${pname(p)}'s next turn.`, p); } break;
@@ -3666,6 +3675,13 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       // the AI aims area effects at squares with more enemies than allies
       const cells = cellsFor(s, d, i, origins).map((c) => ({ c, v: Object.values(s.units).filter((u) => u.c === c).reduce((n, u) => n + (u.owner === p ? -1 : 1), 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
       if (!cells.length) return []; base[i] = { ...(base[i] ?? {}), cell: cells[0].c };
+    }
+    if (e.op === 'push' && e.pushEach) { // the AI pushes enemies into the void where it can, and its own units onto sites
+      const at = e.who === 'atTarget' ? base[i]?.cell : origins[0]?.c; const r0 = e.who === 'atTarget' ? undefined : origins[0]?.r;
+      const vs = at === undefined ? [] : Object.values(s.units).filter((u) => u.c === at && (r0 === undefined || u.r === r0) && (e.who !== 'enemiesHere' || u.owner !== p) && !(e.only === 'enemyMinion' && u.avatar));
+      const pushes: Record<string, number> = {};
+      for (const u of vs) { const adj = orthAdjacent(u.c); const to = u.owner !== p && !u.avatar && !has(s, u, 'Voidwalk') ? adj.find((x) => !s.sites[x]) ?? adj.find((x) => !!s.sites[x]) : adj.find((x) => !!s.sites[x]); if (to !== undefined && (u.owner !== p || e.who === 'atTarget')) pushes[u.id] = to; }
+      base[i] = { ...(base[i] ?? {}), pushes };
     }
     if (e.op === 'pick' && e.pick && e.pick.take !== 'all') {
       const opts = pickOptions(s, p, d, e).sort((a, b) => (s.cards[b.cardId]?.cost ?? 0) - (s.cards[a.cardId]?.cost ?? 0));
