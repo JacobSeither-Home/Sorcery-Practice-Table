@@ -779,7 +779,7 @@ export type Pending = {
   by: PlayerId;
   attacker: string;
   loc: Loc;
-  target: { unit?: string; site?: boolean; redirect?: string } | null;
+  target: { unit?: string; site?: boolean; redirect?: string; also?: string[] } | null;
   /** allocate: the enemies in the fight */
   foes?: string[];
 };
@@ -902,7 +902,7 @@ export type Action =
   /** resolve (or skip) the first triggered ability in the queue; `id` picks another of the same player's
    *  waiting abilities from the front of the queue (rulebook p31: a player orders their own simultaneous events) */
   | { t: 'trigger'; id?: string; choices?: Choice[]; skip?: boolean }
-  | { t: 'move'; unit: string; path: Loc[]; attack?: { unit?: string; site?: boolean; /** City of Souls: the unit that takes the damage instead of the site */ redirect?: string } }
+  | { t: 'move'; unit: string; path: Loc[]; attack?: { unit?: string; site?: boolean; /** Karkemish Chimera: up to two more units at the target's location attacked at once */ also?: string[]; /** City of Souls: the unit that takes the damage instead of the site */ redirect?: string } }
   /** Ranged: shoot in a direction; `hit` picks the unit when several are where the projectile lands (rulebook p34) */
   | { t: 'shoot'; unit: string; dx: number; dy: number; hit?: string; /** a follow-up shot: from this location of the move it just made */ from?: number }
   /** a follow-up step ("may take a step" right after something) */

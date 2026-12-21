@@ -3450,6 +3450,8 @@ function check0(s: GameState, a: Action): Check {
           if (e && hasStealth(s, e) && !has(s, u, 'Sees Stealth')) return no(`${unitCard(s, e).name} has Stealth: it cannot be targeted by attacks until it interacts with the realm.`, 'Stealth');
           return no('You can only attack an enemy at the location where the move ends.', 'Move and Attack');
         }
+        if (a.attack.also?.length) { const n = has(s, u, 'Attacks up to three units') ? 2 : 0; const t0 = a.attack.unit;
+          if (!t0 || a.attack.also.length > n || new Set(a.attack.also).size !== a.attack.also.length || a.attack.also.some((id) => id === t0 || !ts.some((x) => x.unit === id))) return no(`${unitCard(s, u).name} can attack only one unit at a time.`, 'Move and Attack'); }
       }
       return { ok: true };
     }
@@ -3905,6 +3907,7 @@ function resolvePending(s: GameState, ids: string[], removeOriginal: boolean, ev
   const enemies = [...ids];
   let siteOwner: PlayerId | null = null;
   if (pd.target?.unit) { if (!(removeOriginal && ids.length) && s.units[pd.target.unit]) enemies.unshift(pd.target.unit); }
+  if (pd.target?.unit && pd.target.also?.length) for (const id of pd.target.also) { const v = s.units[id]; if (v && !enemies.includes(id) && v.c === pd.loc.c && v.r === pd.loc.r) enemies.push(id); } // Karkemish Chimera
   else if (pd.target?.site && !ids.length) siteOwner = s.sites[pd.loc.c]?.owner ?? null;
   // several enemies: the attacker's controller decides how its strike is split (rulebook p23; Codex "Fight")
   if (enemies.length > 1 && !isDisabled(s, a) && strikeOf(s, a) > 0) {
@@ -4154,7 +4157,9 @@ function legal0(s: GameState): Action[] {
     if (u.owner !== p || !canAct(s, u).ok) continue;
     for (const path of reach(s, u).values()) {
       const end = path.length ? path[path.length - 1] : { c: u.c, r: u.r };
-      for (const attack of attackTargets(s, u, end)) out.push({ t: 'move', unit: u.id, path, attack });
+      { const ts = attackTargets(s, u, end); for (const attack of ts) out.push({ t: 'move', unit: u.id, path, attack });
+        if (ts.length > 1 && has(s, u, 'Attacks up to three units')) { const us = ts.filter((x) => x.unit).map((x) => x.unit!); // Karkemish Chimera: the AI also tries the most it may
+          if (us.length > 1) out.push({ t: 'move', unit: u.id, path, attack: { unit: us[0], also: us.slice(1, 3) } }); } }
       if (path.length) out.push({ t: 'move', unit: u.id, path });
     }
     if (rangedOf(s, u)) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const there = shotCandidates(s, u, dx, dy); if (there.length === 1) out.push({ t: 'shoot', unit: u.id, dx, dy }); else for (const h of there) out.push({ t: 'shoot', unit: u.id, dx, dy, hit: h.id }); }

@@ -5103,3 +5103,19 @@ describe('Sleeping on a quest (rule cluster dream, 2026-12-21)', () => {
     expect(isDisabled(s, s.units[sage])).toBe(false); expect(s.players[0].hand).toContain(want);
   });
 });
+describe('Attacking three at once (rule cluster multi-attack, 2026-12-21)', () => {
+  it("Karkemish Chimera: 'Can simultaneously attack up to three units at the same location.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Can simultaneously attack up to three units at the same location.';
+    const kc = T('Test Chimera', 'Minion', { rules: txt, attack: 6, defense: 6, effects: effectsFromText('Minion', txt, 'Test Chimera') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2));
+    const ch = unit(s, 0, cell(2, 3), kc); s.units[ch].enteredTurn = -1;
+    const [a, b, c] = [0, 1, 2].map(() => unit(s, 1, cell(2, 2), T('Test Goat', 'Minion', { attack: 1, defense: 2 })));
+    const plain = unit(s, 0, cell(2, 3), T('Test Lion', 'Minion', { attack: 6, defense: 6 })); s.units[plain].enteredTurn = -1;
+    expect(check(s, { t: 'move', unit: plain, path: [{ c: cell(2, 2), r: 'surface' }], attack: { unit: a, also: [b] } }).ok).toBe(false);
+    s = apply(s, { t: 'move', unit: ch, path: [{ c: cell(2, 2), r: 'surface' }], attack: { unit: a, also: [b, c] } });
+    while (s.pending?.kind === 'defend') s = apply(s, { t: 'respond', units: [] });
+    if (s.pending?.kind === 'allocate') s = apply(s, { t: 'allocate', split: { [a]: 2, [b]: 2, [c]: 2 } } as never);
+    expect([a, b, c].every((id) => !s.units[id])).toBe(true);
+  });
+});
