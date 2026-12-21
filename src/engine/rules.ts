@@ -632,18 +632,22 @@ const pname = (p: PlayerId) => `P${p + 1}`;
 
 export function clone(s: GameState): GameState {
   const units: Record<string, Unit> = {};
-  for (const k in s.units) { const u = s.units[k]; units[k] = u.mods ? { ...u, mods: u.mods.slice() } : { ...u }; }
+  for (const k in s.units) { const u = s.units[k]; const c = units[k] = u.mods ? { ...u, mods: u.mods.slice() } : { ...u }; if (u.corners) c.corners = u.corners.slice(); if (u.spent) c.spent = u.spent.slice(); }
   return {
     ...s,
-    players: s.players.map((p) => ({ ...p, spellbook: p.spellbook.slice(), atlas: p.atlas.slice(), hand: p.hand.slice(), cemetery: p.cemetery.slice(), ...(p.collection ? { collection: p.collection.slice() } : {}) })) as [PlayerState, PlayerState],
+    players: s.players.map((p) => ({ ...p, spellbook: p.spellbook.slice(), atlas: p.atlas.slice(), hand: p.hand.slice(), cemetery: p.cemetery.slice(), ...(p.collection ? { collection: p.collection.slice() } : {}), ...(p.died ? { died: { ...p.died, insts: p.died.insts.slice() } } : {}) })) as [PlayerState, PlayerState],
     sites: s.sites.map((x) => (x ? { ...x } : null)),
     units,
-    perms: s.perms.map((p) => ({ ...p })),
+    perms: s.perms.map((p) => (p.visited ? { ...p, visited: p.visited.slice() } : { ...p })),
     pending: s.pending ? { ...s.pending, loc: { ...s.pending.loc }, target: s.pending.target ? { ...s.pending.target } : null } : null,
     log: s.log.slice(),
     ...(s.queue ? { queue: s.queue.map((q) => ({ ...q, fx: q.fx.slice() })) } : {}),
     ...(s.used ? { used: { ...s.used } } : {}),
     ...(s.ongoing ? { ongoing: s.ongoing.slice() } : {}),
+    // pushed to in place, so each copy needs its own (a shared list let one line of AI search leak into the real game)
+    ...(s.offers ? { offers: s.offers.slice() } : {}),
+    ...(s.links ? { links: s.links.slice() } : {}),
+    ...(s.marks ? { marks: s.marks.slice() } : {}),
     ...(s.busy ? { busy: s.busy.slice() } : {}),
     ...(s.floods ? { floods: s.floods.slice() } : {}),
     ...(s.usedGame ? { usedGame: { ...s.usedGame } } : {}),

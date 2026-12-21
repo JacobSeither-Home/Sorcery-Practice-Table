@@ -3149,6 +3149,17 @@ describe('Self-play findings, 2026-12-20', () => {
     expect(trig.some((a) => a.t === 'trigger' && a.skip)).toBe(true);
     for (const a of trig) expect(check(s, a).ok).toBe(true);
   });
+  it('playing out a move on a copy of the game leaves the real game untouched (private draws, the cards that died this turn)', () => {
+    const txt = 'Genesis → This draws a spell, which only it can cast.';
+    const om = T('Test Omphalos', 'Minion', { cost: 0, attack: 1, defense: 1, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, rules: txt, effects: effectsFromText('Minion', txt, 'Test Omphalos') });
+    let s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, om);
+    s.offers = [{ inst: 'none', p: 1, turn: 0, from: 'nothing' }]; s.players[0].died = { turn: s.turn, insts: [] };
+    const before = JSON.stringify([s.offers, s.players[0].died, s.players[0].spellbook.length]);
+    const a = legalActions(s).find((x) => x.t === 'cast' && x.inst === k)!;
+    let g = apply(s, a); while (g.queue?.length) g = apply(g, legalActions(g).find((x) => x.t === 'trigger' && !x.skip) ?? { t: 'trigger', skip: true });
+    expect(g.offers?.length).toBe(2);
+    expect(JSON.stringify([s.offers, s.players[0].died, s.players[0].spellbook.length])).toBe(before);
+  });
   it('a card that is cast is offered nowhere else afterwards, so it cannot be cast twice (Omphalos private draws)', () => {
     const imp = T('Test Imp Two', 'Minion', { cost: 0, attack: 1, defense: 1, thresholds: { air: 0, earth: 0, fire: 0, water: 0 } });
     let s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, imp);
