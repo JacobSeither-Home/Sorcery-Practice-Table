@@ -4096,3 +4096,65 @@ describe('Rule clusters, fifth pass, tenth batch (2026-12-21)', () => {
     expect(s.sites[cell(2, 2)]?.inst).toBeTruthy();
   });
 });
+
+describe('Rule clusters, fifth pass: either/or (2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const explore = (g: GameState, depth = 5): GameState[] => {
+    if (!(g.pending || g.queue?.length) || depth === 0) return [g];
+    const opts = g.pending ? [{ t: 'respond', units: [] } as Action] : legalActions(g).filter((x) => x.t === 'trigger').slice(0, 40);
+    return opts.flatMap((a) => explore(apply(g, a), depth - 1));
+  };
+  const minion = (name: string, a: number, d: number, extra: Partial<CardDef> = {}) => T(name, 'Minion', { attack: a, defense: d, ...extra });
+  const perm = (s: GameState, p: PlayerId, c: number, cardId: string, kind: 'aura' | 'artifact', extra: Record<string, unknown> = {}) => { const k = `${p}m${Object.keys(s.inst).length}`; s.inst[k] = cardId; s.perms.push({ id: 'p' + k, inst: k, owner: p, c, kind, ...extra }); return k; };
+  // both options of an either/or: the listed action with its first choice set to alt 0 and to alt 1 (and any listed variants)
+  const bothWays = (s: GameState, acts: Action[]) => acts.flatMap((a) => [0, 1].map((alt) => { const ch = 'choices' in a && a.choices?.length ? a.choices : [{}]; return { ...a, choices: Array.from(ch, (c, i) => (i === 0 || (c && 'alt' in c) ? { ...c, alt } : c ?? null)) } as Action; })).filter((a) => check(s, a).ok).flatMap((a) => explore(apply(s, a))); // Array.from: listed choices can be sparse
+  const triggerBothWays = (g: GameState): GameState[] => { const tr = legalActions(g).filter((x) => x.t === 'trigger' && !x.skip); return tr.length ? bothWays(g, tr) : [g]; };
+
+  it('either(mana|banish-three-cards): "Banish this coin → Gain (1), or banish up to three cards from any cemetery."', async () => {
+    const coin = await rd('Artifact', 'Test Coin', 'Banish this coin → Gain (1), or banish up to three cards from any cemetery.');
+    const s = start(0); site(s, 0, cell(2, 3)); const k = perm(s, 0, cell(2, 3), coin, 'artifact', { carrier: s.players[0].avatar }); s.players[0].mana = 0;
+    for (const x of ['1e1', '1e2']) { s.inst[x] = id('Kiln Brute'); s.players[1].cemetery.push(x); }
+    const acts0 = legalActions(s).filter((a) => a.t === 'ability' && 'perm' in a.src && a.src.perm === 'p' + k);
+    const gs = bothWays(s, acts0);
+    expect(gs.some((g) => g.players[0].mana === 1)).toBe(true); expect(gs.some((g) => g.players[1].cemetery.length === 0 && g.players[0].mana === 0)).toBe(true);
+  });
+  it('either(power|power): "Genesis → Target nearby Evil gains or loses 1 power this turn."', async () => {
+    const { power } = await import('../src/engine/rules');
+    const road = await rd('Site', 'Test Road', 'Genesis → Target nearby Evil gains or loses 1 power this turn.');
+    const s = start(0); site(s, 0, cell(2, 3)); const d = unit(s, 1, cell(2, 3), minion('Test Fiend', 3, 3, { subtypes: ['Demon'] }));
+    const k = give(s, 0, road); const plays = legalActions(s).filter((a) => a.t === 'playSite' && a.inst === k);
+    const gs = plays.flatMap((a) => triggerBothWays(apply(s, a)));
+    expect(gs.some((g) => power(g, g.units[d]) === 4)).toBe(true); expect(gs.some((g) => power(g, g.units[d]) === 2)).toBe(true);
+  });
+  it('either(sac-a-minion|this-deals-you): "Genesis → Sacrifice a minion or this deals 4 damage to you."', async () => {
+    const sm = await rd('Minion', 'Test Slobbermaw', 'Genesis → Sacrifice a minion or this deals 4 damage to you.', { cost: 1, attack: 4, defense: 4, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3; const fod = unit(s, 0, cell(2, 3), minion('Test Fodder', 1, 1)); const life = s.players[0].life;
+    const k = give(s, 0, sm); const gs = bothWays(s, legalActions(s).filter((a) => a.t === 'cast' && a.inst === k)).flatMap(triggerBothWays);
+    expect(gs.some((g) => !g.units[fod] && g.players[0].life === life)).toBe(true); expect(gs.some((g) => !!g.units[fod] && g.players[0].life === life - 4)).toBe(true);
+  });
+  it('either(shoot|grant): "Genesis → Shoot a projectile that deals 1 damage, or gain Spellcaster this turn."', async () => {
+    const { has } = await import('../src/engine/rules');
+    const ow = await rd('Minion', 'Test One-shot', 'Genesis → Shoot a projectile that deals 1 damage, or gain Spellcaster this turn.', { cost: 1, attack: 1, defense: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); s.players[0].mana = 3; const foe = unit(s, 1, cell(2, 2), minion('Test Wall', 1, 9));
+    const k = give(s, 0, ow); const gs = bothWays(s, legalActions(s).filter((a) => a.t === 'cast' && a.inst === k)).flatMap(triggerBothWays);
+    const me = (g: GameState) => Object.values(g.units).find((u) => u.inst === k)!;
+    expect(gs.some((g) => g.units[foe].damage === 1)).toBe(true); expect(gs.some((g) => has(g, me(g), 'Spellcaster') && g.units[foe].damage === 0)).toBe(true);
+  });
+  it("either(sink|pull-void): \"Submerge target minion, or pull it into a void it's adjacent to.\"", async () => {
+    const ab = await rd('Magic', 'Test Abyss', "Submerge target minion, or pull it into a void it's adjacent to.", { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); s.players[0].mana = 3; const foe = unit(s, 1, cell(2, 2), minion('Test Swimmer', 1, 1, { keywords: ['Submerge'] }));
+    const k = give(s, 0, ab); const gs = bothWays(s, legalActions(s).filter((a) => a.t === 'cast' && a.inst === k));
+    expect(gs.some((g) => g.units[foe]?.r === 'under')).toBe(true); expect(gs.some((g) => !g.units[foe] || !g.sites[g.units[foe].c]?.inst)).toBe(true);
+    const pull: Action = { t: 'cast', inst: k, choices: [{ target: foe, alt: 1 }, { cell: cell(1, 2) }] }; expect(check(s, pull)).toEqual({ ok: true });
+    expect(explore(apply(s, pull)).some((g) => !g.units[foe] || !g.sites[g.units[foe].c]?.inst)).toBe(true);
+  });
+  it('either(step-closest-evil|brand): "Once on your turn, this may step toward the closest Evil, or brand an enemy so your cards treat them as Evil this turn."', async () => {
+    const pe = await rd('Avatar', 'Test Persecutor', 'Tap → Play or draw a site.\n\nOnce on your turn, this may step toward the closest Evil, or brand an enemy so your cards treat them as Evil this turn.', { attack: 2, defense: 2 } as Partial<CardDef>);
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const av = s.players[0].avatar; s.inst[s.units[av].inst] = pe; forgetStatics(cards);
+    unit(s, 1, cell(2, 1), minion('Test Ghoul', 1, 1, { subtypes: ['Undead'] }));
+    const fx = cards[pe].effects.findIndex((e) => e.alt !== undefined || /closest Evil/i.test(e.text ?? ''));
+    const gs = bothWays(s, legalActions(s).filter((a) => a.t === 'ability' && 'unit' in a.src && a.src.unit === av && a.fx >= fx));
+    expect(gs.some((g) => g.units[av].c === cell(2, 2))).toBe(true);
+  });
+});

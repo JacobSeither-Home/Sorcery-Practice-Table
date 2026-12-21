@@ -2161,7 +2161,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
           else if (e.dest === 'caster') to = s.units[s.players[p].avatar]?.c;
           else if (e.dest === 'to') { const t = c2?.target ? s.units[c2.target] : undefined; to = t?.c; }
           else if (e.dest === 'random') { const opts = [...Array(CELLS).keys()].filter((x) => x !== v.c); to = opts[Math.floor(rand(s) * opts.length)]; }
-          else if (e.dest === 'toward' || e.dest === 'away') { const opts = teleportCells(s, e, v, loc); to = c2?.cell !== undefined && opts.includes(c2.cell) ? c2.cell : opts[0]; }
+          else if (e.dest === 'toward' || e.dest === 'away' || e.dest === 'adjacentVoid') { const opts = teleportCells(s, e, v, loc); to = c2?.cell !== undefined && opts.includes(c2.cell) ? c2.cell : opts[0]; } // no square chosen: the first that fits
           else to = c2?.cell;
           if (to === undefined || to === v.c) continue;
           if (e.move !== 'step' && forceProof(s, v, p)) { log(s, `${nm(v)} can't be moved by force.`, p); continue; }
@@ -3567,6 +3567,16 @@ function manual(s: GameState, a: ManualOp) {
 // ---------- enumeration (AI + move highlighting) ----------
 /** Candidate choices for effects `idx`: every target for the first targeted effect, the first valid one for the rest. X is 1. */
 function choiceSets(s: GameState, p: PlayerId, d: CardDef, idx: number[], origins: Loc[], self?: string): Choice[][] {
+  // "A, or B": each option is offered on its own, so one with nothing to act on (no target, no square) does not hide the other
+  const alt = idx.map((i) => d.effects[i].alt).find((a) => !!a);
+  if (alt && !d.effects.some((e) => e.op === 'playSiteHand')) {
+    const opt0 = choiceSets0(s, p, d, idx.filter((i) => d.effects[i].alt?.opt !== 1), origins, self);
+    const opt1 = choiceSets0(s, p, d, idx.filter((i) => d.effects[i].alt?.opt !== 0), origins, self).map((c) => { const k = c.slice(); k[alt.at] = { ...(k[alt.at] ?? {}), alt: 1 }; return k; });
+    return [...opt0, ...opt1];
+  }
+  return choiceSets0(s, p, d, idx, origins, self);
+}
+function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origins: Loc[], self?: string): Choice[][] {
   const base: Choice[] = []; let spread = -1;
   for (const i of idx) {
     const e = d.effects[i];
