@@ -1548,7 +1548,7 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
     else if ((m = line.match(/^(?:([①-⑳]|\(\d+\)|\d+)\s*,\s*)?Tap\s*→\s*(.+)$/i))) { on = 'tap'; body = m[2]; cost = m[1] ? manaOf(m[1]) : 0; }
     else if ((m = line.match(/^At the (?:start|beginning) of your turn,\s*(.+)$/i))) { on = 'startTurn'; body = m[1].replace(/^./, (c) => c.toUpperCase()); }
     else if ((m = line.match(/^At the end of your turn,\s*(.+)$/i))) { on = 'endTurn'; body = m[1].replace(/^./, (c) => c.toUpperCase()); }
-    else if ((m = line.match(/^If this haven'?t attacked by the end of your turn, (?:they|it) dies?\.$/i))) { on = 'endTurn'; body = ''; extra.push({ on: 'endTurn', op: 'destroy', who: 'self', when: { k: 'attackedThisTurn', not: true }, line: lineNo, text: raw, rule: 'redcap', auto: true }); }
+    else if ((m = line.match(/^If this ha(?:ve|s)n'?t attacked by the end of your turn, (?:they|it) dies?\.$/i))) { on = 'endTurn'; body = ''; extra.push({ on: 'endTurn', op: 'destroy', who: 'self', when: { k: 'attackedThisTurn', not: true }, line: lineNo, text: raw, rule: 'redcap', auto: true }); }
     else if ((m = line.match(/^Untap this whenever (?:he|she|it|they) attacks? and kills? an enemy(?: minion)?\.$/i))) { on = 'kills'; ev = { self: true }; body = 'Untap this.'; }
     else if ((m = line.match(/^If this is carrying an artifact at the start of your turn,\s*(.+)$/i))) { on = 'startTurn'; body = cap(m[1]); lineWhen = { k: 'carrying' }; }
     else if ((m = line.match(/^Whenever a minion is summoned nearby,\s*(.+)$/i))) { on = 'summons'; ev = { minion: true, range: 'nearby' }; body = cap(m[1]); }

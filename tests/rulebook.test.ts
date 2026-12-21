@@ -3457,3 +3457,95 @@ describe('Rule clusters, fifth pass, third batch (2026-12-21)', () => {
     expect(g).toBeDefined();
   });
 });
+
+describe('Rule clusters, fifth pass, fourth batch (2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const explore = (g: GameState, depth = 4): GameState[] => {
+    if (!(g.pending || g.queue?.length) || depth === 0) return [g];
+    const opts = g.pending ? [{ t: 'respond', units: [] } as Action] : legalActions(g).filter((x) => x.t === 'trigger').slice(0, 40);
+    return opts.flatMap((a) => explore(apply(g, a), depth - 1));
+  };
+  const outcomes = (s: GameState, k: string) => legalActions(s).filter((a) => (a.t === 'cast' || a.t === 'playSite') && a.inst === k).flatMap((a) => explore(apply(s, a)));
+  const uses = (s: GameState, pred: (a: Extract<Action, { t: 'ability' }>) => boolean) => legalActions(s).filter((a): a is Extract<Action, { t: 'ability' }> => a.t === 'ability' && pred(a)).flatMap((a) => explore(apply(s, a)));
+  const minion = (name: string, a: number, d: number, extra: Partial<CardDef> = {}) => T(name, 'Minion', { attack: a, defense: d, ...extra });
+  const dead = (s: GameState, p: PlayerId, cardId: string, k: string) => { s.inst[k] = cardId; s.players[p].cemetery.push(k); return k; };
+
+  it('discard-random: "Deathrite → Each opponent discards a random card." costs the opponent one card', async () => {
+    const pook = await rd('Minion', 'Test Pookas', 'Deathrite → Each opponent discards a random card.', { attack: 2, defense: 2 });
+    const s = start(0); site(s, 0, cell(2, 3)); const u = unit(s, 0, cell(2, 3), pook); const h1 = s.players[1].hand.length, h0 = s.players[0].hand.length;
+    expect(explore(apply(s, { t: 'manual', op: 'destroy', unit: u })).some((g) => g.players[1].hand.length === h1 - 1 && g.players[0].hand.length === h0)).toBe(true);
+  });
+  it('mana-per-caster: "Gain ② this turn for each allied Spellcaster here." counts the Avatar and a Spellcaster minion', async () => {
+    const rit = await rd('Magic', 'Test Ritual', 'Gain ② this turn for each allied Spellcaster here.', { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 1;
+    unit(s, 0, cell(2, 3), minion('Test Acolyte', 1, 1, { keywords: ['Spellcaster'] }));
+    expect(outcomes(s, give(s, 0, rit)).some((g) => g.players[0].mana === 4)).toBe(true);
+  });
+  it('raise-dead: "Summon a random dead minion." brings a minion from a cemetery into the realm under your control', async () => {
+    const rdm = await rd('Magic', 'Test Raise Dead', 'Summon a random dead minion.', { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3; dead(s, 1, minion('Test Corpse', 2, 2), '1dd');
+    expect(outcomes(s, give(s, 0, rdm)).some((g) => !g.players[1].cemetery.includes('1dd') && Object.values(g.units).some((u) => u.inst === '1dd' && u.owner === 0))).toBe(true);
+  });
+  it("redcap: \"If this hasn't attacked by the end of your turn, they die.\" dies at the end of a turn without attacking", async () => {
+    const red = await rd('Minion', 'Test Redcaps', "Charge\n\nIf this hasn't attacked by the end of your turn, they die.", { attack: 3, defense: 3 });
+    const s = start(0); site(s, 0, cell(2, 3)); const u = unit(s, 0, cell(2, 3), red, { enteredTurn: s.turn });
+    expect(explore(apply(s, { t: 'endTurn' })).every((g) => !g.units[u])).toBe(true);
+  });
+  it('resummon: "Deathrite → Resummon this beneath your starting square. If he dies again this turn, banish him instead."', async () => {
+    const nos = await rd('Minion', 'Test Nosferatu', 'Airborne, Burrowing\n\nDeathrite → Resummon this beneath your starting square. If he dies again this turn, banish him instead.', { attack: 4, defense: 4 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); const u = unit(s, 0, cell(1, 3), nos); const inst = s.units[u].inst;
+    expect(explore(apply(s, { t: 'manual', op: 'destroy', unit: u })).some((g) => Object.values(g.units).some((x) => x.inst === inst && x.c === AVATAR_START_0 && x.r === 'under'))).toBe(true);
+  });
+  it('return-nature: "Return up to three cards from a cemetery to the bottom of their decks. Draw a spell."', async () => {
+    const ret = await rd('Magic', 'Test Return', 'Return up to three cards from a cemetery to the bottom of their decks. Draw a spell.', { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3; for (const k of ['1r1', '1r2', '1r3']) dead(s, 1, id('Kiln Brute'), k);
+    expect(outcomes(s, give(s, 0, ret)).some((g) => g.players[1].cemetery.length === 0 && g.players[1].spellbook.slice(-3).every((x) => ['1r1', '1r2', '1r3'].includes(x)))).toBe(true);
+  });
+  it('destroy-site: "Sacrifice this → Destroy a nearby site." takes out the site next door and itself', async () => {
+    const hole = await rd('Site', 'Test Sinkhole', 'Sacrifice this → Destroy a nearby site.');
+    const s = start(0); s.inst['0sh'] = hole; s.sites[cell(2, 3)] = { inst: '0sh', owner: 0 }; site(s, 1, cell(2, 2), 'Mill Pond');
+    const a: Action = { t: 'ability', src: { site: cell(2, 3) }, fx: 0, choices: [{ cell: cell(2, 2) }] };
+    expect(check(s, a).ok).toBe(true);
+    const g = explore(apply(s, a))[0];
+    expect(g.sites[cell(2, 2)]?.inst ?? null).toBeNull(); expect(g.sites[cell(2, 3)]?.inst ?? null).toBeNull();
+  });
+  it("drops-everything: \"Genesis → Tap target nearby enemy. It drops everything it's carrying.\"", async () => {
+    const sq = await rd('Minion', 'Test Squire', "Lance\n\nGenesis → Tap target nearby enemy. It drops everything it's carrying.", { cost: 1, attack: 1, defense: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); s.players[0].mana = 3;
+    const foe = unit(s, 1, cell(2, 2), minion('Test Porter', 1, 3)); const k = '1art'; s.inst[k] = T('Test Blade', 'Artifact'); s.perms.push({ id: 'p' + k, inst: k, owner: 1, c: cell(2, 2), kind: 'artifact', carrier: foe });
+    expect(outcomes(s, give(s, 0, sq)).some((g) => g.units[foe].tapped && !g.perms.find((m) => m.inst === k)!.carrier)).toBe(true);
+  });
+  it('strike-self-or-adjacent: "At the end of your turn, this strike themselves or another target adjacent unit."', async () => {
+    const kob = await rd('Minion', 'Test Kobolds', 'At the end of your turn, this strike themselves or another target adjacent unit.', { attack: 2, defense: 2 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); const me = unit(s, 0, cell(2, 3), kob);
+    const foe = unit(s, 1, cell(2, 2), minion('Test Wall', 1, 6));
+    const gs = explore(apply(s, { t: 'endTurn' }));
+    expect(gs.some((g) => g.units[foe]?.damage === 2)).toBe(true);
+    expect(gs.some((g) => !g.units[me] || g.units[me].damage === 2)).toBe(true);
+  });
+  it('root-spider: "While this is burrowed, minions directly above it are disabled."', async () => {
+    const { isDisabled } = await import('../src/engine/rules');
+    const sp = await rd('Minion', 'Test Root Spider', 'Burrowing\n\nWhile this is burrowed, minions directly above it are disabled.', { attack: 2, defense: 2 });
+    const s = start(0); site(s, 0, cell(2, 2)); unit(s, 0, cell(2, 2), sp, { r: 'under' }); forgetStatics(cards);
+    const foe = unit(s, 1, cell(2, 2), minion('Test Walker', 1, 1)), far = unit(s, 1, cell(1, 2), minion('Test Far', 1, 1));
+    expect(isDisabled(s, s.units[foe])).toBe(true); expect(isDisabled(s, s.units[far])).toBe(false);
+  });
+  it('bailiff: "Has +7 power while in your back row and no royalty is nearby."', async () => {
+    const { power } = await import('../src/engine/rules');
+    const bai = await rd('Minion', 'Test Bailiff', 'Has +7 power while in your back row and no royalty is nearby.', { attack: 0, defense: 0 });
+    const s = start(0); site(s, 0, cell(0, 3)); site(s, 0, cell(0, 2)); const back = unit(s, 0, cell(0, 3), bai), front = unit(s, 0, cell(0, 2), bai); forgetStatics(cards);
+    expect(power(s, s.units[back])).toBe(7); expect(power(s, s.units[front])).toBe(0);
+  });
+  it('banish-cemeteries: "Genesis → If there are three or more dead minions, banish all cemeteries."', async () => {
+    const pits = await rd('Site', 'Test Plague Pits', 'Genesis → If there are three or more dead minions, banish all cemeteries.');
+    const s = start(0); site(s, 0, cell(2, 3)); for (const k of ['1p1', '1p2', '0p3']) dead(s, k[0] === '1' ? 1 : 0, id('Kiln Brute'), k);
+    expect(outcomes(s, give(s, 0, pits)).some((g) => g.players[0].cemetery.length === 0 && g.players[1].cemetery.length === 0)).toBe(true);
+  });
+  it("feign-death: \"Genesis → You're on Death's Door until your next turn. Summon a dead minion here.\"", async () => {
+    const orph = await rd('Site', 'Test Crossing', "Genesis → You're on Death's Door until your next turn. Summon a dead minion here.");
+    const s = start(0); site(s, 0, cell(2, 3)); dead(s, 0, minion('Test Shade', 2, 2), '0sd'); const k = give(s, 0, orph);
+    const gs = outcomes(s, k);
+    expect(gs.some((g) => Object.values(g.units).some((u) => u.inst === '0sd' && g.sites[u.c]?.inst === k))).toBe(true);
+  });
+});
