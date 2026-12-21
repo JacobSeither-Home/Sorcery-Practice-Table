@@ -63,6 +63,8 @@ export type Op =
   | 'moveWard'
   /** the chosen ally takes up to N steps (Choice.cells, in order), then strikes each enemy at every location of its path (Whirling Blades) */
   | 'stepStrike'
+  /** any number of enemies at the chosen location (Choice.units) take a step together to an adjacent square (Choice.to) (Led Astray) */
+  | 'herd'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
@@ -532,7 +534,7 @@ export interface Effect {
 }
 
 /** One choice made in the cast pop-up for the effect at the same index. */
-export interface Choice { /** moveWard: where the Ward goes (Seraphim) */ onto?: { unit?: string; site?: number }; /** several chosen squares (Waypoint Portal, Scorched Earth) */ cells?: number[]; /** cards chosen from a zone: instance ids, or "card:<id>" for a named card from the collection */ cards?: string[]; /** a card in hand (discard by choice) */ card?: string; target?: string; /** who 'object': the chosen artifact or aura (a Permanent id) */ perm?: string; n?: number; deck?: 'spellbook' | 'atlas'; skip?: boolean; /** scry: put the card on the bottom */ bottom?: boolean; /** "put them back in any order": instance ids of the looked-at cards that go back, nearest the top first */ order?: string[]; /** a chosen square (who: 'atTarget') */ cell?: number; /** a projectile's direction */ dir?: [number, number]; /** push each (Nightmare, Scatter): where each unit goes, by unit id; a unit left out stays */ pushes?: Record<string, number>; /** which unit the projectile hits when several are where it lands (rulebook p34) */ hit?: string; /** op chain: the extra targets, in order */ chain?: string[]; /** either/or: which option (0 or 1) */ alt?: number; /** shots aimed one by one */ dirs?: [number, number][]; /** grid: mirrored (or, for Flame Wave, from the right edge) */ flip?: boolean }
+export interface Choice { /** herd: the units chosen, and the square they step to together (Led Astray) */ units?: string[]; to?: number; /** moveWard: where the Ward goes (Seraphim) */ onto?: { unit?: string; site?: number }; /** several chosen squares (Waypoint Portal, Scorched Earth) */ cells?: number[]; /** cards chosen from a zone: instance ids, or "card:<id>" for a named card from the collection */ cards?: string[]; /** a card in hand (discard by choice) */ card?: string; target?: string; /** who 'object': the chosen artifact or aura (a Permanent id) */ perm?: string; n?: number; deck?: 'spellbook' | 'atlas'; skip?: boolean; /** scry: put the card on the bottom */ bottom?: boolean; /** "put them back in any order": instance ids of the looked-at cards that go back, nearest the top first */ order?: string[]; /** a chosen square (who: 'atTarget') */ cell?: number; /** a projectile's direction */ dir?: [number, number]; /** push each (Nightmare, Scatter): where each unit goes, by unit id; a unit left out stays */ pushes?: Record<string, number>; /** which unit the projectile hits when several are where it lands (rulebook p34) */ hit?: string; /** op chain: the extra targets, in order */ chain?: string[]; /** either/or: which option (0 or 1) */ alt?: number; /** shots aimed one by one */ dirs?: [number, number][]; /** grid: mirrored (or, for Flame Wave, from the right edge) */ flip?: boolean }
 
 /** Normalized card definition the engine plays with. Built from CardAPIDTO, the practice set, or custom entries. */
 export interface CardDef {

@@ -1060,7 +1060,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike'].includes(e.op) || (e.op === 'transform' && !e.fromHand) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd'].includes(e.op) || (e.op === 'transform' && !e.fromHand) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -2239,6 +2239,12 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         for (const to of path) { me.c = to.c; me.r = to.r; if (!seen.some((l) => l.c === to.c && l.r === to.r)) seen.push(to); log(s, `${nm(me)} takes a step (${d.name}).`, p); react(s, 'enters', me); if (!s.units[me.id]) break; }
         for (const at of seen) for (const v of Object.values(s.units).filter((u) => u.owner !== me.owner && u.c === at.c && u.r === at.r)) {
           if (!s.units[me.id]) break; if (!s.units[v.id]) continue; const dmg = power(s, me); log(s, `${nm(me)} strikes ${nm(v)} for ${dmg} (${d.name}).`, p); me.stealthLost = true, me.acted = s.turn; damageUnit(s, v, dmg, has(s, me, 'Lethal') && !v.avatar, { unit: me }); }
+        break; }
+      case 'herd': { const at = c2?.cell; if (at === undefined) break; // rule cluster herd
+        const group = (c2?.units ?? []).map((id) => s.units[id]).filter((u): u is Unit => !!u && u.owner !== p && u.c === at && victims.some((v) => v.id === u.id));
+        const to = c2?.to; if (to === undefined || !group.length || !orthAdjacent(at).includes(to)) { log(s, `${d.name}: nobody is led astray.`, p); break; }
+        for (const u of group) { const dest: Loc = { c: to, r: 'surface' }; if (forceProof(s, u, p) || !stepOk(s, u, { c: u.c, r: u.r }, dest)) { log(s, `${nm(u)} doesn't take the step.`, p); continue; } u.c = to; u.r = 'surface'; log(s, `${nm(u)} takes a step (${d.name}).`, p); }
+        for (const u of group) if (s.units[u.id] && u.c === to) { if (!s.sites[to] && !has(s, u, 'Voidwalk')) removeUnit(s, u, 'banish', 'the void'); else react(s, 'enters', u); }
         break; }
       case 'choose': break;
       case 'control': for (const v of victims) {
@@ -3737,6 +3743,8 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
         const k = [{ c: me.c, r: me.r }, ...path].filter((l, j, all) => all.findIndex((y) => y.c === l.c && y.r === l.r) === j).reduce((t0, l) => t0 + foes(l), 0); if (k > bestN) { bestN = k; best = want; } }
       base[i] = { ...base[i], cells: best };
     }
+    if (e.op === 'herd' && base[i]?.cell !== undefined) { const at = base[i]!.cell!; const foes = Object.values(s.units).filter((u) => u.owner !== p && !u.avatar && u.c === at && u.r === 'surface');
+      const to = orthAdjacent(at).find((x) => foes.length && foes.every((u) => stepOk(s, u, { c: at, r: 'surface' }, { c: x, r: 'surface' }))); if (to === undefined) return []; base[i] = { ...base[i], units: foes.map((u) => u.id), to }; }
     if (e.op === 'transform' && !e.fromHand) { const card = s.players[p].hand.find((x) => transformCardOk(s, d, e, x)); if (!card) return []; base[i] = { ...(base[i] ?? {}), card }; }
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }

@@ -4471,3 +4471,18 @@ describe('Stepping, then striking along the way (rule cluster step-strike, 2026-
     const ai = legalActions(s).find((x) => x.t === 'cast' && x.inst === k) as Extract<Action, { t: 'cast' }>; expect(ai.choices?.[0]?.cells?.length).toBe(2);
   });
 });
+
+describe('Leading enemies astray (rule cluster herd, 2026-12-21)', () => {
+  it("Led Astray: 'Choose any number of enemies at target location. They take a step together to another location they're adjacent to.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = "Choose any number of enemies at target location. They take a step together to another location they're adjacent to.";
+    const la = T('Test Astray', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Astray') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(1, 1)); site(s, 1, cell(2, 1));
+    const a = unit(s, 1, cell(1, 1), T('Test Goblin A', 'Minion', { attack: 1, defense: 1 })), b = unit(s, 1, cell(1, 1), T('Test Goblin B', 'Minion', { attack: 1, defense: 1 })), c0 = unit(s, 1, cell(1, 1), T('Test Goblin C', 'Minion', { attack: 1, defense: 1 }));
+    const k = give(s, 0, la);
+    const g = apply(s, { t: 'cast', inst: k, choices: [{ cell: cell(1, 1), units: [a, b], to: cell(2, 1) }] });
+    expect(g.units[a].c).toBe(cell(2, 1)); expect(g.units[b].c).toBe(cell(2, 1)); expect(g.units[c0].c).toBe(cell(1, 1));
+    const g2 = apply(s, { t: 'cast', inst: k, choices: [{ cell: cell(1, 1), units: [a], to: cell(3, 3) }] }); expect(g2.units[a].c).toBe(cell(1, 1)); // not adjacent
+    expect(legalActions(s).some((x) => x.t === 'cast' && x.inst === k)).toBe(true);
+  });
+});
