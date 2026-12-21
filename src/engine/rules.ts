@@ -3712,8 +3712,8 @@ function legal0(s: GameState): Action[] {
   for (const u of Object.values(s.units)) {
     if (u.owner === p) for (const f of followUps(s, u)) out.push(f);
     for (const r of releasers(s, p, u)) out.push({ t: 'release', unit: u.id, by: r.id });
-    if (u.owner === p && u.pickedTurn !== s.turn) for (const t of Object.values(s.units)) if (t.id !== u.id && t.r === u.r && (t.c === u.c || orthAdjacent(u.c).includes(t.c)) && !t.carriedBy && !carryBlock(s, u, t)) out.push({ t: 'pickup', unit: u.id, perms: [], units: [t.id] });
-    if (u.owner === p && u.dropTurn !== s.turn && u.acted !== s.turn) { const held = carriedUnits(s, u); if (held.length) out.push({ t: 'drop', unit: u.id, perms: [], units: held.map((x) => x.id) }); }
+    if (u.owner === p && u.pickedTurn !== s.turn && !isDisabled(s, u)) for (const t of Object.values(s.units)) if (t.id !== u.id && t.r === u.r && (t.c === u.c || orthAdjacent(u.c).includes(t.c)) && !t.carriedBy && !carryBlock(s, u, t)) out.push({ t: 'pickup', unit: u.id, perms: [], units: [t.id] });
+    if (u.owner === p && u.dropTurn !== s.turn && u.acted !== s.turn && !isDisabled(s, u)) { const held = carriedUnits(s, u); if (held.length) out.push({ t: 'drop', unit: u.id, perms: [], units: held.map((x) => x.id) }); }
     if (u.owner === p && s.perms.length && u.pickedTurn !== s.turn && !isDisabled(s, u)) { const loose = s.perms.filter((m) => m.kind === 'artifact' && !m.carrier && m.c === u.c && !cardOf(s, m.inst).subtypes.includes('Monument')).map((m) => m.id); if (loose.length) out.push({ t: 'pickup', unit: u.id, perms: loose }); }
     if (u.owner !== p || !canAct(s, u).ok) continue;
     for (const path of reach(s, u).values()) {

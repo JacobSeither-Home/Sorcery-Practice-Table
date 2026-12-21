@@ -3819,3 +3819,15 @@ describe('Rule clusters, fifth pass, seventh batch (2026-12-21)', () => {
     expect(gs.some((g) => !g.units[foe] && !g.players[1].cemetery.some((x) => g.inst[x] === vic) && !g.players[1].hand.includes('1hp'))).toBe(true);
   });
 });
+
+describe('Self-play findings, 2026-12-21: carrying', () => {
+  it('a disabled carrier is offered neither picking up nor setting down a unit (War Horse)', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const horse = T('Test War Horse', 'Minion', { attack: 2, defense: 2, rules: 'Charge, May carry an ally.', effects: effectsFromText('Minion', 'Charge, May carry an ally.', 'Test War Horse') });
+    const s = start(0); site(s, 0, cell(2, 3)); const h = unit(s, 0, cell(2, 3), horse); unit(s, 0, cell(2, 3), T('Test Rider', 'Minion', { attack: 1, defense: 1 }));
+    expect(legalActions(s).some((a) => a.t === 'pickup' && a.unit === h)).toBe(true);
+    s.units[h].mods = [{ atk: 0, def: 0, kw: 'Disabled', turn: s.turn, from: 'test' }];
+    expect(legalActions(s).filter((a) => (a.t === 'pickup' || a.t === 'drop') && a.unit === h).every((a) => check(s, a).ok)).toBe(true);
+    expect(legalActions(s).some((a) => (a.t === 'pickup' || a.t === 'drop') && a.unit === h)).toBe(false);
+  });
+});
