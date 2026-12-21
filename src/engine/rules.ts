@@ -296,6 +296,11 @@ export function riverRun(s: GameState, c: number): number[] {
   while (todo.length) { const k = todo.pop()!; for (const n of orthAdjacent(k)) if (!seen.has(n) && river(n)) { seen.add(n); todo.push(n); } }
   return [...seen];
 }
+/** Ersatz Platz: "You can play an Exceptional site from your collection here, banishing this site." */
+function ersatzOk(s: GameState, p: PlayerId, inst: string, c: number): boolean {
+  const st = s.sites[c]; if (!st?.inst || st.trap || st.owner !== p || siteSilenced(s, c) || !(s.players[p].collection ?? []).includes(inst)) return false;
+  const d = cardOf(s, inst); return d.type === 'Site' && d.rarity === 'Exceptional' && cardOf(s, st.inst).effects.some((e) => e.keyword === 'Makes way for an Exceptional site');
+}
 /** Maze Minotaur: the enemy minotaur whose maze (the nine squares nearby it) this path would leave, if any. */
 function mazeBlocks(s: GameState, u: Unit, path: Loc[]): Unit | undefined {
   if (!path.length || u.avatar || !poolHasKw(s, 'Maze')) return undefined;
@@ -3338,14 +3343,15 @@ function check0(s: GameState, a: Action): Check {
       if (!pl.atlas.length) return no('Your atlas is empty.');
       return { ok: true };
     case 'playSite': {
-      if (!pl.hand.includes(a.inst)) return no('That card is not in your hand.');
+      const ersatz = !pl.hand.includes(a.inst) && ersatzOk(s, p, a.inst, a.c);
+      if (!pl.hand.includes(a.inst) && !ersatz) return no('That card is not in your hand.');
       const d = cardOf(s, a.inst);
       if (d.type !== 'Site') return no(`${d.name} is not a site.`);
       const free = pl.freeSite?.turn === s.turn && (pl.freeSite.kind === 'water') === (d.thresholds.water > 0 || d.keywords.includes('Flood'));
       if (avatar.tapped && !free) return no('Your Avatar is tapped. Playing a site taps your Avatar, so it is one site per turn.', 'Site');
       const corner = allows(d, 'Play to any corner') && [0, 4, 15, 19].includes(a.c) && (!s.sites[a.c] || !s.sites[a.c]!.inst);
       const over = allows(d, 'Replaces your own site') && !!s.sites[a.c]?.inst && s.sites[a.c]!.owner === p && (s.sites[a.c]!.trap ?? s.sites[a.c]!.inst!).startsWith(String(p)); // Mirage: a site you own and control
-      if (!corner && !over && !siteCells(s, p).includes(a.c)) return no(sitesOf(s, p).length ? 'A site must go on a void or rubble square next to a site you control (not diagonally).' : "Your first site goes on your Avatar's square.", 'Site');
+      if (!corner && !over && !ersatz && !siteCells(s, p).includes(a.c)) return no(sitesOf(s, p).length ? 'A site must go on a void or rubble square next to a site you control (not diagonally).' : "Your first site goes on your Avatar's square.", 'Site');
       { const why = edgeBlocks(s, d, a.c); if (why) return no(why, 'Site'); }
       return { ok: true };
     }
@@ -3604,6 +3610,7 @@ export function apply(state: GameState, a: Action): GameState {
     case 'drawSite': s.units[pl.avatar].tapped = true; drawCard(s, p, 'atlas'); log(s, `${pname(p)}'s Avatar taps to draw a site.`); break;
     case 'playSite': {
       { const d0 = cardOf(s, a.inst); const free = pl.freeSite?.turn === s.turn && (pl.freeSite.kind === 'water') === (d0.thresholds.water > 0 || d0.keywords.includes('Flood')); if (free) delete pl.freeSite; else s.units[pl.avatar].tapped = true; }
+      if (!pl.hand.includes(a.inst) && ersatzOk(s, p, a.inst, a.c)) { log(s, `${cardOf(s, s.sites[a.c]!.inst!).name} is banished; ${pname(p)} plays ${cardOf(s, a.inst).name} from the collection in its place.`, p); pl.collection = (pl.collection ?? []).filter((x) => x !== a.inst); pl.hand.push(a.inst); s.sites[a.c] = null; } // Ersatz Platz
       { const old = s.sites[a.c]?.inst ? s.sites[a.c]!.trap ?? s.sites[a.c]!.inst! : undefined; // Mirage: the site it replaces returns to its owner's hand
         placeHandSite(s, p, a.inst, a.c);
         if (old) { pl.hand.push(old); log(s, `${cardOf(s, old).name} returns to ${pname(p)}'s hand.`, p); } }
@@ -4150,6 +4157,7 @@ function legal0(s: GameState): Action[] {
       for (const c of cells) if (fit(c)) out.push({ t: 'playSite', inst, c });
       if (allows(d, 'Play to any corner')) for (const c of [0, 4, 15, 19]) if (!cells.includes(c) && (!s.sites[c] || !s.sites[c]!.inst) && fit(c)) out.push({ t: 'playSite', inst, c });
     }
+    if (pl.collection?.length && poolHasKw(s, 'Makes way for an Exceptional site')) for (let c = 0; c < CELLS; c++) for (const inst of pl.collection) if (ersatzOk(s, p, inst, c) && !edgeBlocks(s, cardOf(s, inst), c)) out.push({ t: 'playSite', inst, c }); // Ersatz Platz
     if (pl.atlas.length) out.push({ t: 'drawSite' });
   }
   const mine = sitesOf(s, p); const seen = new Set<string>();

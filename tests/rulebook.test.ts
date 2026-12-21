@@ -5255,3 +5255,17 @@ describe('Trading with the collection (rule cluster trade, 2026-12-21)', () => {
     expect(g2.players[0].hand).toContain(k2); expect(g2.players[0].collection).toContain(h);
   });
 });
+describe('Swapping in an Exceptional site (rule cluster ersatz, 2026-12-21)', () => {
+  it("Ersatz Platz: 'You can play an Exceptional site from your collection here, banishing this site.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'You can play an Exceptional site from your collection here, banishing this site.';
+    const ez = T('Test Stand-in', 'Site', { rules: txt, effects: effectsFromText('Site', txt, 'Test Stand-in') });
+    const ex = T('Test Grand Hall', 'Site', { rarity: 'Exceptional' }), ord = T('Test Shack', 'Site', { rarity: 'Ordinary' });
+    const s = start(0); const k0 = `0t${Object.keys(s.inst).length}`; s.inst[k0] = ez; s.sites[cell(2, 3)] = { inst: k0, owner: 0 };
+    const kx = `0t${Object.keys(s.inst).length}`; s.inst[kx] = ex; const ko = `0t${Object.keys(s.inst).length}`; s.inst[ko] = ord; s.players[0].collection = [kx, ko];
+    expect(check(s, { t: 'playSite', inst: ko, c: cell(2, 3) }).ok).toBe(false);
+    expect(legalActions(s).some((a) => a.t === 'playSite' && a.inst === kx && a.c === cell(2, 3))).toBe(true);
+    const g = apply(s, { t: 'playSite', inst: kx, c: cell(2, 3) });
+    expect(g.sites[cell(2, 3)]!.inst).toBe(kx); expect(g.players[0].cemetery).not.toContain(k0); expect(g.players[0].hand).not.toContain(k0); expect(g.players[0].collection).toEqual([ko]);
+  });
+});
