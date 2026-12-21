@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { create } from 'zustand';
 import { type CardDef, ELEMENTS } from '../engine';
 import { useStore } from '../store';
@@ -5,13 +6,19 @@ import { useStore } from '../store';
 /** Which card the pointer is over; the right rail shows it large. */
 export const useHover = create<{ card: CardDef | null; set: (c: CardDef | null) => void }>((set) => ({ card: null, set: (card) => set({ card }) }));
 /** The card shown enlarged beside whatever the mouse is resting on. */
-export const useZoom = create<{ card: CardDef | null; rect: DOMRect | null }>(() => ({ card: null, rect: null }));
+/** A status token to lay on the enlarged card: its art (a synced status image or token card) when there is some, else a drawn marker. */
+export type ZoomToken = { name: string; id: string; tag: string };
+export const useZoom = create<{ card: CardDef | null; rect: DOMRect | null; el?: Element | null; tokens?: ZoomToken[] }>(() => ({ card: null, rect: null }));
 let zoomTimer = 0; let lastTouch = 0;
-export const clearZoom = () => { clearTimeout(zoomTimer); if (useZoom.getState().card) useZoom.setState({ card: null, rect: null }); };
-function startZoom(card: CardDef, el: Element) {
+export const clearZoom = () => { clearTimeout(zoomTimer); if (useZoom.getState().card) useZoom.setState({ card: null, rect: null, el: null, tokens: undefined }); };
+/** While something is being dragged across the board, passing over cards doesn't enlarge them. */
+let zoomHeld = false;
+export const holdZoom = (on: boolean) => { zoomHeld = on; if (on) clearZoom(); };
+function startZoom(card: CardDef, el: Element, tokens?: ZoomToken[]) {
   clearTimeout(zoomTimer);
+  if (zoomHeld) return;
   if (Date.now() - lastTouch < 900) return; // a finger, not a cursor: long-press opens the inspector instead
-  zoomTimer = window.setTimeout(() => { if (el.isConnected) useZoom.setState({ card, rect: el.getBoundingClientRect() }); }, 320);
+  zoomTimer = window.setTimeout(() => { if (el.isConnected) useZoom.setState({ card, rect: el.getBoundingClientRect(), el, tokens }); }, 320);
 }
 /** The card opened large in the inspector sheet (long-press on touch, right-click with a mouse). */
 export const useInspect = create<{ card: CardDef | null; open: (c: CardDef | null) => void }>((set) => ({ card: null, open: (card) => set({ card }) }));
@@ -27,8 +34,8 @@ function swallowNextClick() {
 }
 type Claimed = Event & { __lp?: boolean };
 
-export const hoverProps = (card: CardDef | undefined) => ({
-  onMouseEnter: (e: React.MouseEvent) => { if (card) { useHover.getState().set(card); startZoom(card, e.currentTarget); } },
+export const hoverProps = (card: CardDef | undefined, tokens?: ZoomToken[]) => ({
+  onMouseEnter: (e: React.MouseEvent) => { if (card) { useHover.getState().set(card); startZoom(card, e.currentTarget, tokens); } },
   onMouseLeave: clearZoom,
   onFocus: () => card && useHover.getState().set(card),
   onPointerDown: (e: React.PointerEvent) => {
@@ -106,17 +113,40 @@ export function CardFace({ card, size = 'md' }: { card: CardDef; size?: 'xs' | '
 
 /** Enlarged card that appears next to the hovered card, on the board, in hand, and in the card grids. */
 export function ZoomCard() {
-  const { card, rect } = useZoom();
+  const { card, rect, el, tokens } = useZoom();
+  // The card under the pointer can vanish without a mouseleave (a dialog closes, a card is played): put the enlarged card away then too.
+  useEffect(() => {
+    if (!el) return;
+    const check = () => { if (!el.isConnected || !el.matches(':hover')) clearZoom(); };
+    addEventListener('pointermove', check, { passive: true }); addEventListener('pointerdown', check, { passive: true });
+    return () => { removeEventListener('pointermove', check); removeEventListener('pointerdown', check); };
+  }, [el]);
   if (!card || !rect) return null;
   const wide = card.type === 'Site';
-  const W = Math.min(wide ? 462 : 330, innerWidth - 24), H = wide ? W * 5 / 7 : W * 7 / 5, gap = 14;
+  // As large as the window allows (up to about printed-card size on a desktop screen), so the printed text on the art is readable.
+  const room = innerHeight - 24;
+  const W = Math.min(wide ? 680 : 480, innerWidth - 24, wide ? room * 7 / 5 : room * 5 / 7), H = wide ? W * 5 / 7 : W * 7 / 5, gap = 14;
   let left = rect.right + gap;
   if (left + W > innerWidth - 8) left = rect.left - gap - W;                       // no room on the right: go left
   if (left < 8) left = Math.max(8, Math.min(innerWidth - W - 8, rect.left + rect.width / 2 - W / 2)); // neither side: centre it above or below
   let top = rect.top + rect.height / 2 - H / 2;
   if (left < rect.right && left + W > rect.left) top = rect.top - gap - H > 8 ? rect.top - gap - H : rect.bottom + gap; // overlapping column: sit above, else below
   top = Math.max(8, Math.min(innerHeight - H - 8, top));
-  return <div className="zoomcard" style={{ left, top, ['--zw' as string]: `${wide ? W / 1.4 : W}px` }} aria-hidden><CardFace card={card} size="xl" /></div>;
+  return (
+    <div className="zoomcard" style={{ left, top, ['--zw' as string]: `${wide ? W / 1.4 : W}px` }} aria-hidden>
+      <CardFace card={card} size="xl" />
+      {tokens?.length ? <div className="zoomtokens" style={{ ['--tw' as string]: `${Math.round(Math.min(W, H) * 0.27)}px` }}>{tokens.map((t, i) => <PlacedToken key={t.name} t={t} i={i} n={tokens.length} />)}</div> : null}
+    </div>
+  );
+}
+/** One status token lying on the enlarged card, slightly turned, fanned out from the others like markers set on a real card. */
+function PlacedToken({ t, i, n }: { t: ZoomToken; i: number; n: number }) {
+  const art = useStore((s) => s.art[t.id]);
+  const spread = n > 1 ? (i - (n - 1) / 2) : 0;
+  const style = { ['--tx' as string]: spread * 0.62, ['--rot' as string]: `${((i * 37) % 17) - 8 + spread * 4}deg`, ['--ty' as string]: Math.abs(spread) * 0.08 };
+  return art
+    ? <div className="ptoken art" style={style}><img src={art} alt="" /></div>
+    : <div className={`ptoken disc st-${t.name.split(' ')[0].toLowerCase().replace(/[^a-z]/g, '')}`} style={style}><b>{t.tag}</b><small>{t.name}</small></div>;
 }
 
 // ---- status tags on units ----
