@@ -4529,3 +4529,40 @@ describe('A site that keeps to the void (rule cluster edge-void, 2026-12-21)', (
     const k2 = give(g, 0, id('Cinder Field')); expect(check(g, { t: 'playSite', inst: k2, c: cell(3, 3) }).ok).toBe(false); // its last void
   });
 });
+
+describe('Each player keeps one minion (rule cluster keep-one, 2026-12-21)', () => {
+  it("Fields of Camlann: 'Each player chooses one of their minions. Kill the rest.' The caster chooses, then the other player", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Each player chooses one of their minions. Kill the rest.';
+    const fc = T('Test Camlann', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Camlann') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0));
+    const m = (n: string) => T(n, 'Minion', { attack: 1, defense: 1 });
+    const a1 = unit(s, 0, cell(2, 3), m('Test Mine A')), a2 = unit(s, 0, cell(2, 3), m('Test Mine B')), b1 = unit(s, 1, cell(2, 0), m('Test Theirs A')), b2 = unit(s, 1, cell(2, 0), m('Test Theirs B'));
+    const k = give(s, 0, fc);
+    let g = apply(s, { t: 'cast', inst: k, choices: [{ target: a2 }] });
+    expect(g.queue?.[0]?.by).toBe(1); expect(Object.keys(g.units)).toEqual(expect.arrayContaining([a1, a2, b1, b2]));
+    const ask = cards[fc].effects.findIndex((e) => e.on === 'asked'); const ch: Choice[] = []; ch[ask] = { target: b1 };
+    expect(check(g, { t: 'trigger', id: g.queue![0].id, choices: ch })).toEqual({ ok: true }); expect(legalActions(g).some((x) => x.t === 'trigger')).toBe(true);
+    g = apply(g, { t: 'trigger', id: g.queue![0].id, choices: ch });
+    expect(g.units[a2]).toBeDefined(); expect(g.units[b1]).toBeDefined(); expect(g.units[a1]).toBeUndefined(); expect(g.units[b2]).toBeUndefined();
+  });
+});
+
+describe('Sacrificing the same (rule cluster suffer-same, 2026-12-21)', () => {
+  it("Symmetric Suffering: 'Sacrifice up to one minion, artifact, and aura. Your opponent must sacrifice the same.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Sacrifice up to one minion, artifact, and aura. Your opponent must sacrifice the same.';
+    const ss = T('Test Suffering', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Suffering') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0));
+    const m = (n: string) => T(n, 'Minion', { attack: 1, defense: 1 });
+    const mine = unit(s, 0, cell(2, 3), m('Test Mine')); const t1 = unit(s, 1, cell(2, 0), m('Test Theirs A')), t2 = unit(s, 1, cell(2, 0), m('Test Theirs B'));
+    const art = (o: PlayerId, id0: string) => { const k0 = `${o}a${Object.keys(s.inst).length}`; s.inst[k0] = T('Test Trinket', 'Artifact', { cost: 1 }); s.perms.push({ id: id0, inst: k0, owner: o, kind: 'artifact', c: o ? cell(2, 0) : cell(2, 3) }); };
+    art(0, 'pa0'); art(1, 'pa1');
+    const k = give(s, 0, ss);
+    let g = apply(s, { t: 'cast', inst: k, choices: [{ target: mine, perms: ['pa0'] }] });
+    expect(g.units[mine]).toBeUndefined(); expect(g.perms.some((x) => x.id === 'pa0')).toBe(false); expect(g.queue?.[0]?.by).toBe(1);
+    const ask = cards[ss].effects.findIndex((e) => e.on === 'asked'); const ch: Choice[] = []; ch[ask] = { target: t2 };
+    g = apply(g, { t: 'trigger', id: g.queue![0].id, choices: ch });
+    expect(g.units[t2]).toBeUndefined(); expect(g.units[t1]).toBeDefined(); expect(g.perms.some((x) => x.id === 'pa1')).toBe(false); // the artifact is owed too
+  });
+});

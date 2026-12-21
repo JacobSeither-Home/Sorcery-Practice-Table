@@ -1062,7 +1062,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook'].includes(e.op) || (e.op === 'transform' && !e.fromHand) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer'].includes(e.op) || (e.op === 'transform' && !e.fromHand) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -2254,6 +2254,33 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         const o = g ? ([0, 1] as PlayerId[]).find((q) => s.players[q].cemetery.includes(g)) : undefined;
         if (g && o !== undefined && cardOf(s, g).type === 'Magic') { s.players[o].cemetery = s.players[o].cemetery.filter((x) => x !== g); log(s, `${d.name} banishes ${cardOf(s, g).name} from ${pname(o)}'s cemetery.`, p); break; }
         log(s, `${d.name}: nothing is banished.`, p); break; }
+      case 'camlann': { // rule cluster keep-one: "Each player chooses one of their minions. Kill the rest."
+        const mine = (q: PlayerId) => Object.values(s.units).filter((u) => !u.avatar && u.owner === q);
+        const pick = (q: PlayerId) => { const k = c2?.target ? s.units[c2.target] : undefined; return k && !k.avatar && k.owner === q ? k.id : mine(q).sort((x, y) => power(s, y) - power(s, x))[0]?.id ?? ''; };
+        if (e.on !== 'asked') { const keep = pick(p); const ask = d.effects.findIndex((x) => x.op === 'camlann' && x.on === 'asked'); const inst = Object.keys(s.inst).find((k) => s.inst[k] === d.id);
+          log(s, `${pname(p)} keeps ${keep ? nm(s.units[keep]) : 'no minion'} (${d.name}).`, p);
+          if (ask >= 0 && inst && mine(other(p)).length) { (s.queue ??= []).push({ id: `q${s.nextId++}`, by: other(p), inst, fx: [ask], loc: loc ?? { c: 0, r: 'surface' }, subject: keep }); break; }
+          for (const u of Object.values(s.units)) if (!u.avatar && s.units[u.id] && u.id !== keep) { log(s, `${d.name} kills ${nm(u)}.`, p); killUnit(s, u); }
+          break; }
+        const keep2 = pick(p); log(s, `${pname(p)} keeps ${keep2 ? nm(s.units[keep2]) : 'no minion'} (${d.name}).`, p);
+        for (const u of Object.values(s.units)) if (!u.avatar && s.units[u.id] && u.id !== keep2 && u.id !== subject) { log(s, `${d.name} kills ${nm(u)}.`, p); killUnit(s, u); }
+        break; }
+      case 'suffer': { // rule cluster suffer-same: "Sacrifice up to one minion, artifact, and aura. Your opponent must sacrifice the same."
+        const u = c2?.target ? s.units[c2.target] : undefined; const kindOf = (m: Permanent) => m.kind;
+        const ps = (c2?.perms ?? []).map((id) => s.perms.find((m) => m.id === id)).filter((m): m is Permanent => !!m && m.owner === p);
+        const arts = ps.filter((m) => kindOf(m) === 'artifact').slice(0, 1), auras = ps.filter((m) => kindOf(m) === 'aura').slice(0, 1);
+        const kinds = e.on === 'asked' ? (subject ?? '').split(',').filter(Boolean) : ['minion', 'artifact', 'aura'];
+        const done: string[] = [];
+        if (kinds.includes('minion') && u && !u.avatar && u.owner === p) { log(s, `${pname(p)} sacrifices ${nm(u)} (${d.name}).`, p); killUnit(s, u, true); done.push('minion'); }
+        for (const m of [...(kinds.includes('artifact') ? arts : []), ...(kinds.includes('aura') ? auras : [])]) { dropPerm(m, 'sacrifices'); done.push(m.kind); }
+        if (e.on === 'asked') { // "must": a kind left unchosen is the first one they have
+          for (const k of kinds.filter((k0) => !done.includes(k0))) {
+            if (k === 'minion') { const w = Object.values(s.units).filter((x) => !x.avatar && x.owner === p).sort((x, y) => power(s, x) - power(s, y))[0]; if (w) { log(s, `${pname(p)} sacrifices ${nm(w)} (${d.name}).`, p); killUnit(s, w, true); } }
+            else { const m = s.perms.find((x) => x.owner === p && x.kind === k); if (m) dropPerm(m, 'sacrifices'); } }
+          break; }
+        const ask = d.effects.findIndex((x) => x.op === 'suffer' && x.on === 'asked'); const inst = Object.keys(s.inst).find((k) => s.inst[k] === d.id);
+        if (done.length && ask >= 0 && inst) (s.queue ??= []).push({ id: `q${s.nextId++}`, by: other(p), inst, fx: [ask], loc: loc ?? { c: 0, r: 'surface' }, subject: done.join(',') });
+        break; }
       case 'choose': break;
       case 'control': for (const v of victims) {
         if (v.avatar || v.owner === p || (e.tappedOnly && !v.tapped)) continue;
@@ -3764,6 +3791,9 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       const to = orthAdjacent(at).find((x) => foes.length && foes.every((u) => stepOk(s, u, { c: at, r: 'surface' }, { c: x, r: 'surface' }))); if (to === undefined) return []; base[i] = { ...base[i], units: foes.map((u) => u.id), to }; }
     if (e.op === 'burnBook') { const o = other(p); const doc = s.perms.find((m) => m.owner === o && isDocument(s, m.inst)); const mag = s.players[o].cemetery.find((x) => cardOf(s, x).type === 'Magic');
       if (!doc && !mag) return []; base[i] = doc ? { perm: doc.id } : { cards: [mag!] }; continue; }
+    if (e.op === 'suffer') { const weakest = Object.values(s.units).filter((u) => !u.avatar && u.owner === p).sort((x, y) => power(s, x) - power(s, y))[0];
+      const ps = (['artifact', 'aura'] as const).map((k) => s.perms.find((m) => m.owner === p && m.kind === k)?.id).filter((x): x is string => !!x);
+      base[i] = { ...(weakest ? { target: weakest.id } : {}), perms: e.on === 'asked' ? ps : [] }; continue; }
     if (e.op === 'transform' && !e.fromHand) { const card = s.players[p].hand.find((x) => transformCardOk(s, d, e, x)); if (!card) return []; base[i] = { ...(base[i] ?? {}), card }; }
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }
