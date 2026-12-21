@@ -5592,3 +5592,15 @@ describe('The earth shifts (rule cluster quake, 2026-12-21)', () => {
     expect(g.sites[cell(2, 2)]!.inst).toBe(a); expect(g.units[mole]).toMatchObject({ c: cell(2, 2), r: 'under' }); expect(g.units[foe]).toBeUndefined();
   });
 });
+describe('Tearing the realm apart (rule cluster pull-apart, 2026-12-21)', () => {
+  it("Lavamancer: 'Pull apart a partial row or column, filling the resulting void with Rubble that deals 1 damage to minions near it.'", () => {
+    const fx = effectsFromText('Avatar', 'Tap → Play or draw a site.\n\n(E)(E)(F)(F), (3) → Pull apart a partial row or column, filling the resulting void with Rubble that deals 1 damage to minions near it.', 'Test Lavamancer');
+    const pa = fx.find((e) => e.op === 'pullApart')!; expect(pa.cost).toBe(3);
+    const sp = T('Test Rift', 'Magic', { cost: 0, effects: [{ ...pa, on: 'cast', cost: undefined, need: undefined }] });
+    const s = start(0); for (const x of [1, 2, 3]) site(s, 0, cell(x, 2)); site(s, 0, cell(2, 3));
+    const a = s.sites[cell(2, 2)]!.inst, b = s.sites[cell(3, 2)]!.inst; const v = unit(s, 1, cell(2, 2), T('Test Brute 2', 'Minion', { attack: 1, defense: 3 })), w = unit(s, 1, cell(1, 2), T('Test Brute 3', 'Minion', { attack: 1, defense: 3 }));
+    const g = apply(s, { t: 'cast', inst: give(s, 0, sp), choices: [{ cell: cell(2, 2), dir: [1, 0] }] });
+    expect(g.sites[cell(2, 2)]).toEqual({ inst: null, owner: null }); expect(g.sites[cell(3, 2)]!.inst).toBe(a); expect(g.sites[cell(4, 2)]!.inst).toBe(b);
+    expect(g.units[v].c).toBe(cell(3, 2)); expect(g.units[v].damage).toBe(1); expect(g.units[w].damage).toBe(1);
+  });
+});
