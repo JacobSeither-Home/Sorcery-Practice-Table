@@ -1084,7 +1084,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -1832,7 +1832,11 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         for (const v of Object.values(s.units).filter((u) => !u.avatar && u.c === c2.cell && u.r === 'surface')) { v.r = 'under'; log(s, `${nm(v)} is submerged (${d.name}).`, p); if (!canOperate(s, v, regionOf(s, v))) { log(s, `${nm(v)} can't survive underwater and dies (rulebook p13).`, p); drownUnit(s, v); } }
         break; }
       case 'transform': { // Codex "Transform": same object (no summoning sickness, no Genesis); the old card is banished
-        const v = c?.target ? s.units[c.target] : undefined; const card = src && 'hand' in src ? src.hand : c?.card;
+        const v = c?.target ? s.units[c.target] : undefined;
+        if (e.intoName && v) { const nd0 = Object.values(s.cards).find((x) => x.name.toLowerCase() === e.intoName!.toLowerCase()); if (!nd0) { log(s, `${d.name}: ${e.intoName} is not in the card pool.`, p); break; }
+          if (unmodifiable(unitCard(s, v))) { log(s, `${nm(v)} can't be modified.`, p); break; }
+          const inst = `${p}col${s.nextId++}`; s.inst[inst] = nd0.id; const was = nm(v); v.inst = inst; v.owner = v.owner; log(s, `${was} transforms into ${nd0.name}; ${was} is banished (${d.name}).`, p); break; } // from your collection (Codex "Collection", casual play)
+        const card = src && 'hand' in src ? src.hand : c?.card;
         if (!v || !card || !s.players[p].hand.includes(card) || !transformCardOk(s, d, e, card)) break;
         const nd = cardOf(s, card); s.players[p].hand.splice(s.players[p].hand.indexOf(card), 1);
         if (e.sacTarget) { // Moon Clan Werewolf: the ally is sacrificed and this is summoned to its location
@@ -2342,6 +2346,14 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         const v = subject ? s.units[subject] : undefined; if (!v) break; const h = s.players[p].hand;
         if (c2?.card && h.includes(c2.card)) { h.splice(h.indexOf(c2.card), 1); s.players[p].cemetery.push(c2.card); log(s, `${pname(p)} discards ${cardOf(s, c2.card).name} to cross ${d.name}.`, p); break; }
         const n0 = d.attack; log(s, `${d.name} strikes ${nm(v)} for ${n0}.`, p); damageUnit(s, v, n0, false, { card: d, strike: true }); break; }
+      case 'siteRite': { const v = victims[0]; const st = v ? s.sites[v.c] : undefined; if (!v || !st?.inst || v.r !== 'surface') { log(s, `${d.name}: no site there.`, p); break; } // rule cluster site-rite
+        if (e.rite === 'ward') { st.ward = true; log(s, `${nm(v)} wards its site (${d.name}).`, p); }
+        else if (st.owner !== null) { const n0 = power(s, v); if (st.ward) { st.ward = false; log(s, `The site's Ward breaks and prevents the strike.`, p); } else { log(s, `${nm(v)} strikes its site for ${n0} (${d.name}).`, p); hitSite(s, v.c, st.owner, n0, false, v); } }
+        break; }
+      case 'siteInto': { const at = prevAt?.c; const st = at !== undefined ? s.sites[at] : undefined; const nd = Object.values(s.cards).find((x) => x.name.toLowerCase() === (e.intoName ?? '').toLowerCase());
+        if (!st?.inst || !nd) { if (!nd) log(s, `${d.name}: ${e.intoName} is not in the card pool.`, p); break; }
+        const old = st.inst; const inst = `${p}col${s.nextId++}`; s.inst[inst] = nd.id; st.inst = inst; delete st.trap;
+        log(s, `${cardOf(s, old).name} transforms into ${nd.name}; ${cardOf(s, old).name} is banished (${d.name}).`, p); break; }
       case 'choose': break;
       case 'control': for (const v of victims) {
         if (v.avatar || v.owner === p || (e.tappedOnly && !v.tapped)) continue;
@@ -3305,7 +3317,7 @@ function check0(s: GameState, a: Action): Check {
       if (!needMet(s, p, e)) return no(`That ability needs ${ELEMENTS.filter((el) => e.need![el]).map((el) => `${e.need![el]} ${el}`).join(' and ')} threshold, from the element symbols on sites you control.`, 'Threshold');
       if (e.banishDead && !pl.cemetery.some((i) => cardOf(s, i).type === 'Minion' && cardOf(s, i).thresholds[e.banishDead!] > 0)) return no(`You have no dead ${e.banishDead} minions to banish.`);
       const idx = effectsOn(d, e.on, a.fx);
-      for (const i of idx) if (d.effects[i].op === 'transform') { // rule cluster transform-from-hand
+      for (const i of idx) if (d.effects[i].op === 'transform' && !d.effects[i].intoName) { // rule cluster transform-from-hand
         const card = 'hand' in a.src ? a.src.hand : a.choices?.[i]?.card;
         if (!card || !pl.hand.includes(card) || !transformCardOk(s, d, d.effects[i], card)) return no(d.effects[i].intoSub ? `Choose ${/^[aeiou]/i.test(d.effects[i].intoSub!) ? 'an' : 'a'} ${d.effects[i].intoSub} minion from your hand to transform into.` : `${d.name} must be in your hand.`, 'Transform');
       }
@@ -3867,7 +3879,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       base[i] = site && cl.length ? { card: site, cell: cl[0] } : { skip: true }; continue; }
     if (e.op === 'flank') { base[i] = { units: [] }; continue; } // the AI keeps its allies where they are
     if (e.op === 'toll' && e.on === 'asked') { const h = s.players[p].hand; const cheap = [...h].sort((x, y) => cardOf(s, x).cost - cardOf(s, y).cost)[0]; base[i] = cheap ? { card: cheap } : {}; continue; }
-    if (e.op === 'transform' && !e.fromHand) { const card = s.players[p].hand.find((x) => transformCardOk(s, d, e, x)); if (!card) return []; base[i] = { ...(base[i] ?? {}), card }; }
+    if (e.op === 'transform' && !e.fromHand && !e.intoName) { const card = s.players[p].hand.find((x) => transformCardOk(s, d, e, x)); if (!card) return []; base[i] = { ...(base[i] ?? {}), card }; }
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }
     if (e.op === 'grid') { const g = GRIDS[e.gridOf ?? d.name]; if (g?.arms) base[i] = { dirs: [[0, p === 0 ? -1 : 1], [1, 0]] }; else if (g && g.turn !== 'fixed') base[i] = { dir: [0, p === 0 ? -1 : 1] }; }

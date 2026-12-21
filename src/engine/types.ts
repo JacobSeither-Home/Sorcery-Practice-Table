@@ -85,6 +85,10 @@ export type Op =
   | 'grapple'
   /** the unit that entered pays a card or is struck: its controller is asked to discard (Choice.card) or take this card's strike (Troll Bridge) */
   | 'toll'
+  /** the chosen ally Wards its site, or strikes it (Consecrate, Desecrate) */
+  | 'siteRite'
+  /** the site where the unit chosen earlier on the line stands becomes a named site from your collection (Codex "Transform": the same object) */
+  | 'siteInto'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
@@ -476,6 +480,10 @@ export interface Effect {
   sacTarget?: boolean;
   /** shoot: the projectile starts where the unit chosen for the effect before it was (Bone Spear: "Sacrifice an Undead to shoot a projectile from its location") */
   fromPrev?: boolean;
+  /** siteRite: what the ally does to its site */
+  rite?: 'ward' | 'strike';
+  /** transform / siteInto: the named card it becomes, taken from your collection (Gilman House, Consecrate) */
+  intoName?: string;
   /** shoot: the projectile only marks what it hits (Grapple Shot) */
   tether?: boolean;
   /** grapple: the ally may strike the hit unit when it arrives */

@@ -4748,3 +4748,37 @@ describe('A toll to cross (rule cluster toll, 2026-12-21)', () => {
     g = apply(g, { t: 'move', unit: b, path: [{ c: cell(2, 2), r: 'surface' }] }); expect(g.queue?.length ?? 0).toBe(0); // not lone, and not the first time this turn
   });
 });
+
+describe('Transforming into a card from your collection (rule clusters transform-collection, site-rite, 2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  it("Gilman House: '(W)(W)(W)(W) → Transform a minion here into a Horrible Hybrids from your collection.'", async () => {
+    const gh = await rd('Site', 'Test Gilman', '(W)(W)(W)(W) → Transform a minion here into a Test Hybrids from your collection.');
+    const hy = T('Test Hybrids', 'Minion', { attack: 3, defense: 3 });
+    const s = start(0); const k0 = `0t${Object.keys(s.inst).length}`; s.inst[k0] = gh; s.sites[cell(2, 3)] = { inst: k0, owner: 0 };
+    for (const c0 of [cell(1, 3), cell(3, 3), cell(2, 2), cell(0, 3)]) site(s, 0, c0, 'Mill Pond');
+    const v = unit(s, 1, cell(2, 3), T('Test Fisher', 'Minion', { attack: 1, defense: 1 }));
+    const fx = cards[gh].effects.findIndex((e) => e.op === 'transform'); expect(cards[gh].effects[fx].need).toEqual({ water: 4 });
+    const ch: Choice[] = []; ch[fx] = { target: v };
+    const g = apply(s, { t: 'ability', src: { site: cell(2, 3) }, fx, choices: ch });
+    expect(cards[g.inst[g.units[v].inst]].id).toBe(hy); expect(g.units[v].owner).toBe(1);
+  });
+  it("Consecrate: 'An ally Wards its site, then may transform it into a Consecrated Ground from your collection.'", async () => {
+    const cs = await rd('Magic', 'Test Consecrate', 'An ally Wards its site, then may transform it into a Test Holy Ground from your collection.', { cost: 0, thresholds: free });
+    const hg = T('Test Holy Ground', 'Site', {});
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); const me = unit(s, 0, cell(1, 3), T('Test Priest', 'Minion', { attack: 1, defense: 1 }));
+    const k = give(s, 0, cs);
+    const g = apply(s, { t: 'cast', inst: k, choices: [{ target: me }] });
+    expect(g.sites[cell(1, 3)]!.ward).toBe(true); expect(cards[g.inst[g.sites[cell(1, 3)]!.inst!]].id).toBe(hg);
+    const g2 = apply(s, { t: 'cast', inst: k, choices: [{ target: me }, { skip: true }] }); expect(cards[g2.inst[g2.sites[cell(1, 3)]!.inst!]].id).not.toBe(hg);
+  });
+  it("Desecrate: 'An Evil ally strikes its site, then may transform it into a Desecrated Ground from your collection.'", async () => {
+    const ds = await rd('Magic', 'Test Desecrate', 'An Evil ally strikes its site, then may transform it into a Test Foul Ground from your collection.', { cost: 0, thresholds: free });
+    T('Test Foul Ground', 'Site', {});
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 1));
+    const fiend = unit(s, 0, cell(2, 1), T('Test Fiend', 'Minion', { attack: 3, defense: 3, subtypes: ['Demon'] })); const saint = unit(s, 0, cell(2, 3), T('Test Saint', 'Minion', { attack: 3, defense: 3 }));
+    const k = give(s, 0, ds); const life = s.players[1].life;
+    expect(check(s, { t: 'cast', inst: k, choices: [{ target: saint }] }).ok).toBe(false); // not Evil
+    const g = apply(s, { t: 'cast', inst: k, choices: [{ target: fiend }] }); expect(g.players[1].life).toBe(life - 3);
+  });
+});
