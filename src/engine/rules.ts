@@ -1492,6 +1492,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
       case 'allAvatars': victims = [s.units[s.players[p].avatar], s.units[s.players[other(p)].avatar]]; break;
       case 'nearbyAvatars': victims = all.filter((u) => u.avatar && loc && nearby(loc.c).includes(u.c)); break;
       case 'self': victims = self && s.units[self] ? [s.units[self]] : []; break;
+      case 'hit': victims = lastHit && s.units[lastHit] ? [s.units[lastHit]] : []; break;
       case 'bearer': victims = bearer && s.units[bearer] ? [s.units[bearer]] : []; break;
       case 'enemiesHere': victims = all.filter((u) => here(u) && u.owner !== p); break;
       case 'alliesHere': victims = all.filter((u) => here(u) && u.owner === p); break;

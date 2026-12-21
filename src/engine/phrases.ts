@@ -1722,9 +1722,10 @@ export function readRules(type: CardType, rules: string, name = ''): Reading {
         k++; continue;
       }
       // "Shoot a projectile." + "If it hits a unit, drag it to this location." [+ "This may fight it when it arrives."] (Pudge Butcher)
-      if (/^shoot a projectile\.$/i.test(sentence) && /^if it hits a unit, (?:drag|pull) it to this location\.$/i.test(ss[k + 1] ?? '')) {
+      if (/^shoot a projectile\.$/i.test(sentence) && /^if it hits a unit, (?:drag|pull) it (?:to this location|here)\.$/i.test(ss[k + 1] ?? '')) {
         rl.effects.push({ on, op: 'shoot', who: 'controller', n: 0, drag: true, line: lineNo, text: `${sentence} ${ss[k + 1]}`, rule: 'shoot-drag', auto: true, ...(cost ? { cost } : {}) });
         k++;
+        if (/^this may submerge it\.$/i.test(ss[k + 1] ?? '')) { rl.effects.push({ on, op: 'sink', who: 'hit', under: 'water', optional: true, line: lineNo, text: ss[k + 1], rule: 'shoot-drag', auto: true }); k++; } // Nelly Longarms
         if (/^(?:this|\w+) may fight it when it arrives\.$/i.test(ss[k + 1] ?? '')) /* the card's own name or part of it (Codex "Abilities that Reference the Card's Own Name") */ { rl.effects.push({ on, op: 'fight', who: 'self', optional: true, line: lineNo, text: ss[k + 1], rule: 'fight-dragged', auto: true }); k++; }
         continue;
       }

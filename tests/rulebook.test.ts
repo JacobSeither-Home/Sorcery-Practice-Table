@@ -4701,3 +4701,19 @@ describe("A knight's-move teleport (rule cluster flank, 2026-12-21)", () => {
     const g2 = apply(s, { t: 'cast', inst: k, choices: [{ cell: cell(2, 3), units: [a, b], to: cell(2, 1) }] }); expect(g2.units[a].c).toBe(cell(2, 3)); // two straight steps is not a knight's move
   });
 });
+
+describe('Dragging the hit unit down (rule cluster shoot-drag, 2026-12-21)', () => {
+  it("Nelly Longarms: 'Tap → Shoot a projectile. If it hits a unit, drag it here. This may submerge it.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Submerge\r\n\r\nTap → Shoot a projectile. If it hits a unit, drag it here. Test Nelly may submerge it.';
+    const nl = T('Test Nelly', 'Minion', { rules: txt, attack: 2, defense: 2, keywords: ['Submerge'], effects: effectsFromText('Minion', txt, 'Test Nelly') });
+    const s = start(0); site(s, 0, cell(2, 3), 'Mill Pond'); site(s, 1, cell(2, 1));
+    const me = unit(s, 0, cell(2, 3), nl); const foe = unit(s, 1, cell(2, 1), T('Test Wader', 'Minion', { attack: 1, defense: 3 }));
+    const fx = cards[nl].effects.findIndex((e) => e.op === 'shoot'); const sk = cards[nl].effects.findIndex((e) => e.op === 'sink');
+    const ch: Choice[] = []; ch[fx] = { dir: [0, -1] };
+    const kept = apply(s, { t: 'ability', src: { unit: me }, fx, choices: [...ch.slice(0, sk), { skip: true }] as Choice[] });
+    expect(kept.units[foe].c).toBe(cell(2, 3)); expect(kept.units[foe].r).toBe('surface');
+    const g = apply(s, { t: 'ability', src: { unit: me }, fx, choices: ch });
+    expect(g.units[foe]).toBeUndefined(); // dragged here and submerged: a minion without Submerge dies (rulebook p13)
+  });
+});

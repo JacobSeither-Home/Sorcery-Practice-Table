@@ -261,7 +261,9 @@ export type Who =
   /** one minion, artifact or aura the player chooses (Effect.kinds): Choice.target for a minion, Choice.perm for an artifact or aura */
   | 'object'
   /** the units where the thing chosen earlier on the line was ("each unit at its location") */
-  | 'atObject';
+  | 'atObject'
+  /** the unit the projectile shot earlier on the line hit (Nelly Longarms: "Nelly may submerge it") */
+  | 'hit';
 
 /** Data-driven ability. Most cards are data entries, not code. */
 export interface Effect {
