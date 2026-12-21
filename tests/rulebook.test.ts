@@ -4579,3 +4579,17 @@ describe('A minion that counts as another (rule cluster counts-as, 2026-12-21)',
     expect(power(s, s.units[w1])).toBe(3); // the other Wolves, and the Moonsong counting as one
   });
 });
+
+describe('Each ally takes steps (rule cluster step-each, 2026-12-21)', () => {
+  it("Tactical Move: 'One at a time, each ally takes up to two steps.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'One at a time, each ally takes up to two steps.';
+    const tm = T('Test Tactics', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Tactics') });
+    const s = start(0); for (const c0 of [cell(1, 3), cell(1, 2), cell(1, 1), cell(3, 3), cell(3, 2)]) site(s, 0, c0);
+    const a = unit(s, 0, cell(1, 3), T('Test Scout A', 'Minion', { attack: 1, defense: 1 })), b = unit(s, 0, cell(3, 3), T('Test Scout B', 'Minion', { attack: 1, defense: 1 }));
+    const k = give(s, 0, tm);
+    const g = apply(s, { t: 'cast', inst: k, choices: [{ paths: { [a]: [cell(1, 2), cell(1, 1)], [b]: [cell(3, 2), cell(3, 1)] } }] });
+    expect(g.units[a].c).toBe(cell(1, 1)); expect(g.units[b].c).toBe(cell(3, 2)); // B's second step would be into the void
+    expect(legalActions(s).some((x) => x.t === 'cast' && x.inst === k)).toBe(true);
+  });
+});
