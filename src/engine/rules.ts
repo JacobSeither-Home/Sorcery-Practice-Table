@@ -1421,6 +1421,7 @@ function evMatches(s: GameState, f: NonNullable<Effect['ev']>, p: PlayerId, at: 
   if (f.range === 'nearby' && !(sameRegion(s, u, at) && nearby(at.c).includes(u.c))) return false;
   if (f.first && s.used?.['first:' + srcKey(src)] !== undefined) return false;
   if (f.turnFirst && s.used?.['tfirst:' + srcKey(src)] === s.turn) return false;
+  if (f.inBody && !(s.sites[u.c]?.inst && isWater(s, at.c) && bodyOfKind(s, at.c, 'water').includes(u.c))) return false;
   if (f.lone && Object.values(s.units).some((x) => x.id !== u.id && x.owner === u.owner && x.c === u.c && x.r === u.r)) return false;
   if (f.newSite) { const m = 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; if (!m || !s.sites[u.c]?.inst || m.visited?.includes(u.c)) return false; }
   if (f.affectedWater && !(at.aura && auraArea(at.c, at.one).includes(u.c) && isWater(s, u.c) && u.r === 'surface')) return false;
@@ -1955,6 +1956,9 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
       case 'popUp': { const me = self ? s.units[self] : undefined; const it = subject ? s.units[subject] : undefined; // Pass-plug Serpent
         if (!me || !it || me.r !== 'under' || it.r !== 'surface' || !s.sites[it.c]?.inst || isDisabled(s, me)) break;
         me.c = it.c; me.r = 'surface'; log(s, `${nm(me)} bursts up from underground beside ${nm(it)}.`, p); react(s, 'unburrows', me); if (s.units[me.id]) react(s, 'enters', me); break; }
+      case 'hunt': { const me = self ? s.units[self] : undefined; const it = subject ? s.units[subject] : undefined; if (!me || !it || me.id === it.id || isDisabled(s, me)) break; // Giant Shark
+        if (me.c !== it.c || me.r !== it.r) { me.c = it.c; me.r = it.r; log(s, `${nm(me)} rushes through the water to ${nm(it)}.`, p); react(s, 'enters', me); }
+        if (s.units[me.id] && s.units[it.id] && me.c === it.c && me.r === it.r) brawl(s, me, it); break; }
       case 'pounce': { const me = self ? s.units[self] : undefined; const it = subject ? s.units[subject] : undefined; if (!me || !it || isDisabled(s, me)) break;
         const dist = (c0: number) => Math.max(Math.abs(xy(c0)[0] - xy(it.c)[0]), Math.abs(xy(c0)[1] - xy(it.c)[1]));
         const opts = nearby(me.c).filter((c0) => c0 !== me.c && stepOk(s, me, { c: me.c, r: me.r }, { c: c0, r: 'surface' }) && dist(c0) < dist(me.c)).sort((x, y) => dist(x) - dist(y) || (Math.abs(xy(x)[0] - xy(it.c)[0]) + Math.abs(xy(x)[1] - xy(it.c)[1])) - (Math.abs(xy(y)[0] - xy(it.c)[0]) + Math.abs(xy(y)[1] - xy(it.c)[1])));

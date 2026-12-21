@@ -4965,3 +4965,17 @@ describe('A quest set by the opponent (rule cluster quest, 2026-12-21)', () => {
     expect(s.players[0].hand.length).toBe(n + 1); expect(s.queue?.[0]?.by).toBe(1); // a new quest
   });
 });
+describe('A hunter in its body of water (rule cluster hunt, 2026-12-21)', () => {
+  it("Giant Shark: 'Whenever another unit enters or moves between sites in this body of water, this moves to that unit to fight it.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Submerge, Waterbound\n\nWhenever another unit enters or moves between sites in this body of water, Test Shark moves to that unit to fight it.';
+    const sh = T('Test Shark', 'Minion', { rules: txt, attack: 5, defense: 5, keywords: ['Submerge', 'Waterbound'], effects: effectsFromText('Minion', txt, 'Test Shark') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); site(s, 1, cell(1, 2), 'Mill Pond'); site(s, 0, cell(4, 3)); site(s, 0, cell(4, 2));
+    const shark = unit(s, 1, cell(1, 2), sh); s.units[shark].r = 'under';
+    const w = unit(s, 0, cell(2, 3), T('Test Swimmer', 'Minion', { attack: 1, defense: 2 })); const dry = unit(s, 0, cell(4, 3), T('Test Hiker', 'Minion', { attack: 1, defense: 2 }));
+    s = apply(s, { t: 'move', unit: dry, path: [{ c: cell(4, 2), r: 'surface' }] }); expect(s.units[shark].c).toBe(cell(1, 2));
+    s = apply(s, { t: 'move', unit: w, path: [{ c: cell(2, 2), r: 'surface' }] });
+    while (s.pending) s = apply(s, { t: 'respond', units: [] });
+    expect(s.units[w]).toBeUndefined(); expect(s.units[shark].c).toBe(cell(2, 2)); expect(s.units[shark].damage).toBe(1);
+  });
+});
