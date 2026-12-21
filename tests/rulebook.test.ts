@@ -4201,7 +4201,7 @@ describe('Rule clusters, fifth pass, twelfth batch (2026-12-21)', () => {
   });
   it('swoop: "Tap → Teleport to target tapped minion to burrow it."', async () => {
     const dc = await rd('Minion', 'Test Corvus', 'Airborne, Stealth\n\nTap → Teleport to target tapped minion to burrow it.', { attack: 5, defense: 5 });
-    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(0, 0)); const me = unit(s, 0, cell(2, 3), dc); /* a land site: nothing burrows into water */ const foe = unit(s, 1, cell(0, 0), minion('Test Sleeper', 1, 1), { tapped: true });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(0, 0), 'Cinder Field'); const me = unit(s, 0, cell(2, 3), dc); /* a land site: nothing burrows into water */ const foe = unit(s, 1, cell(0, 0), minion('Test Sleeper', 1, 1), { tapped: true });
     expect(uses(s, byUnit(me)).some((g) => g.units[me].c === cell(0, 0) && (g.units[foe]?.r === 'under' || !g.units[foe]))).toBe(true);
   });
   it("hurl: \"Tap → This throws an artifact he carries at target adjacent unit. It takes damage equal to the artifact's mana cost.\"", async () => {
