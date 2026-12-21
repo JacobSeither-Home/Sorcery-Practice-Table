@@ -5455,3 +5455,19 @@ describe('Holding a stolen spell (rule cluster pith, 2026-12-21)', () => {
     expect(s.players[1].hand.length).toBeGreaterThanOrEqual(n); expect(s.stolen).toBeUndefined();
   });
 });
+describe('Eating corpses and spitting them out (rule cluster regurg, 2026-12-21)', () => {
+  it("Regurgitator: 'At the end of your turn, this must either fill its empty belly by banishing a dead minion, or empty its full belly by shooting a projectile…'", () => {
+    const txt = "At the end of your turn, Test Gulper must either fill its empty belly by banishing a dead minion, or empty its full belly by shooting a projectile that deals damage equal to the eaten minion's power.";
+    const gul = T('Test Gulper', 'Minion', { attack: 2, defense: 4, effects: effectsFromText('Minion', txt, 'Test Gulper') }); expect(cards[gul].effects[0].op).toBe('regurg');
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(3, 3));
+    const g = unit(s, 0, cell(2, 3), gul); const ogre = T('Test Dead Ogre', 'Minion', { attack: 3 }); const k = `0t${Object.keys(s.inst).length}`; s.inst[k] = ogre; s.players[0].cemetery.push(k);
+    const fx = cards[gul].effects.findIndex((e) => e.op === 'regurg');
+    s = apply(s, { t: 'endTurn' }); while (s.queue?.length) { const ch: Choice[] = []; ch[fx] = { cards: [k] }; s = apply(s, { t: 'trigger', choices: ch }); }
+    expect(s.units[g].gut).toBe(3); expect(s.players[0].cemetery).not.toContain(k);
+    const foe = unit(s, 1, cell(3, 3), T('Test Target', 'Minion', { attack: 1, defense: 5 }));
+    s = apply(apply(s, { t: 'draw', deck: 'spellbook' }), { t: 'endTurn' }); while (s.queue?.length) s = apply(s, { t: 'trigger', skip: true });
+    s = apply(s, { t: 'draw', deck: 'spellbook' });
+    s = apply(s, { t: 'endTurn' }); while (s.queue?.length) { const ch: Choice[] = []; ch[fx] = { dir: [1, 0] }; s = apply(s, { t: 'trigger', choices: ch }); }
+    expect(s.units[foe].damage).toBe(3); expect(s.units[g].gut).toBeUndefined();
+  });
+});

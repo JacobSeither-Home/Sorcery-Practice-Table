@@ -124,7 +124,7 @@ export type Op =
   /** Mimic: a carriable artifact turns out to be this minion */
   | 'mimic'
   /** Assorted Animals: different Beasts from the spellbook with combined cost X or less, to hand */
-  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith'
+  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
@@ -715,6 +715,7 @@ export interface Unit {
   dream?: { p: PlayerId; inst: string; /** Monstermorphosis: asked at the start of that turn whatever its state */ always?: boolean };
   /** Tringh Constrictor: the minion it holds */
   constrict?: string;
+  /** Regurgitator: the power of the minion in its belly */ gut?: number;
   /** Sir Perceval: the site of his quest */
   quest?: number;
   /** Ward mark (Codex "Ward"): breaks instead of the unit being damaged, destroyed or targeted by the opponent */
