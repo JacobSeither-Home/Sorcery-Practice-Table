@@ -24,6 +24,7 @@ const WHEN: Record<Trigger, string> = {
   summons: 'Reaction: happens on its own whenever a minion it watches for comes into the realm.',
   stops: 'Reaction: happens on its own when it, or the unit carrying it, ends a move.',
   unburrows: 'Reaction: happens on its own when it comes up from underground.',
+  submerges: 'Reaction: happens on its own when it goes under the water.',
   trap: 'Trap: this site is played face down and counts as an Ordinary site of its element. On your turn, pay its cost from ✦ Abilities to turn it face up and spring it.',
 };
 

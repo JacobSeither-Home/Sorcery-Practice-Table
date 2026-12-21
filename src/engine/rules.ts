@@ -1227,6 +1227,7 @@ export function targetsFor(s: GameState, p: PlayerId, d: CardDef, i: number, ori
     if (e.other && u.id === self) return false;
     if (!fits(s, e, u, self, Math.floor((d.attack + d.defense) / 2), p)) return false;
     if (e.inBody && !origins.some((o) => bodyOfKind(s, o.c, 'water').includes(u.c))) return false; // "Staying within this body of water"
+    if (e.square) return origins.some((o) => o.c === u.c); // its square, above or below (Unland Eel)
     return origins.some((o) => inRange(s, o, u, e.range, targeted));
   }).map((u) => u.id);
 }
@@ -1366,7 +1367,7 @@ let castBy: string | undefined;
 /** Reactions ("Whenever …") of every card in the realm to something that happened to unit `u`. */
 let reacting = 0;
 /** `u` is the unit the event is about (for kills and casts: the one who killed or cast); `subject` is what "it" means in the text (the killed unit; default u). */
-function react(s: GameState, on: 'dies' | 'damaged' | 'attacks' | 'enters' | 'kills' | 'casts' | 'stops' | 'summons' | 'unburrows', u: Unit, subject?: Unit, spell?: CardDef) {
+function react(s: GameState, on: 'dies' | 'damaged' | 'attacks' | 'enters' | 'kills' | 'casts' | 'stops' | 'summons' | 'unburrows' | 'submerges', u: Unit, subject?: Unit, spell?: CardDef) {
   if (reacting > 6 || s.phase === 'over') return; // a chain of reactions stops eventually
   reacting++; const wasSubj = subjectNow; subjectNow = subject;
   try {
@@ -3630,6 +3631,7 @@ export function apply(state: GameState, a: Action): GameState {
         if (to.c !== from.c && !u.avatar && s.sites[from.c]?.ward && markedSites(s, 'Passes Ward').includes(from.c) && !isEvil(s, u)) { s.sites[from.c]!.ward = false; u.ward = true; log(s, `${cardOf(s, s.sites[from.c]!.inst!).name} passes its Ward to ${unitCard(s, u).name}.`, null); }
         u.c = to.c; u.r = to.r; took++; passed.push({ ...to });
         if (from.r === 'under' && to.r === 'surface' && !isWater(s, from.c)) react(s, 'unburrows', u);
+        if (from.r === 'surface' && to.r === 'under' && isWater(s, to.c)) react(s, 'submerges', u);
         if (to.c !== from.c && s.sites[from.c]?.inst && poolHasKw(s, 'Leaves skeletons') && unitCard(s, u).effects.some((e) => e.keyword === 'Leaves skeletons')) spawnToken(s, 'Skeleton', u.owner, from.c);
         crossWalls(s, u, from, to); if (!s.units[u.id]) break;
         enteredFromVoid = !s.sites[from.c]; try { if (to.c !== from.c) react(s, 'enters', u); } finally { enteredFromVoid = false; }

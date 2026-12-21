@@ -21,6 +21,8 @@ export type Trigger = 'cast' | 'genesis' | 'deathrite' | 'tap' | 'activated' | '
   | 'dies' | 'damaged' | 'attacks' | 'enters' | 'kills' | 'casts'
   /** a burrowed unit comes up to the surface (Khamaseen Mummy) */
   | 'unburrows'
+  /** a unit goes under the water (Unland Eel) */
+  | 'submerges'
   /** a minion comes into the realm (cast or summoned): "Whenever you summon a Spirit here" */
   | 'summons'
   /** never fires by itself: the engine queues it for the other player to answer (Interrogator) */
@@ -31,7 +33,7 @@ export type Trigger = 'cast' | 'genesis' | 'deathrite' | 'tap' | 'activated' | '
   | 'stops'
   /** Trap (X) → …: a face-down trap site is flipped, paying X, and this resolves (Codex "Trap") */
   | 'trap';
-export const TRIGGERS: Trigger[] = ['cast', 'genesis', 'deathrite', 'tap', 'activated', 'startTurn', 'endTurn', 'static', 'dies', 'damaged', 'attacks', 'enters', 'kills', 'casts', 'stops', 'trap', 'unburrows'];
+export const TRIGGERS: Trigger[] = ['cast', 'genesis', 'deathrite', 'tap', 'activated', 'startTurn', 'endTurn', 'static', 'dies', 'damaged', 'attacks', 'enters', 'kills', 'casts', 'stops', 'trap', 'unburrows', 'submerges'];
 /** Which events a reaction listens to, relative to the card that has it. */
 export interface EventFilter { self?: boolean; side?: 'enemy' | 'ally'; minion?: boolean; range?: 'here' | 'nearby'; sub?: string[]; other?: boolean; /** units without this keyword ("a non-Airborne minion") */ notKw?: string; /** casts: only magic */ magic?: boolean; /** enters: a corner of the realm it has not entered before */ corner?: boolean; /** enters: a water site in the aura's area */ affectedWater?: boolean; /** stops: at a site this artifact has not stopped at before */ newSite?: boolean; /** enters: only the first unit ever to do so (Dark Alley) */ first?: boolean; /** the event's unit is an Avatar */ avatar?: boolean; /** a Knight, Sir or Dame */ knightly?: boolean; /** kills: the victim was the strongest enemy minion */ strongest?: boolean; /** enters: a site its controller controls, near this card (Druid) */ nearAlliedSite?: boolean; /** enters: into the void / a site from the void */ intoVoid?: boolean; fromVoid?: boolean; /** summons: only a minion cast from hand */ cast?: boolean; /** or a minion with one of these names */ names?: string[]; /** enters: the first time each turn (Troll Bridge) */ turnFirst?: boolean; /** enters: a unit with no ally of its own there (Troll Bridge: "a lone enemy") */ lone?: boolean }
 export type Op =
@@ -479,6 +481,8 @@ export interface Effect {
   notSubject?: boolean;
   /** castRule (Aramos Mercenaries): choice alt 1 = discard a random card instead of paying the mana cost */
   orDiscard?: boolean;
+  /** a target at its square in any region ("drag another minion here down") */
+  square?: boolean;
   fromHand?: boolean;
   /** transform: the cost is the difference in cost between the card from hand and the unit it replaces */
   payDiff?: boolean;

@@ -4907,3 +4907,18 @@ describe('Tapping near a relic (rule cluster idol-tap, 2026-12-21)', () => {
     s = apply(s, { t: 'move', unit: w, path: [{ c: cell(2, 2), r: 'surface' }] }); expect(s.players[1].hand.length).toBe(n1 + 1);
   });
 });
+describe('Dragging a minion under (rule cluster drag-down, 2026-12-21)', () => {
+  it("Unland Eel: 'Whenever this submerges, it may drag another minion here down with it.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Submerge\n\nWhenever Test Eel submerges, it may drag another minion here down with it.';
+    const ee = T('Test Eel', 'Minion', { rules: txt, attack: 2, defense: 2, keywords: ['Submerge'], effects: effectsFromText('Minion', txt, 'Test Eel') });
+    let s = start(0); site(s, 0, cell(2, 3), 'Mill Pond');
+    const eel = unit(s, 0, cell(2, 3), ee); const v = unit(s, 1, cell(2, 3), T('Test Wader', 'Minion', { attack: 1, defense: 1 }));
+    s = apply(s, { t: 'move', unit: eel, path: [{ c: cell(2, 3), r: 'under' }] });
+    while (s.pending) s = apply(s, { t: 'respond', units: [] });
+    expect(s.queue?.length).toBe(1);
+    const fx = cards[ee].effects.findIndex((e) => e.op === 'sink'); const ch: Choice[] = []; ch[fx] = { target: v };
+    s = apply(s, { t: 'trigger', choices: ch });
+    expect(s.units[v]).toBeUndefined(); // a minion without Submerge drowns (rulebook p13)
+  });
+});
