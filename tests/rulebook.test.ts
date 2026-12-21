@@ -3123,6 +3123,19 @@ describe('Becoming a copy on arrival (2026-12-20)', () => {
   });
 });
 
+describe('Holy water (2026-12-20)', () => {
+  it('\'Bearer has "Tap, Sacrifice this … → Throw a projectile. If it hits a minion, banish it if Evil, Ward it if not."\' is read and banishes an Evil minion it hits', () => {
+    const txt = 'Bearer has "Tap, Sacrifice this Holy Font → Throw a projectile. If it hits a minion, banish it if Evil, Ward it if not."';
+    const font = T('Holy Font', 'Artifact', { cost: 1, rules: txt, effects: effectsFromText('Artifact', txt, 'Holy Font') });
+    expect(cards[font].effects.some((e) => e.op === 'manual')).toBe(false);
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');
+    const av = s.players[0].avatar; const k0 = `0a${Object.keys(s.inst).length}`; s.inst[k0] = font; s.perms.push({ id: 'p' + k0, inst: k0, owner: 0, c: s.units[av].c, kind: 'artifact', carrier: av });
+    const demon = unit(s, 1, cell(2, 2), T('Test Fiend', 'Minion', { attack: 1, defense: 9, subtypes: ['Demon'] }));
+    const uses = legalActions(s).filter((a) => a.t === 'ability' && 'perm' in a.src && a.src.perm === 'p' + k0); expect(uses.length).toBeGreaterThan(0);
+    expect(uses.some((a) => { const g = apply(s, a); return !g.units[demon] && !g.perms.some((m) => m.inst === k0); })).toBe(true);
+  });
+});
+
 describe('Self-play findings, 2026-12-20', () => {
   it('a waiting trigger lists only choices the rules accept, even after its unit moved (Purge Juggernaut)', async () => {
     const txt = 'At the start of your turn, Test Juggernaut taps and moves to an adjacent location. Kill all other minions there.';
