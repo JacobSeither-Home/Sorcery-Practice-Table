@@ -5180,3 +5180,21 @@ describe('A peace offering (rule cluster offering, 2026-12-21)', () => {
     expect(check(s, { t: 'move', unit: foe, path: [{ c: cell(2, 3), r: 'surface' }], attack: { unit: mine } }).ok).toBe(false);
   });
 });
+describe('Wrapped in a cocoon (rule cluster cocoon, 2026-12-21)', () => {
+  it("Gargantula: 'Genesis → This may drag an adjacent minion here, disabling it in a cocoon until a unit at its location taps to free it.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { isDisabled, releasers } = await import('../src/engine/rules');
+    const txt = 'Genesis → Test Spider may drag an adjacent minion here, disabling it in a cocoon until a unit at its location taps to free it.';
+    const ga = T('Test Spider', 'Minion', { rules: txt, cost: 0, attack: 3, defense: 3, effects: effectsFromText('Minion', txt, 'Test Spider') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2));
+    const v = unit(s, 1, cell(2, 2), T('Test Fly', 'Minion', { attack: 1, defense: 2 }));
+    const k = give(s, 0, ga); const fx = cards[ga].effects.findIndex((e) => e.op === 'cocoon'); const ch: Choice[] = []; ch[fx] = { target: v };
+    s = apply(s, { t: 'cast', inst: k, c: cell(2, 3), choices: ch });
+    expect(s.units[v].c).toBe(cell(2, 3)); expect(isDisabled(s, s.units[v])).toBe(true);
+    const sp = Object.values(s.units).find((u) => u.inst === k)!;
+    expect(releasers(s, 0, s.units[v]).some((x) => x.id === sp.id)).toBe(false); // summoning sick: can't tap yet
+    const mate = unit(s, 1, cell(2, 3), T('Test Fly', 'Minion', { attack: 1, defense: 2 })); s.units[mate].enteredTurn = -1;
+    s = apply(s, { t: 'endTurn' });
+    expect(releasers(s, 1, s.units[v]).some((x) => x.id === mate)).toBe(true);
+    s = apply(apply(s, { t: 'draw', deck: 'spellbook' }), { t: 'release', unit: v, by: mate }); expect(isDisabled(s, s.units[v])).toBe(false);
+  });
+});

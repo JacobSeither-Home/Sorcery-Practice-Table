@@ -2003,6 +2003,9 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         me.mods = [...(me.mods ?? []).filter((m) => !m.copy), { atk: 0, def: 0, copy: c0.id, from: d.name }]; log(s, `${pname(p)} banishes ${c0.name} from the cemetery: ${d.name} is summoned as a copy of it.`, p); break; }
       case 'offering': { const me = self ? s.units[self] : undefined; const st = me ? s.sites[me.c] : undefined; if (!me || !st?.inst || st.owner === null || st.owner === me.owner) break; // Peace Offering
         const q = st.owner; const was = me.owner; me.owner = q; s.players[q].peace = { by: was }; log(s, `${pname(was)} gives ${nm(me)} to ${pname(q)}: ${pname(q)}'s units can't attack ${pname(was)} on their next turn.`, was); break; }
+      case 'cocoon': { const v = victims[0]; if (!v || !loc || v.avatar) break; // Gargantula
+        if ((v.c !== loc.c || v.r !== loc.r) && !pinned(s, v, p)) { v.c = loc.c; v.r = loc.r; log(s, `${d.name} drags ${nm(v)} in.`, p); react(s, 'enters', v); }
+        if (s.units[v.id] && v.c === loc.c) { (v.mods ??= []).push({ atk: 0, def: 0, kw: 'Disabled', release: true, cocoon: true, from: d.name }); delete v.released; log(s, `${nm(v)} is wrapped in a cocoon.`, p); } break; }
       case 'dungeon': if (loc && s.sites[loc.c]?.inst) { s.players[p].dungeon = { turn: s.turn, c: loc.c }; log(s, `${d.name}: the next ally to strike an Avatar this turn drags both here.`, p); } break;
       case 'howl': { const pl = s.players[p]; // Howl from Beyond
         const voids = Array.from({ length: ROWS }, (_, y) => [cell(0, y), cell(COLS - 1, y)]).flat().filter((k) => !s.sites[k]);
@@ -2783,6 +2786,7 @@ export const shackled = (s: GameState, u: Unit) => (!u.released && /^disabled un
 /** Spellcasters of player p that could tap now to release unit u. */
 export function releasers(s: GameState, p: PlayerId, u: Unit): Unit[] {
   if (!shackled(s, u)) return [];
+  if (u.mods?.some((m) => m.cocoon)) return Object.values(s.units).filter((x) => x.owner === p && x.id !== u.id && canAct(s, x).ok && x.c === u.c && x.r === u.r); // Gargantula: a unit at its location taps to free it
   return Object.values(s.units).filter((x) => x.owner === p && x.id !== u.id && has(s, x, 'Spellcaster') && canAct(s, x).ok && sameRegion(s, x, u) && [u.c, ...orthAdjacent(u.c)].includes(x.c)); // rulebook p32 "Adjacent"
 }
 /** Codex "Silenced": a silenced site's printed abilities don't work. */
