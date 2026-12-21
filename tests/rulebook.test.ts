@@ -5618,3 +5618,16 @@ describe('Copying a spent spell (rule cluster archimago, 2026-12-21)', () => {
     const g2 = apply(g, { t: 'cast', inst: copy }); expect(g2.players[0].mana).toBe(0);
   });
 });
+describe('Echoing a Genesis from the cemetery (rule cluster deathspeak, 2026-12-21)', () => {
+  it("Deathspeaker: 'You may banish a dead minion each turn to cast a copy of it, and for (0) if you're on Death's Door. The copy enters the realm, uses its Genesis, then is banished.'", () => {
+    const fx = effectsFromText('Avatar', "Tap → Play or draw a site.\n\nYou may banish a dead minion each turn to cast a copy of it, and for (0) if you’re on Death’s Door. The copy enters the realm, uses its Genesis, then is banished.", 'Test Necromancer');
+    const ab = fx.find((e) => e.op === 'deathspeak')!; const sp = T('Test Echo', 'Magic', { cost: 0, effects: [{ ...ab, on: 'cast' }] });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 1;
+    const healer = T('Test Dead Healer', 'Minion', { cost: 3, effects: [{ on: 'genesis', op: 'heal', n: 2, who: 'controller' }] });
+    const k = `0t${Object.keys(s.inst).length}`; s.inst[k] = healer; s.players[0].cemetery.push(k);
+    expect(check(s, { t: 'cast', inst: give(s, 0, sp), choices: [{ cards: [k] }] }).ok).toBe(false); // (3), with 1 mana
+    s.players[0].deathsDoor = true; s.players[0].life = 0; const n = Object.keys(s.units).length;
+    const g = apply(s, { t: 'cast', inst: give(s, 0, sp), choices: [{ cards: [k] }] });
+    expect(g.players[0].cemetery).not.toContain(k); expect(Object.keys(g.units).length).toBe(n); expect(g.log.some((l) => /copy of Test Dead Healer is banished/.test(l.text))).toBe(true);
+  });
+});
