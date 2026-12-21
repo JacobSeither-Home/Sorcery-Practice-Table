@@ -5703,3 +5703,18 @@ describe('Wing or stone (rule cluster gargoyle, 2026-12-21)', () => {
     expect(carryBlock(s, s.units[giant], s.units[g])).toMatch(/Monument/);
   });
 });
+describe('Rise in an Evil ally (rule cluster rasputin, 2026-12-21)', () => {
+  it("Grigori Rasputin: 'Banish an Evil ally → Cast Rasputin from your cemetery to there. He adds their power and abilities to his own until he dies again.'", async () => {
+    const { power, has } = await import('../src/engine/rules');
+    const ras = T('Test Rasputin', 'Minion', { attack: 2, defense: 2, cost: 2, effects: effectsFromText('Minion', 'Spellcaster\n\nBanish an Evil ally → Cast Test Rasputin from your cemetery to there. He adds their power and abilities to his own until he dies again.', 'Test Rasputin') });
+    const ghoul = T('Test Ghoul', 'Minion', { attack: 3, defense: 3, subtypes: ['Undead'], keywords: ['Airborne'], rules: 'Airborne', effects: effectsFromText('Minion', 'Airborne', 'Test Ghoul') });
+    let s = start(0); site(s, 0, cell(2, 3)); const g = unit(s, 0, cell(2, 3), ghoul);
+    s.inst['0ras'] = ras; s.players[0].cemetery.push('0ras'); s.players[0].mana = 2;
+    const fx = cards[ras].effects.findIndex((e) => e.op === 'rasputin'); const ch: Choice[] = []; ch[fx] = { target: g };
+    expect(check(s, { t: 'ability', src: { grave: '0ras' }, fx, choices: ch })).toMatchObject({ ok: true });
+    s = apply(s, { t: 'ability', src: { grave: '0ras' }, fx, choices: ch });
+    expect(s.units[g]).toBeUndefined(); expect(s.players[0].cemetery).not.toContain('0ras');
+    const r = Object.values(s.units).find((u) => u.inst === '0ras')!; expect(r.c).toBe(cell(2, 3));
+    expect(power(s, r)).toBe(5); expect(has(s, r, 'Airborne')).toBe(true); expect(s.players[0].mana).toBe(0);
+  });
+});
