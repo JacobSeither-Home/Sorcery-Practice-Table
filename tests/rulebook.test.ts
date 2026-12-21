@@ -5198,3 +5198,15 @@ describe('Wrapped in a cocoon (rule cluster cocoon, 2026-12-21)', () => {
     s = apply(apply(s, { t: 'draw', deck: 'spellbook' }), { t: 'release', unit: v, by: mate }); expect(isDisabled(s, s.units[v])).toBe(false);
   });
 });
+describe('Lost in a maze (rule cluster maze, 2026-12-21)', () => {
+  it("Maze Minotaur: 'Enemy minions can't move themselves out of a maze of nine locations nearby this.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Enemy minions can’t move themselves out of a maze of nine locations nearby Test Minotaur.';
+    const mm = T('Test Minotaur', 'Minion', { rules: txt, attack: 5, defense: 5, effects: effectsFromText('Minion', txt, 'Test Minotaur') });
+    const s = start(0); for (const x of [0, 1, 2, 3]) site(s, x < 2 ? 0 : 1, cell(x, 2));
+    unit(s, 1, cell(3, 2), mm); const w = unit(s, 0, cell(2, 2), T('Test Theseus', 'Minion', { attack: 1, defense: 1 })); s.units[w].enteredTurn = -1;
+    expect(check(s, { t: 'move', unit: w, path: [{ c: cell(1, 2), r: 'surface' }] }).ok).toBe(false);
+    expect(legalActions(s).some((a) => a.t === 'move' && a.unit === w && a.path.some((l) => l.c === cell(1, 2)))).toBe(false);
+    expect(check(s, { t: 'move', unit: w, path: [{ c: cell(3, 2), r: 'surface' }] }).ok).toBe(true);
+  });
+});

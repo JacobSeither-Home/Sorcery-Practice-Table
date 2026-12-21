@@ -296,6 +296,13 @@ export function riverRun(s: GameState, c: number): number[] {
   while (todo.length) { const k = todo.pop()!; for (const n of orthAdjacent(k)) if (!seen.has(n) && river(n)) { seen.add(n); todo.push(n); } }
   return [...seen];
 }
+/** Maze Minotaur: the enemy minotaur whose maze (the nine squares nearby it) this path would leave, if any. */
+function mazeBlocks(s: GameState, u: Unit, path: Loc[]): Unit | undefined {
+  if (!path.length || u.avatar || !poolHasKw(s, 'Maze')) return undefined;
+  for (const w of Object.values(s.units)) { if (w.owner === u.owner || !has(s, w, 'Maze')) continue; const maze = nearby(w.c); let at = u.c;
+    for (const to of path) { if (maze.includes(at) && !maze.includes(to.c)) return w; at = to.c; } }
+  return undefined;
+}
 /** Two sites change places with everything at them (Atlas Wanderers, Baba Yaga's Hut); units are not considered to have moved (rulebook p28). */
 function swapSites(s: GameState, a: number, b: number) {
   const ua = Object.values(s.units).filter((u) => u.c === a), ub = Object.values(s.units).filter((u) => u.c === b);
@@ -3442,6 +3449,7 @@ function check0(s: GameState, a: Action): Check {
       if (u.avatar && a.path.length) { const held = aurasOver(s, u.c, 'Holds Avatars')[0]; if (held && a.path.some((l) => !auraArea(held.c, held.one).includes(l.c))) return no(`${cardOf(s, held.inst).name}: Avatars here can't leave.`); }
       if (a.path.length && unitCard(s, u).effects.some((e) => e.keyword === 'Follows its Avatar') && !silenced(s, u)) return no(`${unitCard(s, u).name} follows its Avatar and can't move itself away.`);
       if (a.path.length && (has(s, u, 'Immobile') || unitCard(s, u).keywords.includes('Immobile'))) return no(`${unitCard(s, u).name} is Immobile and cannot take steps.`, 'Immobile');
+      { const mz = mazeBlocks(s, u, a.path); if (mz) return no(`${unitCard(s, u).name} is lost in ${unitCard(s, mz).name}'s maze and can't move itself out of it.`); }
       // Rulebook p21: declare every step, then resolve them in order. The only limit on declaring is that a step
       // (from one location to the next) is not repeated; each step is checked as it resolves and an illegal one is
       // skipped. A declaration with no step that could be taken right now is refused, with the reason.
@@ -4174,6 +4182,7 @@ function legal0(s: GameState): Action[] {
     if (u.owner === p && s.perms.length && u.pickedTurn !== s.turn && !isDisabled(s, u)) { const loose = s.perms.filter((m) => m.kind === 'artifact' && !m.carrier && m.c === u.c && !cardOf(s, m.inst).subtypes.includes('Monument')).map((m) => m.id); if (loose.length) out.push({ t: 'pickup', unit: u.id, perms: loose }); }
     if (u.owner !== p || !canAct(s, u).ok) continue;
     for (const path of reach(s, u).values()) {
+      if (mazeBlocks(s, u, path)) continue;
       const end = path.length ? path[path.length - 1] : { c: u.c, r: u.r };
       { const ts = attackTargets(s, u, end); for (const attack of ts) out.push({ t: 'move', unit: u.id, path, attack });
         if (ts.length > 1 && has(s, u, 'Attacks up to three units')) { const us = ts.filter((x) => x.unit).map((x) => x.unit!); // Karkemish Chimera: the AI also tries the most it may
