@@ -5666,3 +5666,14 @@ describe('Building The Tower of Babel (rule cluster babel, 2026-12-21)', () => {
     expect(check(g, { t: 'cast', inst: bk }).ok).toBe(true); // free
   });
 });
+describe('A site that mirrors another (rule cluster mirror, 2026-12-21)', () => {
+  it("Mirror Realm: 'This site enters the realm as a copy of another nearby site.'", () => {
+    const mr = T('Test Looking Glass', 'Site', { effects: effectsFromText('Site', 'This site enters the realm as a copy of another nearby site.', 'Test Looking Glass') });
+    const well = T('Test Holy Well', 'Site', { thresholds: { air: 0, earth: 0, fire: 0, water: 1 }, effects: [{ on: 'genesis', op: 'heal', n: 2, who: 'controller' }] });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); const wk = s.sites[cell(1, 3)]!.inst!; s.inst[wk] = well; s.players[0].life = 10;
+    const m = give(s, 0, mr); const before = s.inst;
+    const g1 = apply(s, { t: 'playSite', inst: m, c: cell(1, 2) }); const fx = cards[mr].effects.findIndex((e) => e.op === 'mirror'); const ch: Choice[] = []; ch[fx] = { cell: cell(1, 3) };
+    let g = apply(g1, { t: 'trigger', choices: ch }); while (g.queue?.length) g = apply(g, { t: 'trigger' });
+    expect(g.inst[m]).toBe(well); expect(before[m]).toBe(mr); expect(g.players[0].life).toBe(12); // the copy's Genesis
+  });
+});

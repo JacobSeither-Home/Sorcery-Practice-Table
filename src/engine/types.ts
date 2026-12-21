@@ -124,7 +124,7 @@ export type Op =
   /** Mimic: a carriable artifact turns out to be this minion */
   | 'mimic'
   /** Assorted Animals: different Beasts from the spellbook with combined cost X or less, to hand */
-  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict'
+  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
@@ -887,6 +887,7 @@ export interface GameState {
   /** units not "at rest" while the current action resolves: the mover and its defenders (Codex "At Rest") */
   busy?: string[];
   /** effects abilities left behind for a while (Codex "Ongoing Effect"): applied like static text from `loc`, ending at the start of `next`'s turn */
+  /** Mirror Realm: a site card shown as a copy of another; its own card id, restored when it leaves the realm */ mirror?: Record<string, string>;
   /** cards held by a unit until it leaves the realm (Pith Imp), then returned to their owner's hand */ stolen?: { by: string; inst: string; from: PlayerId }[];
   ongoing?: { id: string; p: PlayerId; from: string; loc: Loc; fx: Omit<Effect, 'on'>[]; next: PlayerId; turn?: number }[];
   /** activated abilities used this turn: `${source}:${effect index}` -> turn */

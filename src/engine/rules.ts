@@ -715,6 +715,7 @@ export function clone(s: GameState): GameState {
     // pushed to in place, so each copy needs its own (a shared list let one line of AI search leak into the real game)
     ...(s.offers ? { offers: s.offers.slice() } : {}),
     ...(s.stolen ? { stolen: s.stolen.slice() } : {}),
+    ...(s.mirror ? { mirror: { ...s.mirror } } : {}),
     ...(s.links ? { links: s.links.slice() } : {}),
     ...(s.marks ? { marks: s.marks.slice() } : {}),
     ...(s.busy ? { busy: s.busy.slice() } : {}),
@@ -1158,6 +1159,7 @@ export function cellsFor(s: GameState, d: CardDef, i: number, origins0: Loc[], p
     if (me) return nearby(me.c).filter((c0) => c0 !== me.c && stepOk(s, me, { c: me.c, r: me.r }, { c: c0, r: 'surface' }));
     // chosen as it is cast (a Genesis): the steps the card itself could take from where it arrives
     return o ? (d.keywords.includes('Airborne') ? nearby(o.c) : orthAdjacent(o.c)).filter((c0) => c0 !== o.c && (!!s.sites[c0] || d.keywords.includes('Voidwalk'))) : []; }
+  if (e.op === 'mirror') return origins0[0] ? nearby(origins0[0].c).filter((c0) => c0 !== origins0[0].c && !!s.sites[c0]?.inst && !s.sites[c0]!.trap) : [];
   if (e.op === 'retrap') return origins0[0] ? orthAdjacent(origins0[0].c).filter((c0) => { const st = s.sites[c0]; return !!st?.inst && !st.trap && isTrap(cardOf(s, st.inst)); }) : [];
   if (e.op === 'regenesis') return origins0[0] ? nearby(origins0[0].c).filter((c0) => { const st = s.sites[c0]; return !!st?.inst && (!e.sub?.length || e.sub.some((x) => cardOf(s, st.inst!).subtypes.some((y) => y.toLowerCase() === x.toLowerCase()))); }) : [];
   if (e.op === 'voidSite') return origins0[0] ? orthAdjacent(origins0[0].c).filter((c0) => !!s.sites[c0]?.inst && !Object.values(s.units).some((u) => u.avatar && u.c === c0)) : [];
@@ -2336,6 +2338,9 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         log(s, `${pname(p)} banishes ${cd.name} and casts a copy of it for (${cost}) (${d.name}).`, p);
         resolve(s, cd, effectsOn(cd, 'genesis').filter((x) => !needsChoice(cd.effects[x])), p, { c: at.c, r: 'surface' }, [], { unit: id });
         if (s.units[id]) { delete s.units[id]; log(s, `The copy of ${cd.name} is banished.`, p); } break; }
+      case 'mirror': { const at = c2?.cell; const me = loc ? s.sites[loc.c] : null; const st = at !== undefined ? s.sites[at] : null; if (!me?.inst || !st?.inst || at === loc!.c) break; // Mirror Realm
+        const mine = me.inst; (s.mirror ??= {})[mine] ??= s.inst[mine]; s.inst = { ...s.inst, [mine]: s.inst[st.inst] }; const nd = cardOf(s, mine); log(s, `${d.name} enters the realm as a copy of ${nd.name}.`, p); // a fresh map: earlier states share the old one
+        if (effectsOn(nd, 'genesis').length) fire(s, mine, 'genesis', p, { c: loc!.c, r: 'surface' }, { site: loc!.c }); break; }
       case 'evict': { const from = c?.cell; const dv = c?.dir; if (from === undefined || !dv) break; const path = snowPath(s, from, dv[0], dv[1]).slice(1); if (!path.length) { log(s, `${d.name}: the waters have nowhere to go.`, p); break; } // Wave of Eviction
         for (const k of path) (s.floods ??= []).push({ c: k, turn: s.turn }); const end = path[path.length - 1];
         const gone = Object.values(s.units).filter((u) => path.includes(u.c) && u.owner !== p && u.r === 'surface' && !u.carriedBy && u.c !== end && !forceProof(s, u, p));
@@ -4071,6 +4076,7 @@ export function apply(state: GameState, a: Action): GameState {
   for (let c0 = 0; c0 < CELLS; c0++) { const st = s.sites[c0]; if (st?.frozenBy && !s.units[st.frozenBy]) delete st.frozenBy; }
   if (poolHasKw(s, 'Treasure to the surface')) for (const m of [...s.perms]) { const b = m.deep && m.carrier ? s.units[m.carrier] : undefined; if (!b || b.r !== 'surface' || !cardOf(s, m.inst).effects.some((e) => e.keyword === 'Treasure to the surface')) continue; // Buried / Sunken Treasure
     s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${cardOf(s, m.inst).name} is carried to the surface: ${pname(b.owner)} sacrifices it and draws two cards.`, b.owner); drawCard(s, b.owner, 'spellbook'); drawCard(s, b.owner, 'spellbook'); }
+  if (s.mirror) { const on = new Set(s.sites.flatMap((x) => (x?.inst ? [x.inst] : []))); for (const [k, id] of Object.entries(s.mirror)) if (!on.has(k)) { s.inst = { ...s.inst, [k]: id }; delete s.mirror[k]; } if (!Object.keys(s.mirror).length) delete s.mirror; } // Mirror Realm left the realm: it is itself again
   if (s.stolen?.some((x) => !s.units[x.by])) { for (const x of s.stolen.filter((y) => !s.units[y.by])) { s.players[x.from].hand.push(x.inst); log(s, `${cardOf(s, x.inst).name} returns to ${pname(x.from)}'s hand.`, null); } s.stolen = s.stolen.filter((y) => !!s.units[y.by]); if (!s.stolen.length) delete s.stolen; } // Pith Imp left the realm
   for (const u of Object.values(s.units)) if (u.caged && !s.perms.some((m) => m.id === u.caged) && !s.units[u.caged]) { delete u.caged; log(s, `${unitCard(s, u).name} is free of the cage.`, null); }
   for (const u of Object.values(s.units)) if (u.ctrl?.stealth && !hasStealth(s, u)) { const was = u.ctrl.was; delete u.ctrl; if (u.owner !== was) { u.owner = was; log(s, `${unitCard(s, u).name} has lost its Stealth and returns to ${pname(was)}'s control.`, null); } }
