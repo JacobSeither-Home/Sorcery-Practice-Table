@@ -5297,3 +5297,15 @@ describe('Constricting a minion (rule cluster constrict, 2026-12-21)', () => {
     expect(s.units[v]).toBeUndefined(); expect(s.units[py].tapped).toBe(true);
   });
 });
+describe('An artifact that was a monster (rule cluster mimic, 2026-12-21)', () => {
+  it("Mimic: 'As you summon this Mimic, you may transform a carriable artifact into it, under your control.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'As you summon this Test Chest, you may transform a carriable artifact into it, under your control.';
+    const mc = T('Test Chest', 'Minion', { rules: txt, cost: 0, attack: 2, defense: 2, subtypes: ['Monster'], effects: effectsFromText('Minion', txt, 'Test Chest') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(0, 0));
+    const ka = `1t${Object.keys(s.inst).length}`; s.inst[ka] = T('Test Goblet', 'Artifact', {}); s.perms.push({ id: 'm77', inst: ka, owner: 1, c: cell(0, 0), kind: 'artifact' });
+    const k = give(s, 0, mc); const fx = cards[mc].effects.findIndex((e) => e.op === 'mimic'); const ch: Choice[] = []; ch[fx] = { perm: 'm77' };
+    let g = apply(s, { t: 'cast', inst: k, c: cell(2, 3), choices: ch }); if (g.queue?.length) g = apply(g, { t: 'trigger', choices: ch });
+    expect(Object.values(g.units).find((u) => u.inst === k)!.c).toBe(cell(0, 0)); expect(g.perms.some((m) => m.id === 'm77')).toBe(false);
+  });
+});
