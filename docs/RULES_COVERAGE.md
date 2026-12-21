@@ -33,6 +33,14 @@ Third pass (2026-12-19):
 - **"Enemies can't defend alone."** The defence choices offered to a player or the AI are none, or two or more defenders. Self-play had offered a lone defend-and-swap, which the rules then refused.
 - Test wordings now reach the pay, bounce, onslaught, bearer-silenced, banish, are-keyword, and thorns clusters.
 
+Fourth pass (2026-12-20):
+- **Copies of the game are independent.** The AI tries moves on copies of the game. A few lists (offers to cast a card, the cards that died this turn, burning squares, links, some per-unit lists) were shared between a copy and the real game, so a private draw tried by the AI could show up in the real game. This was the cause of cards appearing in two places in earlier nights.
+- **Carrying against a minion's will.** "Can pick up adjacent weaker enemy minions" (from the next square too), "They're disabled while carried", and "Can pick up a single minion, disabling them, but can't move while carrying them". Picking up from next door is read as: the minion is brought to the carrier's location. The rulebook's carrying section speaks of units at the same location; this reading of "adjacent" has no primary source.
+- **Forced movement.** Every push, pull, drag, lure and gust checks "Can't be moved by force" and the Old Salt Anchorman aura, as teleports already did.
+- **Copy on arrival.** "May be summoned as a basic copy of a nearby minion": the minion becomes the chosen minion's printed card for good.
+- **Lists of legal moves.** A spell discounted for one caster only ("bearer's next Fire spell …") is now offered; a waiting trigger offers only choices the rules accept.
+- **Speed.** The AI scores a position with the per-state memos on; quick checks skip scanning units for flood and barren text and the front-site silencing loop when no card in the game has them.
+
 ## Changed after reading the Codex (2026-11-12)
 
 - **Ward** (Codex "Ward") is enforced for units and sites: a card with the keyword enters with a Ward; the first damage, destruction, or targeting by an opponent's spell or ability breaks the Ward instead (simultaneous damage in a fight is all prevented). Sacrifice and the hand tools' Destroy ignore it.
