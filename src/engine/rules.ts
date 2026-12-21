@@ -2296,6 +2296,8 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         const card = c2?.card; const at = c2?.cell; const pl = s.players[p];
         if (!card || at === undefined || !pl.hand.includes(card) || cardOf(s, card).type !== 'Site' || !roadCells(s, loc.c).includes(at)) { log(s, `${pname(p)} plays no site (${d.name}).`, p); break; }
         log(s, `${d.name}: ${pname(p)} plays a site beside it.`, p); placeHandSite(s, p, card, at); break; }
+      case 'ask': { const fx = d.effects.map((x, k) => [x, k] as const).filter(([x]) => x.on === 'asked' && x.line === e.line).map(([, k]) => k); const inst = Object.keys(s.inst).find((k) => s.inst[k] === d.id);
+        if (fx.length && inst) (s.queue ??= []).push({ id: `q${s.nextId++}`, by: other(p), inst, fx, loc: loc ?? { c: 0, r: 'surface' } }); break; }
       case 'choose': break;
       case 'control': for (const v of victims) {
         if (v.avatar || v.owner === p || (e.tappedOnly && !v.tapped)) continue;

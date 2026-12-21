@@ -4612,3 +4612,17 @@ describe('Both players may build beside a site (rule cluster road-site, 2026-12-
     expect(g.sites[cell(3, 2)]).toBeFalsy();
   });
 });
+
+describe('Each player makes the other discard (rule cluster each-other-discard, 2026-12-21)', () => {
+  it("Chorus of Condemnation: 'Each player chooses another to discard a card.' Each discards a card of their own choice", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Each player chooses another to discard a card.';
+    const cc = T('Test Chorus', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Chorus') });
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, cc);
+    const mineA = give(s, 0, T('Test Keepsake', 'Magic', { cost: 1 })); const theirA = give(s, 1, T('Test Their Card', 'Magic', { cost: 1 }));
+    let g = apply(s, { t: 'cast', inst: k, choices: [{ card: mineA }] });
+    expect(g.players[0].cemetery).toContain(mineA); expect(g.queue?.[0]?.by).toBe(1);
+    const ask = cards[cc].effects.findIndex((e) => e.on === 'asked'); const ch: Choice[] = []; ch[ask] = { card: theirA };
+    g = apply(g, { t: 'trigger', id: g.queue![0].id, choices: ch }); expect(g.players[1].cemetery).toContain(theirA); expect(g.players[1].hand.length).toBe(s.players[1].hand.length - 1);
+  });
+});
