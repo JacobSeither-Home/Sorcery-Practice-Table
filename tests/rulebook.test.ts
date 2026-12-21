@@ -4260,3 +4260,40 @@ describe('Rule clusters, fifth pass, twelfth batch (2026-12-21)', () => {
     expect(outcomes(s, k).some((g) => !g.players[0].cemetery.includes('0z1') && !g.players[1].cemetery.includes('1z2') && g.players[0].hand.length === h)).toBe(true);
   });
 });
+
+describe('Evading an attack, and spells cast during one (rule cluster evade-attack, 2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const minion = (name: string, a: number, d: number, extra: Partial<CardDef> = {}) => T(name, 'Minion', { attack: a, defense: d, ...extra });
+  const attack = (s: GameState, u: string, foe: string) => apply(s, legalActions(s).find((a): a is Extract<Action, { t: 'move' }> => a.t === 'move' && a.unit === u && a.attack?.unit === foe)!);
+  const setup = () => { const s = start(0); site(s, 0, cell(1, 1)); site(s, 1, cell(1, 0), 'Cinder Field'); site(s, 1, cell(2, 0), 'Cinder Field'); return s; };
+
+  it("'Whenever this are attacked, they may teleport to another nearby location or void to evade the attack.'", async () => {
+    const wisp = await rd('Minion', 'Test Wisps', 'Voidwalk\n\nWhenever this are attacked, they may teleport to another nearby location or void to evade the attack.', { attack: 1, defense: 1, keywords: ['Voidwalk'] });
+    const s = setup(); const me = unit(s, 0, cell(1, 1), minion('Test Raider', 3, 3)); const w = unit(s, 1, cell(1, 0), wisp); forgetStatics(cards);
+    const g = attack(s, me, w); expect(g.pending?.kind).toBe('defend');
+    const ev = legalActions(g).find((a) => a.t === 'respond' && a.evade?.how === 'teleport'); expect(ev).toBeDefined();
+    const g2 = apply(g, ev!); expect(g2.units[w].c).not.toBe(cell(1, 0)); expect(g2.units[w].damage).toBe(0); expect(g2.units[me].damage).toBe(0);
+  });
+  it("'Whenever a weaker allied minion here is attacked, you may return it to its owner's hand.'", async () => {
+    const hero = await rd('Minion', 'Test Witherwing', "Airborne\n\nWhenever a weaker allied minion here is attacked, you may return it to its owner's hand.", { attack: 4, defense: 4 });
+    const s = setup(); const me = unit(s, 0, cell(1, 1), minion('Test Raider', 3, 3)); unit(s, 1, cell(1, 0), hero, { tapped: true }); const pup = unit(s, 1, cell(1, 0), minion('Test Squire', 1, 1)); const inst = s.units[pup].inst; forgetStatics(cards);
+    const g = attack(s, me, pup); const ev = legalActions(g).find((a) => a.t === 'respond' && a.evade?.how === 'bounce'); expect(ev).toBeDefined();
+    const g2 = apply(g, ev!); expect(g2.units[pup]).toBeUndefined(); expect(g2.players[1].hand).toContain(inst);
+  });
+  it("Dodge Roll: 'May be cast when an ally is attacked. An attacked ally may move to another adjacent location to evade the attack.'", async () => {
+    const dodge = await rd('Magic', 'Test Dodge Roll', 'May be cast when an ally is attacked.\n\nAn attacked ally may move to another adjacent location to evade the attack.', { cost: 0, thresholds: free });
+    const s = setup(); const me = unit(s, 0, cell(1, 1), minion('Test Raider', 3, 3)); const foe = unit(s, 1, cell(1, 0), minion('Test Scout', 1, 1)); const k = give(s, 1, dodge);
+    expect(legalActions(apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' })).some((a) => a.t === 'cast' && a.inst === k)).toBe(false); // not on its own
+    const g = attack(s, me, foe); const ev = legalActions(g).find((a) => a.t === 'respond' && a.evade?.inst === k); expect(ev).toBeDefined();
+    const g2 = apply(g, ev!); expect(g2.units[foe].c).toBe(cell(2, 0)); expect(g2.units[foe].damage).toBe(0); expect(g2.players[1].cemetery).toContain(k); expect(g2.players[1].hand).not.toContain(k);
+  });
+  it("Valor: 'May be cast when an ally defends a site or another unit. The ally gains +4 power this turn.'", async () => {
+    const { power } = await import('../src/engine/rules');
+    const valor = await rd('Magic', 'Test Valor', 'May be cast when an ally defends a site or another unit. The ally gains +4 power this turn.', { cost: 0, thresholds: free });
+    const s = setup(); const me = unit(s, 0, cell(1, 1), minion('Test Raider', 3, 6)); const foe = unit(s, 1, cell(1, 0), minion('Test Peasant', 1, 1)); const guard = unit(s, 1, cell(2, 0), minion('Test Guard', 2, 9)); const k = give(s, 1, valor);
+    const g = attack(s, me, foe); const b = legalActions(g).find((a) => a.t === 'respond' && a.boost?.unit === guard && a.units.includes(guard)); expect(b).toBeDefined();
+    const g2 = apply(g, b!); expect(g2.players[1].cemetery).toContain(k);
+    expect(power(g2, g2.units[guard])).toBe(6);
+  });
+});

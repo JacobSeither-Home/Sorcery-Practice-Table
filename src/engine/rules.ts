@@ -2989,6 +2989,20 @@ function check0(s: GameState, a: Action): Check {
     if (a.t !== 'respond') return no(`${pname(s.pending.by)} must choose whether to ${s.pending.kind} first.`, s.pending.kind === 'defend' ? 'Defend' : 'Intercept');
     const ok = responders(s);
     for (const id of a.units) if (!ok.includes(id)) return no('That unit cannot respond: it must be untapped, not disabled, and able to reach the fight.', 'Defend');
+    if (a.evade || a.boost) {
+      const pd = s.pending; if (pd.kind !== 'defend') return no('Only an attack can be evaded or answered with a spell.', 'Defend');
+      const t = pd.target?.unit ? s.units[pd.target.unit] : undefined;
+      if (a.evade) {
+        if (a.units.length) return no('A unit that evades the attack is not also defended.', 'Defend');
+        if (!t || t.owner !== pd.by || isDisabled(s, t)) return no('Only an attacked ally that is not disabled can evade.', 'Defend');
+        if (a.evade.inst && (!reactionCards(s, pd.by, 'attacked').includes(a.evade.inst) || a.evade.how !== 'step')) return no('That spell is not in your hand, or is not cast when an ally is attacked.', 'Defend');
+        if (a.evade.how === 'teleport' && !has(s, t, 'Evades by teleport')) return no(`${unitCard(s, t).name} can't teleport away from attacks.`, 'Defend');
+        if (a.evade.how === 'step' && !a.evade.inst) return no('Stepping away from an attack needs a spell that allows it.', 'Defend');
+        if (a.evade.how === 'bounce' && !rescuer(s, t)) return no('No stronger ally here can send it back to hand.', 'Defend');
+        if (a.evade.how !== 'bounce' && (a.evade.to === undefined || !evadeCells(s, a.evade.how, t).includes(a.evade.to))) return no('It cannot get to that location.', 'Defend');
+      }
+      if (a.boost && (!a.units.includes(a.boost.unit) || !reactionCards(s, pd.by, 'defends').includes(a.boost.inst))) return no('That spell is cast on one of the defenders, from your hand.', 'Defend');
+    }
     if (a.units.length === 1 && s.pending.kind === 'defend' && poolHasKw(s, "Enemies can't defend alone") && Object.values(s.units).some((x) => x.owner !== s.pending!.by && !isDisabled(s, x) && unitCard(s, x).effects.some((e) => e.keyword === "Enemies can't defend alone"))) return no("Enemies of the Lord of Fear can't defend alone: send two or more defenders, or none.");
     return { ok: true };
   }
@@ -3033,6 +3047,7 @@ function check0(s: GameState, a: Action): Check {
       if (curOffer?.by && a.caster && a.caster !== curOffer.by) return no(`${curOffer.from} lets one unit cast it.`);
       if (!curOffer && !pl.hand.includes(a.inst) && !(fromCem && castRules(cardOf(s, a.inst)).some((e) => e.fromCemetery))) return no(fromCem ? `${cardOf(s, a.inst).name} cannot be cast from the cemetery.` : 'That card is not in your hand.', 'Casting spells');
       const d = cardOf(s, a.inst);
+      { const rx = castRules(d).find((e) => e.reaction); if (rx) return no(`${d.name} is cast only ${rx.reaction === 'attacked' ? 'when an ally is attacked' : 'when an ally defends'}, as part of the answer to the attack.`, 'Defend'); }
       if (d.type === 'Site') return no('Sites are played with your Avatar ability, not cast.', 'Site');
       if (d.type === 'Avatar') return no('Avatars are not cast.');
       { const on0: Trigger = d.type === 'Magic' ? 'cast' : 'genesis'; const idx0 = effectsOn(d, on0); const at0 = d.type === 'Magic' ? undefined : a.c;
@@ -3400,7 +3415,7 @@ export function apply(state: GameState, a: Action): GameState {
         s.pending = { kind: 'defend', by: other(p), attacker: u.id, loc: at, target: a.attack };
         const from0 = passed[0].c; const thicket = s.sites[from0]?.inst && !siteSilenced(s, from0) && cardOf(s, s.sites[from0]!.inst!).effects.some((e) => e.keyword === 'First attack out of it each turn is undefended') && s.used?.[`thicket:${from0}`] !== s.turn;
         if (thicket) { (s.used ??= {})[`thicket:${from0}`] = s.turn; log(s, `${cardOf(s, s.sites[from0]!.inst!).name}: the first attack out of it this turn can't be defended.`, p); resolvePending(s, [], false); }
-        else if (!responders(s).length) resolvePending(s, [], false);
+        else if (!responders(s).length && !reactionResponses(s, []).some((x) => check(s, x).ok)) resolvePending(s, [], false);
       } else {
         log(s, `${unitCard(s, u).name} moves.`);
         s.pending = { kind: 'intercept', by: other(p), attacker: u.id, loc: at, target: null };
@@ -3408,7 +3423,7 @@ export function apply(state: GameState, a: Action): GameState {
       }
       break;
     }
-    case 'respond': resolvePending(s, a.units, !!a.removeOriginal); break;
+    case 'respond': resolvePending(s, a.units, !!a.removeOriginal, a.evade, a.boost); break;
     case 'allocate': { const pd = s.pending!; s.pending = null; fight(s, pd.attacker, pd.foes ?? [], null, a.split); break; }
     case 'pickup': { const u = s.units[a.unit]; u.pickedTurn = s.turn;
       for (const k of a.units ?? []) { const t = s.units[k]; t.c = u.c; t.r = u.r; t.carriedBy = u.id; t.carriedAt = { c: u.c, r: u.r }; log(s, `${unitCard(s, u).name} picks up ${unitCard(s, t).name}.`, p); }
@@ -3521,9 +3536,40 @@ export function apply(state: GameState, a: Action): GameState {
   if (s.endNow && !s.pending && !s.queue?.length && s.phase === 'main') { delete s.endNow; if (a.t !== 'endTurn' && check(s, { t: 'endTurn' }).ok) { log(s, 'The turn goes to its end phase.', null); return apply(s, { t: 'endTurn' }); } }
   return s;
 }
-function resolvePending(s: GameState, ids: string[], removeOriginal: boolean) {
+/** The defending player's other answers to an attack (rule cluster evade-attack): the attacked unit gets away, or a reaction spell from hand. */
+function reactionCards(s: GameState, p: PlayerId, kind: 'attacked' | 'defends'): string[] {
+  return s.players[p].hand.filter((k) => castRules(cardOf(s, k)).some((e) => e.reaction === kind) && cardOf(s, k).cost <= 0 && ELEMENTS.every((el) => thresholdOf(s, p)[el] >= cardOf(s, k).thresholds[el])); // mana is spent only on your own turn (rulebook p17): these cost nothing
+}
+function evadeCells(s: GameState, how: 'teleport' | 'step', u: Unit): number[] {
+  if (how === 'teleport') return nearby(u.c).filter((c) => c !== u.c && (!!s.sites[c]?.inst || has(s, u, 'Voidwalk')));
+  return orthAdjacent(u.c).filter((c) => stepOk(s, u, { c: u.c, r: u.r }, { c, r: 'surface' }));
+}
+function rescuer(s: GameState, u: Unit): Unit | undefined {
+  if (u.avatar) return undefined;
+  return Object.values(s.units).find((h) => h.id !== u.id && h.owner === u.owner && h.c === u.c && !isDisabled(s, h) && unitCard(s, h).effects.some((e) => e.keyword === 'Rescues weaker allies here') && power(s, u) < power(s, h));
+}
+function reactionResponses(s: GameState, listed: Action[]): Action[] {
+  const pd = s.pending!; const out: Action[] = []; const t = pd.target?.unit ? s.units[pd.target.unit] : undefined;
+  if (t && t.owner === pd.by && !isDisabled(s, t)) {
+    if (has(s, t, 'Evades by teleport')) for (const c of evadeCells(s, 'teleport', t).slice(0, 3)) out.push({ t: 'respond', units: [], evade: { how: 'teleport', to: c } });
+    if (rescuer(s, t)) out.push({ t: 'respond', units: [], evade: { how: 'bounce' } });
+    for (const k of reactionCards(s, pd.by, 'attacked').slice(0, 1)) for (const c of evadeCells(s, 'step', t).slice(0, 3)) out.push({ t: 'respond', units: [], evade: { how: 'step', to: c, inst: k } });
+  }
+  for (const k of reactionCards(s, pd.by, 'defends').slice(0, 1)) for (const a of listed) if (a.t === 'respond' && a.units.length && !a.evade) out.push({ ...a, boost: { inst: k, unit: a.units[0] } });
+  return out;
+}
+function resolvePending(s: GameState, ids: string[], removeOriginal: boolean, evade?: Extract<Action, { t: 'respond' }>['evade'], boost?: Extract<Action, { t: 'respond' }>['boost']) {
   const pd = s.pending!; s.pending = null;
   const a = s.units[pd.attacker]; if (!a) return;
+  const castReaction = (inst: string) => { const pl = s.players[pd.by]; pl.hand.splice(pl.hand.indexOf(inst), 1); pl.cemetery.push(inst); log(s, `${pname(pd.by)} casts ${cardOf(s, inst).name}.`, pd.by); };
+  if (evade && pd.target?.unit && s.units[pd.target.unit]) {
+    const t = s.units[pd.target.unit]; const nm0 = unitCard(s, t).name;
+    if (evade.inst) castReaction(evade.inst);
+    if (evade.how === 'bounce') { log(s, `${unitCard(s, rescuer(s, t)!).name} sends ${nm0} back to hand before the attack lands.`, pd.by); removeUnit(s, t, 'hand', 'evaded'); }
+    else { t.c = evade.to!; t.r = 'surface'; log(s, `${nm0} ${evade.how === 'teleport' ? 'teleports' : 'moves'} away and evades the attack.`, pd.by); react(s, 'enters', t); }
+    s.attacking = undefined; return;
+  }
+  if (boost && s.units[boost.unit]) { castReaction(boost.inst); const n = castRules(cardOf(s, boost.inst)).find((e) => e.n)?.n ?? 0; const u = s.units[boost.unit]; (u.mods ??= []).push({ atk: n, def: n, turn: s.turn, from: cardOf(s, boost.inst).name }); log(s, `${unitCard(s, u).name} gains +${n} power this turn.`, pd.by); }
   for (const id of ids) { const d = s.units[id]; d.tapped = true; d.c = pd.loc.c; d.r = pd.loc.r; (s.busy ??= []).push(id); }
   if (ids.length) log(s, `${ids.map((id) => unitCard(s, s.units[id]).name).join(', ')} ${pd.kind === 'defend' ? 'defend' : 'intercept'}.`, pd.by);
   if (pd.kind === 'intercept' && !ids.length) return;
@@ -3662,6 +3708,7 @@ function legal0(s: GameState): Action[] {
     out.push({ t: 'respond', units: [] });
     for (const id of r) { const a1: Action = { t: 'respond', units: [id] }; if (check(s, a1).ok) out.push(a1); }
     if (s.pending.kind === 'defend' && s.pending.target?.unit) for (const id of r) { const a2: Action = { t: 'respond', units: [id], removeOriginal: true }; if (check(s, a2).ok) out.push(a2); }
+    if (s.pending.kind === 'defend') for (const a4 of reactionResponses(s, out)) if (check(s, a4).ok) out.push(a4);
     // Lord of Fear ("Enemies can't defend alone"): a single defender is refused, so offer pairs
     if (s.pending.kind === 'defend' && r.length > 1 && poolHasKw(s, "Enemies can't defend alone") && !out.some((a) => a.t === 'respond' && a.units.length)) {
       for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a3: Action = { t: 'respond', units: [r[i], r[j]] }; if (check(s, a3).ok) out.push(a3); }

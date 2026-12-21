@@ -312,6 +312,8 @@ export interface Effect {
   /** summon restriction: "Must be cast to an allied site occupied by an enemy" */
   onEnemyOccupied?: boolean;
   /** castRule: where it must be cast ("to an outer column", "to a corner void", "submerged") */
+  /** a spell cast only as a reaction, during the other player's attack (Dodge Roll: an ally is attacked; Valor: an ally defends) */
+  reaction?: 'attacked' | 'defends';
   castWhere?: 'outerColumn' | 'cornerVoid' | 'submerged' | 'noAlliesNearby' | 'noEnemies' | 'waterSite' | 'burrowed' | 'eliteSite' | 'avatar' | 'backRow' | 'underAny' | 'corner' | 'anyMinion' | 'anyCarrier' | 'onMortal';
   /** silence: the site also provides no threshold meanwhile (Sinterfee) */
   noThreshold?: boolean;
@@ -798,7 +800,10 @@ export type Action =
   /** Pick Up / Drop, two of the basic abilities (rulebook p21, p25): once a turn each; Drop only before the unit has interacted with the realm that turn */
   | { t: 'pickup'; unit: string; perms: string[]; units?: string[] }
   | { t: 'drop'; unit: string; perms: string[]; units?: string[] }
-  | { t: 'respond'; units: string[]; removeOriginal?: boolean }
+  /** `evade`: instead of defending, the attacked unit gets away and the attack does not happen (Wills-o'-the-Wisp teleports,
+   *  Witherwing Hero returns a weaker ally to hand, Dodge Roll from hand steps it to an adjacent location).
+   *  `boost`: a reaction spell from hand cast on a defender as it defends (Valor). */
+  | { t: 'respond'; units: string[]; removeOriginal?: boolean; evade?: { how: 'teleport' | 'step' | 'bounce'; to?: number; inst?: string }; boost?: { inst: string; unit: string } }
   /** split the attacker's strike among the enemies in a fight: damage per enemy unit id, adding up to its strike */
   | { t: 'allocate'; split: Record<string, number> }
   | { t: 'endTurn' }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   type Action, hasStealth, type GameState, type Loc, type PlayerId, type Unit, CELLS, COLS, ELEMENTS, KEYWORD_HELP,
-  actor, attackTargets, cardOf, cell, check, codexUrl, defenseOf, has, isDisabled, power, summonCells, isWater, other, playableSiteCells, reach, responders,
+  actor, attackTargets, cardOf, cell, check, legalActions, codexUrl, defenseOf, has, isDisabled, power, summonCells, isWater, other, playableSiteCells, reach, responders,
   sitesOf, summoningSick, thresholdOf, unitCard, validTargets, xy, autoSplit, strikeOf, shotCandidates, warded, followUps, castersFor, cellsFor, siteMoveCells, pathMatters, moveOf, type Choice,
 } from '../engine';
 import { type Game, useArt, useStore } from '../store';
@@ -47,6 +47,7 @@ export function Table() {
   const [mull, setMull] = useState<string[]>([]);
   const [picks, setPicks] = useState<string[]>([]);
   const [removeOrig, setRemoveOrig] = useState(false);
+  const [boostOn, setBoostOn] = useState(true);
   const [split, setSplit] = useState<Record<string, number>>({});
   const [curtainFor, setCurtainFor] = useState<PlayerId | null>(null);
   const [seen, setSeen] = useState<PlayerId>(viewer);
@@ -413,6 +414,10 @@ export function Table() {
   const unitsByCell = useMemo(() => { const m = new Map<number, Unit[]>(); for (const u of Object.values(s.units)) { if (!m.has(u.c)) m.set(u.c, []); m.get(u.c)!.push(u); } return m; }, [s.units]);
   const pend = settling ? undefined : s.pending; // a prompt for you waits until the AI's move has landed
   const pendUnits = pend ? responders(s) : [];
+  // other answers to an attack: the attacked unit gets away, or a reaction spell from hand (rule cluster evade-attack)
+  const pendActs = pend && pend.kind === 'defend' ? legalActions(s).filter((a): a is Extract<Action, { t: 'respond' }> => a.t === 'respond') : [];
+  const evades = pendActs.filter((a) => a.evade);
+  const boost = pendActs.find((a) => a.boost)?.boost?.inst;
   const responding = !!pend && pend.kind !== 'allocate' && (hot || pend.by === g.local);
 
   const cellPos = (c: number) => { const i = order.indexOf(c); return [((i % COLS) + 0.5) * 100, (Math.floor(i / COLS) + 0.5) * 100] as const; };
@@ -529,8 +534,10 @@ export function Table() {
             {pend.kind === 'defend' && pend.target?.unit && picks.length > 0 && <label className="switch"><input type="checkbox" checked={removeOrig} onChange={(e) => setRemoveOrig(e.target.checked)} /> Take {unitCard(s, s.units[pend.target.unit]).name} out of the fight</label>}
             <div className="row">
               <button onClick={() => act({ t: 'respond', units: [] })}>{pend.kind === 'defend' ? 'No defenders' : 'Let it pass'}</button>
-              <button className="primary" disabled={!picks.length} onClick={() => act({ t: 'respond', units: picks, removeOriginal: removeOrig })}>{pend.kind === 'defend' ? 'Defend' : 'Intercept'}{picks.length ? ` with ${picks.length}` : ''}</button>
+              {evades.map((a, i) => <button key={i} onClick={() => act(a)} data-tip={a.evade?.inst ? RULE_TIP(s, a.evade.inst) : undefined}>{evadeLabel(s, a)}</button>)}
+              <button className="primary" disabled={!picks.length} onClick={() => act({ t: 'respond', units: picks, removeOriginal: removeOrig, ...(boost && boostOn && picks.length ? { boost: { inst: boost, unit: picks[0] } } : {}) })}>{pend.kind === 'defend' ? 'Defend' : 'Intercept'}{picks.length ? ` with ${picks.length}` : ''}</button>
             </div>
+            {boost && picks.length > 0 && <label className="switch"><input type="checkbox" checked={boostOn} onChange={(e) => setBoostOn(e.target.checked)} /> Cast {cardOf(s, boost).name} on {unitCard(s, s.units[picks[0]]).name}</label>}
             </div>}
           {aiWaiting && <button className="primary pulse" onClick={() => useStore.getState().aiNext()}>Continue ▸ <small>{PNAME(g, who)}'s next move</small></button>}
           {myInput && !pend && s.phase === 'draw' && (<>
@@ -1021,3 +1028,11 @@ function useMedia(q: string) {
   useEffect(() => { const l = matchMedia(q); const f = () => setM(l.matches); l.addEventListener('change', f); f(); return () => l.removeEventListener('change', f); }, [q]);
   return m;
 }
+
+function evadeLabel(s: GameState, a: Extract<Action, { t: 'respond' }>): string {
+  const sq = (c?: number) => (c === undefined ? '' : `${'ABCDE'[xy(c)[0]]}${4 - xy(c)[1]}`);
+  if (a.evade?.how === 'bounce') return 'Back to hand';
+  if (a.evade?.inst) return `${cardOf(s, a.evade.inst).name} to ${sq(a.evade.to)}`;
+  return `Teleport to ${sq(a.evade?.to)}`;
+}
+const RULE_TIP = (s: GameState, inst: string) => cardOf(s, inst).rules;
