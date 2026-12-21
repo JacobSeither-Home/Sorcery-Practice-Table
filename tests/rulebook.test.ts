@@ -3,7 +3,7 @@
 // (SorceryRulebook.pdf on Google Drive, modified 2026-10-12); Codex entries are cited by name.
 import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
-import type { CardDef, Choice, GameState, PlayerId, Unit } from '../src/engine/types';
+import type { Action, CardDef, Choice, GameState, PlayerId, Unit } from '../src/engine/types';
 import { makeCard } from '../src/engine/cards';
 import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics } from '../src/engine/rules';
 
@@ -3168,5 +3168,104 @@ describe('Self-play findings, 2026-12-20', () => {
     expect(Object.values(s.units).filter((u) => u.inst === k).length).toBe(1);
     expect(s.offers?.some((o) => o.inst === k) ?? false).toBe(false);
     expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+  });
+});
+
+describe('Rule clusters, fifth pass (2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const settle = (g: GameState) => { let n = 0; while ((g.pending || g.queue?.length) && n++ < 8) { const opts = legalActions(g); g = apply(g, g.pending ? { t: 'respond', units: [] } : opts.find((x) => x.t === 'trigger' && !x.skip) ?? { t: 'trigger', skip: true }); } return g; };
+  // every way the engine offers to play card k (or use an ability, with pred), each followed to the end
+  const outcomes = (s: GameState, k: string) => legalActions(s).filter((a) => (a.t === 'cast' || a.t === 'playSite') && a.inst === k).map((a) => settle(apply(s, a)));
+  const uses = (s: GameState, pred: (a: Action) => boolean) => legalActions(s).filter((a) => a.t === 'ability' && pred(a)).map((a) => settle(apply(s, a)));
+  const nextTurnOf0 = (s: GameState) => { s = apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' }); s = apply(s, { t: 'endTurn' }); return settle(s); };
+  const perm = (s: GameState, p: PlayerId, c: number, cardId: string, kind: 'aura' | 'artifact') => { const k = `${p}m${Object.keys(s.inst).length}`; s.inst[k] = cardId; s.perms.push({ id: 'p' + k, inst: k, owner: p, c, kind }); return k; };
+
+  it('opponent-loses: "Deathrite → Opponent loses 3 life." takes 3 life when the minion dies', async () => {
+    const crone = await rd('Minion', 'Test Crone', 'Deathrite → Opponent loses 3 life.', { attack: 3, defense: 3 });
+    let s = start(0); site(s, 0, cell(2, 3)); const u = unit(s, 0, cell(2, 3), crone); const life = s.players[1].life;
+    s = settle(apply(s, { t: 'manual', op: 'destroy', unit: u }));
+    expect(s.players[1].life).toBe(life - 3);
+  });
+  it('dispel-this: "At the start of your turn, dispel this." removes the aura at its controller\'s next turn', async () => {
+    const bliz = await rd('Aura', 'Test Blizzard', "Affected sites and units atop them can't be attacked or intercepted.\n\nAt the start of your turn, dispel this.");
+    let s = start(0); site(s, 0, cell(2, 3)); const k = perm(s, 0, cell(2, 3), bliz, 'aura');
+    s = nextTurnOf0(s);
+    expect(s.perms.some((m) => m.inst === k)).toBe(false);
+  });
+  it('mill: "Genesis → Discard your top two spells." moves two spells to the cemetery', async () => {
+    const rats = await rd('Minion', 'Test Rats', 'Burrowing\n\nGenesis → Discard your top two spells.', { cost: 1, attack: 1, defense: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3; const k = give(s, 0, rats);
+    const top = s.players[0].spellbook.slice(0, 2); const n = s.players[0].spellbook.length;
+    const gs = outcomes(s, k); expect(gs.length).toBeGreaterThan(0);
+    expect(gs.every((g) => g.players[0].spellbook.length === n - 2 && top.every((x) => g.players[0].cemetery.includes(x)))).toBe(true);
+  });
+  it('banish-three-cards: "Genesis → Banish three cards from one cemetery." empties a three-card cemetery', async () => {
+    const beetles = await rd('Minion', 'Test Beetles', 'Burrowing\n\nGenesis → Banish three cards from one cemetery.', { cost: 1, attack: 1, defense: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3; const k = give(s, 0, beetles);
+    for (const x of ['1c1', '1c2', '1c3']) { s.inst[x] = id('Kiln Brute'); s.players[1].cemetery.push(x); }
+    expect(outcomes(s, k).some((g) => g.players[1].cemetery.length === 0 && !['1c1', '1c2', '1c3'].some((x) => Object.values(g.units).some((u) => u.inst === x)))).toBe(true);
+  });
+  it('destroy-all-at-site: "Destroy all minions, artifacts, and auras at target nearby site." clears that site and leaves the others', async () => {
+    const alk = await rd('Magic', 'Test Alkahest', 'Destroy all minions, artifacts, and auras at target nearby site.', { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); s.players[0].mana = 3;
+    const a = unit(s, 1, cell(2, 2), T('Test Squire', 'Minion', { attack: 1, defense: 4 })); const art = perm(s, 1, cell(2, 2), T('Test Relic', 'Artifact'), 'artifact');
+    const mine = unit(s, 0, cell(2, 3), T('Test Guard', 'Minion', { attack: 1, defense: 4 }));
+    expect(outcomes(s, give(s, 0, alk)).some((g) => !g.units[a] && !g.perms.some((m) => m.inst === art) && !!g.units[mine])).toBe(true);
+  });
+  it('dispel-location: "Destroy all auras and artifacts at target location up to two steps away." destroys the artifact and spares the minion', async () => {
+    const dis = await rd('Magic', 'Test Dispel', 'Destroy all auras and artifacts at target location up to two steps away.', { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); s.players[0].mana = 3;
+    const a = unit(s, 1, cell(2, 2), T('Test Squire', 'Minion', { attack: 1, defense: 4 })); const art = perm(s, 1, cell(2, 2), T('Test Relic', 'Artifact'), 'artifact');
+    expect(outcomes(s, give(s, 0, dis)).some((g) => !!g.units[a] && !g.perms.some((m) => m.inst === art))).toBe(true);
+  });
+  it('teleport: "Teleport an ally to the surface of target site." moves an ally to a distant site', async () => {
+    const tp = await rd('Magic', 'Test Teleport', 'Teleport an ally to the surface of target site.', { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(0, 0)); s.players[0].mana = 3;
+    const a = unit(s, 0, cell(2, 3), T('Test Squire', 'Minion', { attack: 1, defense: 4 }));
+    expect(outcomes(s, give(s, 0, tp)).some((g) => g.units[a]?.c === cell(0, 0))).toBe(true);
+  });
+  it('step-then-strike: "Genesis → This takes a step, then strikes all enemies at its location." steps next door and strikes there', async () => {
+    const mike = await rd('Minion', 'Test Archangel', 'Genesis → This takes a step, then strikes all enemies at its location.', { cost: 1, attack: 4, defense: 4, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); s.players[0].mana = 3;
+    const foe = unit(s, 1, cell(2, 2), T('Test Wall', 'Minion', { attack: 1, defense: 6 }));
+    expect(outcomes(s, give(s, 0, mike)).some((g) => g.units[foe]?.damage === 4)).toBe(true);
+  });
+  it('fly-to: "Genesis → Fly to a weaker allied minion to Ward it." joins the ally and gives it Ward', async () => {
+    const angel = await rd('Minion', 'Test Angel', 'Airborne\n\nGenesis → Fly to a weaker allied minion to Ward it.', { cost: 1, attack: 3, defense: 3, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(0, 0)); s.players[0].mana = 3;
+    const a = unit(s, 0, cell(0, 0), T('Test Page', 'Minion', { attack: 1, defense: 1 }));
+    const gs = outcomes(s, give(s, 0, angel));
+    expect(gs.some((g) => !!g.units[a]?.ward && Object.values(g.units).some((u) => g.inst[u.inst] === angel && u.c === cell(0, 0)))).toBe(true);
+  });
+  it('break-wards: "Genesis → Break nearby Wards." takes Ward off a nearby enemy', async () => {
+    const desert = await rd('Site', 'Test Desert', 'Genesis → Break nearby Wards.');
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');
+    const foe = unit(s, 1, cell(2, 2), T('Test Warded', 'Minion', { attack: 1, defense: 1, keywords: ['Ward'] }), { ward: true } as Partial<Unit>);
+    const k = give(s, 0, desert);
+    const gs = legalActions(s).filter((a) => a.t === 'playSite' && a.inst === k).map((a) => settle(apply(s, a)));
+    expect(gs.length).toBeGreaterThan(0);
+    expect(gs.some((g) => !g.units[foe].ward)).toBe(true);
+  });
+  it('site-controller-life: "At the end of each turn, the controller of this\'s site heals 1 life." heals whoever holds the site', async () => {
+    const egg = await rd('Artifact', "Test Angel's Egg", "At the end of each turn, the controller of this's site heals 1 life.");
+    let s = start(0); site(s, 1, cell(2, 2), 'Mill Pond'); perm(s, 0, cell(2, 2), egg, 'artifact'); s.players[1].life = 15;
+    s = settle(apply(s, { t: 'endTurn' }));
+    expect(s.players[1].life).toBe(16);
+  });
+  it('rise: "(2), Sacrifice a Skeleton token → Summon this minion from your cemetery to that site." brings it back where the token was', async () => {
+    const skel = T('Skeleton', 'Minion', { attack: 1, defense: 1, category: 'Token' } as Partial<CardDef>);
+    const wight = await rd('Minion', 'Test Wight', 'Burrowing\n\n(2), Sacrifice a Skeleton token → Summon this minion from your cemetery to that site.', { attack: 2, defense: 2 });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); s.players[0].mana = 3;
+    const sk = unit(s, 0, cell(2, 2), skel); s.inst['0bw'] = wight; s.players[0].cemetery.push('0bw');
+    const use = legalActions(s).find((a) => a.t === 'ability' && 'grave' in a.src && a.src.grave === '0bw'); expect(use).toBeDefined();
+    s = apply(s, use!);
+    expect(s.units[sk]).toBeUndefined(); expect(Object.values(s.units).some((u) => u.inst === '0bw' && u.c === cell(2, 2))).toBe(true);
+  });
+  it('damage-to-untap: "Once on your turn, this may deal 1 damage to target adjacent Ordinary minion to untap it." untaps the minion it hurts', async () => {
+    const boss = await rd('Minion', 'Test Overseer', 'Once on your turn, this may deal 1 damage to target adjacent Ordinary minion to untap it.', { attack: 3, defense: 3 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2));
+    const b = unit(s, 0, cell(2, 3), boss); const w = unit(s, 0, cell(2, 2), T('Test Worker', 'Minion', { attack: 1, defense: 3, rarity: 'Ordinary' } as Partial<CardDef>), { tapped: true });
+    expect(uses(s, (a) => a.t === 'ability' && 'unit' in a.src && a.src.unit === b).some((g) => g.units[w].damage === 1 && !g.units[w].tapped)).toBe(true);
   });
 });

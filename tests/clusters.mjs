@@ -26,7 +26,7 @@ const all = new Map(); const rep = E.analyzeCards(cards); const status = new Map
 for (const c of cards) for (const e of c.effects) for (const p of parts(e.rule)) all.set(p, (all.get(p) ?? 0) + 1);
 const untested = [...all].filter(([p]) => !tested.has(p)).sort((a, b) => b[1] - a[1]);
 console.log(`clusters used by cards: ${all.size}, with a test wording: ${[...all.keys()].filter((p) => tested.has(p)).length}`);
-console.log('untested clusters, by cards using them:', untested.slice(0, 20).map(([p, n]) => `${p} ${n}`).join(', '));
+console.log('untested clusters, by cards using them:', untested.slice(0, process.env.ALL ? 9999 : 20).map(([p, n]) => `${p} ${n}`).join(', '));
 if (ledgerFile) {
   const L = JSON.parse(fs.readFileSync(ledgerFile, 'utf8')); const n = { untested: 0, played: 0, tested: 0, done: 0 };
   for (const c of cards) {
