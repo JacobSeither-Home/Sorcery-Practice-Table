@@ -3269,3 +3269,102 @@ describe('Rule clusters, fifth pass (2026-12-21)', () => {
     expect(uses(s, (a) => a.t === 'ability' && 'unit' in a.src && a.src.unit === b).some((g) => g.units[w].damage === 1 && !g.units[w].tapped)).toBe(true);
   });
 });
+
+describe('Rule clusters, fifth pass, second batch (2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  // every way the waiting choices can go (triggers taken or skipped, every choice the engine lists), to a small depth
+  const explore = (g: GameState, depth = 4): GameState[] => {
+    if (!(g.pending || g.queue?.length) || depth === 0) return [g];
+    const opts = g.pending ? [{ t: 'respond', units: [] } as Action] : legalActions(g).filter((x) => x.t === 'trigger').slice(0, 40);
+    return opts.flatMap((a) => explore(apply(g, a), depth - 1));
+  };
+  const outcomes = (s: GameState, k: string) => legalActions(s).filter((a) => (a.t === 'cast' || a.t === 'playSite') && a.inst === k).flatMap((a) => explore(apply(s, a)));
+  const afterEnd = (s: GameState) => explore(apply(s, { t: 'endTurn' }));
+  const perm = (s: GameState, p: PlayerId, c: number, cardId: string, kind: 'aura' | 'artifact') => { const k = `${p}m${Object.keys(s.inst).length}`; s.inst[k] = cardId; s.perms.push({ id: 'p' + k, inst: k, owner: p, c, kind }); return k; };
+  const minion = (name: string, a: number, d: number, extra: Partial<CardDef> = {}) => T(name, 'Minion', { attack: a, defense: d, ...extra });
+
+  it('shoot-pierce: "Shoot a piercing projectile. Deal 2 damage to each hit unit." hits both enemies in its line', async () => {
+    const ray = await rd('Magic', 'Test Heat Ray', 'Shoot a piercing projectile. Deal 2 damage to each hit unit.', { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); site(s, 1, cell(2, 1), 'Mill Pond'); s.players[0].mana = 3;
+    const a = unit(s, 1, cell(2, 2), minion('Test Wall A', 1, 6)), b = unit(s, 1, cell(2, 1), minion('Test Wall B', 1, 6));
+    expect(outcomes(s, give(s, 0, ray)).some((g) => g.units[a]?.damage === 2 && g.units[b]?.damage === 2)).toBe(true);
+  });
+  it('shoot-impact: "At the end of your turn, this shoot a projectile. It deals 1 damage." hits an enemy in line', async () => {
+    const drag = await rd('Minion', 'Test Dragonettes', 'At the end of your turn, this shoot a projectile. It deals 1 damage.', { attack: 3, defense: 3 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); unit(s, 0, cell(2, 3), drag);
+    const foe = unit(s, 1, cell(2, 2), minion('Test Wall', 1, 6));
+    expect(afterEnd(s).some((g) => g.units[foe]?.damage === 1)).toBe(true);
+  });
+  it('shoot-deals: "Once on your turn, may just for fun, shoot a projectile that deals damage 1." is an ability that hits for 1', async () => {
+    const newt = await rd('Minion', 'Test Newt', 'Once on your turn, may just for fun, shoot a projectile that deals damage 1.', { attack: 1, defense: 1 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); const n = unit(s, 0, cell(2, 3), newt);
+    const foe = unit(s, 1, cell(2, 2), minion('Test Wall', 1, 6));
+    const gs = legalActions(s).filter((a) => a.t === 'ability' && 'unit' in a.src && a.src.unit === n).flatMap((a) => explore(apply(s, a)));
+    expect(gs.some((g) => g.units[foe]?.damage === 1)).toBe(true);
+  });
+  it('cap-life: "Genesis & Deathrite → Set players\' maximum life to their current life." caps both players', async () => {
+    const gob = await rd('Minion', 'Test Hemogoblin', "Genesis & Deathrite → Set players' maximum life to their current life.", { cost: 1, attack: 2, defense: 2, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3; s.players[0].life = 12; s.players[1].life = 17;
+    expect(outcomes(s, give(s, 0, gob)).some((g) => g.players[0].lifeCap === 12 && g.players[1].lifeCap === 17)).toBe(true);
+  });
+  it('kill-all-and-one: "Kill all Demons, and one other target minion." kills every Demon and the chosen minion', async () => {
+    const panic = await rd('Magic', 'Test Panic', 'Kill all Demons, and one other target minion.', { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); s.players[0].mana = 3;
+    const d1 = unit(s, 0, cell(2, 3), minion('Test Imp', 1, 1, { subtypes: ['Demon'] })), d2 = unit(s, 1, cell(2, 2), minion('Test Fiend', 1, 1, { subtypes: ['Demon'] }));
+    const o = unit(s, 1, cell(2, 2), minion('Test Knight', 2, 2));
+    expect(outcomes(s, give(s, 0, panic)).some((g) => !g.units[d1] && !g.units[d2] && !g.units[o])).toBe(true);
+  });
+  it("teleport-all: \"Teleport any number of allied minions to the caster's location.\" brings far allies to the caster", async () => {
+    const recall = await rd('Magic', 'Test Recall', "Teleport any number of allied minions to the caster's location.", { cost: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(0, 0)); site(s, 0, cell(4, 0)); s.players[0].mana = 3;
+    const a = unit(s, 0, cell(0, 0), minion('Test Scout A', 1, 1)), b = unit(s, 0, cell(4, 0), minion('Test Scout B', 1, 1));
+    const at = s.units[s.players[0].avatar].c;
+    expect(outcomes(s, give(s, 0, recall)).some((g) => g.units[a]?.c === at && g.units[b]?.c === at)).toBe(true);
+  });
+  it('ward-site: "Genesis → Ward this site." wards the site it is summoned to', async () => {
+    const watch = await rd('Minion', 'Test Watchmen', 'Genesis → Ward this site.', { cost: 1, attack: 3, defense: 3, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3;
+    expect(outcomes(s, give(s, 0, watch)).some((g) => !!g.sites[cell(2, 3)]?.ward)).toBe(true);
+  });
+  it('tap-and-ward: "Genesis → You may pay (1) to tap and Ward a nearby allied minion." taps and wards an ally for ①', async () => {
+    const chapel = await rd('Site', 'Test Chapel', 'Genesis → You may pay (1) to tap and Ward a nearby allied minion.');
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 1;
+    const a = unit(s, 0, cell(2, 3), minion('Test Monk', 1, 1));
+    const gs = outcomes(s, give(s, 0, chapel));
+    // the new site adds ① of its own: paying leaves ①, declining leaves ②
+    expect(gs.some((g) => g.units[a].tapped && !!g.units[a].ward && g.players[0].mana === 1)).toBe(true);
+    expect(gs.some((g) => !g.units[a].tapped && !g.units[a].ward && g.players[0].mana === 2)).toBe(true);
+  });
+  it('each-player: "At the start of your turn, players draw a spell for each Faerie in the realm." draws one per Faerie for both players', async () => {
+    const court = await rd('Minion', 'Test Court', 'At the start of your turn, players draw a spell for each Faerie in the realm.', { attack: 5, defense: 5 });
+    let s = start(0); site(s, 0, cell(2, 3)); unit(s, 0, cell(2, 3), court);
+    unit(s, 0, cell(2, 3), minion('Test Pixie', 1, 1, { subtypes: ['Faerie'] })); unit(s, 1, cell(2, 3), minion('Test Sprite', 1, 1, { subtypes: ['Faerie'] }));
+    s = apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' });
+    const n0 = s.players[0].hand.length, n1 = s.players[1].hand.length;
+    const gs = explore(apply(s, { t: 'endTurn' }));
+    expect(gs.some((g) => g.players[0].hand.length === n0 + 2 && g.players[1].hand.length === n1 + 2)).toBe(true);
+  });
+  it("pendulum: \"At the end of each player's turn, this kills all minions at its current location and another adjacent location of that player's choice.\"", async () => {
+    const pend = await rd('Artifact', 'Test Pendulum', "At the end of each player's turn, this kills all minions at its current location and another adjacent location of that player's choice.");
+    const s = start(0); site(s, 0, cell(1, 1)); site(s, 1, cell(1, 2), 'Mill Pond'); perm(s, 0, cell(1, 1), pend, 'artifact');
+    const a = unit(s, 1, cell(1, 1), minion('Test Victim A', 1, 9)), b = unit(s, 1, cell(1, 2), minion('Test Victim B', 1, 9)), far = unit(s, 1, cell(3, 3), minion('Test Bystander', 1, 9));
+    const gs = afterEnd(s);
+    expect(gs.some((g) => !g.units[a] && !g.units[b] && !!g.units[far])).toBe(true);
+  });
+  it("wildfire: \"At the end of each turn, each unit here takes 3 damage, then move this to an adjacent location it hasn't visited before.\"", async () => {
+    const fire = await rd('Aura', 'Test Wildfire', "Conjure this atop a single site nearby.\n\nAt the end of each turn, each unit here takes 3 damage, then move this to an adjacent location it hasn't visited before. If none remain, dispel this.");
+    const s = start(0); site(s, 0, cell(1, 1)); site(s, 0, cell(1, 2)); const k = perm(s, 0, cell(1, 1), fire, 'aura'); s.perms.find((m) => m.inst === k)!.one = true;
+    const a = unit(s, 1, cell(1, 1), minion('Test Ent', 1, 9));
+    const gs = afterEnd(s);
+    expect(gs.some((g) => g.units[a]?.damage === 3 && g.perms.find((m) => m.inst === k)!.c !== cell(1, 1))).toBe(true);
+  });
+  it('cemetery-card-for-token: "Once on your turn, you may banish a card from a cemetery to summon a Skeleton token here."', async () => {
+    T('Skeleton', 'Minion', { attack: 1, defense: 1, category: 'Token' } as Partial<CardDef>);
+    const pile = await rd('Artifact', 'Test Skull Pile', 'Once on your turn, you may banish a card from a cemetery to summon a Skeleton token here.');
+    const s = start(0); site(s, 0, cell(1, 1)); const k = perm(s, 0, cell(1, 1), pile, 'artifact');
+    s.inst['1c9'] = id('Kiln Brute'); s.players[1].cemetery.push('1c9');
+    const gs = legalActions(s).filter((a) => a.t === 'ability' && 'perm' in a.src && a.src.perm === 'p' + k).flatMap((a) => explore(apply(s, a)));
+    expect(gs.some((g) => g.players[1].cemetery.length === 0 && Object.values(g.units).some((u) => cards[g.inst[u.inst]]?.name === 'Skeleton' && u.c === cell(1, 1)))).toBe(true);
+  });
+});
