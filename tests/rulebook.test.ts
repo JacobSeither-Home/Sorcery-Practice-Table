@@ -4995,3 +4995,19 @@ describe('Pushing along a river (rule cluster push-river, 2026-12-21)', () => {
     expect(check(s, { t: 'ability', src: { site: cell(2, 2) }, fx, choices: ch2 }).ok).toBe(false); // not on a connected River
   });
 });
+describe('Spinning an area (rule cluster whirl, 2026-12-21)', () => {
+  it("Whirlwind: 'Choose clockwise or counterclockwise. Each unit and artifact atop sites in a two-by-two area is pushed one step in that direction.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Choose clockwise or counterclockwise. Each unit and artifact atop sites in a two-by-two area is pushed one step in that direction.';
+    const ww = T('Test Gust', 'Magic', { rules: txt, cost: 0, effects: effectsFromText('Magic', txt, 'Test Gust') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(0, 0)); site(s, 1, cell(1, 0)); site(s, 1, cell(1, 1)); // (0,1) is void
+    const a = unit(s, 1, cell(0, 0), T('Test Leaf', 'Minion', { attack: 1, defense: 1 })); const b = unit(s, 1, cell(1, 1), T('Test Leaf', 'Minion', { attack: 1, defense: 1 }));
+    const k = give(s, 0, ww); const fx = cards[ww].effects.findIndex((e) => e.op === 'whirl');
+    const ch: Choice[] = []; ch[fx] = { cell: cell(0, 0), alt: 0 };
+    const g = apply(s, { t: 'cast', inst: k, choices: ch });
+    expect(g.units[a].c).toBe(cell(1, 0)); expect(g.units[b]).toBeUndefined(); // (1,1) → (0,1): the void
+    const ch2: Choice[] = []; ch2[fx] = { cell: cell(0, 0), alt: 1 };
+    const g2 = apply(s, { t: 'cast', inst: k, choices: ch2 });
+    expect(g2.units[a]).toBeUndefined(); expect(g2.units[b].c).toBe(cell(1, 0));
+  });
+});
