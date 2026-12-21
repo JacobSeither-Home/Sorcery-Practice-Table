@@ -4166,6 +4166,11 @@ function resolvePending(s: GameState, ids: string[], removeOriginal: boolean, ev
     log(s, `${unitCard(s, a).name} faces ${enemies.length} enemies: ${pname(a.owner)} splits its ${strikeOf(s, a)} damage.`, a.owner);
     return;
   }
+  if (siteOwner !== null && !enemies.length && has(s, a, 'Summons a Mortal instead of hitting a site') && !isDisabled(s, a)) { // Dame Britomart: the strongest Mortal comes instead of the hit
+    const pl = s.players[a.owner]; const m = pl.cemetery.filter((k) => { const d = cardOf(s, k); return d.type === 'Minion' && d.subtypes.some((x) => /^mortal$/i.test(x)); }).sort((x, y) => (cardOf(s, y).attack ?? 0) - (cardOf(s, x).attack ?? 0))[0];
+    if (m) { pl.cemetery.splice(pl.cemetery.indexOf(m), 1); const id = `u${s.nextId++}`; const cd = cardOf(s, m); s.units[id] = { id, inst: m, owner: a.owner, c: a.c, r: 'surface', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: cd.keywords.includes('Lance') };
+      log(s, `${unitCard(s, a).name} calls ${cd.name} from the cemetery instead of striking the site.`, a.owner); fire(s, m, 'genesis', a.owner, { c: a.c, r: 'surface' }, { unit: id }); return; }
+  }
   siteRedirect = pd.target?.redirect; try { fight(s, a.id, enemies, siteOwner); } finally { siteRedirect = undefined; }
 }
 function manual(s: GameState, a: ManualOp) {

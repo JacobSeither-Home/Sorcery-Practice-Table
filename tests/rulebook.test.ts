@@ -5718,3 +5718,14 @@ describe('Rise in an Evil ally (rule cluster rasputin, 2026-12-21)', () => {
     expect(power(s, r)).toBe(5); expect(has(s, r, 'Airborne')).toBe(true); expect(s.players[0].mana).toBe(0);
   });
 });
+describe('A Mortal instead of the hit (rule cluster britomart, 2026-12-21)', () => {
+  it("Dame Britomart: 'If this would successfully attack an enemy site, she may summon a Mortal from your cemetery to her location instead.'", () => {
+    const dame = T('Test Dame', 'Minion', { attack: 3, defense: 3, subtypes: ['Mortal'], effects: effectsFromText('Minion', 'If Test Dame would successfully attack an enemy site, she may summon a Mortal from your cemetery to her location instead.', 'Test Dame') });
+    const squire = T('Test Squire', 'Minion', { attack: 1, defense: 1, subtypes: ['Mortal'] });
+    let s = start(0); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1)); const d = unit(s, 0, cell(2, 2), dame);
+    s.inst['0sq'] = squire; s.players[0].cemetery.push('0sq'); const life = s.players[1].life;
+    s = apply(s, { t: 'move', unit: d, path: [{ c: cell(2, 1), r: 'surface' }], attack: { site: true } });
+    expect(s.players[1].life).toBe(life); expect(s.players[0].cemetery).not.toContain('0sq');
+    expect(Object.values(s.units).find((u) => u.inst === '0sq')?.c).toBe(cell(2, 1));
+  });
+});
