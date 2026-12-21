@@ -878,6 +878,8 @@ const lentCache = new WeakMap<object, boolean>();
 function poolHasLent(s: GameState): boolean { let v = lentCache.get(s.cards); if (v === undefined) { v = Object.values(s.cards).some((d) => d.effects.some((e) => e.lent)); lentCache.set(s.cards, v); } return v; }
 const kwCache = new WeakMap<object, Map<string, boolean>>();
 /** Is there a card in this game's pool with this always-on mark? (looked up once per pool) */
+/** Forced movement refused: logs why. */
+function pinned(s: GameState, v: Unit, mover: PlayerId): boolean { if (!forceProof(s, v, mover)) return false; log(s, `${unitCard(s, v).name} can't be moved by force.`, mover); return true; }
 /** A unit an enemy can't move: "Can't be moved by force" on it, or a nearby ally of its own that reads "Nearby allies can't be moved by enemy spells and abilities". */
 function forceProof(s: GameState, v: Unit, mover: PlayerId): boolean {
   if (has(s, v, "Can't be moved by force")) return true;
@@ -1501,7 +1503,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
           lastHit = hit.id; hitAt = { c: hit.c, r: hit.r };
           if (e.explode) { log(s, `${d.name} explodes on ${nm(hit)}.`, p); continue; }
           if (e.onHit === 'holyWater') { if (hit.avatar) { log(s, `${d.name} hits ${nm(hit)}: no effect on an Avatar.`, p); continue; } if (isEvilFor(s, hit, p)) { log(s, `${d.name} hits ${nm(hit)}: it is Evil and is banished.`, p); removeUnit(s, hit, 'banish', d.name); } else { hit.ward = true; log(s, `${d.name} hits ${nm(hit)}: it gains a Ward.`, p); } continue; }
-          if (e.drag) { log(s, `${d.name}'s projectile hits ${nm(hit)} and drags it here.`, p); if (self) s.units[self].stealthLost = true, s.units[self].acted = s.turn; hit.c = loc.c; hit.r = loc.r; react(s, 'enters', hit); continue; } // Codex "Forced Movement"
+          if (e.drag && !pinned(s, hit, p)) { log(s, `${d.name}'s projectile hits ${nm(hit)} and drags it here.`, p); if (self) s.units[self].stealthLost = true, s.units[self].acted = s.turn; hit.c = loc.c; hit.r = loc.r; react(s, 'enters', hit); continue; } // Codex "Forced Movement"
           const at: Loc = { c: hit.c, r: hit.r };
           log(s, `${d.name}'s projectile hits ${nm(hit)} for ${n}.`, p); damageUnit(s, hit, n, false, { card: d, ...(self && s.units[self] ? { unit: s.units[self] } : {}) });
           if (e.splash) for (const o of unitsAt(s, at)) if (o.id !== hit.id) { log(s, `${d.name} deals ${e.splash} damage to ${nm(o)}.`, p); damageUnit(s, o, e.splash, false, { card: d }); }
@@ -1870,6 +1872,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         if (s.units[v.id] && s.sites[v.c]?.inst && !isWater(s, v.c) && v.r !== 'under') { v.r = 'under'; log(s, `${nm(v)} is burrowed (${d.name}).`, p); if (!v.avatar && !canOperate(s, v, regionOf(s, v))) { log(s, `${nm(v)} can't survive underground and dies (rulebook p13).`, p); killUnit(s, v, true); } }
         break; }
       case 'push': { const v = victims[0]; if (!v || c?.cell === undefined || !orthAdjacent(v.c).includes(c.cell)) { log(s, `${d.name}: nothing is pushed.`, p); break; }
+        if (pinned(s, v, p)) break;
         if (!s.sites[c.cell] && !has(s, v, 'Voidwalk') && !v.avatar) { v.c = c.cell; log(s, `${d.name} pushes ${nm(v)} into the void: it is banished (rulebook p12).`, p); removeUnit(s, v, 'banish', 'the void'); break; }
         if (v.avatar && !s.sites[c.cell]) break;
         v.c = c.cell; v.r = 'surface'; log(s, `${d.name} pushes ${nm(v)} one step.`, p); react(s, 'enters', v); break; }
@@ -1909,6 +1912,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
       case 'windblast': { const dir = c?.dir; if (!dir || Math.abs(dir[0]) + Math.abs(dir[1]) !== 1) break;
         const order = Object.values(s.units).filter((u) => u.r === 'surface' && !!s.sites[u.c]).sort((x, y) => (xy(y.c)[0] - xy(x.c)[0]) * dir[0] + (xy(y.c)[1] - xy(x.c)[1]) * dir[1]);
         for (const v of order) { if (!s.units[v.id] || has(s, v, 'Immobile')) continue; const [x, y] = xy(v.c); const to = cell(x + dir[0], y + dir[1]); if (to < 0) continue;
+          if (pinned(s, v, p)) continue;
           if (!s.sites[to]) { if (v.avatar) continue; v.c = to; if (!has(s, v, 'Voidwalk')) { log(s, `${d.name} blows ${nm(v)} into the void: it is banished (rulebook p12).`, p); removeUnit(s, v, 'banish', 'the void'); } continue; }
           v.c = to; react(s, 'enters', v); }
         for (const m of s.perms) if (m.kind === 'artifact' && !m.carrier && s.sites[m.c]) { const [x, y] = xy(m.c); const to = cell(x + dir[0], y + dir[1]); if (to >= 0 && s.sites[to]) m.c = to; }
@@ -1946,7 +1950,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         ally.c = v.c; ally.r = v.r === 'under' ? 'surface' : v.r; log(s, `${nm(ally)} flies to ${nm(v)}.`, p); react(s, 'enters', ally); if (s.units[ally.id] && s.units[v.id]) { ally.stealthLost = true, ally.acted = s.turn; log(s, `${nm(ally)} strikes ${nm(v)} for ${power(s, ally)}.`, p); damageUnit(s, v, power(s, ally), has(s, ally, 'Lethal'), { unit: ally, strike: true }); } break; }
       case 'tempt': { const v = victims[0]; const ally = c?.chain?.[0] ? s.units[c.chain[0]] : undefined; if (!v || !ally || ally.owner !== p || !nearby(ally.c).includes(v.c) || v.c === ally.c || !s.sites[v.c]?.inst) { log(s, `${d.name}: it needs an ally and an enemy minion at a nearby site.`, p); break; }
         const [ax, ay] = xy(ally.c), [vx, vy] = xy(v.c); const to = vx !== ax ? cell(vx + Math.sign(ax - vx), vy) : cell(vx, vy + Math.sign(ay - vy)); if (to < 0 || !stepOk(s, v, { c: v.c, r: v.r }, { c: to, r: v.r })) { log(s, `${nm(v)} can't take that step.`, p); break; }
-        v.c = to; log(s, `${nm(ally)} tempts ${nm(v)} a step closer.`, p); react(s, 'enters', v); break; }
+        if (pinned(s, v, p)) break; v.c = to; log(s, `${nm(ally)} tempts ${nm(v)} a step closer.`, p); react(s, 'enters', v); break; }
       case 'joust': { const v = victims[0]; const ally = c?.chain?.[0] ? s.units[c.chain[0]] : undefined; if (!v || !ally || ally.owner !== p || !orthAdjacent(ally.c).includes(v.c) || ally.r !== v.r) { log(s, `${d.name}: it needs an ally next to an enemy.`, p); break; }
         const a0 = ally.c, v0 = v.c; ally.c = v0; v.c = a0; log(s, `${nm(ally)} and ${nm(v)} charge past each other and swap places.`, p); brawl(s, ally, v); if (s.units[ally.id]) react(s, 'enters', ally); if (s.units[v.id]) react(s, 'enters', v); break; }
       case 'shatter': { const v = victims[0]; const ally = c?.chain?.[0] ? s.units[c.chain[0]] : undefined; if (!v || !ally || ally.owner !== p || !(orthAdjacent(ally.c).includes(v.c) || ally.c === v.c)) { log(s, `${d.name}: it needs an ally next to an enemy.`, p); break; }
@@ -1999,7 +2003,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         const st = s.sites[at]!; log(s, `${d.name} banishes ${cardOf(s, st.inst!).name}.`, p); s.sites[at] = null; for (const v of Object.values(s.units)) if (v.c === at && !has(s, v, 'Voidwalk') && !v.avatar) { log(s, `${nm(v)} is lost to the void.`, p); removeUnit(s, v, 'banish', 'the void'); } break; }
       case 'resummon': break; // done as the minion dies (killUnit)
       case 'harpoon': { const v = c2?.target ? s.units[c2.target] : undefined; if (!v || v.avatar || !loc || !orthAdjacent(loc.c).includes(v.c) || !isWater(s, v.c) || !s.sites[v.c]?.inst) { log(s, `${d.name}: no minion above or below an adjacent water site.`, p); break; }
-        log(s, `${d.name} harpoons ${nm(v)}.`, p); damageUnit(s, v, n, false, { card: d, ...(self && s.units[self] ? { unit: s.units[self] } : {}) }); if (s.units[v.id]) { v.c = loc.c; v.r = loc.r; log(s, `${nm(v)} is pulled in.`, p); react(s, 'enters', v); } break; }
+        log(s, `${d.name} harpoons ${nm(v)}.`, p); damageUnit(s, v, n, false, { card: d, ...(self && s.units[self] ? { unit: s.units[self] } : {}) }); if (s.units[v.id] && !pinned(s, v, p)) { v.c = loc.c; v.r = loc.r; log(s, `${nm(v)} is pulled in.`, p); react(s, 'enters', v); } break; }
       case 'throwAlly': { const v = victims[0]; const me = self ? s.units[self] : undefined; const to = c?.cell; if (!v || !me || to === undefined || !nearby(me.c).includes(to) || !s.sites[to]?.inst || power(s, v) >= power(s, me)) { log(s, `${d.name}: no weaker ally is thrown.`, p); break; }
         v.c = to; v.r = 'surface'; log(s, `${d.name} throws ${nm(v)} to a nearby location.`, p); react(s, 'enters', v); break; }
       case 'companion': { const me = self ? s.units[self] : undefined; if (me && victims[0]) { me.companion = victims[0].id; log(s, `${nm(victims[0])} is ${d.name}'s companion.`, p); } break; }
@@ -2014,10 +2018,10 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         for (const q of [p, other(p)] as PlayerId[]) for (const inst of s.players[q].cemetery.slice()) { const cd = cardOf(s, inst); if (cd.type !== 'Minion' || !cd.keywords.includes('Voidwalk') || !spots.length) continue;
           s.players[q].cemetery.splice(s.players[q].cemetery.indexOf(inst), 1); const at = spots[k++ % spots.length]; const id = `u${s.nextId++}`; s.units[id] = { id, inst, owner: p, c: at, r: 'surface', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: cd.keywords.includes('Lance') }; log(s, `${d.name} summons ${cd.name} from the dead.`, p); }
         break; }
-      case 'angler': { const me = self ? s.units[self] : undefined; if (!me || me.r !== 'under') break; for (const v of Object.values(s.units)) if (!v.avatar && v.owner !== p && v.r === 'surface' && orthAdjacent(me.c).includes(v.c) && s.sites[v.c]?.inst && !has(s, v, 'Immobile')) { v.c = me.c; log(s, `${d.name} lures ${nm(v)} one step closer.`, p); react(s, 'enters', v); } break; }
+      case 'angler': { const me = self ? s.units[self] : undefined; if (!me || me.r !== 'under') break; for (const v of Object.values(s.units)) if (!v.avatar && v.owner !== p && v.r === 'surface' && orthAdjacent(me.c).includes(v.c) && s.sites[v.c]?.inst && !has(s, v, 'Immobile') && !pinned(s, v, p)) { v.c = me.c; log(s, `${d.name} lures ${nm(v)} one step closer.`, p); react(s, 'enters', v); } break; }
       case 'xera': { const ks = c?.cards ?? []; const pl2 = s.players[p]; if (c?.skip || ks.length !== 3 || new Set(ks).size !== 3 || !ks.every((k) => pl2.cemetery.includes(k) && cardOf(s, k).type === 'Minion')) break;
         for (const k of ks) pl2.cemetery.splice(pl2.cemetery.indexOf(k), 1); pl2.hand.push(ks[0]); log(s, `${d.name}: ${pname(p)} banishes ${cardOf(s, ks[1]).name} and ${cardOf(s, ks[2]).name} to return ${cardOf(s, ks[0]).name} to hand.`, p); break; }
-      case 'dragIn': { const v = victims[0]; const me = self ? s.units[self] : undefined; if (!v || !me) break; v.c = me.c; v.r = me.r; log(s, `${d.name} drags in ${nm(v)}.`, p); react(s, 'enters', v); if (s.units[v.id] && s.units[me.id] && !c?.skip) { log(s, `${d.name} strikes ${nm(v)}.`, p); damageUnit(s, v, power(s, me), has(s, me, 'Lethal'), { unit: me, strike: true }); } break; }
+      case 'dragIn': { const v = victims[0]; const me = self ? s.units[self] : undefined; if (!v || !me || pinned(s, v, p)) break; v.c = me.c; v.r = me.r; log(s, `${d.name} drags in ${nm(v)}.`, p); react(s, 'enters', v); if (s.units[v.id] && s.units[me.id] && !c?.skip) { log(s, `${d.name} strikes ${nm(v)}.`, p); damageUnit(s, v, power(s, me), has(s, me, 'Lethal'), { unit: me, strike: true }); } break; }
       case 'reap': { const dead = subjectNow; if (!dead || dead.avatar) break; const cid = cardOf(s, dead.inst).id; const q = Number(dead.inst[0]) as PlayerId; const own = s.players[q]; let nb = 0;
         for (const z of ['cemetery', 'hand', 'spellbook'] as const) { const keep = own[z].filter((i) => cardOf(s, i).id !== cid); nb += own[z].length - keep.length; own[z] = keep; }
         for (const v of Object.values(s.units)) if (!v.avatar && v.id !== dead.id && cardOf(s, v.inst).id === cid) { removeUnit(s, v, 'banish', d.name); nb++; }
@@ -2083,7 +2087,7 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
           const body = bodyOfKind(s, loc.c, 'water');
           for (const v of Object.values(s.units).filter((u) => !u.avatar && body.includes(u.c) && u.c !== loc!.c)) {
             const [vx, vy] = xy(v.c), [tx, ty] = xy(loc.c); const nx = vx + Math.sign(tx - vx), ny = vy + (nx !== vx ? 0 : Math.sign(ty - vy)); const to = cell(nx, ny);
-            if (to >= 0 && s.sites[to]) { v.c = to; log(s, `${d.name} pulls ${nm(v)} one step.`, p); react(s, 'enters', v); }
+            if (to >= 0 && s.sites[to] && !pinned(s, v, p)) { v.c = to; log(s, `${d.name} pulls ${nm(v)} one step.`, p); react(s, 'enters', v); }
           }
         } else if (c2?.cell !== undefined && c2.target && s.units[c2.target]) { const v = s.units[c2.target]; v.c = c2.cell; v.r = 'surface'; log(s, `${d.name} pulls ${nm(v)} in.`, p); react(s, 'enters', v); }
         break;

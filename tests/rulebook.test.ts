@@ -3089,6 +3089,22 @@ describe('Carrying minions against their will (2026-12-20)', () => {
   });
 });
 
+describe("Forced movement and 'Can't be moved by force' (2026-12-20)", () => {
+  it('a push does not move a unit that can\'t be moved by force', async () => {
+    const txt = 'Genesis → Push a unit here one step.';
+    const shover = T('Test Shover', 'Minion', { cost: 1, attack: 1, defense: 1, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, rules: txt, effects: effectsFromText('Minion', txt, 'Test Shover') });
+    const rock = T('Test Rock', 'Minion', { attack: 1, defense: 4, rules: "Can't be moved by force.", effects: effectsFromText('Minion', "Can't be moved by force.", 'Test Rock') });
+    const loose = T('Test Pebble', 'Minion', { attack: 1, defense: 4 });
+    for (const [card, moves] of [[rock, false], [loose, true]] as const) {
+      let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); s.players[0].mana = 3;
+      const v = unit(s, 1, cell(2, 3), card); const k = give(s, 0, shover);
+      const casts = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k && (a as { c?: number }).c === cell(2, 3));
+      const ends = casts.map((a) => { let g = apply(s, a); let n = 0; while ((g.pending || g.queue?.length) && n++ < 6) { const t = legalActions(g).filter((x) => x.t === 'trigger' && !x.skip); g = apply(g, g.pending ? { t: 'respond', units: [] } : t.find((x) => JSON.stringify(x).includes(v)) ?? t[0] ?? { t: 'trigger', skip: true }); } return g; });
+      expect(ends.some((g) => !g.units[v] || g.units[v].c !== cell(2, 3))).toBe(moves);
+    }
+  });
+});
+
 describe('Self-play findings, 2026-12-20', () => {
   it('a waiting trigger lists only choices the rules accept, even after its unit moved (Purge Juggernaut)', async () => {
     const txt = 'At the start of your turn, Test Juggernaut taps and moves to an adjacent location. Kill all other minions there.';
