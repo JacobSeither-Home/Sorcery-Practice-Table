@@ -3612,7 +3612,7 @@ function legal0(s: GameState): Action[] {
   if (s.queue?.length) {
     const q = s.queue[0]; const d = cardOf(s, q.inst);
     const self = q.src && 'unit' in q.src ? q.src.unit : undefined;
-    for (const choices of choiceSets(s, q.by, d, q.fx, q.loc ? [q.loc] : casterOrigins(s, q.by), self)) out.push({ t: 'trigger', choices });
+    for (const choices of choiceSets(s, q.by, d, q.fx, q.loc ? [q.loc] : casterOrigins(s, q.by), self)) { const a: Action = { t: 'trigger', choices }; if (check(s, a).ok) out.push(a); }
     out.push({ t: 'trigger', skip: true });
     return out;
   }

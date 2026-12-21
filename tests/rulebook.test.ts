@@ -3035,3 +3035,18 @@ describe('Rule clusters, fourth pass (2026-12-20)', () => {
     expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(true);
   });
 });
+
+describe('Self-play findings, 2026-12-20', () => {
+  it('a waiting trigger lists only choices the rules accept, even after its unit moved (Purge Juggernaut)', async () => {
+    const txt = 'At the start of your turn, Test Juggernaut taps and moves to an adjacent location. Kill all other minions there.';
+    const jug = T('Test Juggernaut', 'Minion', { attack: 4, defense: 4, rules: txt, effects: effectsFromText('Minion', txt, 'Test Juggernaut') });
+    let s = start(0); for (const c of [cell(2, 3), cell(2, 2), cell(1, 3), cell(1, 2), cell(2, 1)]) site(s, 0, c);
+    const j = unit(s, 0, cell(2, 3), jug);
+    s = apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' }); s = apply(s, { t: 'endTurn' });
+    expect(s.queue?.length).toBeGreaterThan(0);
+    site(s, 0, cell(0, 0)); s.units[j].c = cell(0, 0); // moved far away since the trigger was queued
+    const trig = legalActions(s).filter((a) => a.t === 'trigger');
+    expect(trig.some((a) => a.t === 'trigger' && a.skip)).toBe(true);
+    for (const a of trig) expect(check(s, a).ok).toBe(true);
+  });
+});
