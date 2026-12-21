@@ -3229,9 +3229,11 @@ export function apply(state: GameState, a: Action): GameState {
     case 'cast': {
       const d = cardOf(s, a.inst);
       const offer = curOffer = s.offers?.length || poolHasTop(s) ? offerFor(s, p, a.inst) : undefined;
-      const fromCem = !pl.hand.includes(a.inst) && !offer;
-      if (offer) { leaveZone(s, a.inst); if (s.offers) { s.offers = s.offers.filter((o) => o !== offer); if (!s.offers.length) delete s.offers; } log(s, `${pname(p)} casts ${d.name} by ${offer.from}.`, p); }
-      else if (fromCem) pl.cemetery.splice(pl.cemetery.indexOf(a.inst), 1); else pl.hand.splice(pl.hand.indexOf(a.inst), 1);
+      const fromCem = !pl.hand.includes(a.inst) && !offer && pl.cemetery.includes(a.inst);
+      if (offer) { leaveZone(s, a.inst); log(s, `${pname(p)} casts ${d.name} by ${offer.from}.`, p); }
+      else leaveZone(s, a.inst); // from hand, or from a cemetery
+      // once cast, a card is offered nowhere else (a private draw kept for later, a top-of-spellbook permission)
+      if (s.offers?.some((o) => o.inst === a.inst)) { s.offers = s.offers.filter((o) => o.inst !== a.inst); if (!s.offers.length) delete s.offers; }
       if (d.type === 'Minion' && a.c !== undefined && pl.portals?.includes(a.c) && pl.portalTurn !== s.turn) pl.portalTurn = s.turn; // Harbinger: once on your turn
       const on: Trigger = d.type === 'Magic' ? 'cast' : 'genesis';
       const idx = effectsOn(d, on);

@@ -36,6 +36,7 @@ function invariants(s, a, g) {
   }
   const seen = new Map();
   for (const u of Object.values(s.units)) { if (seen.has(u.inst) && !dupSeen.has(`${g}:${u.inst}`)) { dupSeen.add(`${g}:${u.inst}`); note('card in two zones', E.cardOf(s, u.inst).name, `two units on the board after ${JSON.stringify(a).slice(0, 200)} :: ${s.log.slice(-8).map((l) => l.text).join(' | ')} :: units ${JSON.stringify(Object.values(s.units).filter((x) => x.inst === u.inst))}`, g); } seen.set(u.inst, 'board'); }
+  for (const o of s.offers ?? []) { if (seen.has(o.inst) && !dupSeen.has(`${g}:${o.inst}`)) { dupSeen.add(`${g}:${o.inst}`); note('card in two zones', E.cardOf(s, o.inst).name, `${seen.get(o.inst)} and an offer (${o.from}) after ${JSON.stringify(a).slice(0, 160)} :: ${s.log.slice(-8).map((l) => l.text).join(' | ')}`, g); } seen.set(o.inst, `offer (${o.from})`); }
   for (const [p, pl] of s.players.entries()) for (const z of ['hand', 'spellbook', 'atlas', 'cemetery']) for (const i of pl[z]) { if (seen.has(i) && !dupSeen.has(`${g}:${i}`)) { dupSeen.add(`${g}:${i}`); note('card in two zones', E.cardOf(s, i).name, `${seen.get(i)} and p${p}.${z} after ${JSON.stringify(a).slice(0, 160)} :: ${s.log.slice(-6).map((l) => l.text).join(' | ')}${seen.get(i) === 'board' ? ` :: units ${JSON.stringify(Object.values(s.units).filter((u) => u.inst === i))}` : ''}`, g); } seen.set(i, `p${p}.${z}`); }
   for (const pl of s.players) if (!Number.isFinite(pl.life) || !Number.isFinite(pl.mana) || pl.mana < -20) throw new Error('bad life/mana after ' + JSON.stringify(a).slice(0, 200));
 }

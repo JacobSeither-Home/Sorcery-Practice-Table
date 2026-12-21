@@ -3136,4 +3136,13 @@ describe('Self-play findings, 2026-12-20', () => {
     expect(trig.some((a) => a.t === 'trigger' && a.skip)).toBe(true);
     for (const a of trig) expect(check(s, a).ok).toBe(true);
   });
+  it('a card that is cast is offered nowhere else afterwards, so it cannot be cast twice (Omphalos private draws)', () => {
+    const imp = T('Test Imp Two', 'Minion', { cost: 0, attack: 1, defense: 1, thresholds: { air: 0, earth: 0, fire: 0, water: 0 } });
+    let s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, imp);
+    const av = s.players[0].avatar; (s.offers ??= []).push({ inst: k, p: 0, turn: s.turn, keep: true, from: 'Test Omphalos', by: av });
+    s = apply(s, legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!);
+    expect(Object.values(s.units).filter((u) => u.inst === k).length).toBe(1);
+    expect(s.offers?.some((o) => o.inst === k) ?? false).toBe(false);
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+  });
 });

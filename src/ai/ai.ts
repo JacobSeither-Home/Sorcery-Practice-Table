@@ -109,12 +109,12 @@ function pickEasy(s: GameState, acts: Action[]): Action {
 }
 /** One-ply greedy choice for whoever must act. Also the opponent model inside the hard search. */
 const rank = (a: Action) => (a.t === 'endTurn' || a.t === 'playSite' || a.t === 'drawSite' ? 0 : a.t === 'move' && !a.attack ? 2 : 1);
-function greedy(s: GameState): Action {
+function greedy(s: GameState, budgetMs = 1500): Action {
   const me = actor(s); const acts = aiActions(s);
   if (acts.length <= 1) return acts[0];
   if (s.phase === 'mulligan') return mulliganChoice(s, me);
   if (s.phase === 'draw') return drawChoice(s, me, acts);
-  return scored(s, me, acts)[0].a;
+  return scored(s, me, acts, budgetMs)[0].a;
 }
 
 // ---------- hard: determinized turn planning ----------
@@ -132,12 +132,14 @@ export function determinize(s: GameState, me: PlayerId): GameState {
   shuffleInPlace(g.players[me].spellbook); shuffleInPlace(g.players[me].atlas);
   return g;
 }
+/** Inside the hard search, each imagined greedy move gets this long (ms); the real greedy player takes up to 1.5 s. */
+const INNER = 40;
 /** After my turn ends: let the opponent play a greedy turn (I answer its attacks greedily), then score. */
 function afterReply(s: GameState, me: PlayerId): number {
   let g = s;
   for (let n = 0; n < 40 && g.phase !== 'over'; n++) {
     if (!g.pending && g.active === me) break; // back to my turn
-    g = apply(g, greedy(g));
+    g = apply(g, greedy(g, INNER));
   }
   return evaluate(settle(g), me);
 }
@@ -160,7 +162,7 @@ function planTurn(root: GameState, me: PlayerId, deadline: number): Map<string, 
         const first = node.first || key(a);
         let g: GameState;
         try { g = apply(node.s, a); } catch { continue; }
-        for (let n = 0; n < 4 && g.pending && g.phase !== 'over'; n++) g = apply(g, greedy(g)); // the defender answers greedily
+        for (let n = 0; n < 4 && g.pending && g.phase !== 'over'; n++) g = apply(g, greedy(g, INNER)); // the defender answers greedily
         if (g.phase === 'over') { const v = evaluate(g, me); if (v > (best.get(first) ?? -Infinity)) best.set(first, v); continue; }
         if (a.t === 'endTurn') { leaf(first, g); continue; }
         if (g.active !== me) continue;
