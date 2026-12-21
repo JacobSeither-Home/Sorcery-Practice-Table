@@ -606,6 +606,8 @@ export function stepPath(s: GameState, u: Unit, cells: number[], n: number): Loc
   for (const c0 of cells.slice(0, n)) { const to: Loc = { c: c0, r: u.r === 'surface' || !s.sites[c0] ? 'surface' : u.r }; if (!orthAdjacent(at.c).includes(c0) || c0 === at.c || !stepOk(s, u, at, to)) break; out.push(to); at = to; }
   return out;
 }
+/** A Document: an artifact of that kind (Book Burners). */
+export const isDocument = (s: GameState, inst: string) => cardOf(s, inst).subtypes.some((x) => /^document$/i.test(x));
 /** Units still in the realm that killed one of p's allies last turn (Codex "Kill Credit"). */
 export function killersOf(s: GameState, p: PlayerId): Unit[] {
   const ids = new Set(happened(s, 'death', s.turn - 1).filter((h) => h.p === p && h.killer && h.killerOwner !== p).map((h) => h.killer!));
@@ -1060,7 +1062,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd'].includes(e.op) || (e.op === 'transform' && !e.fromHand) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook'].includes(e.op) || (e.op === 'transform' && !e.fromHand) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -2246,6 +2248,12 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         for (const u of group) { const dest: Loc = { c: to, r: 'surface' }; if (forceProof(s, u, p) || !stepOk(s, u, { c: u.c, r: u.r }, dest)) { log(s, `${nm(u)} doesn't take the step.`, p); continue; } u.c = to; u.r = 'surface'; log(s, `${nm(u)} takes a step (${d.name}).`, p); }
         for (const u of group) if (s.units[u.id] && u.c === to) { if (!s.sites[to] && !has(s, u, 'Voidwalk')) removeUnit(s, u, 'banish', 'the void'); else react(s, 'enters', u); }
         break; }
+      case 'burnBook': { // rule cluster burn-book
+        const m = c2?.perm ? s.perms.find((x) => x.id === c2.perm && isDocument(s, x.inst)) : undefined; const g = c2?.cards?.[0];
+        if (m) { s.perms.splice(s.perms.indexOf(m), 1); log(s, `${d.name} banishes ${cardOf(s, m.inst).name}.`, p); break; }
+        const o = g ? ([0, 1] as PlayerId[]).find((q) => s.players[q].cemetery.includes(g)) : undefined;
+        if (g && o !== undefined && cardOf(s, g).type === 'Magic') { s.players[o].cemetery = s.players[o].cemetery.filter((x) => x !== g); log(s, `${d.name} banishes ${cardOf(s, g).name} from ${pname(o)}'s cemetery.`, p); break; }
+        log(s, `${d.name}: nothing is banished.`, p); break; }
       case 'choose': break;
       case 'control': for (const v of victims) {
         if (v.avatar || v.owner === p || (e.tappedOnly && !v.tapped)) continue;
@@ -3111,7 +3119,8 @@ function check0(s: GameState, a: Action): Check {
       const free = pl.freeSite?.turn === s.turn && (pl.freeSite.kind === 'water') === (d.thresholds.water > 0 || d.keywords.includes('Flood'));
       if (avatar.tapped && !free) return no('Your Avatar is tapped. Playing a site taps your Avatar, so it is one site per turn.', 'Site');
       const corner = allows(d, 'Play to any corner') && [0, 4, 15, 19].includes(a.c) && (!s.sites[a.c] || !s.sites[a.c]!.inst);
-      if (!corner && !siteCells(s, p).includes(a.c)) return no(sitesOf(s, p).length ? 'A site must go on a void or rubble square next to a site you control (not diagonally).' : "Your first site goes on your Avatar's square.", 'Site');
+      const over = allows(d, 'Replaces your own site') && !!s.sites[a.c]?.inst && s.sites[a.c]!.owner === p && (s.sites[a.c]!.trap ?? s.sites[a.c]!.inst!).startsWith(String(p)); // Mirage: a site you own and control
+      if (!corner && !over && !siteCells(s, p).includes(a.c)) return no(sitesOf(s, p).length ? 'A site must go on a void or rubble square next to a site you control (not diagonally).' : "Your first site goes on your Avatar's square.", 'Site');
       return { ok: true };
     }
     case 'cast': {
@@ -3341,7 +3350,9 @@ export function apply(state: GameState, a: Action): GameState {
     case 'drawSite': s.units[pl.avatar].tapped = true; drawCard(s, p, 'atlas'); log(s, `${pname(p)}'s Avatar taps to draw a site.`); break;
     case 'playSite': {
       { const d0 = cardOf(s, a.inst); const free = pl.freeSite?.turn === s.turn && (pl.freeSite.kind === 'water') === (d0.thresholds.water > 0 || d0.keywords.includes('Flood')); if (free) delete pl.freeSite; else s.units[pl.avatar].tapped = true; }
-      placeHandSite(s, p, a.inst, a.c);
+      { const old = s.sites[a.c]?.inst ? s.sites[a.c]!.trap ?? s.sites[a.c]!.inst! : undefined; // Mirage: the site it replaces returns to its owner's hand
+        placeHandSite(s, p, a.inst, a.c);
+        if (old) { pl.hand.push(old); log(s, `${cardOf(s, old).name} returns to ${pname(p)}'s hand.`, p); } }
       // the Avatar's own "If you played an earth site, …" follow-ups
       const av = s.units[pl.avatar]; const avd = unitCard(s, av); const follow = avd.effects.map((e, i) => [e, i] as const).filter(([e]) => e.afterSite).map(([, i]) => i);
       if (follow.length) fire(s, av.inst, 'tap', p, { c: av.c, r: av.r }, { unit: av.id }, undefined, follow);
@@ -3745,6 +3756,8 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     }
     if (e.op === 'herd' && base[i]?.cell !== undefined) { const at = base[i]!.cell!; const foes = Object.values(s.units).filter((u) => u.owner !== p && !u.avatar && u.c === at && u.r === 'surface');
       const to = orthAdjacent(at).find((x) => foes.length && foes.every((u) => stepOk(s, u, { c: at, r: 'surface' }, { c: x, r: 'surface' }))); if (to === undefined) return []; base[i] = { ...base[i], units: foes.map((u) => u.id), to }; }
+    if (e.op === 'burnBook') { const o = other(p); const doc = s.perms.find((m) => m.owner === o && isDocument(s, m.inst)); const mag = s.players[o].cemetery.find((x) => cardOf(s, x).type === 'Magic');
+      if (!doc && !mag) return []; base[i] = doc ? { perm: doc.id } : { cards: [mag!] }; continue; }
     if (e.op === 'transform' && !e.fromHand) { const card = s.players[p].hand.find((x) => transformCardOk(s, d, e, x)); if (!card) return []; base[i] = { ...(base[i] ?? {}), card }; }
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }

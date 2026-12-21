@@ -65,6 +65,8 @@ export type Op =
   | 'stepStrike'
   /** any number of enemies at the chosen location (Choice.units) take a step together to an adjacent square (Choice.to) (Led Astray) */
   | 'herd'
+  /** banish a Document artifact from the realm (Choice.perm) or a magic from a cemetery (Choice.cards) (Book Burners) */
+  | 'burnBook'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */

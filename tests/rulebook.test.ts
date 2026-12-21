@@ -4486,3 +4486,33 @@ describe('Leading enemies astray (rule cluster herd, 2026-12-21)', () => {
     expect(legalActions(s).some((x) => x.t === 'cast' && x.inst === k)).toBe(true);
   });
 });
+
+describe('Burning books (rule cluster burn-book, 2026-12-21)', () => {
+  it("Book Burners: 'Once on your turn, this may banish a Document from the realm or a magic from a cemetery.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Once on your turn, Test Burners may banish a Document from the realm or a magic from a cemetery.';
+    const bb = T('Test Burners', 'Minion', { rules: txt, attack: 3, defense: 3, effects: effectsFromText('Minion', txt, 'Test Burners') });
+    const s = start(0); site(s, 0, cell(2, 3)); const me = unit(s, 0, cell(2, 3), bb); const fx = cards[bb].effects.findIndex((e) => e.op === 'burnBook');
+    expect(legalActions(s).some((x) => x.t === 'ability' && 'unit' in x.src && x.src.unit === me)).toBe(false); // nothing to burn
+    const spell = `1g${Object.keys(s.inst).length}`; s.inst[spell] = T('Test Dead Spell', 'Magic', { cost: 1 }); s.players[1].cemetery.push(spell);
+    const book = T('Test Grimoire', 'Artifact', { cost: 2, subtypes: ['Document'] }); const bi = `1b${Object.keys(s.inst).length}`; s.inst[bi] = book; s.perms.push({ id: 'pbook', inst: bi, owner: 1, kind: 'artifact', c: cell(2, 1) } as never);
+    const ai = legalActions(s).find((x) => x.t === 'ability' && 'unit' in x.src && x.src.unit === me) as Extract<Action, { t: 'ability' }>; expect(ai.choices?.[fx]?.perm).toBe('pbook');
+    let g = apply(s, ai); expect(g.perms.some((m) => m.id === 'pbook')).toBe(false);
+    expect(check(g, ai).ok).toBe(false); // once on your turn
+    const ch: Choice[] = []; ch[fx] = { cards: [spell] }; g = apply(s, { t: 'ability', src: { unit: me }, fx, choices: ch }); expect(g.players[1].cemetery).not.toContain(spell);
+  });
+});
+
+describe('Playing a site over your own (rule cluster replace-own-site, 2026-12-21)', () => {
+  it("Mirage: 'You may play this to a site you own and control, returning that site to your hand.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'You may play this to a site you own and control, returning that site to your hand.';
+    const mi = T('Test Mirage', 'Site', { rules: txt, effects: effectsFromText('Site', txt, 'Test Mirage') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); const old = s.sites[cell(2, 3)]!.inst!;
+    const me = unit(s, 0, cell(2, 3), T('Test Squatter', 'Minion', { attack: 1, defense: 1 }));
+    const k = give(s, 0, mi);
+    expect(check(s, { t: 'playSite', inst: k, c: cell(2, 2) }).ok).toBe(false); // not yours
+    const g = apply(s, { t: 'playSite', inst: k, c: cell(2, 3) });
+    expect(g.sites[cell(2, 3)]!.inst).toBe(k); expect(g.players[0].hand).toContain(old); expect(g.units[me].c).toBe(cell(2, 3));
+  });
+});
