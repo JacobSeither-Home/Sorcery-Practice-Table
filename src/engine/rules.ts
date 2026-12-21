@@ -612,6 +612,14 @@ export const isDocument = (s: GameState, inst: string) => cardOf(s, inst).subtyp
 export const countsAs = (s: GameState, u: Unit, name: string) => { const d = unitCard(s, u); return d.name === name || d.effects.some((e) => e.on === 'static' && e.keyword === `Counts as ${name}`); };
 /** Squares next to a site where Imperial Road lets a site be played: void or Rubble, not marked against sites. */
 export function roadCells(s: GameState, c: number): number[] { return orthAdjacent(c).filter((x) => x !== c && (!s.sites[x] || !s.sites[x]!.inst) && !siteMark(s, x, 'No sites here')); }
+/** The minions given up to help cast a spell that are allowed (rule cluster feed-cost): allied minions at its summoning location or anywhere, minion cards in hand or cemetery. */
+function feedOf(s: GameState, p: PlayerId, e: Effect, f: NonNullable<typeof curFeed>): { units: Unit[]; cards: string[] } {
+  const from = e.feed!.from; const pl = s.players[p];
+  const units = [...new Set(f.ch?.units ?? [])].map((id) => s.units[id]).filter((u): u is Unit => !!u && !u.avatar && u.owner === p && (from.includes('realm') || (from.includes('here') && f.at !== undefined && u.c === f.at)));
+  const cards = [...new Set(f.ch?.cards ?? [])].filter((k) => k !== f.inst && cardOf(s, k).type === 'Minion' && ((from.includes('hand') && pl.hand.includes(k)) || (from.includes('cemetery') && pl.cemetery.includes(k))));
+  return { units, cards };
+}
+const feedFor = (s: GameState, a: Action): typeof curFeed => { if (a.t !== 'cast') return undefined; const d = cardOf(s, a.inst); const i = d.effects.findIndex((e) => e.op === 'castRule' && !!e.feed); return i < 0 ? undefined : { d: d.id, ch: a.choices?.[i] ?? undefined, at: a.c, inst: a.inst }; };
 /** Units still in the realm that killed one of p's allies last turn (Codex "Kill Credit"). */
 export function killersOf(s: GameState, p: PlayerId): Unit[] {
   const ids = new Set(happened(s, 'death', s.turn - 1).filter((h) => h.p === p && h.killer && h.killerOwner !== p).map((h) => h.killer!));
@@ -640,6 +648,7 @@ function leaveZone(s: GameState, inst: string) {
 let enteredFromVoid = false; // the unit whose entering is being reacted to came out of the void
 let subjectNow: Unit | undefined; // the other unit of the event being reacted to (the victim of a kill)
 let arrivedCast = false; // the minion whose arrival is being reacted to was cast from hand
+let curFeed: { d: string; ch?: Choice; at?: number; inst: string } | undefined; // the minions given up to help cast the spell being checked or paid for (rule cluster feed-cost)
 let killerNow: Unit | undefined; // the unit whose damage is killing, while killUnit runs (Codex "Kill Credit")
 function log(s: GameState, text: string, p: PlayerId | null = s.active, manual = false) {
   s.log.push(manual ? { turn: s.turn, p, text, manual } : { turn: s.turn, p, text });
@@ -3000,6 +3009,7 @@ const modFits = (s: GameState, m: CostMod, p: PlayerId, d: CardDef, at?: number,
 /** What casting card d costs player p right now, cast to square `at` by `caster`: mana (or life), and whether threshold is waived. */
 export function spellTerms(s: GameState, p: PlayerId, d: CardDef, at?: number, caster?: Unit): { cost: number; noThreshold: boolean; life: boolean; once: CostMod[] } {
   let c = d.cost; let noThreshold = false, life = false, zero = false; const once: CostMod[] = []; let alt: number | undefined;
+  for (const e of d.effects) if (e.op === 'castRule' && e.feed && curFeed?.d === d.id) { const f = feedOf(s, p, e, curFeed); c -= e.feed.n * (f.units.length + f.cards.length); }
   for (const e of d.effects) if (e.op === 'castRule' && e.costIs === 'lifeDiff') c = Math.abs(s.players[p].life - s.players[(1 - p) as PlayerId].life);
   for (const e of d.effects) if (e.op === 'castRule' && e.less2 && condHolds(s, e.when, p, null)) c -= e.less2;
   for (const e of d.effects) if (e.op === 'castRule' && e.lessPer && at !== undefined) {
@@ -3082,6 +3092,9 @@ export function readFrozen<T>(s: GameState, f: () => T): T {
   try { return f(); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }
 }
 export function check(s: GameState, a: Action): Check {
+  const wasF = curFeed; curFeed = feedFor(s, a); try { return check1(s, a); } finally { curFeed = wasF; }
+}
+function check1(s: GameState, a: Action): Check {
   const wasO = curOffer; curOffer = a.t === 'cast' && s.phase !== 'over' && (s.offers?.length || poolHasTop(s)) ? offerFor(s, actor(s), a.inst) : undefined;
   if (frozen === s) { try { return check0(s, a); } finally { curOffer = wasO; } }
   const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null;
@@ -3422,7 +3435,10 @@ export function apply(state: GameState, a: Action): GameState {
       const ch = choicesOf(d, idx, a.choices, a.target);
       const at = d.type === 'Magic' ? undefined : a.c;
       const caster = casterFor(s, p, d, idx, ch, a.caster, at) ?? s.units[pl.avatar];
-      { const terms = spellTerms(s, p, d, at, caster);
+      { curFeed = feedFor(s, a); const feedE = d.effects.find((e) => e.op === 'castRule' && !!e.feed); const fed = curFeed && feedE ? feedOf(s, p, feedE, curFeed) : { units: [], cards: [] };
+        const terms = spellTerms(s, p, d, at, caster); curFeed = undefined;
+        for (const u of fed.units) if (s.units[u.id]) { if (feedE!.feed!.how === 'banish') { log(s, `${pname(p)} banishes ${unitCard(s, u).name} to help cast ${d.name}.`, p); removeUnit(s, u, 'banish', d.name); } else { log(s, `${pname(p)} sacrifices ${unitCard(s, u).name} to help cast ${d.name}.`, p); killUnit(s, u, true); } }
+        for (const k of fed.cards) { pl.hand = pl.hand.filter((x) => x !== k); pl.cemetery = pl.cemetery.filter((x) => x !== k); log(s, `${pname(p)} banishes ${cardOf(s, k).name} to help cast ${d.name}.`, p); }
         if (terms.life) { log(s, `${d.name} costs ${terms.cost} life instead of mana.`, p); loseLife(s, p, terms.cost); } else pl.mana -= terms.cost;
         if (terms.once.length) { const left = (pl.costMods ?? []).filter((m) => !terms.once.includes(m)); if (left.length) pl.costMods = left; else delete pl.costMods; } }
       if (pl.discount?.turn === s.turn && a.c === pl.discount.c && discounted(pl.discount, d)) delete pl.discount;

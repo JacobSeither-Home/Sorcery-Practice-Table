@@ -4640,3 +4640,34 @@ describe('A token summoned to an ally (rule cluster token-to-ally, 2026-12-21)',
     expect(g.players[0].hand.length).toBe(n0);
   });
 });
+
+describe('Minions given up to help cast a spell (rule cluster feed-cost, 2026-12-21)', () => {
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  it("Gnarled Wendigo: 'This costs (2) less to cast for each minion you sacrifice at its summoning location.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Test Wendigo costs (2) less to cast for each minion you sacrifice at its summoning location.';
+    const gw = T('Test Wendigo', 'Minion', { rules: txt, cost: 6, attack: 5, defense: 5, thresholds: free, effects: effectsFromText('Minion', txt, 'Test Wendigo') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); s.players[0].mana = 2;
+    const m = (n: string) => T(n, 'Minion', { attack: 1, defense: 1 });
+    const a = unit(s, 0, cell(2, 3), m('Test Snack A')), b = unit(s, 0, cell(2, 3), m('Test Snack B')), away = unit(s, 0, cell(1, 3), m('Test Snack C'));
+    const k = give(s, 0, gw); const fx = cards[gw].effects.findIndex((e) => !!e.feed); const ch = (units: string[]) => { const c: Choice[] = []; c[fx] = { units }; return c; };
+    expect(check(s, { t: 'cast', inst: k, c: cell(2, 3) }).ok).toBe(false);
+    expect(check(s, { t: 'cast', inst: k, c: cell(2, 3), choices: ch([a, away]) }).ok).toBe(false); // only one counts: 4 mana
+    const act: Action = { t: 'cast', inst: k, c: cell(2, 3), choices: ch([a, b]) };
+    expect(check(s, act)).toEqual({ ok: true });
+    const g = apply(s, act); expect(g.units[a]).toBeUndefined(); expect(g.units[b]).toBeUndefined(); expect(g.units[away]).toBeDefined(); expect(g.players[0].mana).toBe(0);
+    expect(g.players[0].cemetery).toEqual(expect.arrayContaining([s.units[a].inst, s.units[b].inst]));
+  });
+  it("I Am Colossus!: 'You may banish minions under your control, or from your hand or cemetery, to help cast this. It costs (1) less to cast for each.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'You may banish minions under your control, or from your hand or cemetery, to help cast the Colossus. It costs (1) less to cast for each.';
+    const ic = T('Test Colossus', 'Artifact', { rules: txt, cost: 3, thresholds: free, effects: effectsFromText('Artifact', txt, 'Test Colossus') });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 0;
+    const m = (n: string) => T(n, 'Minion', { attack: 1, defense: 1 });
+    const u = unit(s, 0, cell(2, 3), m('Test Part A')); const h = give(s, 0, m('Test Part B')); const dead = `0d${Object.keys(s.inst).length}`; s.inst[dead] = m('Test Part C'); s.players[0].cemetery.push(dead);
+    const k = give(s, 0, ic); const fx = cards[ic].effects.findIndex((e) => !!e.feed); const c: Choice[] = []; c[fx] = { units: [u], cards: [h, dead] };
+    const act: Action = { t: 'cast', inst: k, c: cell(2, 3), choices: c };
+    expect(check(s, act)).toEqual({ ok: true });
+    const g = apply(s, act); expect(g.units[u]).toBeUndefined(); expect(g.players[0].hand).not.toContain(h); expect(g.players[0].cemetery).not.toContain(dead); expect(g.players[0].cemetery).not.toContain(s.units[u].inst);
+  });
+});

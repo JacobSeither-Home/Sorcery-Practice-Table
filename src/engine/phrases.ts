@@ -1232,6 +1232,11 @@ export const RULES: Rule[] = [
   // Chorus of Condemnation: "Each player chooses another to discard a card." With two players, each makes the other discard a card of their own choice.
   { id: 'each-other-discard', label: 'Each player chooses another to discard a card', re: /^each player chooses another to discard a card\.$/i,
     build: () => [{ op: 'discard', who: 'controller', n: 1 }, { op: 'ask', who: 'controller' }, { op: 'discard', who: 'controller', n: 1, trigger: 'asked' }] },
+  { id: 'feed-cost', label: 'This costs (N) less to cast for each minion you sacrifice at its summoning location', re: /^this costs \((\d+)\) less to cast for each minion you sacrifice at its summoning location\.$/i,
+    build: (m) => [{ op: 'castRule', who: 'controller', feed: { n: +m[1], from: ['here'], how: 'sacrifice' } }] },
+  { id: 'feed-cost', label: 'You may banish minions under your control, or from your hand or cemetery, to help cast this', re: /^(?:you may )?banish minions under your control, or from your hand or cemetery, to help cast this\.$/i,
+    build: () => [{ op: 'castRule', who: 'controller', feed: { n: 1, from: ['realm', 'hand', 'cemetery'], how: 'banish' } }] },
+  { id: 'feed-cost-2', label: 'It costs (N) less to cast for each', re: /^it costs \((\d+)\) less to cast for each\.$/i, build: () => [] }, // part of feed-cost (Colossus: 1 each)
   // Bearserker: "You may pay the difference in cost to transform a Mortal or Bear into this from hand, untapped."
   { id: 'transform-from-hand', label: 'Pay the difference in cost to transform a <kind> into this from hand', re: /^(?:you may )?pay the difference in cost to transform an? (\w+)(?: or (\w+))? into this from (?:your )?hand(, untapped)?\.$/i,
     build: (m) => { const sb = [m[1], m[2]].filter(Boolean).map((x) => subOf(x) ?? cap(x)); return [{ trigger: 'activated', op: 'transform', who: 'target', only: 'allyMinion', range: 'any', targets: false, sub: sb, fromHand: true, payDiff: true, optional: true, ...(m[3] ? { untap: true } : {}) }]; } },

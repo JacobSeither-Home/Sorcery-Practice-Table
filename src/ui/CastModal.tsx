@@ -181,6 +181,13 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
           {req.k !== 'hand' && <ol className="incant">
             {pl.idx.map((i) => <Line key={i} s={s} pl={pl} i={i} e={d.effects[i]} c={choices[i]} all={choices} set={(p) => set(i, p)} focus={focus} pickOnBoard={mine ? () => setPicking(i) : undefined} field={field} setField={mine ? setField : undefined} />)}
           </ol>}
+          {req.k === 'cast' && (() => { const fi = d.effects.findIndex((e) => e.op === 'castRule' && !!e.feed); if (fi < 0) return null; const f = d.effects[fi].feed!; const c = choices[fi] ?? {};
+            const units = Object.values(s.units).filter((u) => !u.avatar && u.owner === pl.p && (f.from.includes('realm') || (f.from.includes('here') && req.c !== undefined && u.c === req.c)));
+            const cardsIn = [...(f.from.includes('hand') ? s.players[pl.p].hand : []), ...(f.from.includes('cemetery') ? s.players[pl.p].cemetery : [])].filter((k) => k !== req.inst && cardOf(s, k).type === 'Minion');
+            const on = c.units ?? [], onC = c.cards ?? []; const verb = f.how === 'banish' ? 'Banish' : 'Sacrifice';
+            return <div className="chips targets"><small>{verb} to pay {f.n} less each:</small>{units.map((u) => <button key={u.id} className={`chip ${on.includes(u.id) ? 'on' : ''}`} onClick={() => set(fi, { units: on.includes(u.id) ? on.filter((x) => x !== u.id) : [...on, u.id] })}>{unitCard(s, u).name}</button>)}
+              {cardsIn.map((k) => <button key={k} className={`chip ${onC.includes(k) ? 'on' : ''}`} onClick={() => set(fi, { cards: onC.includes(k) ? onC.filter((x) => x !== k) : [...onC, k] })}>{cardOf(s, k).name}<small> ({s.players[pl.p].hand.includes(k) ? 'hand' : 'cemetery'})</small></button>)}
+              {!units.length && !cardsIn.length && <small className="none"> — none</small>}</div>; })()}
           {others.length > 0 && <div className="spell-other"><b>Its other abilities</b>{others.map((e, i) => <p key={i}><span className="trig">{TRIGGER_SHORT[e.on]}</span> {describe(e)}{e.op === 'manual' ? <em> (by hand)</em> : ''}</p>)}</div>}
           {manualLines.length > 0 && req.k === 'hand' && <HandTools g={g} lines={manualLines} p={pl.p} />}
           {why && phase === 'choose' && <div className="spell-why" role="alert"><b>Not allowed:</b> {why}
