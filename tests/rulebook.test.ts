@@ -5365,3 +5365,16 @@ describe('Burrowed allies drag down what stands above (rule cluster grasp, 2026-
     expect(g.units[far].r).toBe('surface'); // no burrowed ally under it
   });
 });
+describe('Reactivating a Trap (rule cluster retrap, 2026-12-21)', () => {
+  it("Trapper's Rest: 'Genesis → You may reactivate an adjacent Trap for (1) less.'", () => {
+    const rest = T("Test Trappers' Lodge", 'Site', { effects: effectsFromText('Site', 'Genesis → You may reactivate an adjacent Trap for (1) less.', "Test Trappers' Lodge") });
+    const snare = T('Test Snare', 'Site', { effects: effectsFromText('Site', 'Trap (2) → Deal 2 damage to each unit here.', 'Test Snare') });
+    expect(cards[snare].effects.find((e) => e.on === 'trap')?.cost).toBe(2);
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); s.inst[s.sites[cell(1, 3)]!.inst!] = snare; s.players[0].mana = 1;
+    const foe = unit(s, 1, cell(1, 3), T('Test Prey', 'Minion', { attack: 1, defense: 3 }));
+    const fx = cards[rest].effects.findIndex((e) => e.op === 'retrap'); const ch: Choice[] = []; ch[fx] = { cell: cell(1, 3) };
+    const g1 = apply(s, { t: 'playSite', inst: give(s, 0, rest), c: cell(1, 2) }); const m0 = g1.players[0].mana;
+    const g = apply(g1, { t: 'trigger', choices: ch });
+    expect(g.units[foe].damage).toBe(2); expect(g.players[0].mana).toBe(m0 - 1);
+  });
+});

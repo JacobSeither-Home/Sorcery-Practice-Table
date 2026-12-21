@@ -1157,6 +1157,7 @@ export function cellsFor(s: GameState, d: CardDef, i: number, origins0: Loc[], p
     if (me) return nearby(me.c).filter((c0) => c0 !== me.c && stepOk(s, me, { c: me.c, r: me.r }, { c: c0, r: 'surface' }));
     // chosen as it is cast (a Genesis): the steps the card itself could take from where it arrives
     return o ? (d.keywords.includes('Airborne') ? nearby(o.c) : orthAdjacent(o.c)).filter((c0) => c0 !== o.c && (!!s.sites[c0] || d.keywords.includes('Voidwalk'))) : []; }
+  if (e.op === 'retrap') return origins0[0] ? orthAdjacent(origins0[0].c).filter((c0) => { const st = s.sites[c0]; return !!st?.inst && !st.trap && isTrap(cardOf(s, st.inst)); }) : [];
   if (e.op === 'regenesis') return origins0[0] ? nearby(origins0[0].c).filter((c0) => { const st = s.sites[c0]; return !!st?.inst && (!e.sub?.length || e.sub.some((x) => cardOf(s, st.inst!).subtypes.some((y) => y.toLowerCase() === x.toLowerCase()))); }) : [];
   if (e.op === 'voidSite') return origins0[0] ? orthAdjacent(origins0[0].c).filter((c0) => !!s.sites[c0]?.inst && !Object.values(s.units).some((u) => u.avatar && u.c === c0)) : [];
   if (e.op === 'locusts') return origins0[0] ? nearby(origins0[0].c).filter((c0) => !!s.sites[c0]?.inst) : [];
@@ -2316,6 +2317,11 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         } else if (c2?.cell !== undefined && c2.target && s.units[c2.target]) { const v = s.units[c2.target]; v.c = c2.cell; v.r = 'surface'; log(s, `${d.name} pulls ${nm(v)} in.`, p); react(s, 'enters', v); }
         break;
       }
+      case 'retrap': { // Trapper's Rest: a face-up Trap's ability is used again, for (1) less (reading of "reactivate": no primary source)
+        const at = c2?.cell; const st = at !== undefined ? s.sites[at] : null; if (!st?.inst || st.trap) break; const td = cardOf(s, st.inst); const k = td.effects.findIndex((x) => x.on === 'trap'); if (k < 0) break;
+        const cost = Math.max(0, (td.effects[k].cost ?? 0) - (e.n ?? 1)); if (s.players[p].mana < cost) { log(s, `${pname(p)} can't pay (${cost}) to reactivate ${td.name}.`, p); break; }
+        s.players[p].mana -= cost; log(s, `${pname(p)} reactivates ${td.name} for (${cost}) (${d.name}).`, p); fire(s, st.inst, 'trap', p, { c: at!, r: 'surface' }, { site: at! });
+        break; }
       case 'regenesis': { // "Reactivate the Genesis abilities of your nearby Deserts"
         if (!loc) break;
         if (e.who === 'atTarget') { const st = c2?.cell !== undefined ? s.sites[c2.cell] : null; if (st?.inst && st.owner !== null && effectsOn(cardOf(s, st.inst), 'genesis').length) { log(s, `${d.name} triggers ${cardOf(s, st.inst).name}'s Genesis.`, p); fire(s, st.inst, 'genesis', st.owner, { c: c2!.cell!, r: 'surface' }, { site: c2!.cell! }); } break; }
