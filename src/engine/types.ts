@@ -31,7 +31,7 @@ export type Trigger = 'cast' | 'genesis' | 'deathrite' | 'tap' | 'activated' | '
   | 'trap';
 export const TRIGGERS: Trigger[] = ['cast', 'genesis', 'deathrite', 'tap', 'activated', 'startTurn', 'endTurn', 'static', 'dies', 'damaged', 'attacks', 'enters', 'kills', 'casts', 'stops', 'trap'];
 /** Which events a reaction listens to, relative to the card that has it. */
-export interface EventFilter { self?: boolean; side?: 'enemy' | 'ally'; minion?: boolean; range?: 'here' | 'nearby'; sub?: string[]; other?: boolean; /** units without this keyword ("a non-Airborne minion") */ notKw?: string; /** casts: only magic */ magic?: boolean; /** enters: a corner of the realm it has not entered before */ corner?: boolean; /** enters: a water site in the aura's area */ affectedWater?: boolean; /** stops: at a site this artifact has not stopped at before */ newSite?: boolean; /** enters: only the first unit ever to do so (Dark Alley) */ first?: boolean; /** the event's unit is an Avatar */ avatar?: boolean; /** a Knight, Sir or Dame */ knightly?: boolean; /** kills: the victim was the strongest enemy minion */ strongest?: boolean; /** enters: a site its controller controls, near this card (Druid) */ nearAlliedSite?: boolean; /** enters: into the void / a site from the void */ intoVoid?: boolean; fromVoid?: boolean; /** summons: only a minion cast from hand */ cast?: boolean; /** or a minion with one of these names */ names?: string[] }
+export interface EventFilter { self?: boolean; side?: 'enemy' | 'ally'; minion?: boolean; range?: 'here' | 'nearby'; sub?: string[]; other?: boolean; /** units without this keyword ("a non-Airborne minion") */ notKw?: string; /** casts: only magic */ magic?: boolean; /** enters: a corner of the realm it has not entered before */ corner?: boolean; /** enters: a water site in the aura's area */ affectedWater?: boolean; /** stops: at a site this artifact has not stopped at before */ newSite?: boolean; /** enters: only the first unit ever to do so (Dark Alley) */ first?: boolean; /** the event's unit is an Avatar */ avatar?: boolean; /** a Knight, Sir or Dame */ knightly?: boolean; /** kills: the victim was the strongest enemy minion */ strongest?: boolean; /** enters: a site its controller controls, near this card (Druid) */ nearAlliedSite?: boolean; /** enters: into the void / a site from the void */ intoVoid?: boolean; fromVoid?: boolean; /** summons: only a minion cast from hand */ cast?: boolean; /** or a minion with one of these names */ names?: string[]; /** enters: the first time each turn (Troll Bridge) */ turnFirst?: boolean; /** enters: a unit with no ally of its own there (Troll Bridge: "a lone enemy") */ lone?: boolean }
 export type Op =
   /** this unit becomes a copy of the minion just picked, until its controller's next turn (Assimilator Snail; Mod.copy) */
   | 'becomeCopy'
@@ -83,6 +83,8 @@ export type Op =
   | 'flank'
   /** the ally chosen earlier on the line is dragged to where its projectile hit, and may strike the unit it hit (Grapple Shot) */
   | 'grapple'
+  /** the unit that entered pays a card or is struck: its controller is asked to discard (Choice.card) or take this card's strike (Troll Bridge) */
+  | 'toll'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */

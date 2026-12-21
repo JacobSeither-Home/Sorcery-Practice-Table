@@ -1374,6 +1374,7 @@ function react(s: GameState, on: 'dies' | 'damaged' | 'attacks' | 'enters' | 'ki
       const idx = d.effects.map((e, i) => [e, i] as const).filter(([e]) => e.on === on && e.ev && evMatches(s, e.ev, p, x.loc, x.unit?.id, x.src, u) && (!e.ev.magic || spell?.type === 'Magic')).map(([, i]) => i);
       if (x.unit && isDisabled(s, x.unit)) continue;
       if (idx.length && d.effects[idx[0]].ev?.first) (s.used ??= {})['first:' + srcKey(x.src)] = s.turn; // "The first minion that enters here"
+      if (idx.length && d.effects[idx[0]].ev?.turnFirst) (s.used ??= {})['tfirst:' + srcKey(x.src)] = s.turn;
       if (idx.length) fire(s, x.inst, on, p, x.loc, x.src, (subject ?? u).id, idx);
     }
   } finally { reacting--; subjectNow = wasSubj; }
@@ -1399,6 +1400,8 @@ function evMatches(s: GameState, f: NonNullable<Effect['ev']>, p: PlayerId, at: 
   if (f.range === 'here' && !(at.aura ? auraArea(at.c, at.one).includes(u.c) : u.c === at.c)) return false;
   if (f.range === 'nearby' && !(sameRegion(s, u, at) && nearby(at.c).includes(u.c))) return false;
   if (f.first && s.used?.['first:' + srcKey(src)] !== undefined) return false;
+  if (f.turnFirst && s.used?.['tfirst:' + srcKey(src)] === s.turn) return false;
+  if (f.lone && Object.values(s.units).some((x) => x.id !== u.id && x.owner === u.owner && x.c === u.c && x.r === u.r)) return false;
   if (f.newSite) { const m = 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; if (!m || !s.sites[u.c]?.inst || m.visited?.includes(u.c)) return false; }
   if (f.affectedWater && !(at.aura && auraArea(at.c, at.one).includes(u.c) && isWater(s, u.c) && u.r === 'surface')) return false;
   if (f.corner && !(CORNERS.includes(u.c) && !u.corners?.includes(u.c))) return false; // Codex "Corner": squares 1, 5, 16, 20
@@ -2333,6 +2336,12 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         if (me.c !== hitAt.c || me.r !== hitAt.r) { me.c = hitAt.c; me.r = hitAt.r; log(s, `${nm(me)} is dragged to ${nm(them)} (${d.name}).`, p); react(s, 'enters', me); }
         if (e.strikeHit && c2?.skip !== true && s.units[me.id] && s.units[them.id] && them.c === me.c) { const dmg = power(s, me); log(s, `${nm(me)} strikes ${nm(them)} for ${dmg} (${d.name}).`, p); damageUnit(s, them, dmg, has(s, me, 'Lethal') && !them.avatar, { unit: me }); }
         break; }
+      case 'toll': { // rule cluster toll: "strike it unless they discard a card"
+        if (e.on !== 'asked') { const v = (subject ? s.units[subject] : undefined) ?? victims[0]; const inst = Object.keys(s.inst).find((k) => s.inst[k] === d.id); const ask = d.effects.findIndex((x) => x.op === 'toll' && x.on === 'asked'); if (!v || !s.units[v.id] || !inst || ask < 0) break;
+          (s.queue ??= []).push({ id: `q${s.nextId++}`, by: v.owner, inst, fx: [ask], loc: loc ?? { c: v.c, r: v.r }, subject: v.id, ...(src ? { src } : {}) }); break; }
+        const v = subject ? s.units[subject] : undefined; if (!v) break; const h = s.players[p].hand;
+        if (c2?.card && h.includes(c2.card)) { h.splice(h.indexOf(c2.card), 1); s.players[p].cemetery.push(c2.card); log(s, `${pname(p)} discards ${cardOf(s, c2.card).name} to cross ${d.name}.`, p); break; }
+        const n0 = d.attack; log(s, `${d.name} strikes ${nm(v)} for ${n0}.`, p); damageUnit(s, v, n0, false, { card: d, strike: true }); break; }
       case 'choose': break;
       case 'control': for (const v of victims) {
         if (v.avatar || v.owner === p || (e.tappedOnly && !v.tapped)) continue;
@@ -3857,6 +3866,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'roadSite' && e.on === 'asked') { const site = s.players[p].hand.find((x) => cardOf(s, x).type === 'Site'); const cl = origins[0] ? roadCells(s, origins[0].c) : [];
       base[i] = site && cl.length ? { card: site, cell: cl[0] } : { skip: true }; continue; }
     if (e.op === 'flank') { base[i] = { units: [] }; continue; } // the AI keeps its allies where they are
+    if (e.op === 'toll' && e.on === 'asked') { const h = s.players[p].hand; const cheap = [...h].sort((x, y) => cardOf(s, x).cost - cardOf(s, y).cost)[0]; base[i] = cheap ? { card: cheap } : {}; continue; }
     if (e.op === 'transform' && !e.fromHand) { const card = s.players[p].hand.find((x) => transformCardOk(s, d, e, x)); if (!card) return []; base[i] = { ...(base[i] ?? {}), card }; }
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }

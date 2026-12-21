@@ -4732,3 +4732,19 @@ describe('A grappling shot (rule cluster grapple, 2026-12-21)', () => {
     const g2 = apply(s, { t: 'cast', inst: k, choices: [{ target: me }, { dir: [0, -1] }, { skip: true }] }); expect(g2.units[me].c).toBe(cell(0, 0)); expect(g2.units[foe].damage).toBe(0);
   });
 });
+
+describe('A toll to cross (rule cluster toll, 2026-12-21)', () => {
+  it("Troll Bridge: 'The first time a lone enemy enters here each turn, strike it unless they discard a card.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'The first time a lone enemy enters here each turn, strike it unless they discard a card.';
+    const tb = T('Test Troll Bridge', 'Site', { rules: txt, attack: 3, defense: 3, effects: effectsFromText('Site', txt, 'Test Troll Bridge') });
+    const s = start(1); const k0 = `0t${Object.keys(s.inst).length}`; s.inst[k0] = tb; s.sites[cell(2, 2)] = { inst: k0, owner: 0 }; site(s, 1, cell(2, 1));
+    const a = unit(s, 1, cell(2, 1), T('Test Crosser', 'Minion', { attack: 1, defense: 4 })), b = unit(s, 1, cell(2, 1), T('Test Crosser B', 'Minion', { attack: 1, defense: 4 }));
+    let g = apply(s, { t: 'move', unit: a, path: [{ c: cell(2, 2), r: 'surface' }] });
+    expect(g.queue?.[0]?.by).toBe(1);
+    const ask = cards[tb].effects.findIndex((e) => e.on === 'asked'); const ch = (card?: string) => { const c: Choice[] = []; c[ask] = card ? { card } : {}; return c; };
+    const paid = apply(g, { t: 'trigger', id: g.queue![0].id, choices: ch(g.players[1].hand[0]) }); expect(paid.units[a].damage).toBe(0); expect(paid.players[1].hand.length).toBe(g.players[1].hand.length - 1);
+    g = apply(g, { t: 'trigger', id: g.queue![0].id, choices: ch() }); expect(g.units[a].damage).toBe(3);
+    g = apply(g, { t: 'move', unit: b, path: [{ c: cell(2, 2), r: 'surface' }] }); expect(g.queue?.length ?? 0).toBe(0); // not lone, and not the first time this turn
+  });
+});
