@@ -5226,3 +5226,16 @@ describe('Frozen in place (rule cluster permafrost, 2026-12-21)', () => {
     expect(isDisabled(s, s.units[v])).toBe(false);
   });
 });
+describe('Attacking below the surface (rule cluster subsurface, 2026-12-21)', () => {
+  it("Putrid Presence: 'The subsurface of nearby sites can be attacked.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { attackTargets } = await import('../src/engine/rules');
+    const txt = 'Submerge, Burrowing\n\nThe subsurface of nearby sites can be attacked.';
+    const pp = T('Test Miasma', 'Minion', { rules: txt, attack: 2, defense: 2, keywords: ['Submerge', 'Burrowing'], effects: effectsFromText('Minion', txt, 'Test Miasma') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); site(s, 1, cell(0, 0));
+    const mole = unit(s, 1, cell(2, 2), T('Test Mole', 'Minion', { attack: 1, defense: 1, keywords: ['Burrowing'] })); s.units[mole].r = 'under';
+    const atk = unit(s, 0, cell(2, 3), T('Test Digger', 'Minion', { attack: 2, defense: 2 }));
+    expect(attackTargets(s, s.units[atk], { c: cell(2, 2), r: 'surface' }).some((x) => x.unit === mole)).toBe(false);
+    unit(s, 1, cell(0, 0), pp); expect(attackTargets(s, s.units[atk], { c: cell(2, 2), r: 'surface' }).some((x) => x.unit === mole)).toBe(false); // not nearby
+    unit(s, 0, cell(1, 3), pp); expect(attackTargets(s, s.units[atk], { c: cell(2, 2), r: 'surface' }).some((x) => x.unit === mole)).toBe(true);
+  });
+});

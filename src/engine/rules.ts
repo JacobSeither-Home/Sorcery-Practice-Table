@@ -2923,6 +2923,8 @@ export function attackTargets(s: GameState, u: Unit, at: Loc): { unit?: string; 
     if (has(s, e, 'Airborne') && !has(s, u, 'Airborne')) continue;
     out.push({ unit: e.id });
   }
+  if (at.r === 'surface' && s.sites[at.c]?.inst && !siteSafe && poolHasKw(s, 'Exposes the subsurface nearby') && Object.values(s.units).some((x) => nearby(x.c).includes(at.c) && has(s, x, 'Exposes the subsurface nearby'))) // Putrid Presence
+    for (const e of Object.values(s.units)) { if (e.c !== at.c || e.r !== 'under' || e.owner === u.owner || (hasStealth(s, e) && !has(s, u, 'Sees Stealth')) || has(s, e, "Can't be attacked")) continue; out.push({ unit: e.id }); }
   const site = s.sites[at.c];
   if (at.r === 'surface' && site && site.owner === other(u.owner) && !has(s, u, "Can't attack sites") && !siteSafe && !(site.inst && cardOf(s, site.inst).effects.some((e) => e.on === 'static' && e.keyword === "Can't be attacked"))) out.push({ site: true });
   return out;
