@@ -4527,6 +4527,7 @@ describe('A site that keeps to the void (rule cluster edge-void, 2026-12-21)', (
     expect(check(s, { t: 'playSite', inst: k, c: cell(2, 3) })).toEqual({ ok: true });
     const g = apply(s, { t: 'playSite', inst: k, c: cell(2, 3) }); g.units[g.players[0].avatar].tapped = false;
     const k2 = give(g, 0, id('Cinder Field')); expect(check(g, { t: 'playSite', inst: k2, c: cell(3, 3) }).ok).toBe(false); // its last void
+    expect(legalActions(g).some((x) => x.t === 'playSite' && x.c === cell(3, 3))).toBe(false); // self-play 2026-12-21: the AI was offered it
   });
 });
 

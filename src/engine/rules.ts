@@ -622,6 +622,13 @@ function feedOf(s: GameState, p: PlayerId, e: Effect, f: NonNullable<typeof curF
 const feedFor = (s: GameState, a: Action): typeof curFeed => { if (a.t !== 'cast') return undefined; const d = cardOf(s, a.inst); const i = d.effects.findIndex((e) => e.op === 'castRule' && !!e.feed); return i < 0 ? undefined : { d: d.id, ch: a.choices?.[i] ?? undefined, at: a.c, inst: a.inst }; };
 /** Squares a chess knight's move from c (Flanking Maneuver). */
 export function knightCells(c: number): number[] { const [x, y] = xy(c); return [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]].map(([dx, dy]) => cell(x + dx, y + dy)).filter((v) => v >= 0); }
+/** Edge of the World: "Must always be adjacent to the void" (rule cluster edge-void). Why a site can't go to c, or ''. */
+function edgeBlocks(s: GameState, d: CardDef, c: number): string {
+  const voidNear = (c0: number, filled: number) => orthAdjacent(c0).some((x) => x !== filled && !s.sites[x]);
+  if (allows(d, 'Next to the void') && !voidNear(c, c)) return `${d.name} must always be adjacent to the void.`;
+  const edge = s.sites[c] ? undefined : orthAdjacent(c).find((x) => s.sites[x]?.inst && !s.sites[x]!.trap && !siteSilenced(s, x) && allows(cardOf(s, s.sites[x]!.inst!), 'Next to the void') && !voidNear(x, c));
+  return edge !== undefined ? `${cardOf(s, s.sites[edge]!.inst!).name} must always be adjacent to the void: this would fill its last one.` : '';
+}
 /** Units still in the realm that killed one of p's allies last turn (Codex "Kill Credit"). */
 export function killersOf(s: GameState, p: PlayerId): Unit[] {
   const ids = new Set(happened(s, 'death', s.turn - 1).filter((h) => h.p === p && h.killer && h.killerOwner !== p).map((h) => h.killer!));
@@ -3197,12 +3204,7 @@ function check0(s: GameState, a: Action): Check {
       const corner = allows(d, 'Play to any corner') && [0, 4, 15, 19].includes(a.c) && (!s.sites[a.c] || !s.sites[a.c]!.inst);
       const over = allows(d, 'Replaces your own site') && !!s.sites[a.c]?.inst && s.sites[a.c]!.owner === p && (s.sites[a.c]!.trap ?? s.sites[a.c]!.inst!).startsWith(String(p)); // Mirage: a site you own and control
       if (!corner && !over && !siteCells(s, p).includes(a.c)) return no(sitesOf(s, p).length ? 'A site must go on a void or rubble square next to a site you control (not diagonally).' : "Your first site goes on your Avatar's square.", 'Site');
-      { // Edge of the World: "Must always be adjacent to the void" (rule cluster edge-void)
-        const voidNear = (c0: number, filled: number) => orthAdjacent(c0).some((x) => x !== filled && !s.sites[x]);
-        if (allows(d, 'Next to the void') && !voidNear(a.c, a.c)) return no(`${d.name} must always be adjacent to the void.`, 'Site');
-        const edge = orthAdjacent(a.c).find((x) => s.sites[x]?.inst && !s.sites[x]!.trap && !siteSilenced(s, x) && allows(cardOf(s, s.sites[x]!.inst!), 'Next to the void') && !voidNear(x, a.c));
-        if (edge !== undefined && !s.sites[a.c]) return no(`${cardOf(s, s.sites[edge]!.inst!).name} must always be adjacent to the void: this would fill its last one.`, 'Site');
-      }
+      { const why = edgeBlocks(s, d, a.c); if (why) return no(why, 'Site'); }
       return { ok: true };
     }
     case 'cast': {
@@ -3940,8 +3942,9 @@ function legal0(s: GameState): Action[] {
     for (const inst of pl.hand) {
       const d = cardOf(s, inst);
       if (d.type !== 'Site' || seen.has(d.id)) continue; seen.add(d.id);
-      for (const c of cells) out.push({ t: 'playSite', inst, c });
-      if (allows(d, 'Play to any corner')) for (const c of [0, 4, 15, 19]) if (!cells.includes(c) && (!s.sites[c] || !s.sites[c]!.inst)) out.push({ t: 'playSite', inst, c });
+      const fit = (c: number) => !edgeBlocks(s, d, c);
+      for (const c of cells) if (fit(c)) out.push({ t: 'playSite', inst, c });
+      if (allows(d, 'Play to any corner')) for (const c of [0, 4, 15, 19]) if (!cells.includes(c) && (!s.sites[c] || !s.sites[c]!.inst) && fit(c)) out.push({ t: 'playSite', inst, c });
     }
     if (pl.atlas.length) out.push({ t: 'drawSite' });
   }
