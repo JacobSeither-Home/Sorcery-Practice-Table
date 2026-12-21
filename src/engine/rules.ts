@@ -910,7 +910,7 @@ function killUnit(s: GameState, u: Unit, force = false) {
   if (!force && warded(s, u)) { breakWard(s, u, 'instead of being destroyed'); return; }
   if (!force && has(s, u, "Can't be destroyed")) { log(s, `${unitCard(s, u).name} can't be destroyed.`, null); return; }
   const mute = silenced(s, u); const d = cardOf(s, u.inst);
-  for (const m of s.perms) if (m.carrier === u.id) { m.c = u.c; delete m.carrier; } // what it carried stays where it fell
+  for (const m of s.perms) if (m.carrier === u.id) { m.c = u.c; delete m.carrier; if (u.r === 'under' && s.sites[u.c]?.inst) { m.under = true; m.deep = true; } } // what it carried stays where it fell
   delete s.units[u.id];
   note(s, { k: 'death', p: u.owner, card: d.id, unit: u.id, c: u.c, ...(killerNow ? { killer: killerNow.id, killerOwner: killerNow.owner } : {}) });
   if (d.subtypes.some((x) => /^(mortal|beast)$/i.test(x)) && poolHasKw(s, 'Sleeps until a Mortal or Beast dies nearby')) for (const w of Object.values(s.units)) if (!w.released && nearby(w.c).includes(u.c) && cardOf(s, w.inst).effects.some((e) => e.keyword === 'Sleeps until a Mortal or Beast dies nearby')) { w.released = true; log(s, `${cardOf(s, w.inst).name} wakes.`, null); }
@@ -1127,7 +1127,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'quest' && e.on === 'asked') || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'siteSwap', 'whirl', 'stampede', 'trade', 'constrict', 'mimic', 'assort', 'grasp', 'shapeshift', 'chant', 'monsterMorph', 'regurg', 'snow', 'ballLightning', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'bury' && e.on === 'asked') || (e.op === 'quest' && e.on === 'asked') || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'siteSwap', 'whirl', 'stampede', 'trade', 'constrict', 'mimic', 'assort', 'grasp', 'shapeshift', 'chant', 'monsterMorph', 'regurg', 'snow', 'ballLightning', 'hide', 'sinkArtifact', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -2039,6 +2039,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         me.c = at.c; me.r = at.r; log(s, `${cardOf(s, m.inst).name} was ${d.name} all along!`, p); react(s, 'enters', me); break; }
       case 'grasp': { // Grasping Ground: each burrowed ally drags down one minion standing above it
         const used = new Set<string>();
+        for (const id of c?.perms ?? []) { const m = s.perms.find((x) => x.id === id); if (!m || m.kind !== 'artifact' || m.carrier || m.under || isWater(s, m.c) || !s.sites[m.c]?.inst) continue; const g = Object.values(s.units).find((a) => a.owner === p && a.r === 'under' && a.c === m.c && !used.has(a.id) && !isDisabled(s, a)); if (!g) continue; used.add(g.id); m.under = true; m.deep = true; log(s, `${nm(g)} drags ${cardOf(s, m.inst).name} underground (${d.name}).`, p); }
         for (const id of c?.units ?? []) { const v = s.units[id]; if (!v || v.avatar || v.r !== 'surface' || !s.sites[v.c]?.inst || isWater(s, v.c)) continue;
           const g = Object.values(s.units).find((a) => a.owner === p && a.r === 'under' && a.c === v.c && !used.has(a.id) && !isDisabled(s, a)); if (!g) continue;
           used.add(g.id); v.r = 'under'; log(s, `${nm(g)} drags ${nm(v)} underground (${d.name}).`, p);
@@ -2325,6 +2326,17 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
           const inst = `${p}col${s.nextId++}`; s.inst[inst] = hh.id; const was = nm(v); v.inst = inst; log(s, `${was} transforms into ${hh.name}; ${was} is banished (${d.name}).`, p); break; }
         const card = c?.card; if (!card || !pl.hand.includes(card)) break; const nd = cardOf(s, card); if (nd.type !== 'Minion' || !nd.subtypes.some((x) => /^monster$/i.test(x))) break;
         pl.hand.splice(pl.hand.indexOf(card), 1); const was = nm(v); v.inst = card; log(s, `${was} transforms into ${nd.name}; ${was} is banished (${d.name}).`, p); break; }
+      case 'bury': { // Buried / Sunken Treasure: the opponent chooses an allied site of the caster's; it lies beneath it
+        if (e.on !== 'asked') { const m = src && 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined; const ask = d.effects.findIndex((x) => x.op === 'bury' && x.on === 'asked'); if (!m || ask < 0) break;
+          delete m.carrier; m.under = true; m.deep = true; (s.queue ??= []).push({ id: `q${s.nextId++}`, by: other(p), inst: m.inst, fx: [ask], loc: { c: m.c, r: 'under' }, subject: m.id }); break; }
+        const m = subject ? s.perms.find((x) => x.id === subject) : undefined; if (!m) break; const okc = buryCells(s, other(p), e.buryOn ?? 'land');
+        const to = c2?.cell !== undefined && okc.includes(c2.cell) ? c2.cell : okc[0]; if (to === undefined) break;
+        m.c = to; m.under = true; m.deep = true; log(s, `${pname(p)} buries ${d.name} beneath ${cardOf(s, s.sites[to]!.inst!).name}.`, p); break; }
+      case 'hide': { const me = self ? s.units[self] : undefined; const m = c?.perm ? s.perms.find((x) => x.id === c.perm) : undefined; // Frisky Red Squirrel
+        if (!me || !m || m.kind !== 'artifact' || cardOf(s, m.inst).subtypes.includes('Monument')) break; const at = m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c; if (!nearby(me.c).includes(at) || !s.sites[me.c]?.inst) break;
+        delete m.carrier; m.c = me.c; m.under = true; m.deep = true; log(s, `${nm(me)} hides ${cardOf(s, m.inst).name} beneath ${cardOf(s, s.sites[me.c]!.inst!).name}.`, p); break; }
+      case 'sinkArtifact': { const k = c?.card; const pl = s.players[p]; if (!loc || !k || !pl.hand.includes(k) || cardOf(s, k).type !== 'Artifact') break; // Dozmary Pool
+        pl.hand.splice(pl.hand.indexOf(k), 1); s.perms.push({ id: `p${s.nextId++}`, inst: k, owner: p, c: loc.c, kind: 'artifact', under: true, deep: true }); log(s, `${pname(p)} submerges ${cardOf(s, k).name} beneath ${d.name}.`, p); break; }
       case 'rockPull': { const rock = src && 'perm' in src ? s.perms.find((m) => m.id === src.perm) : undefined; if (!rock || rock.carrier) break; const [rx, ry] = xy(rock.c); // Red Rock of Ravannis
         const moved = new Set<string>();
         for (const m of s.perms.filter((x) => x.kind === 'artifact' && x.id !== rock.id)) { const b = m.carrier ? s.units[m.carrier] : undefined; const at = b ? b.c : m.c; if (at === rock.c) continue;
@@ -2983,6 +2995,8 @@ export function pathMatters(s: GameState, u: Unit): boolean {
 }
 const sqName = (c: number) => `${'ABCDE'[xy(c)[0]]}${4 - xy(c)[1]}`;
 /** Codex "Forward": away from the controller's starting edge. The squares `n` steps ahead, stopping at the edge of the realm. */
+/** Buried / Sunken Treasure: the sites of `q` it may be buried beneath */
+export function buryCells(s: GameState, q: PlayerId, kind: 'land' | 'water'): number[] { return sitesOf(s, q).filter((c0) => isWater(s, c0) === (kind === 'water')); }
 /** Snow (Snowball, When the Peaks Fell, Avalanche): the squares it rolls over from `from` in a direction, as far as there are sites. */
 export function snowPath(s: GameState, from: number, dx: number, dy: number): number[] {
   const [x, y] = xy(from); const out = [from];
@@ -3625,6 +3639,7 @@ function check0(s: GameState, a: Action): Check {
         for (const k of a.perms) { const m = s.perms.find((x) => x.id === k); const cd = m ? cardOf(s, m.inst) : undefined; const at = m?.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m?.c;
           if (!m || !cd || m.kind !== 'artifact' || at !== u.c || m.carrier === u.id) return no('Only artifacts at its own location can be picked up.');
           if (cd.subtypes.includes('Monument')) return no(`${cd.name} is a Monument and can't be carried (rulebook p8).`);
+          if (m.under && !m.carrier && u.r !== 'under') return no(`${cd.name} lies beneath the site: only a unit below can reach it.`);
           if (m.carrier && !(pockets && cd.cost <= 1)) return no(`${cd.name} is carried by another unit.`); }
         return { ok: true }; }
       if (u.dropTurn === s.turn) return no(`${unitCard(s, u).name} has already dropped this turn (rulebook p25: once per turn).`);
@@ -3910,10 +3925,10 @@ export function apply(state: GameState, a: Action): GameState {
     case 'allocate': { const pd = s.pending!; s.pending = null; fight(s, pd.attacker, pd.foes ?? [], null, a.split); break; }
     case 'pickup': { const u = s.units[a.unit]; u.pickedTurn = s.turn;
       for (const k of a.units ?? []) { const t = s.units[k]; t.c = u.c; t.r = u.r; t.carriedBy = u.id; t.carriedAt = { c: u.c, r: u.r }; log(s, `${unitCard(s, u).name} picks up ${unitCard(s, t).name}.`, p); }
-      for (const k of a.perms) { const m = s.perms.find((x) => x.id === k)!; const cd = cardOf(s, m.inst); m.carrier = u.id; m.c = u.c; m.owner = u.owner; log(s, `${unitCard(s, u).name} picks up ${cd.name}.`, p);
+      for (const k of a.perms) { const m = s.perms.find((x) => x.id === k)!; const cd = cardOf(s, m.inst); m.carrier = u.id; m.c = u.c; m.owner = u.owner; delete m.under; log(s, `${unitCard(s, u).name} picks up ${cd.name}.`, p);
         if (cd.effects.some((e) => e.keyword === 'Treasures')) { drawCard(s, u.owner, 'spellbook'); delete m.carrier; m.c = Math.floor(rand(s) * CELLS); log(s, `${cd.name}: ${pname(u.owner)} draws a card, and the Treasures teleport to a random square.`, p); } }
       break; }
-    case 'drop': { const u = s.units[a.unit]; u.dropTurn = s.turn; for (const k of a.units ?? []) { const t = s.units[k]; delete t.carriedBy; delete t.carriedAt; log(s, `${unitCard(s, u).name} sets down ${unitCard(s, t).name}.`, p); } for (const k of a.perms) { const m = s.perms.find((x) => x.id === k)!; delete m.carrier; m.c = u.c; log(s, `${unitCard(s, u).name} drops ${cardOf(s, m.inst).name}.`, p); } break; }
+    case 'drop': { const u = s.units[a.unit]; u.dropTurn = s.turn; for (const k of a.units ?? []) { const t = s.units[k]; delete t.carriedBy; delete t.carriedAt; log(s, `${unitCard(s, u).name} sets down ${unitCard(s, t).name}.`, p); } for (const k of a.perms) { const m = s.perms.find((x) => x.id === k)!; delete m.carrier; m.c = u.c; if (u.r === 'under' && s.sites[u.c]?.inst) { m.under = true; m.deep = true; } log(s, `${unitCard(s, u).name} drops ${cardOf(s, m.inst).name}.`, p); } break; }
     case 'release': {
       const u = s.units[a.unit]; const by = s.units[a.by]; by.tapped = true; by.stealthLost = true, by.acted = s.turn;
       u.released = true; if (u.mods) { u.mods = u.mods.filter((m) => !m.release); if (!u.mods.length) delete u.mods; }
@@ -4003,6 +4018,8 @@ export function apply(state: GameState, a: Action): GameState {
     const left = inRealm(); if (left.length) s.rootsIn = left; else delete s.rootsIn; }
   for (const u of Object.values(s.units)) if (u.tiedTo && !s.units[u.tiedTo]) { delete u.tiedTo; log(s, `${unitCard(s, u).name} is banished: what it was tied to has left the realm.`, null); removeUnit(s, u, 'banish', 'its summoner'); }
   for (let c0 = 0; c0 < CELLS; c0++) { const st = s.sites[c0]; if (st?.frozenBy && !s.units[st.frozenBy]) delete st.frozenBy; }
+  if (poolHasKw(s, 'Treasure to the surface')) for (const m of [...s.perms]) { const b = m.deep && m.carrier ? s.units[m.carrier] : undefined; if (!b || b.r !== 'surface' || !cardOf(s, m.inst).effects.some((e) => e.keyword === 'Treasure to the surface')) continue; // Buried / Sunken Treasure
+    s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${cardOf(s, m.inst).name} is carried to the surface: ${pname(b.owner)} sacrifices it and draws two cards.`, b.owner); drawCard(s, b.owner, 'spellbook'); drawCard(s, b.owner, 'spellbook'); }
   if (s.stolen?.some((x) => !s.units[x.by])) { for (const x of s.stolen.filter((y) => !s.units[y.by])) { s.players[x.from].hand.push(x.inst); log(s, `${cardOf(s, x.inst).name} returns to ${pname(x.from)}'s hand.`, null); } s.stolen = s.stolen.filter((y) => !!s.units[y.by]); if (!s.stolen.length) delete s.stolen; } // Pith Imp left the realm
   for (const u of Object.values(s.units)) if (u.caged && !s.perms.some((m) => m.id === u.caged) && !s.units[u.caged]) { delete u.caged; log(s, `${unitCard(s, u).name} is free of the cage.`, null); }
   for (const u of Object.values(s.units)) if (u.ctrl?.stealth && !hasStealth(s, u)) { const was = u.ctrl.was; delete u.ctrl; if (u.owner !== was) { u.owner = was; log(s, `${unitCard(s, u).name} has lost its Stealth and returns to ${pname(was)}'s control.`, null); } }
@@ -4184,6 +4201,10 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'mimic') { const m = s.perms.filter((x) => x.kind === 'artifact' && x.owner !== p && !cardOf(s, x.inst).subtypes.includes('Monument')).sort((a, b) => cardOf(s, b.inst).cost - cardOf(s, a.inst).cost)[0]; base[i] = m ? { perm: m.id } : { skip: true }; continue; }
     if (e.op === 'monsterMorph') { const v = fitSubj ? s.units[fitSubj] : undefined; const mon = s.players[p].hand.filter((k) => { const cd = cardOf(s, k); return cd.type === 'Minion' && cd.subtypes.some((x) => /^monster$/i.test(x)); }).sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack)[0];
       base[i] = !v ? {} : v.owner === p ? (mon && cardOf(s, mon).attack > power(s, v) ? { card: mon } : { skip: true }) : { skip: true }; continue; } // the AI only improves its own minions
+    if (e.op === 'bury' && e.on === 'asked') { const q = other(p); const av = s.units[s.players[q].avatar]; const okc = buryCells(s, q, e.buryOn ?? 'land'); // the AI buries it as far from its owner's Avatar as it can
+      const far = okc.sort((a, b) => { const [ax, ay] = xy(a), [bx, by] = xy(b), [vx, vy] = av ? xy(av.c) : [0, 0]; return (Math.abs(bx - vx) + Math.abs(by - vy)) - (Math.abs(ax - vx) + Math.abs(ay - vy)); })[0]; base[i] = far !== undefined ? { cell: far } : {}; continue; }
+    if (e.op === 'hide') { const me = self ? s.units[self] : undefined; const m = me ? s.perms.find((x) => x.kind === 'artifact' && x.owner !== p && !cardOf(s, x.inst).subtypes.includes('Monument') && nearby(me.c).includes(x.carrier && s.units[x.carrier] ? s.units[x.carrier].c : x.c)) : undefined; base[i] = m ? { perm: m.id } : {}; continue; } // the AI hides an enemy artifact
+    if (e.op === 'sinkArtifact') { base[i] = { skip: true }; continue; }
     if (e.op === 'ballLightning') { const o = origins[0]; if (!o) return []; const out: [number, number][] = []; let at: Loc = o; let prev: [number, number] | undefined; const D: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
       for (let k = 0; k < (e.falloff ?? []).length; k++) { const opts = D.filter((dv) => !prev || dv[0] !== prev[0] || dv[1] !== prev[1]); const dv = opts.find((x) => { const h = boltNext(s, p, at, x[0], x[1], k === 0); return !!h && h.owner !== p; }); if (!dv) break; // the AI bounces it only between enemies
         const h = boltNext(s, p, at, dv[0], dv[1], k === 0)!; out.push(dv); at = { c: h.c, r: h.r }; prev = dv; }

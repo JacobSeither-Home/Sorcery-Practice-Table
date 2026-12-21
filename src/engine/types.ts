@@ -124,7 +124,7 @@ export type Op =
   /** Mimic: a carriable artifact turns out to be this minion */
   | 'mimic'
   /** Assorted Animals: different Beasts from the spellbook with combined cost X or less, to hand */
-  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull'
+  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
@@ -317,6 +317,7 @@ export type Who =
 export interface Effect {
   /** popUp: it fights the intruder once up (Awakened Mummies) */ fightIt?: boolean;
   /** dream: the follow-up is asked whether or not it still sleeps (Monstermorphosis) */ always?: boolean;
+  /** bury: the kind of allied site the opponent chooses (Buried / Sunken Treasure) */ buryOn?: 'land' | 'water';
   /** snow: how it rolls (Snowball: a projectile; Peaks: forward from chosen allied sites; Avalanche: forward from this site) */ snow?: 'ball' | 'peaks' | 'avalanche';
   on: Trigger;
   op: Op;
@@ -727,7 +728,7 @@ export interface Unit {
 export interface Mod { atk: number; def: number; kw?: string; /** the unit is a copy of this card while the mod lasts (Assimilator Snail) */ copy?: string; /** extra steps (Movement +N) */ move?: number; /** ends when the unit takes damage */ hurt?: boolean; turn?: number; /** lasts until the start of this player's next turn */ next?: PlayerId; /** ends when the unit leaves the void (Planar Gate) */ void?: boolean; /** ends when an adjacent Spellcaster taps to release it */ release?: boolean; /** Gargantula: any unit at its location may tap to free it */ cocoon?: boolean; /** Permafrost: a disable made permanent at this square, removed when the unit leaves it */ frost?: number; from: string }
 
 export interface Site { inst: string | null; owner: PlayerId | null; tapped?: boolean; ward?: boolean; /** an element the site was told to provide for good (Valley of Delight) */ attuned?: Element; /** frozen by this unit until it leaves the realm (Hibernal Legion) */ frozenBy?: string; /** Land Deed: who controlled it before the deed's bearer stood here */ deed?: PlayerId; /** it has been attacked successfully before (Wizard's Den) */ struck?: boolean; /** flooded for good (Rubble left by The Great Drowning of Men) */ flooded?: boolean; /** a face-down trap: the real card; `inst` is then the Ordinary draft site it counts as (Codex "Trap") */ trap?: string; /** silenced (Codex "Silenced"): its printed abilities don't work, until `next`'s turn starts or while unit `while` is in the realm; `noThreshold`: it provides no threshold meanwhile */ silenced?: { next?: PlayerId; while?: string; noThreshold?: boolean } } // inst null = rubble
-export interface Permanent { id: string; inst: string; owner: PlayerId; /** Koschei's Egg: the player whose Avatar's soul is in it */ soul?: PlayerId; /** Hemogoblet: the power of the minion it holds */ full?: number; /** level counters (The Immortal Throne) */ level?: number; /** Sentinel Trap: 0 forward, then clockwise */ facing?: number; /** an aura conjured to a single square (Wildfire, Salt the Earth) */ one?: boolean; /** an aura on the border between its square `c` and this one (Wall of Ice) */ wall?: number; /** sites it has stopped at (Flame of the First Ones) */ visited?: number[]; /** artifact: its square; aura: the top-left square of its 2×2 area */ c: number; kind: 'artifact' | 'aura'; /** "Lasts N of your turns": end-of-turn counters so far */ turns?: number; /** unit id of the bearer, when a unit carries this artifact */ carrier?: string; tapped?: boolean }
+export interface Permanent { id: string; inst: string; owner: PlayerId; /** an artifact buried or submerged beneath its site: only a unit below can pick it up */ under?: boolean; /** it has been underground (Buried / Sunken Treasure: carried to the surface) */ deep?: boolean; /** Koschei's Egg: the player whose Avatar's soul is in it */ soul?: PlayerId; /** Hemogoblet: the power of the minion it holds */ full?: number; /** level counters (The Immortal Throne) */ level?: number; /** Sentinel Trap: 0 forward, then clockwise */ facing?: number; /** an aura conjured to a single square (Wildfire, Salt the Earth) */ one?: boolean; /** an aura on the border between its square `c` and this one (Wall of Ice) */ wall?: number; /** sites it has stopped at (Flame of the First Ones) */ visited?: number[]; /** artifact: its square; aura: the top-left square of its 2×2 area */ c: number; kind: 'artifact' | 'aura'; /** "Lasts N of your turns": end-of-turn counters so far */ turns?: number; /** unit id of the bearer, when a unit carries this artifact */ carrier?: string; tapped?: boolean }
 
 export interface PlayerState {
   life: number;

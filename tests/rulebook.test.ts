@@ -5542,3 +5542,33 @@ describe('A monument that draws artifacts in (rule cluster rock-pull, 2026-12-21
     expect(g.perms.find((m) => m.id === r1)!.c).toBe(cell(2, 3)); expect(g.units[bearer].c).toBe(cell(1, 3)); expect(g.units[b2].c).toBe(cell(1, 3));
   });
 });
+describe('Artifacts beneath the sites (rule cluster underground artifacts, 2026-12-21)', () => {
+  const art = (s: GameState, cid: string, c: number, extra: Partial<GameState['perms'][number]> = {}) => { const k = `0t${Object.keys(s.inst).length}`; s.inst[k] = cid; const id = `p${s.nextId++}`; s.perms.push({ id, inst: k, owner: 0, c, kind: 'artifact', ...extra }); return id; };
+  it("Buried Treasure: the opponent buries it beneath an allied land site; carried to the surface, it is sacrificed for two cards", () => {
+    const txt = "If cast, conjure this under an allied land site of an opponent's choice.\n\nWhen this is carried to the surface, its controller sacrifices it and draws two cards.";
+    const bt = T('Test Chest', 'Artifact', { cost: 0, effects: effectsFromText('Artifact', txt, 'Test Chest') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3));
+    s = apply(s, { t: 'cast', inst: give(s, 0, bt), c: cell(2, 3) });
+    expect(s.queue?.[0]?.by).toBe(1); const fx = cards[bt].effects.findIndex((e) => e.op === 'bury' && e.on === 'asked'); const ch: Choice[] = []; ch[fx] = { cell: cell(1, 3) };
+    s = apply(s, { t: 'trigger', choices: ch }); const m = s.perms.find((x) => s.inst[x.inst] === bt)!; expect([m.c, m.under]).toEqual([cell(1, 3), true]);
+    const top = unit(s, 0, cell(1, 3), T('Test Digger', 'Minion', { attack: 1, keywords: ['Burrowing'] }));
+    expect(check(s, { t: 'pickup', unit: top, perms: [m.id] }).ok).toBe(false); // it lies underground
+    s.units[top].r = 'under'; const hand = s.players[0].hand.length;
+    s = apply(s, { t: 'pickup', unit: top, perms: [m.id] }); expect(s.perms.some((x) => x.id === m.id)).toBe(true);
+    s = apply(s, { t: 'move', unit: top, path: [{ c: cell(1, 3), r: 'surface' }] });
+    expect(s.perms.some((x) => x.id === m.id)).toBe(false); expect(s.players[0].hand.length).toBe(hand + 2);
+  });
+  it("Frisky Red Squirrel: 'Genesis → Take target nearby artifact that can be carried and hide it beneath this site.'", () => {
+    const sq = T('Test Squirrel', 'Minion', { cost: 0, attack: 1, effects: effectsFromText('Minion', 'Genesis → Take target nearby artifact that can be carried and hide it beneath this site.', 'Test Squirrel') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const ring = art(s, T('Test Acorn', 'Artifact', { cost: 0 }), cell(2, 2));
+    const fx = cards[sq].effects.findIndex((e) => e.op === 'hide'); const ch: Choice[] = []; ch[fx] = { perm: ring };
+    const g = apply(s, { t: 'cast', inst: give(s, 0, sq), c: cell(2, 3), choices: ch });
+    expect(g.perms.find((x) => x.id === ring)).toMatchObject({ c: cell(2, 3), under: true });
+  });
+  it("Grasping Ground drags a loose artifact above a burrowed ally underground", () => {
+    const sp = T('Test Grasp 2', 'Magic', { cost: 0, effects: effectsFromText('Magic', 'Each burrowed ally may drag down a target minion or artifact above them.', 'Test Grasp 2') });
+    const s = start(0); site(s, 0, cell(2, 3)); const mole = unit(s, 0, cell(2, 3), T('Test Mole 2', 'Minion', { attack: 1, keywords: ['Burrowing'] })); s.units[mole].r = 'under';
+    const ring = art(s, T('Test Bauble', 'Artifact', { cost: 0 }), cell(2, 3));
+    const g = apply(s, { t: 'cast', inst: give(s, 0, sp), choices: [{ perms: [ring] }] }); expect(g.perms.find((x) => x.id === ring)!.under).toBe(true);
+  });
+});
