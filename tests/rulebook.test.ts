@@ -5425,3 +5425,19 @@ describe('Damage grids: the flow sentence after the name is replaced (rule clust
     expect(fx.map((e) => e.op)).toEqual(['grid']);
   });
 });
+describe('A delayed transformation (rule cluster morph, 2026-12-21)', () => {
+  it("Monstermorphosis: 'Disable target nearby minion until your next turn. At the start of that turn, you may transform it into a Monster from your hand or a Horrible Hybrids from your collection.'", () => {
+    const txt = 'Disable target nearby minion until your next turn. At the start of that turn, you may transform it into a Monster from your hand or a Horrible Hybrids from your collection.';
+    const mm = T('Test Morphing', 'Magic', { cost: 0, effects: effectsFromText('Magic', txt, 'Test Morphing') });
+    let s = start(0); site(s, 0, cell(2, 3));
+    const pet = unit(s, 0, cell(2, 3), T('Test Pet', 'Minion', { attack: 1, defense: 1 }));
+    const beast = T('Test Horror', 'Minion', { attack: 6, defense: 6, subtypes: ['Monster'] }); const h = give(s, 0, beast);
+    const fx = cards[mm].effects.findIndex((e) => e.op === 'grant'); const ch: Choice[] = []; ch[fx] = { target: pet };
+    s = apply(s, { t: 'cast', inst: give(s, 0, mm), choices: ch });
+    s = apply(s, { t: 'endTurn' }); s = apply(apply(s, { t: 'draw', deck: 'spellbook' }), { t: 'endTurn' });
+    while (s.queue?.length && s.queue[0].by !== 0) s = apply(s, { t: 'trigger', skip: true });
+    const mf = cards[mm].effects.findIndex((e) => e.op === 'monsterMorph'); const ch2: Choice[] = []; ch2[mf] = { card: h };
+    s = apply(s, { t: 'trigger', choices: ch2 });
+    expect(s.inst[s.units[pet].inst]).toBe(beast); expect(s.players[0].hand).not.toContain(h);
+  });
+});

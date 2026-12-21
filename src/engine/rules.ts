@@ -791,7 +791,7 @@ function startTurn(s: GameState, p: PlayerId) {
   for (const u of Object.values(s.units)) if (u.mods?.some((m) => m.next === p)) { u.mods = u.mods.filter((m) => m.next !== p); if (!u.mods.length) delete u.mods; }
   s.players[p].mana = s.players[p].income = manaIncome(s, p);
   for (const u of Object.values(s.units)) if (u.dream?.p === p) { const dr = u.dream; delete u.dream; const dq = cardOf(s, dr.inst); const fx = dq.effects.map((x, k) => [x, k] as const).filter(([x]) => x.on === 'asked').map(([, k]) => k);
-    if (fx.length && u.mods?.some((m) => m.kw === 'Asleep')) (s.queue ??= []).push({ id: `q${s.nextId++}`, by: p, inst: dr.inst, fx, loc: { c: u.c, r: u.r }, subject: u.id }); }
+    if (fx.length && (dr.always || u.mods?.some((m) => m.kw === 'Asleep'))) (s.queue ??= []).push({ id: `q${s.nextId++}`, by: p, inst: dr.inst, fx, loc: { c: u.c, r: u.r }, subject: u.id }); }
   if (s.players[p].peace) { if (s.players[p].peace!.turn === undefined) s.players[p].peace!.turn = s.turn; else delete s.players[p].peace; }
   if (s.players[p].owed) { log(s, `${pname(p)} gains ${s.players[p].owed} mana paid as a toll.`, p); s.players[p].mana += s.players[p].owed!; delete s.players[p].owed; }
   if (s.turn === 1) { s.phase = 'main'; log(s, `Turn 1 — ${pname(p)}. The first player skips the draw.`); fireAll(s, p, 'startTurn'); return; }
@@ -1126,7 +1126,7 @@ function squareInRange(from: number, to: number, range: Effect['range']): boolea
   return nearby(f.c).includes(t.c);
 }
 /** The effect asks the player for something when it resolves: a target, a number (X), or which deck to draw from. */
-export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'quest' && e.on === 'asked') || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'siteSwap', 'whirl', 'stampede', 'trade', 'constrict', 'mimic', 'assort', 'grasp', 'shapeshift', 'chant', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
+export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'quest' && e.on === 'asked') || (e.op === 'push' && !!e.pushEach) || ['swapTwo', 'siteSwap', 'whirl', 'stampede', 'trade', 'constrict', 'mimic', 'assort', 'grasp', 'shapeshift', 'chant', 'monsterMorph', 'pact', 'goblet', 'harpoon', 'scorch', 'link', 'xera', 'legacy', 'sphinx', 'nameSpell', 'knight', 'brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab', 'slideUnit', 'throwAlly', 'fly', 'moveWard', 'stepStrike', 'herd', 'burnBook', 'camlann', 'suffer', 'stepEach', 'roadSite', 'flank'].includes(e.op) || (e.op === 'transform' && !e.fromHand && !e.intoName) || e.who === 'object' || e.op === 'attune' || e.op === 'windblast' || e.op === 'rollForward' || (e.op === 'grid' && !!GRIDS[e.gridOf ?? '']?.turn && GRIDS[e.gridOf ?? '']!.turn !== 'fixed') || !!e.alt || e.op === 'swapSites' || e.op === 'groundSlam' || e.op === 'slide' || e.op === 'shiftRealm' || e.op === 'wardBoost' || (e.op === 'pull' && e.dest !== 'body') || e.op === 'roll' || e.op === 'moveAura' || e.op === 'moveSite' || e.op === 'chain' || (e.op === 'summon' && (e.places === 'allySite' || e.places === 'allyMinion')) || e.op === 'pick' || (e.op === 'teleport' && chosenDest(e)) || (e.op === 'discard' && !e.random && e.who === 'controller') || (e.who === 'target' && !e.ref) || e.op === 'scry' || (e.who === 'atTarget' && !e.refCell) || e.op === 'shoot' || !!e.x || (e.op === 'draw' && !e.deck);
 /** Filters shared by targets and groups: subtype, keyword, wounded. */
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
@@ -2010,7 +2010,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
           if (!s.units[me.id]) break; }
         break; }
       case 'dream': { const v = victims[0]; const inst = Object.keys(s.inst).find((k) => s.inst[k] === d.id && (s.players[p].cemetery.includes(k) || s.players[p].hand.includes(k))) ?? Object.keys(s.inst).find((k) => s.inst[k] === d.id); // Dream-Quest
-        if (v && s.units[v.id] && inst) { v.dream = { p, inst }; log(s, `${nm(v)} falls asleep.`, p); } break; }
+        if (v && s.units[v.id] && inst) { v.dream = { p, inst, ...(e.always ? { always: true } : {}) }; if (!e.always) log(s, `${nm(v)} falls asleep.`, p); } break; }
       case 'wake': { const v = subject ? s.units[subject] : undefined; if (!v?.mods?.some((m) => m.kw === 'Asleep')) { log(s, `${d.name}: it is no longer asleep.`, p); return; }
         v.mods = v.mods.filter((m) => !(m.hurt && (m.kw === 'Asleep' || m.kw === 'Disabled'))); if (!v.mods.length) delete v.mods; log(s, `${nm(v)} wakes from the dream.`, p); break; }
       case 'heir': { const me = self ? s.units[self] : undefined; const k = c?.cards?.[0]; if (!me || !k) break; // Vengeful Heir
@@ -2318,6 +2318,12 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         } else if (c2?.cell !== undefined && c2.target && s.units[c2.target]) { const v = s.units[c2.target]; v.c = c2.cell; v.r = 'surface'; log(s, `${d.name} pulls ${nm(v)} in.`, p); react(s, 'enters', v); }
         break;
       }
+      case 'monsterMorph': { // Monstermorphosis: Codex "Transform" (same object; the old card is banished)
+        const v = subject ? s.units[subject] : undefined; if (!v || v.avatar || unmodifiable(unitCard(s, v))) break; const pl = s.players[p];
+        if (c?.alt === 1) { const hh = Object.values(s.cards).find((x) => x.name === 'Horrible Hybrids'); if (!hh) { log(s, `${d.name}: Horrible Hybrids is not in the card pool.`, p); break; }
+          const inst = `${p}col${s.nextId++}`; s.inst[inst] = hh.id; const was = nm(v); v.inst = inst; log(s, `${was} transforms into ${hh.name}; ${was} is banished (${d.name}).`, p); break; }
+        const card = c?.card; if (!card || !pl.hand.includes(card)) break; const nd = cardOf(s, card); if (nd.type !== 'Minion' || !nd.subtypes.some((x) => /^monster$/i.test(x))) break;
+        pl.hand.splice(pl.hand.indexOf(card), 1); const was = nm(v); v.inst = card; log(s, `${was} transforms into ${nd.name}; ${was} is banished (${d.name}).`, p); break; }
       case 'chant': { // Dhol Chants: tap nearby allies, reveal that many spells, one may be cast for free (this turn); the rest go to the bottom
         const at = loc?.c; if (at === undefined) break; const pl = s.players[p]; let n0 = 0;
         for (const id of new Set(c?.units ?? [])) { const u = s.units[id]; if (!u || u.owner !== p || u.tapped || !nearby(at).includes(u.c)) continue; u.tapped = true; n0++; }
@@ -4115,6 +4121,8 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       for (const c0 of [me.c, ...orthAdjacent(me.c)]) { if (c0 !== me.c && !stepOk(s, me, { c: me.c, r: me.r }, { c: c0, r: me.r })) continue; for (const v of Object.values(s.units)) if (v.c === c0 && v.r === me.r && !v.avatar && v.owner !== p && !v.carriedBy && power(s, v) > bp) { bp = power(s, v); best = { ...(c0 !== me.c ? { cell: c0 } : {}), units: [v.id] }; } }
       if (!best) return []; base[i] = best; continue; }
     if (e.op === 'mimic') { const m = s.perms.filter((x) => x.kind === 'artifact' && x.owner !== p && !cardOf(s, x.inst).subtypes.includes('Monument')).sort((a, b) => cardOf(s, b.inst).cost - cardOf(s, a.inst).cost)[0]; base[i] = m ? { perm: m.id } : { skip: true }; continue; }
+    if (e.op === 'monsterMorph') { const v = fitSubj ? s.units[fitSubj] : undefined; const mon = s.players[p].hand.filter((k) => { const cd = cardOf(s, k); return cd.type === 'Minion' && cd.subtypes.some((x) => /^monster$/i.test(x)); }).sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack)[0];
+      base[i] = !v ? {} : v.owner === p ? (mon && cardOf(s, mon).attack > power(s, v) ? { card: mon } : { skip: true }) : { skip: true }; continue; } // the AI only improves its own minions
     if (e.op === 'chant') { const at = origins[0]?.c; base[i] = { units: at === undefined ? [] : Object.values(s.units).filter((u) => u.owner === p && !u.avatar && !u.tapped && nearby(at).includes(u.c)).slice(0, 3).map((u) => u.id) }; continue; } // the AI chants with up to three idle minions
     if (e.op === 'shapeshift') { const mine = Object.values(s.units).filter((u) => u.owner === p && !u.avatar).sort((a, b) => power(s, a) - power(s, b))[0]; // the AI turns its weakest minion into the strongest it sees
       const best = s.players[p].spellbook.slice(0, e.n ?? 5).filter((k) => cardOf(s, k).type === 'Minion').sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack)[0];

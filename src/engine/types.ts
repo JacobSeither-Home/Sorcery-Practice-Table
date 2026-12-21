@@ -124,7 +124,7 @@ export type Op =
   /** Mimic: a carriable artifact turns out to be this minion */
   | 'mimic'
   /** Assorted Animals: different Beasts from the spellbook with combined cost X or less, to hand */
-  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant'
+  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
@@ -316,6 +316,7 @@ export type Who =
 /** Data-driven ability. Most cards are data entries, not code. */
 export interface Effect {
   /** popUp: it fights the intruder once up (Awakened Mummies) */ fightIt?: boolean;
+  /** dream: the follow-up is asked whether or not it still sleeps (Monstermorphosis) */ always?: boolean;
   on: Trigger;
   op: Op;
   n?: number;
@@ -711,7 +712,7 @@ export interface Unit {
   /** turn on which a "the first time … would take damage each turn, prevent it" shield was used */
   shieldTurn?: number;
   /** Dream-Quest: asleep; its caster may wake it at the start of their next turn */
-  dream?: { p: PlayerId; inst: string };
+  dream?: { p: PlayerId; inst: string; /** Monstermorphosis: asked at the start of that turn whatever its state */ always?: boolean };
   /** Tringh Constrictor: the minion it holds */
   constrict?: string;
   /** Sir Perceval: the site of his quest */
