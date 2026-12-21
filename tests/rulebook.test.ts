@@ -4626,3 +4626,17 @@ describe('Each player makes the other discard (rule cluster each-other-discard, 
     g = apply(g, { t: 'trigger', id: g.queue![0].id, choices: ch }); expect(g.players[1].cemetery).toContain(theirA); expect(g.players[1].hand.length).toBe(s.players[1].hand.length - 1);
   });
 });
+
+describe('A token summoned to an ally (rule cluster token-to-ally, 2026-12-21)', () => {
+  it("Gift of the Frog: 'Summon a Frog token to an allied minion. Draw a spell.' (the card's own name is not the token's)", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Summon a Frog token to an allied minion. Draw a spell.';
+    const gf = T('Test Gift of the Frog', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Gift of the Frog') });
+    if (!Object.values(cards).some((c) => c.name === 'Frog')) T('Frog', 'Minion', { attack: 1, defense: 1, category: 'Token' });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); const pal = unit(s, 0, cell(1, 3), T('Test Pond Pal', 'Minion', { attack: 1, defense: 1 }));
+    const k = give(s, 0, gf); const n0 = s.players[0].hand.length;
+    const g = apply(s, { t: 'cast', inst: k, choices: [{ target: pal }] });
+    expect(Object.values(g.units).some((u) => cards[g.inst[u.inst]].name === 'Frog' && u.c === cell(1, 3))).toBe(true);
+    expect(g.players[0].hand.length).toBe(n0);
+  });
+});

@@ -1244,6 +1244,8 @@ export const RULES: Rule[] = [
   // Sinister Pond: "Mortals here may transform into Evil from hand by paying the difference in cost."
   { id: 'transform-from-hand', label: 'Mortals here may transform into <kind> from hand by paying the difference in cost', re: /^(\w+) here may transform into (\w+) from hand by paying the difference in cost\.$/i,
     build: (m) => [{ trigger: 'activated', op: 'transform', who: 'target', only: 'allyMinion', range: 'here', targets: false, sub: [subOf(m[1].replace(/s$/i, '')) ?? cap(m[1].replace(/s$/i, ''))], intoSub: subOf(m[2]) ?? cap(m[2]), payDiff: true, optional: true, repeat: true }] },
+  { id: 'token-to-ally', label: 'Summon a <token> token to an allied minion', re: /^summon an? (skeleton|foot soldier|frog|rubble) token to an allied minion\.$/i,
+    build: (m) => [{ op: 'summon', who: 'controller', n: 1, token: m[1].replace(/\b\w/g, (c) => c.toUpperCase()), places: 'allyMinion' }] },
   { id: 'token-where-died', label: 'Summon a <token> where it died', re: /^summon an? (skeleton|foot soldier|frog) token where it died\.$/i,
     build: (m) => [{ op: 'summon', who: 'controller', n: 1, token: m[1].replace(/\b\w/g, (c) => c.toUpperCase()), places: 'whereDied' }] },
   { id: 'another-adjacent-location', label: 'Deal N damage to each unit at another target adjacent location', re: /^deal (\d+) damage to each (unit|minion) at another target adjacent location\.$/i,
@@ -1531,6 +1533,7 @@ function nameParts(rules: string, name: string): string {
     // only where the full name is not what is written, and never inside a longer capitalised name
     out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])(?:[Tt]he |[Tt]his )?${e}(?![\\p{L}\\p{N}])(?! (?:an?|the|target|all|each|any|your|up)\\b)`, 'gu'), (hit, off: number, all: string) => {
       const i = all.lastIndexOf(name, off + hit.length); if (i >= 0 && i <= off && off + hit.length <= i + name.length) return hit; // part of the full name
+      if (/^ tokens?\b/i.test(all.slice(off + hit.length))) return hit; // a token's name (Gift of the Frog: "Summon a Frog token")
       const before = all.slice(Math.max(0, off - 2), off); const next = all.slice(off + hit.length).match(/^ (\p{Lu}\p{L}+)/u);
       if (/^\p{Lu}/u.test(all.slice(off + hit.length + 1)) && next && !/^(?:Genesis|Deathrite)$/.test(next[1]) && !words.includes(next[1])) return hit; // another name ("Michael Scott")
       // at the start of a sentence a word of the name is usually the verb of an instruction ("Freeze nearby enemies", "Shift the realm"): there only when a verb follows it
