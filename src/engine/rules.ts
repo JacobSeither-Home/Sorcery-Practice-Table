@@ -839,7 +839,7 @@ export function protectedFrom(s: GameState, u: Unit, src: CardDef | undefined, f
 export function isEvil(s: GameState, u: Unit): boolean {
   if (u.avatar) return false;
   if (poolHasKw(s, 'No minion is Evil') && Object.values(s.units).some((x) => cardOf(s, x.inst).effects.some((e) => e.keyword === 'No minion is Evil') && !isDisabled(s, x) && !silenced(s, x))) return false; // Saint of Redemption
-  return unitCard(s, u).subtypes.some((x) => /^(undead|demon|monster|evil)$/i.test(x)) || !!u.mods?.some((m) => m.kw === 'Is Demon' || m.kw === 'Is Monster' || m.kw === 'Is Undead');
+  return unitCard(s, u).subtypes.some((x) => /^(undead|demon|monster|evil)$/i.test(x)) || !!u.mods?.some((m) => m.kw === 'Is Demon' || m.kw === 'Is Monster' || m.kw === 'Is Undead' || m.kw === 'Is Evil');
 }
 /** Evil as player p's cards see it: Persecutor's brand makes an enemy Evil to the branding player's cards this turn
  *  (Codex "Ward": the branded minion keeps its Ward mark, so warded() uses isEvil, not this). */
@@ -2176,6 +2176,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         const me = self ? s.units[self] : undefined; const c0 = e.who === 'target' ? victims[0] && cardOf(s, victims[0].inst) : lastPicked[0]; if (!me || !c0 || c0.type !== 'Minion') break;
         const lasting = e.until === 'permanent';
         me.mods = [...(me.mods ?? []).filter((m) => !m.copy), { atk: 0, def: 0, copy: c0.id, ...(lasting ? {} : { next: p }), from: d.name }];
+        if (e.evilTwin && victims[0]) me.mods.push({ atk: 0, def: 0, kw: 'Is Evil', from: d.name }, { atk: 0, def: 0, kw: `Strikes first vs ${victims[0].id}`, from: d.name }); // Evil Twin
         log(s, `${d.name} becomes a copy of ${c0.name}${lasting ? '' : ' until your next turn'}.`, p); break; }
       case 'linger': for (const k of lastNew) if (s.units[k]) s.units[k].linger = true; break;
       case 'ward2': if (self) for (const k of lastNew) if (s.units[k]) s.units[k].keeper = self; break;
@@ -3036,17 +3037,18 @@ function fight(s: GameState, attackerId: string, enemyIds: string[], siteOwner: 
   const mk = (from: Unit, to: Unit) => {
     if (isDisabled(s, from)) return;
     const art = lanceArtifact(s, from, to); const lance = from.lance || art; from.lance = false; from.stealthLost = true, from.acted = s.turn;
-    strikes.push({ from, to, dmg: power(s, from) + (lance ? 1 : 0) + strikeBonus(s, from, to), lethal: has(s, from, 'Lethal') || (has(s, from, 'Lethal to Evil') && isEvilFor(s, to, from.owner)), first: lance || has(s, from, 'Strikes first') });
+    strikes.push({ from, to, dmg: power(s, from) + (lance ? 1 : 0) + strikeBonus(s, from, to), lethal: has(s, from, 'Lethal') || (has(s, from, 'Lethal to Evil') && isEvilFor(s, to, from.owner)), first: lance || has(s, from, 'Strikes first') || !!from.mods?.some((m) => m.kw === `Strikes first vs ${to.id}`) });
   };
   // Rulebook p23 "Multiple Combatants" / Codex "Fight": the attacker's controller divides its single strike among
   // the enemies (some may get 0). With one enemy it all goes there; with several the player chose (`split`).
   if (!isDisabled(s, a)) {
     const art = enemyIds.some((id) => s.units[id] && lanceArtifact(s, a, s.units[id])); if (art) a.lance = true;
     const lance = a.lance || has(s, a, 'Strikes first while attacking') || has(s, a, 'Strikes first');
+    const twinOf = (f: Unit) => !!a.mods?.some((m) => m.kw === `Strikes first vs ${f.id}`);
     const lethal = has(s, a, 'Lethal');
     const give = enemyIds.length === 1 ? { [enemyIds[0]]: strikeOf(s, a) } : split ?? autoSplit(s, a.id, enemyIds);
     a.lance = false;
-    for (const id of enemyIds) { const f = s.units[id]; if (f && give[id]) strikes.push({ from: a, to: f, dmg: give[id] + strikeBonus(s, a, f), lethal: lethal || (has(s, a, 'Lethal to Evil') && isEvilFor(s, f, a.owner)), first: lance }); }
+    for (const id of enemyIds) { const f = s.units[id]; if (f && give[id]) strikes.push({ from: a, to: f, dmg: give[id] + strikeBonus(s, a, f), lethal: lethal || (has(s, a, 'Lethal to Evil') && isEvilFor(s, f, a.owner)), first: lance || twinOf(f) }); }
   }
   for (const id of enemyIds) { const dfn = s.units[id]; if (dfn && has(s, dfn, "Doesn't strike back while defending")) { log(s, `${unitCard(s, dfn).name} does not strike back.`, dfn.owner); continue; } mk(dfn, a); }
   for (const pass of [true, false]) {

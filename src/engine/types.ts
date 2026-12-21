@@ -503,6 +503,8 @@ export interface Effect {
   swapWhere?: 'adjacent' | 'backRowEmpty';
   /** a target on the Rivers connected to this site (River Rapids) */
   riverRun?: boolean;
+  /** becomeCopy (Evil Twin): the copy is Evil and strikes first against the minion it copies */
+  evilTwin?: boolean;
   fromHand?: boolean;
   /** transform: the cost is the difference in cost between the card from hand and the unit it replaces */
   payDiff?: boolean;

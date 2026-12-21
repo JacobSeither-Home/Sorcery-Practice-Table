@@ -5069,3 +5069,19 @@ describe('A straight-line charge (rule cluster stampede, 2026-12-21)', () => {
     expect(g.units[b].c).toBe(cell(3, 1)); expect(g.units[v1]).toBeUndefined(); expect(g.units[v2]).toBeDefined(); expect(g.units[v3]).toBeDefined();
   });
 });
+describe('An evil copy (rule cluster evil-twin, 2026-12-21)', () => {
+  it("Evil Twin: 'Enters the realm as an Evil copy of an enemy minion, and strikes first if they fight.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { isEvil, power } = await import('../src/engine/rules');
+    const txt = 'Enters the realm as an Evil copy of an enemy minion, and strikes first if they fight.';
+    const et = T('Test Doppel', 'Minion', { rules: txt, cost: 0, attack: 0, defense: 1, effects: effectsFromText('Minion', txt, 'Test Doppel') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2));
+    const orig = unit(s, 1, cell(2, 2), T('Test Paladin', 'Minion', { attack: 3, defense: 3 }));
+    const k = give(s, 0, et); const fx = cards[et].effects.findIndex((e) => e.op === 'becomeCopy'); const ch: Choice[] = []; ch[fx] = { target: orig };
+    s = apply(s, { t: 'cast', inst: k, c: cell(2, 3), choices: ch });
+    const tw = Object.values(s.units).find((u) => u.inst === k)!; expect(isEvil(s, tw)).toBe(true); expect(power(s, tw)).toBe(3);
+    s.units[tw.id].enteredTurn = -1;
+    s = apply(s, { t: 'move', unit: tw.id, path: [{ c: cell(2, 2), r: 'surface' }], attack: { unit: orig } });
+    while (s.pending) s = apply(s, { t: 'respond', units: [] });
+    expect(s.units[orig]).toBeUndefined(); expect(s.units[tw.id]).toBeDefined(); // it struck first
+  });
+});
