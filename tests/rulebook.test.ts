@@ -5211,3 +5211,18 @@ describe('Lost in a maze (rule cluster maze, 2026-12-21)', () => {
     expect(check(s, { t: 'move', unit: w, path: [{ c: cell(3, 2), r: 'surface' }] }).ok).toBe(true);
   });
 });
+describe('Frozen in place (rule cluster permafrost, 2026-12-21)', () => {
+  it("Permafrost: 'Disable effects on minions here are permanent, but are removed if they leave.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { isDisabled } = await import('../src/engine/rules');
+    const txt = 'Disable effects on minions here are permanent, but are removed if they leave.';
+    const pf = T('Test Icefield', 'Site', { rules: txt, effects: effectsFromText('Site', txt, 'Test Icefield') });
+    let s = start(0); site(s, 0, cell(2, 3)); const k0 = `1t${Object.keys(s.inst).length}`; s.inst[k0] = pf; s.sites[cell(2, 2)] = { inst: k0, owner: 1 }; site(s, 1, cell(2, 1));
+    const v = unit(s, 1, cell(2, 2), T('Test Yak', 'Minion', { attack: 1, defense: 3 }));
+    const fr = T('Test Chill', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'grant', who: 'target', only: 'minion', range: 'any', keyword: 'Disabled', until: 'next' }] });
+    s = apply(s, { t: 'cast', inst: give(s, 0, fr), choices: [{ target: v }] }); expect(isDisabled(s, s.units[v])).toBe(true);
+    s = apply(s, { t: 'endTurn' }); s = apply(apply(s, { t: 'draw', deck: 'spellbook' }), { t: 'endTurn' }); s = apply(s, { t: 'draw', deck: 'spellbook' });
+    expect(isDisabled(s, s.units[v])).toBe(true); // still frozen after the caster's next turn began
+    s.units[v].c = cell(2, 1); s = apply(s, { t: 'endTurn' });
+    expect(isDisabled(s, s.units[v])).toBe(false);
+  });
+});

@@ -3838,6 +3838,10 @@ export function apply(state: GameState, a: Action): GameState {
     case 'manual': manual(s, a); break;
   }
   if (vind?.length) vindCheck(s, p, vind);
+  if (poolHasKw(s, 'Disables here are permanent')) for (const u of Object.values(s.units)) { if (!u.mods) continue; // Permafrost
+    const st = s.sites[u.c]; const frost = !u.avatar && !!st?.inst && !st.trap && !siteSilenced(s, u.c) && cardOf(s, st.inst).effects.some((e) => e.keyword === 'Disables here are permanent');
+    if (frost) for (const m of u.mods) { if (m.kw === 'Disabled' && m.frost === undefined && (m.turn !== undefined || m.next !== undefined || m.hurt)) { delete m.turn; delete m.next; delete m.hurt; m.frost = u.c; } }
+    if (u.mods.some((m) => m.frost !== undefined && (m.frost !== u.c || !frost))) { u.mods = u.mods.filter((m) => m.frost === undefined || (m.frost === u.c && frost)); if (!u.mods.length) delete u.mods; log(s, `${unitCard(s, u).name} thaws out.`, u.owner); } }
   if (a.t === 'move' && a.attack && s.units[a.unit] && s.phase !== 'over' && has(s, s.units[a.unit], 'Steps after first attack') && s.used?.[`blade:${a.unit}`] !== s.turn) { (s.used ??= {})[`blade:${a.unit}`] = s.turn; s.units[a.unit].follow = { turn: s.turn, kind: 'step', atk: true }; } // Bladedancer
   if (idol?.length) for (const m of s.perms) { if (permOff(s, m) || !cardOf(s, m.inst).effects.some((e) => e.keyword === 'Tapping near it draws the opponent a spell')) continue; // False Idol
     const c0 = m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c;
