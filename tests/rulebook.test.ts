@@ -5604,3 +5604,17 @@ describe('Tearing the realm apart (rule cluster pull-apart, 2026-12-21)', () => 
     expect(g.units[v].c).toBe(cell(3, 2)); expect(g.units[v].damage).toBe(1); expect(g.units[w].damage).toBe(1);
   });
 });
+describe('Copying a spent spell (rule cluster archimago, 2026-12-21)', () => {
+  it("Archimago: 'Banish three magic spells in your cemetery → Cast a copy of one of them.'", () => {
+    const fx = effectsFromText('Avatar', 'Tap → Play or draw a site.\n\nBanish three magic spells in your cemetery → Cast a copy of one of them.', 'Test Archmage');
+    const ab = fx.find((e) => e.op === 'archimago')!; const sp = T('Test Recall', 'Magic', { cost: 0, effects: [{ ...ab, on: 'cast' }] });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 2;
+    const heal = T('Test Mend', 'Magic', { cost: 2, effects: [{ on: 'cast', op: 'heal', n: 1, who: 'controller' }] }), m2 = T('Test Spark', 'Magic', { cost: 1 });
+    const ks = [heal, m2, m2].map((x) => { const k = `0t${Object.keys(s.inst).length}`; s.inst[k] = x; s.players[0].cemetery.push(k); return k; });
+    expect(check(s, { t: 'cast', inst: give(s, 0, sp), choices: [{ cards: ks.slice(0, 2) }] }).ok).toBe(false);
+    const g = apply(s, { t: 'cast', inst: give(s, 0, sp), choices: [{ cards: ks }] });
+    expect(g.players[0].cemetery.filter((k) => ks.includes(k))).toEqual([]);
+    const copy = g.offers!.find((o) => o.from === 'Test Recall')!.inst; expect(g.inst[copy]).toBe(heal);
+    const g2 = apply(g, { t: 'cast', inst: copy }); expect(g2.players[0].mana).toBe(0);
+  });
+});
