@@ -62,7 +62,14 @@ export const useAuth = create<Auth>((set, get) => ({
   claim: async () => { const { error } = await supabase.rpc('claim_admin'); if (error) set({ note: error.message }); await get().loadAccess(); },
   loadAccess: async () => {
     const { data, error } = await supabase.rpc('my_access');
-    if (error) { set({ note: `The access check failed: ${error.message}` }); return; }
+    // Offline (installed app away from a network): use the answer the last check gave this account on this device.
+    const key = `access:${get().userId ?? ''}`;
+    if (error) {
+      const kept = !navigator.onLine || /fetch|network/i.test(error.message) ? (() => { try { return JSON.parse(localStorage.getItem(key) ?? 'null') as { member: boolean; admin: boolean } | null; } catch { return null; } })() : null;
+      if (kept?.member) { set({ member: true, admin: kept.admin, unclaimed: false, note: '' }); return; }
+      set({ note: `The access check failed: ${error.message}` }); return;
+    }
+    try { localStorage.setItem(key, JSON.stringify({ member: !!data?.member, admin: !!data?.admin })); } catch { /* private mode */ }
     set({ member: !!data?.member, admin: !!data?.admin, unclaimed: !!data?.unclaimed });
     if (data?.member) await pull();
   },
