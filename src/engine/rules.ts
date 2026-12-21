@@ -2008,9 +2008,11 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         v.c = to; v.r = 'surface'; log(s, `${d.name} throws ${nm(v)} to a nearby location.`, p); react(s, 'enters', v); break; }
       case 'companion': { const me = self ? s.units[self] : undefined; if (me && victims[0]) { me.companion = victims[0].id; log(s, `${nm(victims[0])} is ${d.name}'s companion.`, p); } break; }
       case 'shuffleSelf': { const me = self ? s.units[self] : undefined; if (!me || !lastPicked.length) break; delete s.units[me.id]; for (const m of s.perms) if (m.carrier === me.id) { delete m.carrier; m.c = me.c; } const own = s.players[Number(me.inst[0]) as PlayerId]; own.spellbook.push(me.inst); shuffle(s, own.spellbook); log(s, `${d.name} is shuffled into its owner's spellbook.`, p); break; }
-      case 'becomeCopy': { const me = self ? s.units[self] : undefined; const c0 = lastPicked[0]; if (!me || !c0 || c0.type !== 'Minion') break;
-        me.mods = [...(me.mods ?? []).filter((m) => !m.copy), { atk: 0, def: 0, copy: c0.id, next: p, from: d.name }];
-        log(s, `${d.name} becomes a copy of ${c0.name} until your next turn.`, p); break; }
+      case 'becomeCopy': { // from the minion just picked (Assimilator Snail) or a chosen minion's printed card (Selfsame Simulacrum: a "basic copy")
+        const me = self ? s.units[self] : undefined; const c0 = e.who === 'target' ? victims[0] && cardOf(s, victims[0].inst) : lastPicked[0]; if (!me || !c0 || c0.type !== 'Minion') break;
+        const lasting = e.until === 'permanent';
+        me.mods = [...(me.mods ?? []).filter((m) => !m.copy), { atk: 0, def: 0, copy: c0.id, ...(lasting ? {} : { next: p }), from: d.name }];
+        log(s, `${d.name} becomes a copy of ${c0.name}${lasting ? '' : ' until your next turn'}.`, p); break; }
       case 'linger': for (const k of lastNew) if (s.units[k]) s.units[k].linger = true; break;
       case 'ward2': if (self) for (const k of lastNew) if (s.units[k]) s.units[k].keeper = self; break;
       case 'tie': if (self) for (const k of lastNew) if (s.units[k]) s.units[k].tiedTo = self; break;

@@ -3105,6 +3105,24 @@ describe("Forced movement and 'Can't be moved by force' (2026-12-20)", () => {
   });
 });
 
+describe('Becoming a copy on arrival (2026-12-20)', () => {
+  it("'May be summoned as a basic copy of a nearby minion.' becomes the chosen minion's printed card for good", async () => {
+    const { unitCard } = await import('../src/engine/rules');
+    const txt = 'May be summoned as a basic copy of a nearby minion.';
+    const sim = T('Test Simulacrum', 'Minion', { cost: 1, attack: 1, defense: 1, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, rules: txt, effects: effectsFromText('Minion', txt, 'Test Simulacrum') });
+    const big = T('Test Giant', 'Minion', { attack: 6, defense: 6 });
+    let s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 3; const g0 = unit(s, 1, cell(2, 3), big);
+    const k = give(s, 0, sim);
+    const cast = legalActions(s).find((a) => a.t === 'cast' && a.inst === k && JSON.stringify(a).includes(g0)); expect(cast).toBeDefined();
+    s = apply(s, cast!);
+    while (s.queue?.length) s = apply(s, legalActions(s).find((a) => a.t === 'trigger' && !a.skip && JSON.stringify(a).includes(g0)) ?? { t: 'trigger', skip: true });
+    const me = Object.values(s.units).find((u) => s.inst[u.inst] === sim)!;
+    expect(unitCard(s, me).name).toBe('Test Giant'); expect(power(s, me)).toBe(6);
+    s = apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' }); s = apply(apply(s, { t: 'endTurn' }), { t: 'draw', deck: 'spellbook' });
+    expect(unitCard(s, s.units[me.id]).name).toBe('Test Giant');
+  });
+});
+
 describe('Self-play findings, 2026-12-20', () => {
   it('a waiting trigger lists only choices the rules accept, even after its unit moved (Purge Juggernaut)', async () => {
     const txt = 'At the start of your turn, Test Juggernaut taps and moves to an adjacent location. Kill all other minions there.';
