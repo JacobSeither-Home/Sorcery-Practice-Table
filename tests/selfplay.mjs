@@ -64,6 +64,9 @@ for (let g = 0; g < games && Date.now() < until; g++) {
       if (!a) throw new Error(`no legal action (phase ${s.phase}, queue ${s.queue?.length ?? 0}, pending ${!!s.pending})`);
       const inst = a.t === 'cast' ? a.inst : a.t === 'ability' ? E.sourceOf(s, a.src)?.inst : a.t === 'trigger' ? s.queue?.[0]?.inst : null;
       if (inst) L(s.inst[inst]).used++;
+      // a site is used when played; an Avatar when its "Tap → Play or draw a site" is
+      if (a.t === 'playSite') L(s.inst[a.inst]).used++;
+      if (a.t === 'playSite' || a.t === 'drawSite') { const av = s.units[s.players[E.actor(s)].avatar]; if (av) L(s.inst[av.inst]).used++; }
       const before = s; s = E.apply(s, a); invariants(s, a, g);
       if (a.t === 'cast') effectSeen(before, s, a, g);
     }
