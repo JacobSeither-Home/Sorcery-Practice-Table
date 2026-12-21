@@ -4386,3 +4386,42 @@ describe('Abilities used from hand: transforming an ally (rule cluster transform
     expect(legalActions(s).some((x) => x.t === 'ability' && 'site' in x.src && x.src.site === cell(2, 3))).toBe(true);
   });
 });
+
+describe('Going after the killer of an ally (rule cluster killer-last-turn, 2026-12-21)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const minion = (name: string, a: number, d: number, extra: Partial<CardDef> = {}) => T(name, 'Minion', { attack: a, defense: d, ...extra });
+  const settle = (g: GameState) => { let n = 0; while ((g.pending || g.queue?.length) && n++ < 8) { const opts = legalActions(g); g = apply(g, g.pending ? { t: 'respond', units: [] } : opts.find((x) => x.t === 'trigger' && !x.skip) ?? { t: 'trigger', skip: true }); } return g; };
+  const killed = (s: GameState, killer: string) => { s.hist = [...(s.hist ?? []), { t: s.turn - 1, k: 'death', p: 0, card: minion('Test Fallen', 1, 1), unit: 'gone', c: 0, killer, killerOwner: 1 }]; };
+  it("Bitter Departed: 'Genesis → If an ally died last turn, may teleport to the killer to strike it.'", async () => {
+    const bd = await rd('Minion', 'Test Departed', 'Genesis → If an ally died last turn, may teleport to the killer to strike it.', { cost: 2, attack: 2, defense: 2, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(4, 0)); s.players[0].mana = 2;
+    const foe = unit(s, 1, cell(4, 0), minion('Test Assassin', 2, 2)); const other = unit(s, 1, cell(4, 0), minion('Test Bystander', 1, 1));
+    const k = give(s, 0, bd);
+    const quiet = settle(apply(s, { t: 'cast', inst: k, c: cell(2, 3) })); const me0 = Object.values(quiet.units).find((u) => u.inst === k)!; expect(me0.c).toBe(cell(2, 3)); // no ally died
+    killed(s, foe);
+    const g = settle(apply(s, { t: 'cast', inst: k, c: cell(2, 3) })); const me = Object.values(g.units).find((u) => u.inst === k)!;
+    expect(me.c).toBe(cell(4, 0)); expect(g.units[foe]).toBeUndefined(); expect(g.units[other].damage).toBe(0);
+  });
+  it("Megalurker: 'Genesis → If an ally died last turn, this may drag the killer from an adjacent site to here.'", async () => {
+    const ml = await rd('Minion', 'Test Lurker', 'Burrowing\r\n\r\nGenesis → If an ally died last turn, Test Lurker may drag the killer from an adjacent site to here.', { cost: 0, attack: 6, defense: 6, thresholds: free, keywords: ['Burrowing'] });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); site(s, 1, cell(0, 0));
+    const near = unit(s, 1, cell(2, 2), minion('Test Raider', 2, 2)); const far = unit(s, 1, cell(0, 0), minion('Test Far Raider', 2, 2));
+    killed(s, far); const k = give(s, 0, ml);
+    let g = settle(apply(s, { t: 'cast', inst: k, c: cell(2, 3) })); expect(g.units[far].c).toBe(cell(0, 0)); // not adjacent
+    killed(s, near); const k2 = give(s, 0, ml);
+    g = settle(apply(s, { t: 'cast', inst: k2, c: cell(2, 3) })); expect(g.units[near].c).toBe(cell(2, 3));
+  });
+});
+
+describe('Exchanging life totals (rule cluster swap-life, 2026-12-21)', () => {
+  it("Twist of Fate: 'Exchange life totals with target opponent. (X) is the difference between your life totals.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { costOf } = await import('../src/engine/rules');
+    const txt = 'Exchange life totals with target opponent. (X) is the difference between your life totals.';
+    const tw = T('Test Twist', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Twist') });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].life = 6; s.players[1].life = 15; s.players[0].mana = 9; const k = give(s, 0, tw);
+    expect(costOf(s, 0, cards[tw])).toBe(9);
+    s.players[0].mana = 8; expect(check(s, { t: 'cast', inst: k }).ok).toBe(false); s.players[0].mana = 9;
+    const g = apply(s, { t: 'cast', inst: k }); expect(g.players[0].life).toBe(15); expect(g.players[1].life).toBe(6); expect(g.players[0].mana).toBe(0);
+  });
+});

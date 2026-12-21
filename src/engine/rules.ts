@@ -600,6 +600,11 @@ export function shuffle<T>(s: GameState, a: T[]): T[] {
 }
 /** Remember something that happened, for cards that ask about this turn or the last ones. */
 function note(s: GameState, h: Omit<Hist, 't'>) { s.hist = [...(s.hist ?? []), { t: s.turn, ...h }]; }
+/** Units still in the realm that killed one of p's allies last turn (Codex "Kill Credit"). */
+export function killersOf(s: GameState, p: PlayerId): Unit[] {
+  const ids = new Set(happened(s, 'death', s.turn - 1).filter((h) => h.p === p && h.killer && h.killerOwner !== p).map((h) => h.killer!));
+  return [...ids].map((i) => s.units[i]).filter((u): u is Unit => !!u && u.owner !== p);
+}
 export const happened = (s: GameState, k: Hist['k'], turn = s.turn) => (s.hist ?? []).filter((h) => h.k === k && h.t === turn);
 let curOffer: Offer | undefined; // the special terms of the card being cast right now
 /** The terms on which player p may cast card `inst` from outside their hand right now, if any. */
@@ -2200,6 +2205,18 @@ function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc
         }
         break;
       }
+      case 'avenge': { // rule cluster killer-last-turn: "If an ally died last turn, … the killer"
+        const me = self ? s.units[self] : undefined; if (!me) break;
+        const ks = killersOf(s, p).filter((k) => k.r === 'surface' && (e.avenge !== 'drag' || (orthAdjacent(me.c).includes(k.c) && !!s.sites[k.c]?.inst)));
+        const k = (c?.target ? ks.find((x) => x.id === c.target) : undefined) ?? ks[0];
+        if (!k) { log(s, `${d.name}: no killer of an ally from last turn is in reach.`, p); break; }
+        if (e.avenge === 'drag') { if (forceProof(s, k, p)) { log(s, `${nm(k)} can't be moved by force.`, p); break; } k.c = me.c; k.r = me.r; log(s, `${d.name} drags ${nm(k)} here.`, p); react(s, 'enters', k); break; }
+        me.c = k.c; me.r = 'surface'; loc = { c: k.c, r: 'surface' }; log(s, `${d.name} teleports to ${nm(k)}.`, p); react(s, 'enters', me);
+        if (s.units[me.id] && s.units[k.id]) { const n0 = power(s, me); log(s, `${d.name} strikes ${nm(k)} for ${n0}.`, p); damageUnit(s, k, n0, has(s, me, 'Lethal') && !k.avatar, { unit: me }); }
+        break; }
+      case 'swapLife': { const o = (1 - p) as PlayerId; const A = s.players[p], B = s.players[o];
+        if (A.deathsDoor || B.deathsDoor) { log(s, `${d.name}: a player is at death's door; resolve the exchange by hand.`, p); break; }
+        [A.life, B.life] = [B.life, A.life]; log(s, `${pname(p)} and ${pname(o)} exchange life totals (${d.name}): ${A.life} and ${B.life}.`, p); break; }
       case 'choose': break;
       case 'control': for (const v of victims) {
         if (v.avatar || v.owner === p || (e.tappedOnly && !v.tapped)) continue;
@@ -2902,6 +2919,7 @@ const modFits = (s: GameState, m: CostMod, p: PlayerId, d: CardDef, at?: number,
 /** What casting card d costs player p right now, cast to square `at` by `caster`: mana (or life), and whether threshold is waived. */
 export function spellTerms(s: GameState, p: PlayerId, d: CardDef, at?: number, caster?: Unit): { cost: number; noThreshold: boolean; life: boolean; once: CostMod[] } {
   let c = d.cost; let noThreshold = false, life = false, zero = false; const once: CostMod[] = []; let alt: number | undefined;
+  for (const e of d.effects) if (e.op === 'castRule' && e.costIs === 'lifeDiff') c = Math.abs(s.players[p].life - s.players[(1 - p) as PlayerId].life);
   for (const e of d.effects) if (e.op === 'castRule' && e.less2 && condHolds(s, e.when, p, null)) c -= e.less2;
   for (const e of d.effects) if (e.op === 'castRule' && e.lessPer && at !== undefined) {
     const k = e.lessPer.kind === 'unitsAdjacent' ? Object.values(s.units).filter((u) => orthAdjacent(at).includes(u.c)).length

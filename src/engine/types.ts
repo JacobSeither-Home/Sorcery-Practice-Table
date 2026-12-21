@@ -55,6 +55,10 @@ export type Op =
   | 'gather'
   /** the target ally becomes the copy of this card from your hand (Choice.card) (Codex "Transform") */
   | 'transform'
+  /** the unit that killed an ally last turn: this teleports to it and strikes it, or drags it here from an adjacent site (Bitter Departed, Megalurker) */
+  | 'avenge'
+  /** exchange life totals with the opponent (Twist of Fate) */
+  | 'swapLife'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
@@ -345,6 +349,8 @@ export interface Effect {
   sacUser?: boolean;
   noEnter?: { minPower?: number; side?: 'ally' | 'enemy'; ground?: boolean; occupied?: boolean };
   /** castRule: mana off the cost; may be cast from the cemetery (and is banished afterwards); may be cast by any ally (of these subtypes) */
+  /** castRule: the spell's (X) is the difference between the players' life totals (Twist of Fate) */
+  costIs?: 'lifeDiff';
   less2?: number; fromCemetery?: boolean; banishAfter?: boolean; byAlly?: boolean; bySub?: string[];
   /** only while / if this holds ("while Warded", "if you're on Death's Door", "during enemy turns" …) */
   when?: Cond;
@@ -438,6 +444,8 @@ export interface Effect {
   untap?: boolean;
   /** transform: the ally is sacrificed instead and the card from hand is summoned to its location (Moon Clan Werewolf) */
   sacTarget?: boolean;
+  /** avenge: what this does to the killer */
+  avenge?: 'strike' | 'drag';
   /** only disabled units ("disabled minions nearby") */
   disabledOnly?: boolean;
   /** destroyPerms: artifacts only, at every nearby square instead of a chosen one ("Destroy all artifacts … nearby") */
