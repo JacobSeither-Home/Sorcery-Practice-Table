@@ -813,3 +813,37 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .thr .elsign.air, .thr-s .elsign.air, .field .elsign.air, .app .elsign.air:not(.card .elsign) { color: var(--air); } .app .elsign.earth:not(.card .elsign) { color: var(--earth); } .app .elsign.fire:not(.card .elsign) { color: var(--fire); } .app .elsign.water:not(.card .elsign) { color: var(--water); }
 
 .updatebar { position: relative; z-index: 70; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; padding: 6px 12px; background: linear-gradient(#3a2f12, #2a2210); border-bottom: 1px solid var(--brass-2); color: var(--parch); font-size: 13.5px; } .updatebar button { padding: 5px 12px; }
+
+/* ---- story tutorial: the Sparring Circle ---- */
+.story-layer { position: fixed; inset: 64px 0 auto 0; z-index: 40; display: flex; justify-content: center; pointer-events: none; padding: 0 12px; }
+.story-layer > * { pointer-events: auto; }
+.story-scene { width: min(640px, 100%); background: linear-gradient(170deg, rgba(30, 26, 58, .94), rgba(12, 10, 26, .95)); border: 1px solid #ffecbe40; border-radius: 16px; padding: 14px 18px 12px;
+  box-shadow: inset 0 1px 0 #ffffff1a, 0 18px 40px -12px #000, 0 0 40px -18px var(--brass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); position: relative; overflow: hidden; }
+.story-scene::before { content: ''; position: absolute; inset: -40% -10% auto auto; width: 260px; height: 260px; border-radius: 50%; pointer-events: none; opacity: .22; filter: blur(30px); background: var(--speaker, var(--brass)); transition: background .4s; }
+.story-scene.who-ylva { --speaker: var(--earth); } .story-scene.who-tamsin { --speaker: var(--fire); } .story-scene.who-you { --speaker: var(--air); }
+.story-title { font: 700 12px var(--display); letter-spacing: .22em; text-transform: uppercase; color: var(--brass); margin-bottom: 8px; }
+.story-line { display: flex; gap: 14px; align-items: flex-start; min-height: 64px; }
+.crest { --c: var(--brass); flex: none; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; position: relative;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 70%, #fff), color-mix(in srgb, var(--c) 55%, #000) 70%); box-shadow: 0 0 0 2px #0008, 0 0 0 3px color-mix(in srgb, var(--c) 60%, transparent), 0 0 22px -4px var(--c); }
+.crest span { font: 700 22px var(--display); color: #fff; text-shadow: 0 1px 2px #000a; }
+.crest.el-air { --c: var(--air); } .crest.el-fire { --c: var(--fire); } .crest.el-earth { --c: var(--earth); }
+.story-words { flex: 1; min-width: 0; }
+.story-who { display: block; font: 700 15px var(--display); letter-spacing: .03em; color: var(--text); }
+.story-who small { font: italic 12px var(--serif); color: var(--muted); margin-left: 8px; letter-spacing: 0; }
+.spoken { display: block; font: 17px/1.45 var(--serif); color: #f3eedf; margin-top: 3px; cursor: pointer; }
+.spoken .unsaid { visibility: hidden; }
+.story-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.story-foot > button:last-child { margin-left: auto; }
+.story-dots { display: flex; gap: 5px; } .story-dots i { width: 6px; height: 6px; border-radius: 50%; background: #ffffff26; } .story-dots i.on { background: var(--brass); }
+.story-terms { display: flex; gap: 8px; flex-wrap: wrap; font-size: 12px; }
+.story-terms a { color: var(--brass); text-decoration: none; border: 1px solid #d6ad5544; border-radius: 99px; padding: 1px 9px; }
+.story-terms a::after { content: ' ↗'; opacity: .6; }
+.story-goal { display: inline-flex; flex: 1; min-width: 0; align-items: center; gap: 10px; background: rgba(12, 10, 26, .82); border: 1px solid #ffecbe33; border-radius: 99px; padding: 5px 6px 5px 16px; box-shadow: 0 8px 20px -10px #000; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); max-width: 100%; }
+.story-goal-title { font: 700 11px var(--display); letter-spacing: .18em; text-transform: uppercase; color: var(--brass); white-space: nowrap; }
+.story-goal-hint { font: 14px var(--serif); color: var(--text); flex: 1; min-width: 0; }
+.story-goal .iconbtn { padding: 3px 9px; border-radius: 99px; }
+.story-entry { display: flex; align-items: center; gap: 18px; background: linear-gradient(110deg, color-mix(in srgb, var(--air) 14%, var(--cloth)), var(--cloth) 45%, color-mix(in srgb, var(--fire) 14%, var(--cloth))); }
+.story-entry h2 { margin-bottom: .2em; } .story-entry p { margin: 0 0 .3em; }
+.story-entry > div:nth-child(2) { flex: 1; }
+.story-entry-crests { display: flex; } .story-entry-crests .crest + .crest { margin-left: -12px; }
+@media (max-width: 640px) { .story-entry { flex-wrap: wrap; } .story-entry > button { width: 100%; } .story-layer { inset: 56px 0 auto 0; } .spoken { font-size: 15.5px; } .crest { width: 42px; height: 42px; } }
