@@ -471,6 +471,8 @@ export interface Effect {
   /** activated: the ability is used while the card is in your cemetery; banishSelf: and the card is banished as part of the cost */
   fromGrave?: boolean; banishSelf?: boolean;
   /** an ability used from its owner's hand (rule cluster transform-from-hand: "Transform an ally into this from your hand") */
+  /** "another …": not the unit the triggered ability is about */
+  notSubject?: boolean;
   fromHand?: boolean;
   /** transform: the cost is the difference in cost between the card from hand and the unit it replaces */
   payDiff?: boolean;

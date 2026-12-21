@@ -1091,6 +1091,7 @@ export const needsChoice = (e: Effect) => e.op === 'ransom' || (e.op === 'push' 
 function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: number, viewer?: PlayerId): boolean {
   if ((e.sub?.length || e.orKw?.length) && !(e.sub?.length && subMatch(s, u, e.sub, viewer)) && !e.orKw?.some((k) => has(s, u, k))) return false;
   if (e.kw && !has(s, u, e.kw)) return false;
+  if (e.notSubject && u.id === fitSubj) return false;
   if (e.ofEl && e.on !== 'static' && !(unitCard(s, u).thresholds[e.ofEl] > 0)) return false;
   if (e.nearAllyOnly && !(viewer !== undefined && Object.values(s.units).some((a) => a.owner === viewer && a.id !== u.id && sameRegion(s, a, u) && nearby(a.c).includes(u.c)))) return false;
   if (e.disabledOnly && !isDisabled(s, u)) return false;
@@ -1432,7 +1433,12 @@ function lastSiteEl(s: GameState, p: PlayerId): Element | null {
   const ids = s.players[p].cast?.ids ?? []; const last = [...ids].reverse().find((x) => x.startsWith('site:'));
   if (!last) return null; const d = s.cards[last.slice(5)]; return d ? (ELEMENTS.find((e) => d.thresholds[e] > 0) ?? null) : null;
 }
+let fitSubj: string | undefined; // the unit a triggered ability is about, for "another …" targets
 function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc | null, ch: (Choice | null)[], src?: Source, subject?: string) {
+  const was = fitSubj; fitSubj = subject;
+  try { resolve1(s, d, idx, p, loc0, ch, src, subject); } finally { fitSubj = was; }
+}
+function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc | null, ch: (Choice | null)[], src?: Source, subject?: string) {
   const self = selfUnit(s, src), bearer = bearerOf(s, src);
   let loc = loc0;
   const shielded = new Set<string>(); // targets a Ward protected: the rest of the effect on them does not resolve
@@ -3169,7 +3175,8 @@ function check0(s: GameState, a: Action): Check {
     if (a.skip) return { ok: true };
     const q = s.queue[at]; const d = cardOf(s, q.inst);
     const self = q.src && 'unit' in q.src ? q.src.unit : undefined;
-    return checkChoices(s, q.by, d, q.fx, a.choices ?? [], q.loc ? [q.loc] : casterOrigins(s, q.by), self);
+    const wasS = fitSubj; fitSubj = q.subject;
+    try { return checkChoices(s, q.by, d, q.fx, a.choices ?? [], q.loc ? [q.loc] : casterOrigins(s, q.by), self); } finally { fitSubj = wasS; }
   }
   if (a.t === 'trigger') return no('There is no triggered ability waiting.');
   if (s.pending?.kind === 'allocate') {
@@ -3961,7 +3968,8 @@ function legal0(s: GameState): Action[] {
   if (s.queue?.length) {
     const q = s.queue[0]; const d = cardOf(s, q.inst);
     const self = q.src && 'unit' in q.src ? q.src.unit : undefined;
-    for (const choices of choiceSets(s, q.by, d, q.fx, q.loc ? [q.loc] : casterOrigins(s, q.by), self)) { const a: Action = { t: 'trigger', choices }; if (check(s, a).ok) out.push(a); }
+    const wasS = fitSubj; fitSubj = q.subject; let sets: Choice[][]; try { sets = choiceSets(s, q.by, d, q.fx, q.loc ? [q.loc] : casterOrigins(s, q.by), self); } finally { fitSubj = wasS; }
+    for (const choices of sets) { const a: Action = { t: 'trigger', choices }; if (check(s, a).ok) out.push(a); }
     out.push({ t: 'trigger', skip: true });
     return out;
   }

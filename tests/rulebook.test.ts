@@ -4805,9 +4805,29 @@ describe('Attacking a toll keeper (rule cluster troll-toll, 2026-12-21)', () => 
     const atk = unit(s, 0, cell(2, 3), T('Test Raider', 'Minion', { attack: 1, defense: 3 })); const troll = unit(s, 1, cell(2, 2), tr);
     s.players[0].mana = 4;
     s = apply(s, { t: 'move', unit: atk, path: [{ c: cell(2, 2), r: 'surface' }], attack: { unit: troll } });
-    while (s.pending) s = apply(s, { t: 'pass' } as never);
+    while (s.pending) s = apply(s, { t: 'respond', units: [] });
     expect(s.players[0].mana).toBe(0); expect(s.players[1].owed).toBe(4);
     s = apply(s, { t: 'endTurn' });
     expect(s.players[1].mana).toBe(s.players[1].income! + 4); expect(s.players[1].owed).toBeUndefined();
+  });
+});
+
+describe("Pushing 'another' unit away (rule cluster push-another, 2026-12-21)", () => {
+  it("Sold-out Cemetery: 'Whenever Undead enter this site, push another Undead here away one step.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Whenever Undead enter this site, push another Undead here away one step.';
+    const oc = T('Test Ossuary', 'Site', { rules: txt, effects: effectsFromText('Site', txt, 'Test Ossuary') });
+    let s = start(0); const k0 = `0t${Object.keys(s.inst).length}`; s.inst[k0] = oc; s.sites[cell(2, 2)] = { inst: k0, owner: 0 }; site(s, 0, cell(2, 3)); site(s, 0, cell(1, 2));
+    const zd = T('Test Zombie', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] });
+    const old = unit(s, 1, cell(2, 2), zd); const nw = unit(s, 0, cell(2, 3), zd);
+    s = apply(s, { t: 'move', unit: nw, path: [{ c: cell(2, 2), r: 'surface' }] });
+    while (s.pending) s = apply(s, { t: 'respond', units: [] });
+    expect(s.queue?.length).toBe(1);
+    const fx = cards[oc].effects.findIndex((e) => e.op === 'push');
+    const bad: Choice[] = []; bad[fx] = { target: nw, cell: cell(1, 2) };
+    expect(check(s, { t: 'trigger', choices: bad }).ok).toBe(false); // not the one that entered
+    const ch: Choice[] = []; ch[fx] = { target: old, cell: cell(1, 2) };
+    s = apply(s, { t: 'trigger', choices: ch });
+    expect(s.units[old].c).toBe(cell(1, 2)); expect(s.units[nw].c).toBe(cell(2, 2));
   });
 });
