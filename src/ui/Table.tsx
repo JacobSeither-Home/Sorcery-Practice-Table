@@ -9,7 +9,7 @@ import { type Game, useArt, useStore } from '../store';
 import { type CardDef } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
-import { CardFace, ElementSign, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect } from './CardFace';
+import { CardFace, ElementSign, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost } from './CardFace';
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
@@ -75,6 +75,12 @@ export function Table() {
   const pace = settings.pace ?? 1;
   const boardSize = settings.boardSize ?? 'fit';
   const narrow = useMedia('(max-width: 820px)');
+  // the right-hand card viewer exists from 1101px up (styles.css); there a right-click reads the card in it, opening it if it is closed
+  const railFits = useMedia('(min-width: 1101px)');
+  const pinned = useInspect((x) => x.card);
+  useEffect(() => { useRailHost.setState({ on: railFits }); return () => useRailHost.setState({ on: false }); }, [railFits]);
+  useEffect(() => () => useInspect.getState().open(null), []);
+  useEffect(() => { if (railFits && pinned && !railCovered() && useStore.getState().settings.infoPanel === false) useStore.getState().setSettings({ infoPanel: true }); }, [railFits, pinned]);
   const scroller = useRef<HTMLDivElement>(null);
   // roomy views start centred; the fit view never scrolls (a scroll left over from roomy would push the board under the turn bar)
   useEffect(() => { const el = scroller.current; if (!el) return; if (boardSize === 'fit') { el.scrollLeft = 0; el.scrollTop = 0; return; } el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; }, [boardSize]);
@@ -582,9 +588,19 @@ export function Table() {
         </div>
       </main>
 
+      <button className="info-toggle" aria-expanded={settings.infoPanel !== false} aria-label={settings.infoPanel === false ? 'Show the card viewer' : 'Hide the card viewer'}
+        onClick={() => useStore.getState().setSettings({ infoPanel: settings.infoPanel === false })}
+        data-tip={settings.infoPanel === false ? 'Show the card viewer' : 'Hide the card viewer and give the board the room'}>
+        <span aria-hidden>{settings.infoPanel === false ? '‹' : '›'}</span><small aria-hidden>Card</small>
+      </button>
       <aside className="rail right">
-        <button className="ghost hide-info" onClick={() => useStore.getState().setSettings({ infoPanel: false })} data-tip="Hide this panel and give the board the room. It comes back from the ☰ menu.">Hide panel ›</button>
-        <Preview />
+        {railFits && pinned ? (
+          <div className="pinned">
+            <header><h2>{pinned.name}</h2><button className="iconbtn" onClick={() => useInspect.getState().open(null)} aria-label="Close" data-tip="Back to the card under the pointer">✕</button></header>
+            <Preview card={pinned} />
+            <RuleTicket key={pinned.id} card={pinned} />
+          </div>
+        ) : <Preview />}
         <div className="tools">
           <label className="switch" data-tip="For card text the app does not automate: adjust life and mana, damage or destroy units, right-click a hand card to discard. Everything manual is marked in the log."><input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} /> Manual tools</label>
           <button className="ghost" onClick={() => useStore.getState().setView('settings')}>Report a problem or wish</button>
@@ -961,10 +977,14 @@ export function Preview({ card: given }: { card?: CardDef }) {
   );
 }
 
-/** Large card reader: long-press on touch, right-click with a mouse. Works on every screen. */
+/** Large card reader: long-press on touch, right-click with a mouse. Works on every screen; on the table, wherever the right-hand card viewer fits, the card opens there instead. */
+/** a table dialog (opening hand, game over) or a spell panel is over the card viewer, so a card read now needs its own sheet */
+const railCovered = () => !!document.querySelector('.table > .veil, .spell-veil:not(.picking)');
 export function Inspector() {
   const card = useInspect((x) => x.card); const close = () => useInspect.getState().open(null);
+  const inRail = useRailHost((x) => x.on); // the table's card viewer shows it instead
   useEffect(() => { if (!card) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [card]);
+  if (inRail && !(card && railCovered())) return null;
   return (
     <AnimatePresence>
       {card && (
