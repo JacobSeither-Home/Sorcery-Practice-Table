@@ -4949,3 +4949,19 @@ describe('Sites that change places (rule cluster site-swap, 2026-12-21)', () => 
     expect(legalActions(g).some((a) => a.t === 'ability' && 'site' in a.src && a.src.site === cell(0, 3))).toBe(false); // once per turn, even after moving
   });
 });
+describe('A quest set by the opponent (rule cluster quest, 2026-12-21)', () => {
+  it("Sir Perceval: 'Genesis → An opponent chooses a site. When this enters that site, draw a card, then reactivate his Genesis ability.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Genesis → An opponent chooses a site.\n\nWhen Test Questor enters that site, draw a card, then reactivate his Genesis ability.';
+    const sp = T('Test Questor', 'Minion', { rules: txt, cost: 0, attack: 2, defense: 2, effects: effectsFromText('Minion', txt, 'Test Questor') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2));
+    const k = give(s, 0, sp); s = apply(s, { t: 'cast', inst: k, c: cell(2, 3) });
+    expect(s.queue?.[0]?.by).toBe(1);
+    const fx = cards[sp].effects.findIndex((e) => e.op === 'quest' && e.on === 'asked'); const ch: Choice[] = []; ch[fx] = { cell: cell(2, 2) };
+    s = apply(s, { t: 'trigger', choices: ch });
+    const me = Object.values(s.units).find((u) => u.inst === k)!; expect(me.quest).toBe(cell(2, 2));
+    s.units[me.id].enteredTurn = -1; const n = s.players[0].hand.length;
+    s = apply(s, { t: 'move', unit: me.id, path: [{ c: cell(2, 2), r: 'surface' }] });
+    expect(s.players[0].hand.length).toBe(n + 1); expect(s.queue?.[0]?.by).toBe(1); // a new quest
+  });
+});

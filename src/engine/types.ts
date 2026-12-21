@@ -99,6 +99,8 @@ export type Op =
   | 'popUp'
   /** this site (or this minion's site) changes places with another, carrying everything (Atlas Wanderers, Baba Yaga's Hut) */
   | 'siteSwap'
+  /** Sir Perceval: the opponent names a site; reaching it draws a card and repeats his Genesis */
+  | 'quest'
   /** this turn, the next Evil cast to this site costs `n` less and ignores threshold (Den of Evil) */
   | 'discountHere'
   /** an ally fights each enemy near it, one at a time, and doesn't die until it's done (Blaze of Glory) */
@@ -675,6 +677,8 @@ export interface Unit {
   noUntap?: boolean;
   /** turn on which a "the first time … would take damage each turn, prevent it" shield was used */
   shieldTurn?: number;
+  /** Sir Perceval: the site of his quest */
+  quest?: number;
   /** Ward mark (Codex "Ward"): breaks instead of the unit being damaged, destroyed or targeted by the opponent */
   ward?: boolean;
   /** power/defense changes and granted keywords from abilities; `turn` = expires at the end of that turn */
