@@ -3113,6 +3113,10 @@ export function accordOk(s: GameState, v: Unit, p: PlayerId, e: Effect): boolean
 /** An artifact becomes an Automaton minion: it leaves the perms for the units, keeping its card */
 function animate(s: GameState, m: Permanent, n: number, by: string, p: PlayerId): string { s.perms.splice(s.perms.indexOf(m), 1); const id = `u${s.nextId++}`; s.units[id] = { id, inst: m.inst, owner: p, c: m.c, r: 'surface', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: false, anim: { n, by, was: m.owner } }; log(s, `${cardOf(s, m.inst).name} comes alive: an Automaton with ${n} power.`, p); return id; }
 function unAnimate(s: GameState, u: Unit) { delete s.units[u.id]; for (const m of s.perms) if (m.carrier === u.id) { delete m.carrier; m.c = u.c; } s.perms.push({ id: `m${s.nextId++}`, inst: u.inst, owner: u.anim!.was, c: u.c, kind: 'artifact', ...(u.r !== 'surface' ? { under: true } : {}) }); log(s, `${cardOf(s, u.inst).name} is an artifact again.`, null); }
+/** Animist: a magic cast as a Spirit minion with power equal to its cost */
+const spiritCache = new Map<string, CardDef>();
+export function spiritOf(d: CardDef): CardDef { let c = spiritCache.get(d.id); if (!c) { c = { ...d, id: `spirit~${d.id}`, type: 'Minion', attack: d.cost, defense: d.cost, subtypes: ['Spirit'], keywords: [], effects: [] } as CardDef; spiritCache.set(d.id, c); } return c; }
+export function animist(s: GameState, p: PlayerId): boolean { const av = s.units[s.players[p].avatar]; return !!av && unitCard(s, av).effects.some((e) => e.keyword === 'Casts magics as Spirits'); }
 /** Avatar of Fire: the Fireball fire sites become, from the card pool */
 export function fireballFor(s: GameState): CardDef | undefined { return Object.values(s.cards).find((c) => c.name === 'Fireball' && c.type === 'Magic'); }
 export function arkKeeps(s: GameState, p: PlayerId, pick?: string[]): string[] {
@@ -3526,6 +3530,9 @@ export function readFrozen<T>(s: GameState, f: () => T): T {
   try { return f(); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }
 }
 export function check(s: GameState, a: Action): Check {
+  if (a.t === 'cast' && a.as === 'spirit') { const p0 = actor(s); const pl = s.players[p0]; const d0 = cardOf(s, a.inst); // Animist
+    if (!animist(s, p0) || !pl.hand.includes(a.inst) || d0.type !== 'Magic') return { ok: false, reason: 'Only a magic in your hand, with the Animist as your Avatar.' };
+    const sp = spiritOf(d0); const { as: _as, ...rest } = a; return check({ ...s, cards: { ...s.cards, [sp.id]: sp }, inst: { ...s.inst, [a.inst]: sp.id } }, rest); }
   if (a.t === 'cast' && a.as) { const pl = s.players[actor(s)]; const fb = fireballFor(s); const d0 = cardOf(s, a.inst); // Avatar of Fire
     if (pl.fireballs !== s.turn || !fb || a.as !== fb.id || !pl.hand.includes(a.inst) || d0.type !== 'Site' || !(d0.thresholds.fire > 0)) return { ok: false, reason: 'Only a fire site in hand, on the turn your Avatar of Fire made them Fireballs.' };
     const { as: _as, ...rest } = a; return check({ ...s, inst: { ...s.inst, [a.inst]: fb.id } }, rest); }
@@ -3851,6 +3858,8 @@ function vindCheck(s: GameState, p: PlayerId, rows: VindRow[]) {
     log(s, `${pname(p)} ${what} a site near ${cardOf(s, r.from).name} and loses ${n} life.`, p); loseLife(s, p, n); }
 }
 export function apply(state: GameState, a: Action): GameState {
+  if (a.t === 'cast' && a.as === 'spirit') { const chk0 = check(state, a); if (!chk0.ok) throw new Error(chk0.reason); const was = state.inst[a.inst]; const sp = spiritOf(cardOf(state, a.inst)); const { as: _as, ...rest } = a;
+    const out = apply({ ...state, cards: { ...state.cards, [sp.id]: sp }, inst: { ...state.inst, [a.inst]: sp.id } }, rest); out.mirror = { ...(out.mirror ?? {}), [a.inst]: was }; return out; } // Animist: a magic card again once the Spirit leaves the realm
   if (a.t === 'cast' && a.as) { const chk0 = check(state, a); if (!chk0.ok) throw new Error(chk0.reason); const was = state.inst[a.inst]; const { as: _as, ...rest } = a;
     const out = apply({ ...state, inst: { ...state.inst, [a.inst]: a.as } }, rest); out.inst = { ...out.inst, [a.inst]: was }; return out; } // the card is a site again wherever it goes
   curOffer = undefined;
@@ -4175,7 +4184,7 @@ export function apply(state: GameState, a: Action): GameState {
   if (s.perms.some((m) => m.held) || Object.values(s.units).some((u) => u.mods?.some((x) => x.bust))) { // The Pallid Bust: its minion bearer has the banished minion's printed types and abilities
     for (const u of Object.values(s.units)) if (u.mods?.some((x) => x.bust && s.perms.find((m) => m.id === x.bust)?.carrier !== u.id)) { u.mods = u.mods.filter((x) => !(x.bust && s.perms.find((m) => m.id === x.bust)?.carrier !== u.id)); if (!u.mods.length) delete u.mods; }
     for (const m of s.perms) { const b = m.held && m.carrier ? s.units[m.carrier] : undefined; if (b && !b.avatar && !b.mods?.some((x) => x.bust === m.id)) (b.mods ??= []).push({ atk: 0, def: 0, adds: m.held, bust: m.id, from: cardOf(s, m.inst).name }); } }
-  if (s.mirror) { const on = new Set(s.sites.flatMap((x) => (x?.inst ? [x.inst] : []))); for (const [k, id] of Object.entries(s.mirror)) if (!on.has(k)) { s.inst = { ...s.inst, [k]: id }; delete s.mirror[k]; } if (!Object.keys(s.mirror).length) delete s.mirror; } // Mirror Realm left the realm: it is itself again
+  if (s.mirror) { const on = new Set([...s.sites.flatMap((x) => (x?.inst ? [x.inst] : [])), ...Object.values(s.units).map((u) => u.inst)]); for (const [k, id] of Object.entries(s.mirror)) if (!on.has(k)) { s.inst = { ...s.inst, [k]: id }; delete s.mirror[k]; } if (!Object.keys(s.mirror).length) delete s.mirror; } // Mirror Realm left the realm: it is itself again
   if (s.stolen?.some((x) => !s.units[x.by])) { for (const x of s.stolen.filter((y) => !s.units[y.by])) { s.players[x.from].hand.push(x.inst); log(s, `${cardOf(s, x.inst).name} returns to ${pname(x.from)}'s hand.`, null); } s.stolen = s.stolen.filter((y) => !!s.units[y.by]); if (!s.stolen.length) delete s.stolen; } // Pith Imp left the realm
   for (const u of Object.values(s.units)) if (u.caged && !s.perms.some((m) => m.id === u.caged) && !s.units[u.caged]) { delete u.caged; log(s, `${unitCard(s, u).name} is free of the cage.`, null); }
   for (const u of Object.values(s.units)) if (u.ctrl?.stealth && !hasStealth(s, u)) { const was = u.ctrl.was; delete u.ctrl; if (u.owner !== was) { u.owner = was; log(s, `${unitCard(s, u).name} has lost its Stealth and returns to ${pname(was)}'s control.`, null); } }
@@ -4517,6 +4526,8 @@ function legal0(s: GameState): Action[] {
     if (pl.collection?.length && poolHasKw(s, 'Makes way for an Exceptional site')) for (let c = 0; c < CELLS; c++) for (const inst of pl.collection) if (ersatzOk(s, p, inst, c) && !edgeBlocks(s, cardOf(s, inst), c)) out.push({ t: 'playSite', inst, c }); // Ersatz Platz
     if (pl.atlas.length) out.push({ t: 'drawSite' });
   }
+  if (animist(s, p)) for (const inst of pl.hand.filter((k) => cardOf(s, k).type === 'Magic').slice(0, 3)) { const sp = spiritOf(cardOf(s, inst)); const s2 = { ...s, cards: { ...s.cards, [sp.id]: sp }, inst: { ...s.inst, [inst]: sp.id } }; // Animist
+    for (const c of summonCells(s2, p, sp).slice(0, 3)) { const a: Action = { t: 'cast', as: 'spirit', inst, c }; if (check(s, a).ok) out.push(a); } }
   if (pl.fireballs === s.turn) { const fb = fireballFor(s); if (fb) for (const inst of pl.hand.filter((k) => cardOf(s, k).type === 'Site' && cardOf(s, k).thresholds.fire > 0).slice(0, 2)) { const s2 = { ...s, inst: { ...s.inst, [inst]: fb.id } }; let n = 0; // Avatar of Fire
     for (const choices of choiceSets(s2, p, fb, effectsOn(fb, 'cast'), castOrigins(s2, p, fb))) { const a: Action = { t: 'cast', as: fb.id, inst, ...(choices.length ? { choices } : {}) }; if (check(s, a).ok) { out.push(a); if (++n >= 6) break; } } } }
   const mine = sitesOf(s, p); const seen = new Set<string>();

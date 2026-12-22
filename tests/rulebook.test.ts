@@ -5869,3 +5869,16 @@ describe('Sites kindle into Fireballs (rule cluster fire-hand, 2026-12-21)', () 
     expect(s.units[foe].damage).toBe(3); expect(s.players[0].cemetery).toContain(ember); expect(cards[s.inst[ember]].type).toBe('Site');
   });
 });
+describe('Magic as Spirits (rule cluster animist, 2026-12-21)', () => {
+  it("Animist: 'You may cast magics in your hand as Spirits with power equal to their cost.' (a magic card again in the cemetery)", async () => {
+    const { power } = await import('../src/engine/rules');
+    const fx = effectsFromText('Avatar', 'You may cast magics in your hand as Spirits with power equal to their cost.', 'Test Animist');
+    const kill = T('Test Smite', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'destroy', who: 'target', only: 'minion', range: 'any' }] });
+    let s = start(0); site(s, 0, cell(2, 3)); const av = s.players[0].avatar; s.inst[s.units[av].inst] = T('Test Animist', 'Avatar', { effects: fx, rules: 'You may cast magics in your hand as Spirits with power equal to their cost.' });
+    const bolt = give(s, 0, T('Test Big Bolt', 'Magic', { cost: 3, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 3, range: 'any' }] })); s.players[0].mana = 3;
+    s = apply(s, { t: 'cast', as: 'spirit', inst: bolt, c: cell(2, 3) });
+    const sp = Object.values(s.units).find((u) => u.inst === bolt)!; expect(power(s, sp)).toBe(3); expect(cards[s.inst[bolt]] ?? s.cards[s.inst[bolt]]).toMatchObject({ type: 'Minion', subtypes: ['Spirit'] });
+    s = apply(s, { t: 'cast', inst: give(s, 0, kill), choices: [{ target: sp.id }] });
+    expect(s.players[0].cemetery).toContain(bolt); expect(s.cards[s.inst[bolt]].type).toBe('Magic');
+  });
+});
