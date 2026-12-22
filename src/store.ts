@@ -23,7 +23,8 @@ export interface Settings { artChoice: Record<string, string>; zoom: number; nam
   /** most megabytes of art fetched from a Drive folder kept on this device */ driveCapMb?: number;
   /** long side, in pixels, that art fetched from a Drive folder is shrunk to */ driveArtPx?: number;
   /** loudness of the realm's sound effects, 0 (off) to 1 */ sound?: number;
-  /** the quiet wind of the void under the game (on unless set false) */ ambient?: boolean }
+  /** the quiet wind of the void under the game (on unless set false) */ ambient?: boolean;
+  /** how the realm is seen: from straight above, or leaning back in perspective so the near side is larger */ view?: 'overhead' | 'perspective' }
 export interface Toast { id: number; text: string; keyword?: string; tone: 'info' | 'error' }
 /** The story tutorial's place: the lesson open now, whether its scene is showing, and the one-time asides. */
 export interface Tutorial { lesson: number; scene: boolean; asides: string[]; seen: string[] }

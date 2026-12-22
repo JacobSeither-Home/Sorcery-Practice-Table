@@ -18,6 +18,7 @@ import { RealmFx } from './fx/RealmFx';
 import { Reveal } from './fx/Reveal';
 import { uiSound } from './fx/audio';
 import { landTheme } from './fx/themes';
+import { fitTilt, screenToMat } from './plane';
 declare const __APP_VERSION__: string;
 import { submit as submitFeedback, recentErrors } from '../feedback/feedback';
 import { feedbackRemote, useAuth } from '../cloud/cloud';
@@ -27,6 +28,8 @@ type Sel = null | { k: 'hand'; inst: string; c?: number } | { k: 'unit'; id: str
 interface Opt { label: string; hint?: string; action?: Action; run?: () => void; off?: boolean }
 
 const PNAME = (g: Game, p: PlayerId) => g.names[p];
+/** how far the realm leans back in the perspective view; styles.css reads the same angle as --tilt */
+const TILT_DEG = 30;
 /** Each player's own hand order, kept across re-renders of the table while the page is open. */
 const HAND_ORDER = new Map<PlayerId, string[]>();
 const sqName = (c: number) => `${'ABCDE'[xy(c)[0]]}${4 - xy(c)[1]}`;
@@ -72,7 +75,11 @@ export function Table() {
     return false;
   };
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key !== 'Escape' || useInspect.getState().card) return; const t = e.target as HTMLElement | null; if (t?.closest('input, textarea, select')) return; if (escRef.current()) e.preventDefault(); };
+    const k = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null; if (t?.closest('input, textarea, select')) return;
+      // V: switch between the overhead and perspective views
+      if ((e.key === 'v' || e.key === 'V') && !e.ctrlKey && !e.metaKey && !e.altKey) { const st = useStore.getState(); st.setSettings({ view: st.settings.view === 'perspective' ? 'overhead' : 'perspective' }); return; }
+      if (e.key !== 'Escape' || useInspect.getState().card) return; if (escRef.current()) e.preventDefault(); };
     addEventListener('keydown', k); return () => removeEventListener('keydown', k);
   }, []);
   const settings = useStore((st) => st.settings);
@@ -80,6 +87,7 @@ export function Table() {
   const aiWaiting = useStore((st) => st.aiWaiting);
   const pace = settings.pace ?? 1;
   const boardSize = settings.boardSize ?? 'fit';
+  const tilt = settings.view === 'perspective';
   const narrow = useMedia('(max-width: 820px)');
   // the right-hand card viewer exists from 1101px up (styles.css); there a right-click reads the card in it, opening it if it is closed
   const railFits = useMedia('(min-width: 1101px)');
@@ -104,6 +112,21 @@ export function Table() {
     place(); const ro = new ResizeObserver(place); ro.observe(el); window.addEventListener('resize', place);
     return () => { ro.disconnect(); window.removeEventListener('resize', place); };
   }, [boardSize, settings.infoPanel]);
+  // Perspective view: the realm leans back about its middle. Work out the scale that lets the leaning board fill the
+  // play area (it grows, since leaning back frees height) and the lift that centres it; the near row ends up largest.
+  useEffect(() => {
+    const el = scroller.current; const mat = el?.querySelector<HTMLElement>('.mat'); if (!el || !mat) return;
+    if (!tilt) { for (const k of ['--tilt-s', '--tilt-dy']) mat.style.removeProperty(k); el.style.removeProperty('--persp'); return; }
+    const place = () => {
+      const W = mat.offsetWidth, H = mat.offsetHeight, P = Math.round(Math.max(700, H * 1.7));
+      el.style.setProperty('--persp', `${P}px`);
+      if (boardSize !== 'fit') { mat.style.setProperty('--tilt-s', '1'); mat.style.setProperty('--tilt-dy', '0px'); return; }
+      const { scale, dy } = fitTilt(W, H, el.clientWidth - 8, el.clientHeight - 6, TILT_DEG, P);
+      mat.style.setProperty('--tilt-s', scale.toFixed(4)); mat.style.setProperty('--tilt-dy', `${dy.toFixed(1)}px`);
+    };
+    place(); const ro = new ResizeObserver(place); ro.observe(el); ro.observe(mat);
+    return () => ro.disconnect();
+  }, [tilt, boardSize, settings.infoPanel]);
 
   // the small sounds of the hands: a unit taken up, a menu opened
   const selKey = sel?.k === 'unit' ? sel.id : ''; useEffect(() => { if (selKey) uiSound('pick'); }, [selKey]);
@@ -436,10 +459,13 @@ export function Table() {
   /** The joint (where four squares meet) nearest a point over the realm, as the engine's top-left square of that 2×2 area. */
   const jointAt = (x: number, y: number): number | null => {
     const mat = scroller.current?.querySelector<HTMLElement>('.mat'); if (!mat) return null;
-    const r = mat.getBoundingClientRect(); if (x < r.left || x > r.right || y < r.top || y > r.bottom) return null;
+    // the point on the board's own plane (the perspective view tilts it, so a plain offset from its screen box is wrong)
+    const toMat = screenToMat(mat); const W = mat.offsetWidth, H = mat.offsetHeight;
+    const [lx, ly] = toMat ? toMat(x, y) : (() => { const r = mat.getBoundingClientRect(); return [((x - r.left) / r.width) * W, ((y - r.top) / r.height) * H]; })();
+    if (!(lx >= 0 && lx <= W && ly >= 0 && ly <= H)) return null;
     const gap = parseFloat(getComputedStyle(mat).paddingLeft) || 0;
-    const jx = Math.max(1, Math.min(COLS - 1, Math.round(((x - r.left - gap) / (r.width - 2 * gap)) * COLS)));
-    const jy = Math.max(1, Math.min(CELLS / COLS - 1, Math.round(((y - r.top - gap) / (r.height - 2 * gap)) * (CELLS / COLS))));
+    const jx = Math.max(1, Math.min(COLS - 1, Math.round(((lx - gap) / (W - 2 * gap)) * COLS)));
+    const jy = Math.max(1, Math.min(CELLS / COLS - 1, Math.round(((ly - gap) / (H - 2 * gap)) * (CELLS / COLS))));
     return jointCell(jx, jy);
   };
   function moveDrag(inst: string, x: number, y: number) {
@@ -490,7 +516,7 @@ export function Table() {
   const leaveGame = () => { if (confirm('Leave this game?')) { useStore.getState().leave(); useStore.setState({ game: null }); } };
 
   return (
-    <div className={`table board-${boardSize} ${settings.infoPanel !== true ? 'no-info' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
+    <div className={`table board-${boardSize} view-${tilt ? 'perspective' : 'overhead'} ${settings.infoPanel !== true ? 'no-info' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
       onClick={(e) => { // a click on empty table puts down what was picked up
         if (dragged.current || (e.target as HTMLElement).closest('button, a, input, select, textarea, label, summary, [role=dialog], [data-cell], [data-unit], .cellmenu, .handcard, .spell-veil, .sheet-veil, .cardlink')) return;
         if (sel || menu) { setSel(null); setMenu(null); }
@@ -517,6 +543,11 @@ export function Table() {
               : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? (alts.some((a) => a.t === 'cast' && a.as === 'spirit' && sel?.k === 'hand' && a.inst === sel.inst) ? 'A glowing square summons it as a Spirit; click the card again to cast it.' : 'Opening the spell…') : 'Choose one of your sites.')
               : selUnit ? 'Green squares: move. Red squares: something to attack.' : ''}
           </span>}
+          <button className="viewchip pacechip" onClick={() => setSettings({ view: tilt ? 'overhead' : 'perspective' })} aria-pressed={tilt}
+            aria-label={tilt ? 'Perspective view: switch to the overhead view' : 'Overhead view: switch to the perspective view'}
+            data-tip={tilt ? 'Perspective: your side of the realm is nearer and larger. Click for the overhead view, every square the same size. (V)' : 'Overhead: every square the same size. Click to lean the realm back so your side is nearer and larger. (V)'}>
+            <span aria-hidden>{tilt ? '◭' : '▦'}</span><span className="lbl">{tilt ? 'Perspective' : 'Overhead'}</span>
+          </button>
           <button className="pacechip" onClick={openMenu} aria-label="Table options: pace and board size" data-tip="Animation pace, step-through, board size">
             <span aria-hidden>⏱</span><span className="lbl">{PACES.find((x) => x.v === pace)?.label ?? 'Pace'}</span>
           </button>
@@ -526,6 +557,7 @@ export function Table() {
         <div className="board-scroll" ref={scroller}>
           <div className={`mat ${pickUnits || (responding && pendUnits.length) ? 'pick-units' : ''} ${boardPick ? 'pick-cells' : ''}`} onClick={() => { if (dragged.current) return; setSel(null); setMenu(null); }}>
             <svg className="rune-ring" viewBox="-100 -100 200 200" aria-hidden><RuneRing /></svg>
+            {(['tl', 'tr', 'br', 'bl'] as const).map((k) => <i key={k} className={`mat-corner ${k}`} aria-hidden />)}
             {order.map((c, di) => {
               const site = s.sites[c]; const d = site?.inst ? cardOf(s, site.inst) : undefined; const hi = hiCells.get(c);
               const rub = site && !site.inst ? rubble : undefined; // Rubble is a token card in the pool: show its art and let it be read like any card
@@ -986,6 +1018,11 @@ export function TableOptions() {
         <span>Void ambience</span>
         <div className="seg">{([[true, 'On'], [false, 'Off']] as const).map(([v, l]) => <button key={l} className={(st.ambient !== false) === v ? 'on' : ''} onClick={() => set({ ambient: v })}>{l}</button>)}</div>
         <small>A low wind of the void under the game.</small>
+      </div>
+      <div className="opt">
+        <span>View</span>
+        <div className="seg">{([['overhead', 'Overhead'], ['perspective', 'Perspective']] as const).map(([v, l]) => <button key={v} className={(st.view ?? 'overhead') === v ? 'on' : ''} onClick={() => set({ view: v })}>{l}</button>)}</div>
+        <small>Perspective leans the realm back so your side is nearer and larger; overhead shows every square the same size. The V key switches between them.</small>
       </div>
       <div className="opt">
         <span>Board size</span>
