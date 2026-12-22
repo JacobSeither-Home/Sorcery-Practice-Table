@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
 import type { Action, CardDef, Choice, GameState, PlayerId, Unit } from '../src/engine/types';
 import { makeCard } from '../src/engine/cards';
-import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has, siteSilenced, nearby } from '../src/engine/rules';
+import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has, siteSilenced, nearby, orthAdjacent } from '../src/engine/rules';
 
 const AVATAR_START_0 = cell(2, 3);
 const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c) => [c.id, c]));
@@ -6470,6 +6470,27 @@ describe('Untested rule clusters, thirteenth batch (2026-12-22)', () => {
     const apo = Object.values(g.units).find((u) => u.inst === k)!;
     g = apply(g, { t: 'cast', inst: give(g, 0, bolt), choices: [{ target: apo.id }] });
     expect(g.units[angel.id]).toBeUndefined(); expect(g.players[0].cemetery).not.toContain('0kang');   // banished, not buried
+  });
+});
+
+describe('Untested rule clusters, fourteenth batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const drain = (g: GameState) => { for (let i = 0; i < 6 && (g.queue?.length || g.pending); i++) { const a = legalActions(g).find((x) => x.t === 'trigger' && !x.skip) ?? legalActions(g)[0]; g = apply(g, a); } return g; };
+  it("sink-artifact: '(W)(W)(W) – Genesis → You may submerge an artifact from your hand here.'", async () => {
+    const dp = await rd('Site', 'Test Pool', '(W)(W)(W) – Genesis → You may submerge an artifact from your hand here.', { thresholds: { air: 0, earth: 0, fire: 0, water: 1 } });
+    const s = start(0); site(s, 0, cell(2, 3), 'Mill Pond'); site(s, 0, cell(1, 3), 'Mill Pond'); s.units[s.players[0].avatar].tapped = false;
+    const sw = give(s, 0, T('Test Blade', 'Artifact', { cost: 3, subtypes: ['Weapon'] }));
+    const g0 = apply(s, { t: 'playSite', inst: give(s, 0, dp), c: cell(2, 2) });
+    const g = drain(g0);
+    const m = g.perms.find((x) => x.inst === sw); expect(m?.c).toBe(cell(2, 2)); expect(m?.under).toBe(true); expect(g.players[0].hand).not.toContain(sw);
+  });
+  it("play-top-adjacent: 'Deathrite → Play your top site to an adjacent void or Rubble.'", async () => {
+    const cg = await rd('Minion', 'Test Clay Golem', 'Deathrite → Play your top site to an adjacent void or Rubble.', { attack: 3, defense: 3 });
+    const bolt = T('Test Smite', 'Magic', { cost: 0, thresholds: free, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 5, range: 'any' }] });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const me = unit(s, 0, cell(2, 2), cg); const top = s.players[0].atlas[0];
+    const g = drain(apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: me }] }));
+    const at = g.sites.findIndex((st) => st?.inst === top); expect(at).toBeGreaterThanOrEqual(0); expect(orthAdjacent(cell(2, 2)).includes(at) || nearby(cell(2, 2)).includes(at)).toBe(true);
   });
 });
 

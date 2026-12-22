@@ -4362,6 +4362,10 @@ function choiceSets(s: GameState, p: PlayerId, d: CardDef, idx: number[], origin
     const opt1 = choiceSets0(s, p, d, idx.filter((i) => d.effects[i].alt?.opt !== 0), origins, self).map((c) => { const k = c.slice(); k[alt.at] = { ...(k[alt.at] ?? {}), alt: 1 }; return k; });
     return [...opt0, ...opt1];
   }
+  // Dozmary Pool: every artifact in hand is its own choice, so the player picks which one sinks
+  const sk = idx.find((i) => d.effects[i].op === 'sinkArtifact');
+  if (sk !== undefined) { const base = choiceSets0(s, p, d, idx, origins, self); if (!base.length) return base; const arts = s.players[p].hand.filter((x) => cardOf(s, x).type === 'Artifact');
+    return arts.map((k) => { const c = base[0].slice(); c[sk] = { card: k }; return c; }); }
   return choiceSets0(s, p, d, idx, origins, self);
 }
 function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origins: Loc[], self?: string): Choice[][] {
@@ -4461,7 +4465,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'bury' && e.on === 'asked') { const q = other(p); const av = s.units[s.players[q].avatar]; const okc = buryCells(s, q, e.buryOn ?? 'land'); // the AI buries it as far from its owner's Avatar as it can
       const far = okc.sort((a, b) => { const [ax, ay] = xy(a), [bx, by] = xy(b), [vx, vy] = av ? xy(av.c) : [0, 0]; return (Math.abs(bx - vx) + Math.abs(by - vy)) - (Math.abs(ax - vx) + Math.abs(ay - vy)); })[0]; base[i] = far !== undefined ? { cell: far } : {}; continue; }
     if (e.op === 'hide') { const me = self ? s.units[self] : undefined; const m = me ? s.perms.find((x) => x.kind === 'artifact' && x.owner !== p && !cardOf(s, x.inst).subtypes.includes('Monument') && nearby(me.c).includes(x.carrier && s.units[x.carrier] ? s.units[x.carrier].c : x.c)) : undefined; base[i] = m ? { perm: m.id } : {}; continue; } // the AI hides an enemy artifact
-    if (e.op === 'sinkArtifact') { base[i] = { skip: true }; continue; }
+    if (e.op === 'sinkArtifact') { const k = s.players[p].hand.filter((x) => cardOf(s, x).type === 'Artifact').sort((a2, b2) => cardOf(s, b2).cost - cardOf(s, a2).cost)[0]; base[i] = k ? { card: k } : { skip: true }; continue; } // the AI sinks its costliest artifact for free
     if (e.op === 'ballLightning') { const o = origins[0]; if (!o) return []; const out: [number, number][] = []; let at: Loc = o; let prev: [number, number] | undefined; const D: [number, number][] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
       for (let k = 0; k < (e.falloff ?? []).length; k++) { const opts = D.filter((dv) => !prev || dv[0] !== prev[0] || dv[1] !== prev[1]); const dv = opts.find((x) => { const h = boltNext(s, p, at, x[0], x[1], k === 0); return !!h && h.owner !== p; }); if (!dv) break; // the AI bounces it only between enemies
         const h = boltNext(s, p, at, dv[0], dv[1], k === 0)!; out.push(dv); at = { c: h.c, r: h.r }; prev = dv; }
