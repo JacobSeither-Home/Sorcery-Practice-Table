@@ -783,13 +783,26 @@ export function Table() {
           <div className="row"><button className="primary" onClick={() => { setSeen(curtainFor); setCurtainFor(null); }}>I'm {PNAME(g, curtainFor)} — show my hand</button></div>
         </div></div>
       )}
-      {s.phase === 'over' && !g.tutorial && (
-        <div className="veil"><motion.div className="dialog" initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-          <h2>{PNAME(g, s.winner!)} wins</h2>
-          <p>{s.log[s.log.length - 2]?.text}</p>
-          <div className="row"><button className="primary" onClick={() => { useStore.getState().leave(); useStore.setState({ game: null }); }}>Back to setup</button></div>
-        </motion.div></div>
-      )}
+      {s.phase === 'over' && !g.tutorial && <GameOver g={g} s={s} hot={hot} pace={pace} />}
+    </div>
+  );
+}
+
+/** The end of a game: the final blow plays out on the realm first, then the outcome is named from the viewer's side. */
+function GameOver({ g, s, hot, pace }: { g: Game; s: GameState; hot: boolean; pace: number }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setShown(true), 1500 * pace); return () => clearTimeout(t); }, [pace]);
+  if (!shown) return null;
+  const won = s.winner === g.local; const name = PNAME(g, s.winner!);
+  const cause = [...s.log].reverse().find((l) => !/wins|^Turn \d+/.test(l.text))?.text;
+  return (
+    <div className={`veil gameover ${hot ? '' : won ? 'won' : 'lost'} p${s.winner}`}>
+      <motion.div className="dialog" initial={{ scale: 0.85, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} transition={{ duration: 0.6 * pace, ease: 'easeOut' }}>
+        <motion.h2 initial={{ letterSpacing: '0.5em', opacity: 0 }} animate={{ letterSpacing: '0.12em', opacity: 1 }} transition={{ duration: 1.1 * pace, ease: 'easeOut' }}>{hot ? `${name} prevails` : won ? 'Victory' : 'Defeat'}</motion.h2>
+        <p className="claim">{name} claims the realm.</p>
+        {cause && <p className="cause">{names(g, cause)}</p>}
+        <div className="row"><button className="primary" onClick={() => { useStore.getState().leave(); useStore.setState({ game: null }); }}>Back to setup</button></div>
+      </motion.div>
     </div>
   );
 }

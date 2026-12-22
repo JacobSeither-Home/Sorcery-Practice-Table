@@ -1072,3 +1072,13 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
   .cell .site-label { z-index: 6; background: linear-gradient(#000c, #0006 70%, #0000); }
   .site-label .pips .elsign { width: 10px; height: 10px; }
 }
+
+/* ---- the end of a game ---- */
+.gameover { background: radial-gradient(70% 60% at 50% 45%, #0000, #000c); backdrop-filter: none; }
+.gameover .dialog { text-align: center; min-width: min(420px, 92vw); padding: 28px 30px 22px; background: radial-gradient(120% 90% at 50% 0%, color-mix(in srgb, var(--goc, #c9a85a) 22%, #12101c), #0e0c16 70%); border: 1px solid color-mix(in srgb, var(--goc, #c9a85a) 55%, transparent); box-shadow: 0 0 80px -10px color-mix(in srgb, var(--goc, #c9a85a) 60%, transparent), 0 30px 80px #000c; }
+.gameover h2 { font: 700 clamp(30px, 6vw, 48px)/1.1 var(--display); margin: 0 0 6px; color: var(--goc, var(--parch)); text-shadow: 0 0 30px color-mix(in srgb, var(--goc, #c9a85a) 70%, transparent); text-transform: uppercase; }
+.gameover .claim { font: 600 16px var(--serif); color: var(--parch); margin: 0 auto 6px; }
+.gameover .cause { font-size: 13px; color: var(--muted); margin: 0 auto 16px; }
+.gameover .row { justify-content: center; }
+.gameover.won { --goc: #f1cf73; } .gameover.lost { --goc: #b06a7a; }
+.gameover.lost .dialog { filter: saturate(.8); }
