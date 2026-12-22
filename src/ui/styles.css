@@ -1119,3 +1119,8 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 }
 /* no keyboard on a touch screen: keyboard hints are left off */
 @media (pointer: coarse) and (hover: none) { .cancel-act kbd { display: none; } }
+/* phones: a unit's power badge scales with the token, so a crowded square still shows the units under it */
+@media (max-width: 600px), (max-height: 500px) {
+  .unit .badge { font-size: clamp(9px, calc(var(--uw) * .3), 12px); line-height: 1.3; padding: 0 3px; right: -4px; bottom: -4px; min-width: 0; }
+  .unit .badge.up { box-shadow: 0 0 0 1.5px #3fd17a, 0 1px 3px #000a; } .unit .badge.down { box-shadow: 0 0 0 1.5px #ff5a45, 0 1px 3px #000a; }
+}
