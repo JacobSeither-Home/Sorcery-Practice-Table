@@ -4434,7 +4434,17 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'slideUnit') { base[i] = { ...(base[i] ?? {}), dir: [0, p === 0 ? -1 : 1] }; continue; }
     if (e.op === 'pact') { base[i] = { alt: 1 }; continue; }
     if (e.op === 'link' && e.linkOf === 'pair') { const mine = sitesOf(s, p); if (mine.length < 2) return []; base[i] = { cells: [mine[0], mine[mine.length - 1]] }; continue; }
-    if (e.op === 'scorch' || e.op === 'legacy' || e.op === 'knight' || e.op === 'accuse' || e.op === 'replicate' || e.op === 'nameSpell') { base[i] = e.op === 'knight' ? { skip: true } : {}; continue; }
+    if (e.op === 'nameSpell') { // the AI names the spell it has seen most in the opponent's cemetery (open knowledge only)
+      const seenN = new Map<string, number>(); for (const k of s.players[other(p)].cemetery) { const cd = cardOf(s, k); if (cd.type !== 'Site') seenN.set(cd.id, (seenN.get(cd.id) ?? 0) + 1); }
+      const top = [...seenN.entries()].sort((a2, b2) => b2[1] - a2[1])[0]; base[i] = top ? { cards: [`card:${top[0]}`] } : {}; continue; }
+    if (e.op === 'knight') { // Knighthood: the costliest Knight, Sir or Dame in hand, onto an Ordinary Mortal of its own
+      const at = Object.values(s.units).find((u) => u.owner === p && !u.avatar && cardOf(s, u.inst).rarity === 'Ordinary' && unitCard(s, u).subtypes.includes('Mortal'))?.c;
+      const k = s.players[p].hand.filter((x) => { const cd = cardOf(s, x); return cd.type === 'Minion' && (cd.subtypes.includes('Knight') || /^(Sir|Dame)\b/.test(cd.name)); }).sort((a2, b2) => cardOf(s, b2).cost - cardOf(s, a2).cost)[0];
+      base[i] = k && at !== undefined ? { cards: [k], cell: at } : { skip: true }; continue; }
+    if (e.op === 'scorch') { // Scorched Earth: its own sites where enemies stand and no ally does
+      const cells = sitesOf(s, p).filter((c0) => Object.values(s.units).some((u) => u.c === c0 && u.owner !== p) && !Object.values(s.units).some((u) => u.c === c0 && u.owner === p)); base[i] = cells.length ? { cells } : {}; continue; }
+    if (e.op === 'legacy') { base[i] = { cards: s.players[p].cemetery.filter((k) => cardOf(s, k).rarity === 'Unique') }; continue; } // the AI shuffles back every Unique it lost
+    if (e.op === 'accuse' || e.op === 'replicate') { base[i] = {}; continue; }
     if (e.op === 'sphinx') { const all = [...s.players[0].cemetery, ...s.players[1].cemetery].filter((k) => cardOf(s, k).type !== 'Site'); const pair = all.flatMap((a, x) => all.slice(x + 1).filter((b) => cardOf(s, a).name === cardOf(s, b).name).map((b) => [a, b]))[0]; base[i] = pair ? { cards: pair } : { skip: true }; continue; }
     if (e.op === 'harpoon') { const v = Object.values(s.units).find((u) => !u.avatar && u.owner !== p && origins.some((o) => orthAdjacent(o.c).includes(u.c)) && isWater(s, u.c) && !!s.sites[u.c]?.inst); if (!v) return []; base[i] = { target: v.id }; continue; }
     if (e.op === 'throwAlly') { const cl = origins[0] ? nearby(origins[0].c).filter((c0) => c0 !== origins[0].c && !!s.sites[c0]?.inst) : []; if (!cl.length) return []; base[i] = { ...(base[i] ?? {}), cell: cl[0] }; continue; }

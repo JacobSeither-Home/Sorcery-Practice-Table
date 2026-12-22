@@ -6625,3 +6625,22 @@ describe('Projectiles ignore allies at their starting location (rulebook p30)', 
   });
 });
 
+describe('AI choices that used to be left empty (found by self-play: the spell did nothing)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  it("Feast for Crows: the AI names a spell it has seen in the opponent's cemetery", async () => {
+    const fc = await rd('Magic', 'Test Feast', "Name a spell. Search an opponent's hand, spellbook and cemetery for cards with that name, and banish them. They shuffle.", { cost: 0, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); const bolt = T('Test Bolt', 'Magic', { cost: 1 });
+    s.inst['1kb1'] = bolt; s.inst['1kb2'] = bolt; s.players[1].cemetery.push('1kb1'); s.players[1].spellbook.unshift('1kb2');
+    const k = give(s, 0, fc); const act = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!; expect(JSON.stringify(act)).toContain(`card:${bolt}`);
+    const g = apply(s, act); expect(g.players[1].spellbook).not.toContain('1kb2');
+  });
+  it("Knighthood: the AI summons a Knight from hand onto its Ordinary Mortal", async () => {
+    const kh = await rd('Magic', 'Test Knighthood', 'If you control an Ordinary Mortal, you may summon a Knight, Sir, or Dame from your hand to their location.', { cost: 0, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); unit(s, 0, cell(1, 3), T('Test Squire', 'Minion', { attack: 1, defense: 1, rarity: 'Ordinary', subtypes: ['Mortal'] }));
+    const kn = give(s, 0, T('Test Paladin', 'Minion', { attack: 4, defense: 4, cost: 5, subtypes: ['Mortal', 'Knight'] }));
+    const k = give(s, 0, kh); const g = apply(s, legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!);
+    expect(Object.values(g.units).find((u) => u.inst === kn)?.c).toBe(cell(1, 3));
+  });
+});
+
