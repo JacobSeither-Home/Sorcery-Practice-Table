@@ -16,7 +16,7 @@ export type Mode = 'ai' | 'hotseat' | 'online';
 export interface Settings { artChoice: Record<string, string>; zoom: number; name: string; supabaseUrl: string; supabaseKey: string; reduceMotion: boolean; showLegal: boolean;
   /** animation and opponent pacing: duration multiplier (bigger = slower) */ pace: number;
   /** board cell size: fit the screen, or larger cells that scroll */ boardSize: 'fit' | 'roomy' | 'spacious';
-  /** the card panel on the right of the table; off gives the board that width (the same card shows on hover and right-click) */ infoPanel?: boolean;
+  /** the card panel on the right of the table (closed unless set true); off gives the board that width (the same card shows on hover and right-click) */ infoPanel?: boolean;
   /** pause after each opponent (AI) action until the player taps Continue */ stepOpponent: boolean;
   /** Google OAuth client ID for reading art zips from the user's own Drive (not a secret) */ driveClientId?: string;
   /** Google API key for reading a Drive folder shared with anyone who has the link (not a secret; restricted to this site) */ googleApiKey?: string;

@@ -82,7 +82,7 @@ export function Table() {
   const pinned = useInspect((x) => x.card);
   useEffect(() => { useRailHost.setState({ on: railFits }); return () => useRailHost.setState({ on: false }); }, [railFits]);
   useEffect(() => () => useInspect.getState().open(null), []);
-  useEffect(() => { if (railFits && pinned && !railCovered() && useStore.getState().settings.infoPanel === false) useStore.getState().setSettings({ infoPanel: true }); }, [railFits, pinned]);
+  useEffect(() => { if (railFits && pinned && !railCovered() && useStore.getState().settings.infoPanel !== true) useStore.getState().setSettings({ infoPanel: true }); }, [railFits, pinned]);
   const scroller = useRef<HTMLDivElement>(null);
   // roomy views start centred; the fit view never scrolls (a scroll left over from roomy would push the board under the turn bar)
   useEffect(() => { const el = scroller.current; if (!el) return; if (boardSize === 'fit') { el.scrollLeft = 0; el.scrollTop = 0; return; } el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; }, [boardSize]);
@@ -449,7 +449,7 @@ export function Table() {
   const leaveGame = () => { if (confirm('Leave this game?')) { useStore.getState().leave(); useStore.setState({ game: null }); } };
 
   return (
-    <div className={`table board-${boardSize} ${settings.infoPanel === false ? 'no-info' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
+    <div className={`table board-${boardSize} ${settings.infoPanel !== true ? 'no-info' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
       onClick={(e) => { // a click on empty table puts down what was picked up
         if (dragged.current || (e.target as HTMLElement).closest('button, a, input, select, textarea, label, summary, [role=dialog], [data-cell], [data-unit], .cellmenu, .handcard, .spell-veil, .sheet-veil, .cardlink')) return;
         if (sel || menu) { setSel(null); setMenu(null); }
@@ -618,10 +618,10 @@ export function Table() {
         </div>
       </main>
 
-      <button className="info-toggle" aria-expanded={settings.infoPanel !== false} aria-label={settings.infoPanel === false ? 'Show the card viewer' : 'Hide the card viewer'}
-        onClick={() => useStore.getState().setSettings({ infoPanel: settings.infoPanel === false })}
-        data-tip={settings.infoPanel === false ? 'Show the card viewer' : 'Hide the card viewer and give the board the room'}>
-        <span aria-hidden>{settings.infoPanel === false ? '‹' : '›'}</span><small aria-hidden>Card</small>
+      <button className="info-toggle" aria-expanded={settings.infoPanel === true} aria-label={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer'}
+        onClick={() => useStore.getState().setSettings({ infoPanel: settings.infoPanel !== true })}
+        data-tip={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer and give the board the room'}>
+        <span aria-hidden>{settings.infoPanel !== true ? '‹' : '›'}</span><small aria-hidden>Card</small>
       </button>
       <aside className="rail right">
         {railFits && pinned ? (
@@ -906,7 +906,7 @@ export function TableOptions() {
     <div className="options">
       <div className="opt wide-only">
         <span>Card panel</span>
-        <div className="seg">{([[true, 'Shown'], [false, 'Hidden']] as const).map(([v, l]) => <button key={l} className={(st.infoPanel !== false) === v ? 'on' : ''} onClick={() => set({ infoPanel: v })}>{l}</button>)}</div>
+        <div className="seg">{([[true, 'Shown'], [false, 'Hidden']] as const).map(([v, l]) => <button key={l} className={(st.infoPanel === true) === v ? 'on' : ''} onClick={() => set({ infoPanel: v })}>{l}</button>)}</div>
         <small>The panel on the right of the table. Hovering or right-clicking a card shows the same card, so it can be hidden to give the board more room.</small>
       </div>
       <div className="opt">

@@ -940,11 +940,6 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .player footer { gap: 4px 12px; font-size: 13px; color: var(--text); }
 .player footer .zone { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; opacity: .85; }
 .player footer .zicon { width: 15px; height: 15px; color: var(--muted); }
-/* in a game the enlarged card on hover is the viewer, and the ☰ menu holds the tools: the right rail only opens for a card someone pins */
-@media (min-width: 1101px) {
-  .app.ingame .table:not(:has(.rail.right .pinned)) { grid-template-columns: 250px minmax(0, 1fr); }
-  .app.ingame .table:not(:has(.rail.right .pinned)) .rail.right, .app.ingame .info-toggle { display: none; }
-}
 /* a unit without loaded art: its element's colour, a faint sign, and the name on a band at the foot */
 .unit-face.bare { background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--el) 55%, var(--parch)), color-mix(in srgb, var(--el) 85%, #0b0a12)); display: flex; flex-direction: column; justify-content: flex-end; }
 .unit-face.bare .ghost-sign { position: absolute; left: 50%; top: 38%; width: 52%; height: auto; translate: -50% -50%; color: #fff; opacity: .45; }
