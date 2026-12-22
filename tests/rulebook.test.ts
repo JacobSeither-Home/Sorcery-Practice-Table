@@ -5741,3 +5741,16 @@ describe('Hunger for the nearest minion (rule cluster crave, 2026-12-21)', () =>
     expect(s.units[near]).toBeUndefined(); expect(s.units[g].c).toBe(cell(2, 3)); expect(s.units[far]).toBeDefined();
   });
 });
+describe('Hurl the dead (rule cluster corpse-blast, 2026-12-21)', () => {
+  it("Corpse Explosion: 'Deal a dead minion to each site in a two-by-two area. Deal damage equal to each corpse's power to units there, then banish the corpses.'", () => {
+    const ce = T('Test Corpse Blast', 'Magic', { cost: 0, effects: effectsFromText('Magic', "Deal a dead minion to each site in a two-by-two area. Deal damage equal to each corpse's power to units there, then banish the corpses.", 'Test Corpse Blast') });
+    let s = start(0); for (const c of [cell(1, 1), cell(2, 1), cell(1, 2)]) site(s, 0, c); site(s, 0, cell(2, 3));
+    const a = unit(s, 1, cell(1, 1), T('Test Brute A', 'Minion', { attack: 1, defense: 4 })); const b = unit(s, 1, cell(1, 2), T('Test Brute B', 'Minion', { attack: 1, defense: 4 }));
+    s.inst['1big'] = T('Test Big Corpse', 'Minion', { attack: 5 }); s.inst['0small'] = T('Test Small Corpse', 'Minion', { attack: 2 }); s.inst['0third'] = T('Test Third Corpse', 'Minion', { attack: 3 });
+    s.players[1].cemetery.push('1big'); s.players[0].cemetery.push('0small', '0third');
+    const inst = give(s, 0, ce); s = apply(s, { t: 'cast', inst, choices: [{ cell: cell(1, 1), cards: ['1big', '0small', '0third'] }] });
+    expect(s.units[a]).toBeUndefined(); // 5 at the top-left
+    expect(s.units[b].damage).toBe(3); // the third site in reading order gets the third corpse
+    expect(s.players[1].cemetery).not.toContain('1big'); expect(s.players[0].cemetery).not.toContain('0third');
+  });
+});
