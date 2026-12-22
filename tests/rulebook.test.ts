@@ -5793,3 +5793,16 @@ describe('Two by two, one of each (rule cluster ark, 2026-12-21)', () => {
     expect(s.units[b1]).toBeUndefined(); expect(s.units[fish].r).toBe('under');
   });
 });
+describe('Sign in blood, or in kind (rule cluster contract, 2026-12-21)', () => {
+  it("Demonic Contract: a spell no rarer than your Demon; 4 life, or a sacrifice", () => {
+    const dc = T('Test Contract', 'Magic', { cost: 0, effects: effectsFromText('Magic', 'Search your spellbook for any card, reveal it, put it into your hand, then shuffle afterward.\nYou may only search for a spell that has rarity lower or equal to a Demon minion that you control. As an additional cost to cast Test Contract you must pay 4 life, or reach another accord with said demon by sacrificing a coin, egg, frog, gem, goat, rune, treasure, or Mortal soul.', 'Test Contract') });
+    let s = start(0); site(s, 0, cell(2, 3)); unit(s, 0, cell(2, 3), T('Test Imp', 'Minion', { attack: 1, subtypes: ['Demon'], rarity: 'Exceptional' }));
+    const goat = unit(s, 0, cell(2, 3), T('Test Goat', 'Minion', { attack: 0, subtypes: ['Beast'] }));
+    s.inst['0lo'] = T('Test Low Spell', 'Magic', { rarity: 'Ordinary' }); s.inst['0hi'] = T('Test High Spell', 'Magic', { rarity: 'Unique' }); s.players[0].spellbook.push('0lo', '0hi');
+    const inst = give(s, 0, dc); const life = s.players[0].life; const fx = cards[s.inst[inst]].effects.findIndex((e) => e.op === 'pick');
+    const bad: Choice[] = []; bad[fx] = { cards: ['0hi'] }; s = apply(s, { t: 'cast', inst, choices: bad }); // too rare for an Exceptional demon: nothing is taken
+    expect(s.players[0].hand).not.toContain('0hi'); expect(s.players[0].life).toBe(life - 4);
+    const inst2 = give(s, 0, dc); const ch: Choice[] = []; ch[fx] = { cards: ['0lo'] }; ch[cards[s.inst[inst2]].effects.findIndex((e) => e.op === 'contract')] = { units: [goat] };
+    s = apply(s, { t: 'cast', inst: inst2, choices: ch }); expect(s.players[0].hand).toContain('0lo'); expect(s.units[goat]).toBeUndefined(); expect(s.players[0].life).toBe(life - 4);
+  });
+});

@@ -124,7 +124,7 @@ export type Op =
   /** Mimic: a carriable artifact turns out to be this minion */
   | 'mimic'
   /** Assorted Animals: different Beasts from the spellbook with combined cost X or less, to hand */
-  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror' | 'bust' | 'gargoyle' | 'rasputin' | 'crave' | 'corpseBlast' | 'archive' | 'unarchive' | 'maw' | 'ark'
+  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror' | 'bust' | 'gargoyle' | 'rasputin' | 'crave' | 'corpseBlast' | 'archive' | 'unarchive' | 'maw' | 'ark' | 'contract'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
@@ -510,6 +510,7 @@ export interface Effect {
   randomArtifact?: boolean;
   /** only units with this card name ("a Skeleton token") */
   named?: string;
+  /** Demonic Contract: what may be sacrificed instead of paying life */ accord?: string[];
   /** activated: the ability is used while the card is in your cemetery; banishSelf: and the card is banished as part of the cost */
   fromGrave?: boolean; banishSelf?: boolean;
   /** an ability used from its owner's hand (rule cluster transform-from-hand: "Transform an ally into this from your hand") */
@@ -978,6 +979,7 @@ export interface CardFilter {
   rarity?: string[]; kw?: string; diedThisTurn?: boolean; notType?: CardType[];
   /** any one of these fits ("a Mortal or artifact") */ anyOf?: CardFilter[];
   /** the name holds this word ("an Ordinary rat": Rat King) */ nameHas?: string;
+  /** a spell no rarer than a minion of this subtype that you control (Demonic Contract) */ rarityUpToSub?: string;
 }
 export type Zone = 'spellbook' | 'atlas' | 'hand' | 'cemetery' | 'anyCemetery' | 'collection' | 'oppHand' | 'oppSpellbook' | 'oppCollection';
 /** One "choose cards from a zone" step: search, look at, reveal, return, summon or cast from a zone. */
