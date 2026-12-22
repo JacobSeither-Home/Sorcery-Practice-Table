@@ -6656,3 +6656,37 @@ describe('Led Astray: the AI leads a group of enemies a step', () => {
   });
 });
 
+
+describe('AI: spells that would do nothing are not offered', () => {
+  const Z = { air: 0, earth: 0, fire: 0, water: 0 };
+  it('Trial by Water targets only a minion on a water site', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = "An ally submerges target minion it's nearby.";
+    const tw = T('Test Trial by Water', 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, 'Test Trial by Water') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(3, 2), 'Mill Pond');
+    unit(s, 0, cell(2, 2), T('Test Squire', 'Minion', { attack: 1, defense: 1 }));
+    const dry = unit(s, 1, cell(2, 2), T('Test Raider', 'Minion', { attack: 2, defense: 2 }));
+    const wet = unit(s, 1, cell(3, 2), T('Test Raider', 'Minion', { attack: 2, defense: 2 }));
+    const k = give(s, 0, tw); const acts = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k);
+    const tgts = acts.flatMap((a) => (a as { choices?: { target?: string }[] }).choices?.map((c) => c?.target) ?? []);
+    expect(tgts).toContain(wet); expect(tgts).not.toContain(dry);
+  });
+  it("Divine Intervention is not offered off Death's Door, and is on it", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = "Return from Death's Door to 1 life.";
+    const di = T('Test Intervention', 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, 'Test Intervention') });
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, di);
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+    s.players[0].deathsDoor = true; s.players[0].life = 0;
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(true);
+  });
+  it('Frost Nova is not offered with no enemy minion nearby', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = "Freeze nearby enemy minions. They're disabled until your next turn.";
+    const fn = T('Test Frost Nova', 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, 'Test Frost Nova') });
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, fn);
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+    unit(s, 1, cell(2, 2), T('Test Raider', 'Minion', { attack: 2, defense: 2 }));
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(true);
+  });
+});
