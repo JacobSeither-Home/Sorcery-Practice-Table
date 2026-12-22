@@ -1203,3 +1203,5 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
   .actionbar { gap: 6px; } .actionbar > button { padding-inline: 10px; font-size: 14px; }
   .actionbar > .cancel-act { font-size: 0; padding-inline: 12px; } .actionbar > .cancel-act::before { content: '✕'; font-size: 16px; }
 }
+/* phone landscape: a card picked up from the hand rises toward the buttons; the buttons stay on top, so End turn stays tappable */
+@media (max-height: 500px) and (orientation: landscape) { .actionbar { position: relative; z-index: 7; } }
