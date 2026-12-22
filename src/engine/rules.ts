@@ -414,7 +414,7 @@ export function objectsFor(s: GameState, p: PlayerId, d: CardDef, i: number, ori
   const asTarget = { ...d, effects: d.effects.map((x, j) => (j === i ? { ...x, who: 'target' as const, only: (e.mine ? 'allyMinion' : 'minion') as Effect['only'] } : x)) };
   const units = kinds.includes('minion') && e.op !== 'ram' ? targetsFor(s, p, asTarget, i, origins, self) : [];
   const perms = e.op === 'ram' ? s.perms.filter((m) => origins.some((o) => (m.wall !== undefined ? [m.c, m.wall].includes(o.c) : m.kind === 'artifact' && cardOf(s, m.inst).subtypes.includes('Monument') && [o.c, ...orthAdjacent(o.c)].includes(m.c)))).map((m) => m.id)
-    : s.perms.filter((m) => kinds.includes(m.kind) && (!e.mine || m.owner === p || Number(m.inst[0]) === p) && origins.some((o) => permCells(s, m).some((c) => squareInRange(o.c, c, e.range)))).map((m) => m.id);
+    : s.perms.filter((m) => kinds.includes(m.kind) && (!e.mine || m.owner === p || Number(m.inst[0]) === p) && !(e.op === 'snatch' && !!m.carrier && origins.some((o) => s.units[m.carrier!]?.c === o.c && s.units[m.carrier!]?.owner === p && (m.carrier === self || s.units[m.carrier!]?.avatar))) && origins.some((o) => permCells(s, m).some((c) => squareInRange(o.c, c, e.range)))).map((m) => m.id); // the caster does not snatch what it already holds
   const foeFirst = <X,>(xs: X[], mine: (x: X) => boolean) => [...xs.filter((x) => !mine(x)), ...xs.filter(mine)];
   return { units: e.mine ? units : foeFirst(units, (id) => s.units[id].owner === p), perms: e.mine ? perms : foeFirst(perms, (id) => s.perms.find((m) => m.id === id)!.owner === p) };
 }
@@ -4422,6 +4422,9 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       base[i] = { dir: bd }; continue; }
     if (e.op === 'windblast') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }
     if (e.op === 'attune') { const th = thresholdOf(s, p); base[i] = { n: ELEMENTS.indexOf([...ELEMENTS].sort((x, y) => th[x] - th[y])[0]) }; continue; }
+    if (e.op === 'allyStrikes' && base[i]?.target) { // Spin Attack: the ally with the most enemies beside it
+      const al = targetsFor(s, p, d, i, origins, self).map((x) => s.units[x]).filter((u) => !!u).map((u) => ({ u, n: Object.values(s.units).filter((v) => v.owner !== p && v.c === u.c && v.r === u.r).length })).filter((x) => x.n > 0).sort((a2, b2) => b2.n - a2.n)[0];
+      if (!al) return []; base[i] = { ...base[i], target: al.u.id }; }
     if (e.op === 'swap' && base[i]?.target) { const t0 = s.units[base[i]!.target!]; const others = targetsFor(s, p, d, i, origins, self).filter((x) => x !== t0.id && s.units[x] && s.units[x].c !== t0.c);
       if (!others.length) return []; const b = others.find((x) => (s.units[x].owner === p) !== (t0.owner === p)) ?? others[0]; base[i] = { ...base[i], chain: [b] }; } // the second target: the AI trades an ally's place with an enemy's when it can
     if (e.op === 'push' && base[i]?.target && s.units[base[i]!.target!]) { const v = s.units[base[i]!.target!]; base[i] = { ...base[i], cell: orthAdjacent(v.c).find((c0) => !s.sites[c0]) ?? orthAdjacent(v.c)[0] }; }
@@ -4459,8 +4462,11 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
         const k = [{ c: me.c, r: me.r }, ...path].filter((l, j, all) => all.findIndex((y) => y.c === l.c && y.r === l.r) === j).reduce((t0, l) => t0 + foes(l), 0); if (k > bestN) { bestN = k; best = want; } }
       base[i] = { ...base[i], cells: best };
     }
-    if (e.op === 'herd' && base[i]?.cell !== undefined) { const at = base[i]!.cell!; const foes = Object.values(s.units).filter((u) => u.owner !== p && !u.avatar && u.c === at && u.r === 'surface');
-      const to = orthAdjacent(at).find((x) => foes.length && foes.every((u) => stepOk(s, u, { c: at, r: 'surface' }, { c: x, r: 'surface' }))); if (to === undefined) return []; base[i] = { ...base[i], units: foes.map((u) => u.id), to }; }
+    if (e.op === 'herd') { // Led Astray: the square with the most enemy minions that can all step together somewhere
+      const foesAt = (at: number) => Object.values(s.units).filter((u) => u.owner !== p && !u.avatar && u.c === at && u.r === 'surface');
+      const opts = cellsFor(s, d, i, origins, p).map((at) => { const foes = foesAt(at); const to = foes.length ? orthAdjacent(at).find((x) => foes.every((u) => stepOk(s, u, { c: at, r: 'surface' }, { c: x, r: 'surface' }))) : undefined; return { at, foes, to }; })
+        .filter((x) => x.to !== undefined).sort((a2, b2) => b2.foes.length - a2.foes.length);
+      if (!opts.length) return []; base[i] = { ...base[i], cell: opts[0].at, units: opts[0].foes.map((u) => u.id), to: opts[0].to }; }
     if (e.op === 'burnBook') { const o = other(p); const doc = s.perms.find((m) => m.owner === o && isDocument(s, m.inst)); const mag = s.players[o].cemetery.find((x) => cardOf(s, x).type === 'Magic');
       if (!doc && !mag) return []; base[i] = doc ? { perm: doc.id } : { cards: [mag!] }; continue; }
     if (e.op === 'suffer') { const weakest = Object.values(s.units).filter((u) => !u.avatar && u.owner === p).sort((x, y) => power(s, x) - power(s, y))[0];
@@ -4557,10 +4563,16 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'playSiteHand') { // the AI plays its first site where it can, or else draws one
       const site = s.players[p].hand.find((x) => cardOf(s, x).type === 'Site'); const cl = siteCells(s, p);
       base[i] = site && cl.length ? { alt: 0, card: site, cell: cl[0] } : { alt: 1 }; continue; }
-    if (e.who === 'atTarget' && !e.refCell && !['damage', 'destroy', 'banish', 'strike', 'tap', 'sink', 'choose'].includes(e.op)) { const cl = cellsFor(s, d, i, origins, p); if (!cl.length) return []; base[i] = { ...(base[i] ?? {}), cell: cl[0] }; }
+    if (e.who === 'atTarget' && !e.refCell && e.op === 'destroyPerms') { // Dispel: where the enemy's auras and artifacts outnumber its own
+      const at = (m: Permanent) => (m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c); const cl = cellsFor(s, d, i, origins, p);
+      const best = cl.map((c) => ({ c, v: s.perms.filter((m) => (m.kind === 'aura' ? auraArea(m.c, m.one).includes(c) : at(m) === c)).reduce((n, m) => n + (m.owner === p ? -1 : 1), 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v)[0];
+      if (!best) return []; base[i] = { ...(base[i] ?? {}), cell: best.c }; }
+    else if (e.who === 'atTarget' && !e.refCell && !['damage', 'destroy', 'banish', 'strike', 'tap', 'sink', 'choose'].includes(e.op)) { const cl = cellsFor(s, d, i, origins, p); if (!cl.length) return []; if (base[i]?.cell === undefined || !cl.includes(base[i]!.cell!)) base[i] = { ...(base[i] ?? {}), cell: cl[0] }; } // keep a square an op above already chose (Led Astray)
     else if (e.who === 'atTarget' && !e.refCell) {
       // the AI aims area effects at squares with more enemies than allies
-      const cells = cellsFor(s, d, i, origins, p).map((c) => ({ c, v: Object.values(s.units).filter((u) => u.c === c).reduce((n, u) => n + (u.owner === p ? -1 : 1), 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+      // counting only the units the effect would touch (minions only, of a kind, of an element)
+      const touches = (u: Unit) => !((e.only === 'minion' || e.only === 'enemyMinion') && u.avatar) && (!e.sub?.length || e.sub.some((t) => unitCard(s, u).subtypes.some((x) => x.toLowerCase() === t.toLowerCase()))) && (!e.ofEl || unitCard(s, u).thresholds[e.ofEl as Element] > 0);
+      const cells = cellsFor(s, d, i, origins, p).map((c) => ({ c, v: Object.values(s.units).filter((u) => u.c === c && touches(u)).reduce((n, u) => n + (u.owner === p ? -1 : 1), 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
       if (!cells.length) return []; base[i] = { ...(base[i] ?? {}), cell: cells[0].c };
     }
     if (e.op === 'push' && e.pushEach) { // the AI pushes enemies into the void where it can, and its own units onto sites
