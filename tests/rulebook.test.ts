@@ -6449,3 +6449,27 @@ describe('Untested rule clusters, twelfth batch (2026-12-22)', () => {
   });
 });
 
+describe('Untested rule clusters, thirteenth batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  it("lady: 'Genesis → You may summon a Mortal or artifact from your cemetery to this location. If you do, shuffle her into her owner's spellbook.'", async () => {
+    const ll = await rd('Minion', 'Test Lady', "Spellcaster, Submerge\n\nGenesis → You may summon a Mortal or artifact from your cemetery to Test Lady's location. If you do, shuffle her into her owner's spellbook.", { attack: 3, defense: 3, cost: 0, thresholds: free, keywords: ['Spellcaster', 'Submerge'], subtypes: ['Mortal'] });
+    const s = start(0); site(s, 0, cell(2, 3));
+    s.inst['0kkn'] = T('Test Fallen Knight', 'Minion', { attack: 4, defense: 4, subtypes: ['Mortal'] }); s.players[0].cemetery = ['0kkn'];
+    const k = give(s, 0, ll); const opt = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k).find((a) => JSON.stringify(a).includes('0kkn'))!; expect(opt).toBeDefined();
+    const g = apply(s, opt);
+    expect(Object.values(g.units).find((u) => u.inst === '0kkn')?.c).toBe(cell(2, 3));
+    expect(Object.values(g.units).some((u) => u.inst === k)).toBe(false); expect(g.players[0].spellbook).toContain(k);
+  });
+  it("tie: 'Genesis → Search your top seven spells. You may summon an Angel from among them, then shuffle. The Angel is banished if this ever leave the realm.'", async () => {
+    const ap = await rd('Minion', 'Test Apostles', 'Genesis → Search your top seven spells. You may summon an Angel from among them, then shuffle. The Angel is banished if Test Apostles ever leave the realm.', { attack: 3, defense: 3, cost: 0, thresholds: free });
+    const bolt = T('Test Smite', 'Magic', { cost: 0, thresholds: free, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 5, range: 'any' }] });
+    const s = start(0); site(s, 0, cell(2, 3)); s.inst['0kang'] = T('Test Seraph', 'Minion', { attack: 4, defense: 4, subtypes: ['Angel'] }); s.players[0].spellbook.unshift('0kang');
+    const k = give(s, 0, ap); const opt = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k).find((a) => JSON.stringify(a).includes('0kang'))!; expect(opt).toBeDefined();
+    let g = apply(s, opt); const angel = Object.values(g.units).find((u) => u.inst === '0kang')!; expect(angel).toBeDefined();
+    const apo = Object.values(g.units).find((u) => u.inst === k)!;
+    g = apply(g, { t: 'cast', inst: give(g, 0, bolt), choices: [{ target: apo.id }] });
+    expect(g.units[angel.id]).toBeUndefined(); expect(g.players[0].cemetery).not.toContain('0kang');   // banished, not buried
+  });
+});
+
