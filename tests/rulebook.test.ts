@@ -5834,7 +5834,7 @@ describe("A copy of the spell (rule cluster orb, 2026-12-21)", () => {
     const orb = T('Test Orb', 'Artifact', { cost: 5, subtypes: ['Monument'], rules: 'The first time each turn a Magic spell is cast nearby, Test Orb creates a copy.', effects: effectsFromText('Artifact', "The first time each turn a Magic spell is cast nearby, Test Orb creates a copy. The spell's controller may choose new targets.", 'Test Orb') });
     const bolt = T('Test Bolt', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 1, range: 'any' }] });
     let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 1)); s.inst['0orb'] = orb; s.perms.push({ id: 'mo', inst: '0orb', owner: 0, c: cell(2, 3), kind: 'artifact' });
-    site(s, 1, cell(2, 1)); const foe = unit(s, 1, cell(2, 1), T("Test Ogre", 'Minion', { attack: 1, defense: 5 }));
+    const foe = unit(s, 1, cell(2, 1), T('Test Ogre', 'Minion', { attack: 1, defense: 5 }));
     s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: foe }] }); expect(s.units[foe].damage).toBe(2);
     s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: foe }] }); expect(s.units[foe].damage).toBe(3); // once a turn
   });
