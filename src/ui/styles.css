@@ -600,7 +600,16 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 /* the strongest element also moves: sparks rise, rings spread, wisps slide, motes drift */
 /* card panel can be put away: the board takes its width */
 .table.no-info { grid-template-columns: 250px minmax(0, 1fr); } .table.no-info .rail.right { display: none; }
-.hide-info { align-self: flex-end; font-size: 12px; padding: 2px 6px; margin: -4px -4px 0 0; }
+/* tab on the right edge that opens and closes the card viewer; it rides the panel's edge */
+.info-toggle { position: absolute; top: 50%; right: 280px; z-index: 30; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px;
+  width: 22px; padding: 12px 0; border-radius: 10px 0 0 10px; border: 1px solid var(--line-soft); border-right: 0; background: var(--glass-strong); color: var(--parch); cursor: pointer;
+  box-shadow: -4px 0 14px -6px #000; transition: background .15s, color .15s; }
+.info-toggle:hover, .info-toggle:focus-visible { background: var(--parch); color: var(--ink); }
+.info-toggle span { font: 700 18px/1 var(--display); }
+.info-toggle small { writing-mode: vertical-rl; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; opacity: .8; }
+.table.no-info .info-toggle { right: 0; }
+@media (max-width: 1100px) { .info-toggle { display: none; } }
+.pinned header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .pinned h2 { flex: 1; margin: 0; font: 700 17px/1.2 var(--display); color: var(--parch); }
 @media (max-width: 1100px) { .wide-only { display: none; } }
 .site-art-box.upright img { width: 100%; height: 100%; transform: translate(-50%, -50%); }
 
