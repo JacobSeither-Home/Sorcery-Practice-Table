@@ -6746,3 +6746,22 @@ describe('AI: more spells that would do nothing', () => {
     site(s, 1, cell(2, 2)); expect(offered(k1)).toBe(true);
   });
 });
+
+describe('AI: Harvest Festival and Psionic Blast', () => {
+  const Z = { air: 0, earth: 0, fire: 0, water: 0 };
+  const mk = async (name: string, txt: string) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, name) }); };
+  it('Harvest Festival summons to an allied site', async () => {
+    T('Eltham Townsfolk', 'Minion', { attack: 1, defense: 1 }); T('Serava Townsfolk', 'Minion', { attack: 1, defense: 1 });
+    const h = await mk('Test Harvest', 'Summon Eltham and Serava Townsfolk from your collection to an allied site.');
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, h); const n0 = Object.keys(s.units).length;
+    const act = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!; expect(act).toBeDefined();
+    const g = apply(s, act); expect(Object.keys(g.units).length).toBe(n0 + 2);
+  });
+  it('Psionic Blast is not offered with no minion here', async () => {
+    const pb = await mk('Test Psionic', "Deal 1 damage to each minion here. They're disabled until your next turn.");
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, pb);
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+    unit(s, 1, AVATAR_START_0, T('Test Raider', 'Minion', { attack: 2, defense: 2 }));
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(true);
+  });
+});
