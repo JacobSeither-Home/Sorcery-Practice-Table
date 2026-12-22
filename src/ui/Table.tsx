@@ -15,6 +15,7 @@ import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
 import { LessonGoal, hasLessonGoal } from './Story';
 import { RealmFx } from './fx/RealmFx';
+import { uiSound } from './fx/audio';
 import { landTheme } from './fx/themes';
 declare const __APP_VERSION__: string;
 import { submit as submitFeedback, recentErrors } from '../feedback/feedback';
@@ -103,6 +104,9 @@ export function Table() {
     return () => { ro.disconnect(); window.removeEventListener('resize', place); };
   }, [boardSize, settings.infoPanel]);
 
+  // the small sounds of the hands: a unit taken up, a menu opened
+  const selKey = sel?.k === 'unit' ? sel.id : ''; useEffect(() => { if (selKey) uiSound('pick'); }, [selKey]);
+  useEffect(() => { if (menu) uiSound('open'); }, [menu?.c]); // eslint-disable-line react-hooks/exhaustive-deps
   // clear transient UI whenever the game state moves on
   useEffect(() => { const fu = Object.values(s.units).find((u) => u.owner === actor(s) && followUps(s, u).length); setSel(fu ? { k: 'unit', id: fu.id } : null); setMenu(null); setPicks([]); setRemoveOrig(false); setMull([]); setSplit(s.pending?.kind === 'allocate' ? autoSplit(s, s.pending.attacker, s.pending.foes ?? []) : {}); }, [s]);
   // a triggered ability waiting for this player opens the pop-up by itself
@@ -204,7 +208,7 @@ export function Table() {
     return { cells, units };
   }, [s, sel, myInput, boardPick, pickUnits, nextSteps, alts]);
 
-  const explain = (a: Action) => { const r = check(s, a); if (!r.ok) toast(r.reason, 'error', r.keyword); return r.ok; };
+  const explain = (a: Action) => { const r = check(s, a); if (!r.ok) { uiSound('nope'); toast(r.reason, 'error', r.keyword); } return r.ok; };
 
   function unitOptions(u: Unit, c: number): Opt[] {
     const opts: Opt[] = [];
@@ -345,6 +349,7 @@ export function Table() {
     if (cardOf(s, inst).type === 'Magic' && (!asSpirit || (sel?.k === 'hand' && sel.inst === inst))) { play(inst); return; }
     if (asSpirit && !(sel?.k === 'hand' && sel.inst === inst)) toast(`Choose a glowing square to summon ${cardOf(s, inst).name} as a Spirit, or click the card again to cast it.`);
     else if (alts.some((a) => a.t === 'cast' && a.as && a.as !== 'spirit' && a.inst === inst) && !(sel?.k === 'hand' && sel.inst === inst)) toast(`${cardOf(s, inst).name} may also be cast as ${s.cards[(alts.find((a) => a.t === 'cast' && a.inst === inst) as { as: string }).as]?.name ?? 'a spell'}: see ✦ Abilities.`);
+    if (!(sel?.k === 'hand' && sel.inst === inst)) uiSound('pick');
     setSel(sel?.k === 'hand' && sel.inst === inst ? null : { k: 'hand', inst });
   }
 

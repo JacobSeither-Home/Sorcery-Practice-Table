@@ -227,3 +227,11 @@ export function playSound(e: FxEvent, pan: (c: number) => number, P: number, vie
     case 'over': if (e.winner === viewer) s.arp(392, [0, 4, 7, 12, 16, 19, 24], { gap: 0.11, gain: 0.08, dur: 1.8, type: 'triangle' }); else s.arp(330, [12, 10, 7, 3, 0], { gap: 0.2, gain: 0.07, dur: 1.6, type: 'triangle' }); return;
   }
 }
+
+/** Small sounds of the hands: a card lifted, a menu opened, a move the rules refuse. Quiet, so they never compete with the realm. */
+export function uiSound(kind: 'pick' | 'open' | 'nope') {
+  const s = sfx; if (!s.ctx || s.volume === 0) return;
+  if (kind === 'pick') { s.noise({ f: 2200, to: 3800, q: 0.9, dur: 0.12, gain: 0.05, attack: 0.03, pan: 0.1 }); s.tone(880, { dur: 0.15, gain: 0.015, attack: 0.01, wet: 0.5 }); }
+  else if (kind === 'open') s.noise({ f: 1400, to: 2600, q: 1.2, dur: 0.09, gain: 0.035, attack: 0.02 });
+  else { s.tone(196, { to: 150, type: 'triangle', dur: 0.22, gain: 0.07, attack: 0.005, wet: 0.2 }); s.tone(185, { to: 140, type: 'triangle', dur: 0.22, gain: 0.05, attack: 0.005, at: 0.09, wet: 0.2 }); }
+}
