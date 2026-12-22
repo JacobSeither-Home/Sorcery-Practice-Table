@@ -30,11 +30,16 @@ const blankCache = new WeakMap<CardDef, CardDef>(); const beastCache = new WeakM
 const silencerCache = new WeakMap<object, boolean>();
 /** A unit's card as it is right now: a silenced unit has lost its printed abilities (Codex "Silenced"), and a card may have
  *  turned it into another kind of minion ("Mortals in the realm become Beasts"). Its name, power and type stay. */
-const wardenCache = new WeakMap<CardDef, CardDef>(); const animCache = new WeakMap<CardDef, Map<number, CardDef>>(); const addsCache = new WeakMap<CardDef, Map<string, CardDef>>();
+const wardenCache = new WeakMap<CardDef, CardDef>(); const animCache = new WeakMap<CardDef, Map<number, CardDef>>(); const vivCache = new WeakMap<CardDef, Map<string, CardDef>>(); const vivFlag = new WeakMap<CardDef, boolean>(); const addsCache = new WeakMap<CardDef, Map<string, CardDef>>();
 export function unitCard(s: GameState, u: Unit): CardDef {
   const d0 = cardOf(s, u.inst); let d = d0;
   if (u.warden) { let w = wardenCache.get(d0); if (!w) { w = { ...d0, type: 'Minion', artifact: true, attack: 5, defense: 5, subtypes: ['Angel', 'Automaton'], keywords: ['Airborne'], effects: d0.effects.filter((e) => e.keyword !== 'Warden') } as CardDef; wardenCache.set(d0, w); } d = w; }
   if (u.anim) { let m = animCache.get(d0); if (!m) { m = new Map(); animCache.set(d0, m); } let w = m.get(u.anim.n); if (!w) { w = { ...d0, type: 'Minion', artifact: true, attack: u.anim.n, defense: u.anim.n, subtypes: [...new Set([...d0.subtypes, 'Automaton'])] } as CardDef; m.set(u.anim.n, w); } d = w; }
+  let vf = vivFlag.get(d0); if (vf === undefined) { vf = d0.effects.some((e) => e.keyword === 'Has every Avatar and Spellcaster ability'); vivFlag.set(d0, vf); }
+  if (vf) { // Vivien the Enchantress: their printed abilities, keywords included, never their Genesis
+    const from = Object.values(s.units).filter((x) => x.id !== u.id && (x.avatar || cardOf(s, x.inst).keywords.includes('Spellcaster'))).map((x) => cardOf(s, x.inst)).filter((c) => c.id !== d0.id);
+    const key = [...new Set(from.map((c) => c.id))].sort().join('|'); if (key) { let m = vivCache.get(d0); if (!m) { m = new Map(); vivCache.set(d0, m); } let v = m.get(key); if (!v) { const cs = [...new Set(from)];
+      v = { ...d0, keywords: [...new Set([...d0.keywords, ...cs.flatMap((c) => c.keywords)])], effects: [...d0.effects, ...cs.flatMap((c) => c.effects.filter((e) => e.on !== 'genesis' && e.op !== 'manual'))] } as CardDef; m.set(key, v); } d = v; } }
   if (u.mods) { const cp = u.mods.find((m) => m.copy); const c2 = cp && s.cards[cp.copy!]; if (c2) d = c2; }
   if (u.mods) { const ad = u.mods.find((m) => m.adds); const h = ad && s.cards[ad.adds!]; if (h) { let m = addsCache.get(d); if (!m) { m = new Map(); addsCache.set(d, m); } let b = m.get(h.id); if (!b) { b = { ...d, subtypes: [...new Set([...d.subtypes, ...h.subtypes])], keywords: [...new Set([...d.keywords, ...h.keywords])], effects: [...d.effects, ...h.effects.filter((e) => e.on !== 'genesis')] }; m.set(h.id, b); } d = b; } } // The Pallid Bust
   if (!u.mods && !silencers(s) && !d.effects.some((e) => e.keyword === 'Has all elements and types')) return d;

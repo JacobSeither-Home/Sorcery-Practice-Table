@@ -149,6 +149,7 @@ const MARKS: [RegExp, string][] = [
   [/^you may pull apart a partial row or column to make a void in which to play this\.$/i, 'Plays into a rift'], // Rift Valley
   [/^adjacent artifacts are automatons with 2 power and their own bearer abilities\.$/i, 'Animates adjacent artifacts'], // Infusion Factory
   [/^you may cast magics in your hand as spirits with power equal to their cost\.$/i, 'Casts magics as Spirits'], // Animist
+  [/^this has the other printed abilities of all avatars and spellcasters in the realm, wherever (?:she|he|it) is\.$/i, 'Has every Avatar and Spellcaster ability'], // Vivien the Enchantress
   [/^the first time each turn a magic spell is cast nearby, this creates a copy\. the spell'?s controller may choose new targets\.$/i, 'Copies the first nearby magic each turn'], // Orb of Ba'al Berith
   [/^if this would successfully attack an enemy site, (?:she|he|it) may summon a mortal from your cemetery to (?:her|his|its) location instead\.$/i, 'Summons a Mortal instead of hitting a site'], // Dame Britomart
   [/^players can'?t draw more than one spell each turn\.$/i, 'One spell draw each turn'],

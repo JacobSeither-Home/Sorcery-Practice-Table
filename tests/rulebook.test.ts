@@ -5923,3 +5923,13 @@ describe('Wake an aura (rule cluster animate-aura, 2026-12-21)', () => {
     expect(Object.values(s.units).some((u) => u.inst === '0au')).toBe(false); expect(s.perms.find((x) => x.inst === '0au')?.kind).toBe('aura');
   });
 });
+describe('Every Avatar and Spellcaster (rule cluster vivien, 2026-12-21)', () => {
+  it("Vivien the Enchantress: 'This has the other printed abilities of all Avatars and Spellcasters in the realm, wherever she is.'", async () => {
+    const { has } = await import('../src/engine/rules');
+    const viv = T('Test Vivien', 'Minion', { attack: 2, rules: 'Has every Avatar and Spellcaster ability', effects: effectsFromText('Minion', 'Test Vivien has the other printed abilities of all Avatars and Spellcasters in the realm, wherever she is.', 'Test Vivien') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(0, 0)); const v = unit(s, 0, cell(2, 3), viv);
+    expect(has(s, s.units[v], 'Airborne')).toBe(false);
+    unit(s, 1, cell(0, 0), T('Test Sky Mage', 'Minion', { attack: 1, keywords: ['Spellcaster', 'Airborne'], rules: 'Spellcaster, Airborne', effects: effectsFromText('Minion', 'Spellcaster, Airborne', 'Test Sky Mage') }));
+    expect(has(s, s.units[v], 'Airborne')).toBe(true);
+  });
+});
