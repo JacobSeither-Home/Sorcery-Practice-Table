@@ -24,8 +24,6 @@ function startZoom(card: CardDef, el: Element, tokens?: ZoomToken[]) {
 }
 /** The card opened large in the inspector sheet (long-press on touch, right-click with a mouse). */
 export const useInspect = create<{ card: CardDef | null; open: (c: CardDef | null) => void }>((set) => ({ card: null, open: (card) => set({ card }) }));
-/** true while the table's right-hand card viewer is on screen: the card a right-click opens is shown there instead of in a sheet */
-export const useRailHost = create<{ on: boolean }>(() => ({ on: false }));
 
 // One long-press at a time. The innermost element under the finger claims it (a unit inside a site cell).
 let lp: { timer: number; x: number; y: number } | null = null;
