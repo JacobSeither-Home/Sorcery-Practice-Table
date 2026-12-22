@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   type Action, hasStealth, type GameState, type Loc, type PlayerId, type Unit, CELLS, COLS, ELEMENTS, KEYWORD_HELP,
-  actor, decider, attackTargets, cardOf, cell, check, legalActions, codexUrl, defenseOf, has, isDisabled, power, summonCells, isWater, other, playableSiteCells, reach, responders,
+  actor, decider, permCells, attackTargets, cardOf, cell, check, legalActions, codexUrl, defenseOf, has, isDisabled, power, summonCells, isWater, other, playableSiteCells, reach, responders,
   sitesOf, summoningSick, thresholdOf, unitCard, validTargets, xy, autoSplit, strikeOf, shotCandidates, warded, followUps, castersFor, cellsFor, siteMoveCells, pathMatters, moveOf, type Choice,
 } from '../engine';
 import { type Game, useArt, useStore } from '../store';
@@ -577,12 +577,12 @@ export function Table() {
               );
             })}
             {s.perms.filter((m) => m.kind === 'aura').map((m) => {
-              // the aura's 2×2 area, drawn over the four squares it occupies
-              const area = [m.c, m.c + 1, m.c + COLS, m.c + COLS + 1].map((c) => order.indexOf(c));
+              // the aura's area (2×2, or a single square), drawn over the squares it occupies; one on a border between squares has none
+              const area = permCells(s, m).map((c) => order.indexOf(c)).filter((i) => i >= 0); if (!area.length) return null;
               const xs = area.map((i) => i % COLS), ys = area.map((i) => Math.floor(i / COLS));
-              const pc = cardOf(s, m.inst); const left = Math.min(...xs), top = Math.min(...ys);
+              const pc = cardOf(s, m.inst); const left = Math.min(...xs), top = Math.min(...ys); const aw = Math.max(...xs) - left + 1, ah = Math.max(...ys) - top + 1;
               const lasts = pc.effects.find((e) => e.op === 'lasts')?.n;
-              return <div key={m.id} className={`aura-area p${m.owner}`} style={{ '--ax': left, '--ay': top } as React.CSSProperties} {...hoverProps(pc)}
+              return <div key={m.id} className={`aura-area p${m.owner}`} style={{ '--ax': left, '--ay': top, '--aw': aw, '--ah': ah } as React.CSSProperties} {...hoverProps(pc)}
                 onClick={(e) => { if (manual) { e.stopPropagation(); act({ t: 'manual', op: 'destroyPerm', perm: m.id }); } }} data-tip={manual ? 'Manual: dispel' : `${pc.name}${lasts ? ` (${m.turns ?? 0} of ${lasts} turns)` : ''}`}>
                 <span className="aura-name">◌ {pc.name}{lasts ? ` · ${m.turns ?? 0}/${lasts}` : ''}</span>
               </div>;
