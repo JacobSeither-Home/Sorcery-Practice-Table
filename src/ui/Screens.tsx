@@ -6,7 +6,7 @@ import type { Difficulty } from '../ai/ai';
 import { type Mode, allDecks, isBuiltIn, useStore } from '../store';
 import { resolveOfficial } from '../data/officialDecks';
 import { CARDS_URL, type SyncDiff, diffCards, fetchCards } from '../data/cardSync';
-import { type ArtReport, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker } from '../data/artSync';
+import { type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker } from '../data/artSync';
 import { artDb } from '../data/db';
 import { BUILT_IN_KEY, type DriveFolderReport, indexFolder, listFolder, parseFolderLink } from '../data/driveFolder';
 import { DRIVE_ART_PX, DRIVE_CAP_MB, driveAuth } from '../store';
@@ -529,10 +529,11 @@ export function Settings() {
         <div className="row">
           {artStats.images > 0 && <button disabled={artBusy} onClick={async () => { if (confirm('Remove all cached art from this browser?')) { await artDb.clear(); await st.reloadArt(); useStore.setState({ artReport: null }); } }}>Clear cached art</button>}
         </div>
+        <CardBacks busy={artBusy} />
         {prog && <p className="banner" role="status">Loading art. {prog}</p>}
         {rep && (
           <div className="report">
-            <p><b>{rep.matched}</b> cards matched from {rep.files} image files in this run. <b>{rep.alts}</b> cards now have more than one image to choose from (Card library, select a card, Art). <b>{rep.missing.length}</b> synced cards have no art; <b>{rep.unmatched.length}</b> files matched no card.</p>
+            <p><b>{rep.matched}</b> cards matched from {rep.files} image files in this run.{rep.backs ? <> <b>{rep.backs}</b> card back{rep.backs > 1 ? 's' : ''} found.</> : ''} <b>{rep.alts}</b> cards now have more than one image to choose from (Card library, select a card, Art). <b>{rep.missing.length}</b> synced cards have no art; <b>{rep.unmatched.length}</b> files matched no card.</p>
             {rep.missing.length > 0 && <details><summary>Cards without art ({rep.missing.length})</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
             {rep.unmatched.length > 0 && <details><summary>Files that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
             {rep.samples.length > 0 && <details><summary>Examples of file names read</summary><p className="names">{rep.samples.join(', ')}</p></details>}
@@ -725,4 +726,22 @@ function DriveArt({ busy, run }: { busy: boolean; run: (zips: ZipSource[]) => vo
       {token && !zips && !err && <p className="note">Looking for zip files…</p>}
     </details>
   );
+}
+
+/** The card backs shown on the decks beside the realm. Art Sync picks them up from files named like "cardback" or "atlas_back";
+ *  here one can be chosen by hand. Like card art, it stays in this browser. */
+function CardBacks({ busy }: { busy: boolean }) {
+  const art = useStore((s) => s.art); const reload = useStore((s) => s.reloadArt);
+  const pick = (kind: 'spellbook' | 'atlas') => (e: React.ChangeEvent<HTMLInputElement>) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setBack(kind, f).then(reload); };
+  return (
+    <details className="cardbacks"><summary>Card backs {art[BACK_ID.spellbook] || art[BACK_ID.atlas] ? `(${[art[BACK_ID.spellbook] && 'spellbook', art[BACK_ID.atlas] && 'atlas'].filter(Boolean).join(' and ')} loaded)` : '(drawn backs in use)'}</summary>
+      <p>The spellbook and atlas beside the realm show the official card backs when your art source has them: a file whose name says "back" (for example <code>cardback.png</code>, <code>atlas_back.png</code>) is taken as a card back during an art load. You can also choose the images here. Without one, a drawn back is used.</p>
+      <div className="row">
+        {(['spellbook', 'atlas'] as const).map((k) => <span key={k} className="backpick">
+          {art[BACK_ID[k]] ? <img src={art[BACK_ID[k]]} alt={`${k} back`} className={k} /> : <span className={`noback ${k}`}>none</span>}
+          <label className={`filebtn ${busy ? 'disabled' : ''}`}>Choose the {k} back<input type="file" accept="image/*" disabled={busy} onChange={pick(k)} /></label>
+          {art[BACK_ID[k]] && <button disabled={busy} onClick={() => setBack(k, null).then(reload)}>Remove</button>}
+        </span>)}
+      </div>
+    </details>);
 }

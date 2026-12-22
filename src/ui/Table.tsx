@@ -6,6 +6,7 @@ import {
   sitesOf, summoningSick, thresholdOf, unitCard, validTargets, xy, autoSplit, strikeOf, shotCandidates, warded, followUps, castersFor, cellsFor, siteMoveCells, pathMatters, moveOf, type Choice,
 } from '../engine';
 import { type Game, useArt, useStore } from '../store';
+import { BACK_ID } from '../data/artSync';
 import { type CardDef } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
@@ -98,7 +99,8 @@ export function Table() {
       if (boardSize !== 'fit' || !mat) { wrap.style.removeProperty('--shift'); wrap.style.removeProperty('--shift-bar'); return; }
       const r = el.getBoundingClientRect(); const off = window.innerWidth / 2 - (r.left + r.width / 2);
       const cap = (w: number) => { const free = Math.max(0, (r.width - w) / 2); return Math.round(Math.max(-free, Math.min(free, off))); };
-      wrap.style.setProperty('--shift', `${cap(mat.offsetWidth)}px`);
+      const bank = mat.querySelector<HTMLElement>('.bank'); const rim = bank && bank.offsetParent ? bank.offsetWidth + 22 : 0; // the decks beside the realm
+      wrap.style.setProperty('--shift', `${cap(mat.offsetWidth + 2 * rim)}px`);
       wrap.style.setProperty('--shift-bar', `${cap(bar?.offsetWidth ?? r.width)}px`);
     };
     place(); const ro = new ResizeObserver(place); ro.observe(el); window.addEventListener('resize', place);
@@ -512,7 +514,7 @@ export function Table() {
           </AnimatePresence>
           {herald ? <Herald h={herald} /> : g.tutorial && myInput && !pend && !drag && !selCard && !selUnit && !placingAura && hasLessonGoal(g) ? <LessonGoal /> : <span className="hint">
             {s.phase === 'over' ? '' : !myInput ? (aiWaiting ? `${PNAME(g, who)} moved. Tap Continue for the next move.` : '')
-              : pend ? '' : s.phase === 'draw' ? ''
+              : pend ? '' : s.phase === 'draw' ? 'Draw a card: click your spellbook or your atlas.'
               : placingAura ? 'An aura goes on a joint where four squares meet and affects those four. Choose a glowing joint, or drag the card to one.'
               : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? (alts.some((a) => a.t === 'cast' && a.as === 'spirit' && sel?.k === 'hand' && a.inst === sel.inst) ? 'A glowing square summons it as a Spirit; click the card again to cast it.' : 'Opening the spell…') : 'Choose one of your sites.')
               : selUnit ? 'Green squares: move. Red squares: something to attack.' : ''}
@@ -595,6 +597,8 @@ export function Table() {
                 {herald.trails.map(([, b], i) => { const [x2, y2] = cellPos(b); return <circle key={'e' + i} cx={x2} cy={y2} r={9} />; })}
               </svg>
             )}
+            {([bottomPlayer, other(bottomPlayer)] as PlayerId[]).map((p) => <PileBank key={p} g={g} p={p} near={p === bottomPlayer}
+              canDraw={p === who && myInput && !pend && s.phase === 'draw'} onDraw={(deck) => act({ t: 'draw', deck })} />)}
             <RealmFx s={s} viewer={viewer} near={bottomPlayer} />
             {!hot && <Reveal s={s} viewer={viewer} near={bottomPlayer} at={(c) => { const [x, y] = cellPos(c); return [x / COLS, y / 4]; }} />}
           </div>
@@ -615,8 +619,8 @@ export function Table() {
             </div>}
           {aiWaiting && <button className="primary pulse" onClick={() => useStore.getState().aiNext()}>Continue ▸ <small>{PNAME(g, who)}'s next move</small></button>}
           {myInput && !pend && s.phase === 'draw' && (<>
-            <button className="deckpile spellbook" disabled={!me.spellbook.length} onClick={() => act({ t: 'draw', deck: 'spellbook' })} data-tip="Draw a spell: minions, magic, auras, artifacts" aria-label={`Draw a spell (${me.spellbook.length} left)`}><span className="pile-sigil" aria-hidden>✦</span><span className="pile-name">Spellbook</span><span className="pile-n">{me.spellbook.length}</span></button>
-            <button className="deckpile atlas" disabled={!me.atlas.length} onClick={() => act({ t: 'draw', deck: 'atlas' })} data-tip="Draw a site: sites give mana and threshold" aria-label={`Draw a site (${me.atlas.length} left)`}><span className="pile-sigil" aria-hidden>◈</span><span className="pile-name">Atlas</span><span className="pile-n">{me.atlas.length}</span></button>
+            <button className="deckpile bar spellbook" disabled={!me.spellbook.length} onClick={() => act({ t: 'draw', deck: 'spellbook' })} data-tip="Draw a spell: minions, magic, auras, artifacts" aria-label={`Draw a spell (${me.spellbook.length} left)`}><span className="pile-sigil" aria-hidden>✦</span><span className="pile-name">Spellbook</span><span className="pile-n">{me.spellbook.length}</span></button>
+            <button className="deckpile bar atlas" disabled={!me.atlas.length} onClick={() => act({ t: 'draw', deck: 'atlas' })} data-tip="Draw a site: sites give mana and threshold" aria-label={`Draw a site (${me.atlas.length} left)`}><span className="pile-sigil" aria-hidden>◈</span><span className="pile-name">Atlas</span><span className="pile-n">{me.atlas.length}</span></button>
           </>)}
           {myInput && !pend && s.phase === 'main' && (<>
             {(abilities.length > 0 || alts.length > 0 || me.cemetery.some((i) => cardOf(s, i).effects.some((e) => e.op === 'castRule' && e.fromCemetery))) && <button className="ability" onClick={() => setAbilOpen(true)} data-tip="Abilities of your units, sites and artifacts that you use when you choose">✦ Abilities ({abilities.filter((x) => x.ok).length + alts.length})</button>}
@@ -826,6 +830,45 @@ function ElementAura({ s }: { s: GameState }) {
     return n;
   }, [s.sites]);
   return <div className="table-aura" aria-hidden>{ELEMENTS.map((e) => <i key={e} className={e} style={{ ['--i' as string]: Math.min(1, (total[e] ?? 0) / 6) }} />)}</div>;
+}
+/** One player's decks beside the realm, as the rulebook's setup picture lays them out (p. 11): atlas sideways, spellbook upright
+ *  below it, the cemetery nearest the player. Your own sit at your right, your opponent's at theirs (top left on your screen).
+ *  The collection, when the deck has one, is a fourth pile at the far end (its place is this app's choice, not the rulebook's). */
+function PileBank({ g, p, near, canDraw, onDraw }: { g: Game; p: PlayerId; near: boolean; canDraw: boolean; onDraw: (deck: 'spellbook' | 'atlas') => void }) {
+  const s = g.state; const pl = s.players[p]; const name = g.names[p];
+  const dead = pl.cemetery.length ? cardOf(s, pl.cemetery[pl.cemetery.length - 1]) : undefined;
+  const coll = pl.collection ?? [];
+  const deck = (k: 'spellbook' | 'atlas', n: number) => (
+    <button key={k} className={`pile deckpile ${k} ${canDraw && n ? 'can-draw' : ''}`} disabled={!canDraw || !n} style={{ '--depth': Math.min(7, Math.ceil(n / 9)) } as React.CSSProperties}
+      onClick={(e) => { e.stopPropagation(); onDraw(k); }}
+      data-tip={canDraw ? (k === 'spellbook' ? `Draw a spell: minions, magic, auras, artifacts (${n} left)` : `Draw a site: sites give mana and threshold (${n} left)`) : `${name}'s ${k}: ${n} ${k === 'spellbook' ? 'spells' : 'sites'} left`}
+      aria-label={canDraw ? `Draw ${k === 'spellbook' ? 'a spell' : 'a site'} (${n} left)` : `${name}'s ${k}, ${n} left`}>
+      {n > 0 ? <CardBack kind={k} /> : <span className="pile-empty">empty</span>}
+      <span className="pile-n">{n}</span>
+    </button>);
+  const grave = (
+    <div key="grave" className={`pile cemetery ${dead ? '' : 'none'}`} style={{ '--depth': Math.min(5, Math.ceil(pl.cemetery.length / 6)) } as React.CSSProperties} {...hoverProps(dead)}
+      data-tip={`${name}'s cemetery: ${pl.cemetery.slice(-12).reverse().map((i) => cardOf(s, i).name).join(', ') || 'empty'}`} aria-label={`${name}'s cemetery, ${pl.cemetery.length} cards`}>
+      {dead ? <CardFace card={dead} size="xs" /> : <span className="pile-empty">cemetery</span>}
+      {pl.cemetery.length > 0 && <span className="pile-n">{pl.cemetery.length}</span>}
+    </div>);
+  // the owner may look through their own collection in the hover; the other player sees how many cards it holds
+  const mine = p === (g.mode === 'hotseat' ? actor(s) : g.local);
+  const collection = coll.length > 0 && (
+    <div key="coll" className="pile collection" style={{ '--depth': Math.min(4, Math.ceil(coll.length / 3)) } as React.CSSProperties}
+      data-tip={mine ? `Your collection: ${coll.map((i) => cardOf(s, i).name).join(', ')}` : `${name}'s collection: ${coll.length} cards outside the decks`} aria-label={`${name}'s collection, ${coll.length} cards`}>
+      <CardBack kind="spellbook" label="Collection" />
+      <span className="pile-n">{coll.length}</span>
+    </div>);
+  const piles = [collection, deck('atlas', pl.atlas.length), deck('spellbook', pl.spellbook.length), grave].filter(Boolean);
+  return <div className={`bank ${near ? 'near' : 'far'} p${p}`} onClick={(e) => e.stopPropagation()}>{near ? piles : piles.reverse()}</div>;
+}
+/** The back of a spellbook or atlas card: the image from Art Sync if one was found (or chosen in Settings), otherwise a drawn back. */
+function CardBack({ kind, label }: { kind: 'spellbook' | 'atlas'; label?: string }) {
+  const art = useArt(BACK_ID[kind]);
+  const [tall, setTall] = useState(false); // an atlas back saved upright is turned to lie sideways like the deck
+  return art ? <><img className={`back-art ${kind === 'atlas' && tall ? 'turn' : ''}`} src={art} alt="" draggable={false} onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)} />{label && <span className="pile-tag">{label}</span>}</>
+    : <span className={`back-drawn ${kind}`} aria-hidden><span className="pile-sigil">{kind === 'spellbook' ? '✦' : '◈'}</span><span className="pile-name">{label ?? (kind === 'spellbook' ? 'Spellbook' : 'Atlas')}</span></span>;
 }
 function SiteArt({ id, upright }: { id: string; upright?: boolean }) {
   const art = useArt(id);

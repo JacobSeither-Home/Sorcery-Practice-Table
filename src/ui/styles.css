@@ -1108,3 +1108,53 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 }
 /* no keyboard on a touch screen: keyboard hints are left off */
 @media (pointer: coarse) and (hover: none) { .cancel-act kbd { display: none; } }
+
+/* ---- the decks beside the realm, laid out as in the rulebook's setup picture (p. 11) ----
+   Each player's atlas (sideways), spellbook and cemetery stand at that player's right: yours at the lower right, the opponent's at the upper left.
+   --bankw is the room kept free on each side of the realm, so the Fit view still never scrolls. */
+.mat { --bankw: clamp(58px, 9.5cqw, 150px); --rim: calc(var(--bankw) + 22px);
+  --cellw: calc(min(100cqw - 2 * var(--rim), 100cqh * 1.9) / 5); --cellh: calc(min(100cqh, (100cqw - 2 * var(--rim)) * 1.4) / 4);
+  --pw: min(calc(var(--bankw) / 1.4), calc(var(--cellh) * .66)); }
+.board-roomy .mat, .board-spacious .mat { --bankw: 120px; }
+.board-roomy .board-scroll, .board-spacious .board-scroll { padding-inline: 136px; }
+.bank { position: absolute; z-index: 3; width: var(--bankw); display: flex; flex-direction: column; align-items: center; gap: calc(var(--pw) * .14); pointer-events: auto; }
+.bank.near { left: calc(100% + 14px); bottom: var(--gap); }
+.bank.far { right: calc(100% + 14px); top: var(--gap); }
+.bank .pile { --dc: var(--brass); --depth: 1; position: relative; width: var(--pw); height: calc(var(--pw) * 1.4); padding: 0; border: 0; border-radius: calc(var(--pw) * .06); background: #120e22;
+  display: grid; place-items: center; overflow: visible; translate: none; animation: none; opacity: 1; font: 700 10px var(--display); color: var(--parch); cursor: default;
+  /* a stack of cards: its thickness grows with the number of cards left */
+  box-shadow: 0 0 0 1px #0008, calc(var(--depth) * 1px) calc(var(--depth) * 1px) 0 0 #1a1530, calc(var(--depth) * 1px + 1px) calc(var(--depth) * 1px + 1px) 0 0 color-mix(in srgb, var(--dc) 35%, #0000), 0 12px 18px -8px #000d; }
+.bank .pile.atlas { --dc: #8fb3d9; width: calc(var(--pw) * 1.4); height: var(--pw); }
+.bank .pile.collection { --dc: #b99cff; }
+.bank .pile > :is(img, .back-drawn, .card) { border-radius: inherit; }
+.bank .pile .back-art { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bank .pile .back-art.turn { width: calc(var(--pw)); height: calc(var(--pw) * 1.4); rotate: -90deg; }
+.bank .back-drawn { width: 100%; height: 100%; display: grid; grid-template-rows: 1fr auto; place-items: center; padding: 6% 4%; box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--dc) 70%, #0000); letter-spacing: .06em; text-transform: uppercase; font-size: min(calc(var(--pw) * .115), 11px);
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--dc) 30%, #0000), #0000 58%), repeating-linear-gradient(45deg, #ffffff06 0 3px, #0000 3px 7px), linear-gradient(160deg, #2a2148, #120e22); }
+.bank .back-drawn .pile-sigil { font-size: calc(var(--pw) * .3); color: var(--dc); text-shadow: 0 0 12px var(--dc); }
+.bank .pile.atlas .back-drawn { grid-template-rows: auto; grid-auto-flow: column; gap: 8%; }
+.bank .pile .pile-n { position: absolute; top: 4px; right: 4px; z-index: 2; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 10px; display: grid; place-items: center; font: 700 10.5px var(--sans); color: var(--ink); background: var(--dc); box-shadow: 0 2px 4px #000a; }
+.bank .pile .pile-tag { position: absolute; left: 0; right: 0; bottom: 6%; text-align: center; font-size: clamp(7px, calc(var(--pw) * .11), 10px); letter-spacing: .06em; text-transform: uppercase; background: #000a; padding: 2px 0; }
+.bank .pile .pile-empty { color: var(--muted); font: 600 clamp(7px, calc(var(--pw) * .11), 10px) var(--sans); text-transform: uppercase; letter-spacing: .05em; }
+.bank .pile.cemetery { --dc: #9d8f86; cursor: help; }
+.bank .pile.cemetery .card { --w: var(--pw); box-shadow: none; } .bank .pile.cemetery .card.wide { --w: calc(var(--pw) / 1.4); }
+.bank .pile.none, .bank .pile:is(.spellbook, .atlas):disabled:has(.pile-empty) { background: none; border: 1px dashed #ffffff24; box-shadow: none; }
+.bank .pile.collection { cursor: help; }
+.bank .pile:disabled { cursor: default; }
+/* your turn opens with a draw: both decks lift and glow until you take a card */
+.bank .pile.can-draw { cursor: pointer; animation: pileglow calc(2.4s * var(--pace)) ease-in-out infinite; outline: 2px solid var(--dc); outline-offset: 3px; }
+.bank .pile.can-draw:hover { translate: 0 -4px; box-shadow: 0 0 0 2px var(--dc), 0 0 22px color-mix(in srgb, var(--dc) 70%, #0000), 0 16px 22px -8px #000d; }
+.bank.p0 .pile:not(.can-draw) { filter: saturate(.85); } .bank.far .pile { filter: brightness(.92); }
+/* with the decks on the table, the bar's copies of them step aside */
+.actionbar .deckpile.bar { display: none; }
+/* phones: no room beside the realm, so the decks stay in the bar and the realm keeps the whole width */
+@media (max-width: 820px) and (orientation: portrait), (max-width: 560px), (max-height: 560px) and (orientation: landscape) {
+  .mat { --bankw: 0px; --rim: 0px; } .bank { display: none; } .actionbar .deckpile.bar { display: inline-grid; }
+  .board-roomy .board-scroll, .board-spacious .board-scroll { padding-inline: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .bank .pile.can-draw { animation: none; } }
+.cardbacks .backpick { display: inline-flex; align-items: center; gap: 8px; margin-right: 18px; }
+.cardbacks .backpick img, .cardbacks .noback { width: 44px; height: 62px; object-fit: cover; border-radius: 4px; box-shadow: 0 2px 6px #000a; }
+.cardbacks .backpick img.atlas, .cardbacks .noback.atlas { width: 62px; height: 44px; }
+.cardbacks .noback { display: inline-grid; place-items: center; border: 1px dashed var(--line); color: var(--muted); font-size: 11px; box-shadow: none; }
