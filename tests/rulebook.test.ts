@@ -6315,5 +6315,18 @@ describe('Untested rule clusters, eighth batch (2026-12-22)', () => {
     g = apply(g, { t: 'cast', inst: give(g, 0, bolt), choices: [{ target: ghoul.id }] });
     expect(g.units[ghoul.id]).toBeDefined();                                                  // can't die while the master is nearby
   });
+  it("linger: 'Deathrite → Summon a Ghoul from your collection to this site. It has \"Deathrite → Summon a Skeleton token to this site.\"'", async () => {
+    const tw = await rd('Minion', 'Test Lingerers', 'Deathrite → Summon a Test Ghoul from your collection to this site. It has "Deathrite → Summon a Skeleton token to this site."', { attack: 4, defense: 4 });
+    const gh = T('Test Ghoul', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] });
+    if (!Object.values(cards).some((c) => c.name === 'Skeleton' && c.type === 'Minion')) T('Skeleton', 'Minion', { attack: 1, defense: 1, category: 'Token', subtypes: ['Undead'] });
+    const bolt = T('Test Smite', 'Magic', { cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 5, range: 'any' }] });
+    const drain = (g: GameState) => { for (let i = 0; i < 4 && (g.queue?.length || g.pending); i++) { const a = legalActions(g).find((x) => x.t === 'trigger' && !x.skip) ?? legalActions(g)[0]; g = apply(g, a); } return g; };
+    const s = start(0); site(s, 0, cell(2, 3)); s.inst['0kgh'] = gh; s.players[0].collection = ['0kgh'];
+    const me = unit(s, 0, cell(2, 3), tw);
+    let g = drain(apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: me }] }));
+    const ghoul = Object.values(g.units).find((u) => u.inst === '0kgh')!; expect(ghoul?.c).toBe(cell(2, 3));
+    g = drain(apply(g, { t: 'cast', inst: give(g, 0, bolt), choices: [{ target: ghoul.id }] }));
+    expect(Object.values(g.units).some((u) => cards[g.inst[u.inst]].name === 'Skeleton' && u.c === cell(2, 3))).toBe(true);
+  });
 });
 
