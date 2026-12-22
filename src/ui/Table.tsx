@@ -490,15 +490,20 @@ export function Table() {
   const leaveGame = () => { if (confirm('Leave this game?')) { useStore.getState().leave(); useStore.setState({ game: null }); } };
 
   return (
-    <div className={`table board-${boardSize} ${settings.infoPanel !== true ? 'no-info' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
+    <div className={`table board-${boardSize} ${settings.infoPanel !== true ? 'no-info' : ''} ${settings.logHidden ? 'log-hidden' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
       onClick={(e) => { // a click on empty table puts down what was picked up
         if (dragged.current || (e.target as HTMLElement).closest('button, a, input, select, textarea, label, summary, [role=dialog], [data-cell], [data-unit], .cellmenu, .handcard, .spell-veil, .sheet-veil, .cardlink')) return;
         if (sel || menu) { setSel(null); setMenu(null); }
       }}>
       <ElementAura s={s} />
+      <button className="log-toggle" aria-expanded={!settings.logHidden} aria-label={settings.logHidden ? 'Show the game log' : 'Hide the game log'}
+        onClick={() => useStore.getState().setSettings({ logHidden: !settings.logHidden })}
+        data-tip={settings.logHidden ? 'Show the game log' : 'Hide the game log and give the board the room'}>
+        <span aria-hidden>{settings.logHidden ? '›' : '‹'}</span><small aria-hidden>Log</small>
+      </button>
       <aside className="rail left">
         <PlayerPanel g={g} p={opp} manual={manual} />
-        <RailLog s={s} g={g} />
+        {!settings.logHidden && <RailLog s={s} g={g} />}
         <PlayerPanel g={g} p={viewer} manual={manual} />
       </aside>
 
