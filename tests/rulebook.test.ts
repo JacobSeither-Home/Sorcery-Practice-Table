@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
 import type { Action, CardDef, Choice, GameState, PlayerId, Unit } from '../src/engine/types';
 import { makeCard } from '../src/engine/cards';
-import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth } from '../src/engine/rules';
+import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has } from '../src/engine/rules';
 
 const AVATAR_START_0 = cell(2, 3);
 const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c) => [c.id, c]));
@@ -6287,6 +6287,22 @@ describe('Untested rule clusters, seventh batch (2026-12-22)', () => {
     let g = apply(s, act); expect(g.units[foe].owner).toBe(0); expect(g.perms.some((m) => m.id === 'pph')).toBe(false);
     g = { ...g, units: { ...g.units } }; delete g.units[me];                                   // the suitor leaves the realm
     g = apply(g, { t: 'endTurn' }); expect(g.units[foe].owner).toBe(1);
+  });
+});
+
+describe('Untested rule clusters, eighth batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  it("they-gain: 'Summon two Hellhounds from your collection to your Avatar's location. They gain Charge this turn.'", async () => {
+    const rh = await rd('Magic', 'Test Release', "Summon two Test Pups from your collection to your Avatar's location. They gain Charge this turn.", { cost: 0, thresholds: free });
+    const pup = T('Test Pup', 'Minion', { attack: 2, defense: 2 });
+    const s = start(0); site(s, 0, cell(2, 3)); s.inst['0kp1'] = pup; s.inst['0kp2'] = pup; s.players[0].collection = ['0kp1', '0kp2'];
+    const k = give(s, 0, rh); const opt = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!; expect(opt).toBeDefined();
+    const g = apply(s, opt);
+    const pups = Object.values(g.units).filter((u) => u.inst === '0kp1' || u.inst === '0kp2');
+    expect(pups.length).toBe(2); expect(pups.every((u) => u.c === g.units[g.players[0].avatar].c)).toBe(true);
+    expect(pups.every((u) => has(g, u, 'Charge'))).toBe(true);
+    const later = apply(g, { t: 'endTurn' }); expect(pups.every((u) => !has(later, later.units[u.id], 'Charge'))).toBe(true);
   });
 });
 

@@ -2849,7 +2849,7 @@ function matchesFilter(s: GameState, f: CardFilter | undefined, d: CardDef, self
   if (!f) return true;
   if (f.anyOf && !f.anyOf.some((g) => matchesFilter(s, g, d, self, p, inst))) return false;
   if (f.same && d.name !== self.name) return false;
-  if (f.name && d.name.toLowerCase() !== f.name.toLowerCase()) return false;
+  if (f.name && ![f.name, f.name.replace(/e?s$/i, ''), f.name.replace(/s$/i, '')].some((n) => n.toLowerCase() === d.name.toLowerCase())) return false; // "Summon two Hellhounds": the card is Hellhound
   if (f.nameHas && !new RegExp(`\\b${f.nameHas}s?\\b`, 'i').test(d.name)) return false;
   if (f.type && !f.type.includes(d.type)) return false;
   if (f.notType?.includes(d.type)) return false;
