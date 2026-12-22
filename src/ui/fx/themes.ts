@@ -39,6 +39,7 @@ const BEING: [BeingTheme, RegExp][] = [
 ];
 
 const SPELL: [SpellTheme, RegExp][] = [
+  ['arcane', /(missile|barrage|arcane)/i], // bolts of raw magic
   ['lightning', /(lightning|thunder|storm|shock|spark|chain)/i],
   ['fire', /(fire|burn|flame|blaze|inferno|ember|incinerat|scorch|lava|magma|heat)/i],
   ['frost', /(frost|freez|\bice\b|snow|cold|chill|frozen|winter|hail)/i],

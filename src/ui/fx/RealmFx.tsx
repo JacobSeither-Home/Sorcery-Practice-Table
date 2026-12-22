@@ -265,21 +265,30 @@ function beingFx(E: Env, r: R, theme: BeingTheme, elColor: string[], heavy: bool
  * lightning a crackling bolt, frost a shard in a spray of rime, earth a tumbling rock, water a globe that drips,
  * wind a gust of streaks, death a dark orb trailing shadow; anything else a bright missile trailing sparks.
  */
-function projectile(E: Env, a: R, b: R, theme: SpellTheme, flight: number, wait = 0) {
+function projectile(E: Env, a: R, b: R, theme: SpellTheme, flight: number, wait = 0, name = '') {
   const P = E.P; const E0 = E; E = { ...E0, add: (pt: Pt) => { pt.delay += wait; E0.add(pt); } }; const col = SPELL_COLORS[theme]; const dx = b.cx - a.cx, dy = b.cy - a.cy; const vx = dx / flight, vy = dy / flight;
   const u = Math.max(0.6, Math.min(1.4, a.w / 160)); const n = Math.max(12, Math.min(40, Math.round(Math.hypot(dx, dy) / 10)));
   const head = (kind: Kind, size: number, color: string, o: Partial<Pt> = {}) => E.add(mk(kind, a.cx, a.cy, { vx, vy, life: flight, size: size * u, color, keep: true, ...o }));
   const along = (f: number): [number, number] => [a.cx + dx * f + rnd(-3, 3), a.cy + dy * f + rnd(-3, 3)];
   const trail = (fn: (x: number, y: number, at: number, i: number) => void) => { for (let i = 0; i <= n; i++) { const f = i / n; const [x, y] = along(f); fn(x, y, f * flight, i); } };
+  if (/\b(ray|beam)\b/i.test(name)) { // a ray: a beam of the spell's light, there all at once along its length
+    for (const at of [0, 0.12]) E.add(mk('bolt', 0, 0, { pts: [[a.cx, a.cy], [b.cx, b.cy]], color: col[1], life: 0.55 * P, delay: at * P }));
+    trail((x, y, _at, i) => { E.add(mk('glow', x, y, { size: 7 * u, color: col[i % 2 ? 1 : 2], life: 0.6 * P, delay: (i / n) * 0.1 * P, alpha: 0.55 }));
+      if (i % 2 === 0) E.add(mk('flake', x, y, { size: rnd(1, 2) * u, color: col[0], vx: rnd(-30, 30), vy: rnd(-50, -10), drag: 1.5, life: rnd(0.4, 0.7) * P, delay: rnd(0.05, 0.4) * P })); });
+    return;
+  }
   switch (theme) {
-    case 'fire':
-      head('glow', 16, '#ff8a2a', { alpha: 0.9 }); head('glow', 8, '#fff0b0');
+    case 'fire': {
+      // ghostfire burns green
+      const ghost = /ghost|spirit|wraith|spectral/i.test(name); const [c0, c1, c2] = ghost ? ['#d8ffe0', '#7af0a8', '#2ac070'] : ['#ffd27a', '#ff9a3a', '#ff5a1a'];
+      head('glow', 16, ghost ? '#3ae08a' : '#ff8a2a', { alpha: 0.9 }); head('glow', 8, ghost ? '#e8fff0' : '#fff0b0');
       trail((x, y, at, i) => {
-        for (let k = 0; k < 2; k++) E.add(mk('flake', x, y, { size: rnd(1, 2.2) * u, color: pick(['#ffd27a', '#ff9a3a', '#ff5a1a']), vx: rnd(-25, 25), vy: rnd(-55, -15), drag: 1.5, life: rnd(0.45, 0.8) * P, delay: at }));
-        if (i % 3 === 0) E.add(mk('smoke', x, y, { size: rnd(6, 11) * u, grow: 1, color: '#3a2a22', vy: -12, life: 1.1 * P, delay: at + 0.05 * P, alpha: 0.32 }));
-        E.add(mk('glow', x, y, { size: 6 * u, color: '#ff7a1a', life: 0.3 * P, delay: at, alpha: 0.6 }));
+        for (let k = 0; k < 2; k++) E.add(mk('flake', x, y, { size: rnd(1, 2.2) * u, color: pick([c0, c1, c2]), vx: rnd(-25, 25), vy: rnd(-55, -15), drag: 1.5, life: rnd(0.45, 0.8) * P, delay: at }));
+        if (i % 3 === 0) E.add(mk('smoke', x, y, { size: rnd(6, 11) * u, grow: 1, color: ghost ? '#1a3a2a' : '#3a2a22', vy: -12, life: 1.1 * P, delay: at + 0.05 * P, alpha: 0.32 }));
+        E.add(mk('glow', x, y, { size: 6 * u, color: ghost ? '#3ad07a' : '#ff7a1a', life: 0.3 * P, delay: at, alpha: 0.6 }));
       });
       return;
+    }
     case 'lightning': {
       head('glow', 10, '#e8f0ff');
       for (const at of [0.15, 0.45, 0.8]) {
@@ -429,7 +438,7 @@ function spawn(e: FxEvent, E: Env): number | void {
         const to = E.cellR(c); if (!to) continue; const flight = e.projectile ? Math.max(0.45, Math.min(1.1, 0.3 + reach / 500)) * P : 0.48 * P;
         if (e.projectile && from && (from.cx !== to.cx || from.cy !== to.cy)) {
           // the missile flies once, to what it hits; the other squares are its blast
-          if (c === firstHit) for (let k = 0; k < e.shots; k++) projectile(E, from, to, e.theme, flight, k * 0.2 * P);
+          if (c === firstHit) for (let k = 0; k < e.shots; k++) projectile(E, from, to, e.theme, flight, k * 0.2 * P, e.name);
           arrive = Math.max(arrive, flight + (e.shots - 1) * 0.2 * P);
         } else if (e.theme === 'lightning') {
           // the bolt comes down out of the dark above the target
