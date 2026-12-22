@@ -6330,3 +6330,27 @@ describe('Untested rule clusters, eighth batch (2026-12-22)', () => {
   });
 });
 
+describe('Untested rule clusters, ninth batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  it("cast-any-carrier: 'May be cast into the hands of any unit already carrying an artifact to banish that artifact.'", async () => {
+    const rock = await rd('Artifact', 'Test Rock', 'May be cast into the hands of any unit already carrying an artifact to banish that artifact.', { cost: 1 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 1)); s.players[0].mana = 3;
+    const foe = unit(s, 1, cell(2, 1), T('Test Knight', 'Minion', { attack: 3, defense: 3 }));
+    s.inst['1ksw'] = T('Test Sword', 'Artifact', { cost: 2, subtypes: ['Weapon'] }); s.perms.push({ id: 'psw', inst: '1ksw', owner: 1, c: cell(2, 1), kind: 'artifact', carrier: foe });
+    const k = give(s, 0, rock);
+    const opt = legalActions(s).find((a) => a.t === 'cast' && a.inst === k && JSON.stringify(a).includes(foe))!; expect(opt).toBeDefined();
+    const g = apply(s, opt);
+    expect(g.perms.some((m) => m.id === 'psw')).toBe(false); expect(g.perms.find((m) => m.inst === k)?.carrier).toBe(foe);
+  });
+  it("tap-ally-cost: 'Tap an allied Faerie here → Shoot a projectile. It deals 1 damage.'", async () => {
+    const fc = await rd('Site', 'Test Fae City', 'Tap an allied Faerie here → Shoot a projectile. It deals 1 damage.');
+    const s = start(0); site(s, 0, cell(2, 3)); const kf = '0kfc'; s.inst[kf] = fc; s.sites[cell(2, 2)] = { inst: kf, owner: 0 }; site(s, 1, cell(2, 1));
+    const foe = unit(s, 1, cell(2, 1), T('Test Troll', 'Minion', { attack: 3, defense: 3 }));
+    const pix = unit(s, 0, cell(2, 2), T('Test Pixie', 'Minion', { attack: 1, defense: 1, subtypes: ['Faerie'] }));
+    const opt = legalActions(s).find((a) => a.t === 'ability' && 'site' in a.src && a.src.site === cell(2, 2))!; expect(opt).toBeDefined();
+    const g = apply(s, opt); expect(g.units[pix].tapped).toBe(true); expect(g.units[foe].damage).toBe(1);
+    const s2 = { ...s, units: { ...s.units, [pix]: { ...s.units[pix], tapped: true } } };
+    expect(legalActions(s2).some((a) => a.t === 'ability' && 'site' in a.src && a.src.site === cell(2, 2))).toBe(false); // no untapped Faerie
+  });
+});
+
