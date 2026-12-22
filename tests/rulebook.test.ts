@@ -6204,3 +6204,33 @@ describe('Untested rule clusters, fourth batch (2026-12-22)', () => {
   });
 });
 
+describe('Untested rule clusters, fifth batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  it("flood-adjacent-turn: 'Once on your turn, you may flood an adjacent site this turn.'", async () => {
+    const fp = await rd('Site', 'Test Floodplain', 'Once on your turn, you may flood an adjacent site this turn.');
+    const s = start(0); site(s, 0, cell(2, 3)); const k = '0kfp'; s.inst[k] = fp; s.sites[cell(2, 2)] = { inst: k, owner: 0 };
+    expect(isWater(s, cell(2, 3))).toBe(false);
+    const fx = cards[fp].effects.findIndex((e) => e.op === 'flood'); const ch: Choice[] = []; ch[fx] = { cell: cell(2, 3) };
+    let g = apply(s, { t: 'ability', src: { site: cell(2, 2) }, fx, choices: ch });
+    expect(isWater(g, cell(2, 3))).toBe(true);
+    expect(check(g, { t: 'ability', src: { site: cell(2, 2) }, fx, choices: ch }).ok).toBe(false);   // once on your turn
+    g = apply(g, { t: 'endTurn' }); expect(isWater(g, cell(2, 3))).toBe(false);                         // only this turn
+  });
+  it("battlefield: 'Genesis → Conjure a broken Weapon or Armor here.' (scavenge: 'Conjure a broken artifact to this location.')", async () => {
+    const bf = await rd('Site', 'Test Battlefield', 'Genesis → Conjure a broken Weapon or Armor here.');
+    const sc = await rd('Minion', 'Test Scavenger', 'Genesis → Conjure a broken artifact to this location.', { attack: 2, defense: 2, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 } });
+    const sword = T('Test Old Sword', 'Artifact', { cost: 2, subtypes: ['Weapon'] }); const cup = T('Test Old Cup', 'Artifact', { cost: 1, subtypes: ['Relic'] });
+    const s = start(0); site(s, 0, cell(2, 3)); s.units[s.players[0].avatar].tapped = false;
+    s.inst['0ksw'] = sword; s.inst['0kcup'] = cup; s.players[0].cemetery = ['0ksw', '0kcup'];
+    let g = apply(s, { t: 'playSite', inst: give(s, 0, bf), c: cell(2, 2) });
+    const opts = legalActions(g).filter((a) => a.t === 'trigger' && !a.skip);
+    expect(opts.some((a) => JSON.stringify(a).includes('0kcup'))).toBe(false);                          // only a Weapon or Armor
+    g = apply(g, opts.find((a) => JSON.stringify(a).includes('0ksw'))!);
+    expect(g.perms.find((m) => m.inst === '0ksw')?.c).toBe(cell(2, 2)); expect(g.players[0].cemetery).toEqual(['0kcup']);
+    const ks = give(g, 0, sc); const castOpts = legalActions(g).filter((a) => a.t === 'cast' && a.inst === ks && a.c === cell(2, 3));
+    const pick = castOpts.find((a) => JSON.stringify(a).includes('0kcup'))!; expect(pick).toBeDefined();
+    const h = apply(g, pick);
+    expect(h.perms.find((m) => m.inst === '0kcup')?.c).toBe(cell(2, 3));
+  });
+});
+
