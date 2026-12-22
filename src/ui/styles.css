@@ -381,7 +381,11 @@ button.danger { border-color: #a14a3c; color: #ffb4a4; }
   /* board takes the full height; hand and actions move to a column on the right */
   .table { grid-template-columns: 170px minmax(0, 1fr); } .rail.left { display: flex; } .rail.left .raillog { display: none; }
   .mat-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 220px; grid-template-rows: auto 1fr auto; column-gap: 10px; align-items: stretch; padding: 6px 8px 0; }
-  .turnbar { grid-column: 1 / -1; } .board-scroll { grid-column: 1; grid-row: 2 / 4; }
+  /* the turn line sits over the actions, so the realm has the column's full height */
+  .turnbar { grid-column: 2; grid-row: 1; flex-wrap: wrap; gap: 4px 8px; min-height: 0; } .turnbar .hint, .turnbar .herald { flex-basis: 100%; } .turnbar .herald p { white-space: normal; font-size: 12px; } .turnbar .hint { font-size: 11.5px; }
+  .board-scroll { grid-column: 1; grid-row: 1 / 4; }
+  .turnbar { flex-wrap: nowrap; display: grid; grid-template-columns: minmax(0, 1fr) auto; } .turnbar .turnchip { font-size: 11px; padding: 3px 10px; justify-self: start; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .turnbar .pacechip { display: none; } .turnbar .iconbtn { min-height: 30px; padding: 3px 9px; grid-column: 2; grid-row: 1; } .turnbar .hint, .turnbar .herald { grid-column: 1 / -1; }
+  .turnbar .hint:empty { display: none; } .table.board-fit .mat-wrap > .turnbar { left: 0; }
   .actionbar { grid-column: 2; grid-row: 2; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: safe flex-end; gap: 5px; overflow-y: auto; min-height: 0; }
   .actionbar button { min-height: 34px; padding: 5px 10px; font-size: 12.5px; }
   .hand { grid-column: 2; grid-row: 3; --hw: 64px; } .strip { display: none; } .narrow-only { display: inline-flex; }
@@ -1061,7 +1065,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .unit-name[style*="--lw"] { font-size: max(5.5px, min(clamp(6px, calc(var(--uw) * .16), 11px), calc((var(--uw) - 5px) / (var(--lw) * .64)))); }
 .unit-face.bare .unit-name[style*="--lw"] { font-size: max(5.5px, min(clamp(7px, calc(var(--uw) * .17), 11px), calc((var(--uw) - 5px) / (var(--lw) * .64)))); }
 /* small squares (phones): the name gets the width and may take two lines; the element signs stand in a column at the right */
-@media (max-width: 600px) {
+@media (max-width: 600px), (max-height: 500px) {
   .site-label[style*="--nl"] { align-items: flex-start; padding: 3px 3px 6px 5px; gap: 2px; font-size: max(8px, min(11px, calc((var(--cellw) - 20px) / 6.2))); letter-spacing: 0; line-height: 1.05; }
   .site-label span:first-child { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: normal; }
   .site-label .pips { flex-direction: column; gap: 0; }
