@@ -8,7 +8,7 @@
 //           own hand, and which cards have not been seen yet).
 // The AI only plays what the engine can resolve. A spell whose text is not automated would do
 // nothing for it, so those are left out of its options (see aiActions).
-import { type Action, type GameState, type PlayerId, type Unit, actor, apply, cardOf, clone, has, legalActions, moveOf, readFrozen, other, sitesOf, unitCard, xy } from '../engine';
+import { type Action, type GameState, type PlayerId, type Unit, actor, decider, apply, cardOf, clone, has, legalActions, moveOf, readFrozen, other, sitesOf, unitCard, xy } from '../engine';
 
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
@@ -185,6 +185,10 @@ export async function chooseAction(s: GameState, level: Difficulty, budgetMs = 7
   const me = actor(s);
   const acts = aiActions(s);
   if (acts.length <= 1 && s.phase !== 'mulligan') return acts[0];
+  if (decider(s) !== me) { // Courtesan Thaïs: steering the other player's turn, the AI picks what serves that player least
+    if (level === 'easy') return pickEasy(s, acts);
+    const sc = scored(s, me, acts, budgetMs).filter((x) => Number.isFinite(x.v)); return sc.at(-1)?.a ?? acts.find((a) => a.t === 'endTurn') ?? acts[0];
+  }
   if (level === 'easy') return s.phase === 'draw' && Math.random() < 0.5 ? drawChoice(s, me, acts) : pickEasy(s, acts);
   if (level === 'medium' || s.pending || s.phase !== 'main') return greedy(s);
 

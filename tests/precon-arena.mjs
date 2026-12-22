@@ -14,7 +14,7 @@ async function match(a, b) {
     const flip = g % 2 === 1; const levels = flip ? [b, a] : [a, b];
     const d0 = decks[(g * 3) % decks.length], d1 = decks[(g * 5 + 1) % decks.length];
     let s = E.createGame(pool, [d0, d1], 500 + g, g % 4 < 2 ? 0 : 1); let n = 0; const end = Date.now() + 60000 * +(process.env.GAME_MIN ?? 3);
-    while (s.phase !== 'over' && n++ < 2000 && Date.now() < end) s = E.apply(s, await chooseAction(s, levels[E.actor(s)], budget));
+    while (s.phase !== 'over' && n++ < 2000 && Date.now() < end) s = E.apply(s, await chooseAction(s, levels[E.decider(s)], budget));
     turns += s.turn; if (s.winner === null || s.winner === undefined) draws++; else if ((s.winner === 0) !== flip) wins++;
   }
   console.log(`${a} vs ${b}: ${a} won ${wins}/${games}, unfinished ${draws}, avg turns ${(turns / games).toFixed(1)}`);

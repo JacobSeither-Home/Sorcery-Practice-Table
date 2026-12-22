@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { type Action, type CardDef, type DeckList, type Effect, type GameState, type PlayerId, actor, apply, check, createGame, normalizeApiCards } from './engine';
+import { type Action, type CardDef, type DeckList, type Effect, type GameState, type PlayerId, actor, decider, apply, check, createGame, normalizeApiCards } from './engine';
 import { isOfficialDeck, resolveOfficial } from './data/officialDecks';
 import { db } from './data/db';
 import { type ArtReport, artKey, loadArtUrls, orderVariants, variantBlob } from './data/artSync';
@@ -285,7 +285,7 @@ export const useStore = create<Store>((set, get) => ({
 
   act: (a) => {
     const g = get().game; if (!g) return false;
-    if (g.mode !== 'hotseat' && actor(g.state) !== g.local && a.t !== 'manual') { get().toast("It is the other player's decision.", 'error'); return false; }
+    if (g.mode !== 'hotseat' && decider(g.state) !== g.local && a.t !== 'manual') { get().toast("It is the other player's decision.", 'error'); return false; }
     const c = check(g.state, a);
     if (!c.ok) { get().toast(c.reason, 'error', c.keyword); return false; }
     commit(a);
@@ -390,7 +390,7 @@ function tutorialAfter(t: Tutorial, prev: GameState, next: GameState, a: Action,
   return out;
 }
 /** While a scene or an aside is on screen the rival waits for it to be read. */
-const storyShowing = (g: Game) => !!g.tutorial && ((g.tutorial.scene && actor(g.state) === g.local) || g.tutorial.asides.length > 0);
+const storyShowing = (g: Game) => !!g.tutorial && ((g.tutorial.scene && decider(g.state) === g.local) || g.tutorial.asides.length > 0);
 
 let aiBusy = false;
 let aiGate: (() => void) | null = null;
@@ -427,7 +427,7 @@ async function driveAi() {
   try {
     for (;;) {
       const g = useStore.getState().game;
-      if (!g || g.mode !== 'ai' || g.state.phase === 'over' || actor(g.state) === g.local || storyShowing(g)) break;
+      if (!g || g.mode !== 'ai' || g.state.phase === 'over' || decider(g.state) === g.local || storyShowing(g)) break;
       useStore.setState({ aiThinking: true });
       const lesson = g.tutorial ? LESSONS[Math.min(g.tutorial.lesson, LESSONS.length - 1)] : null;
       const a = (lesson && rivalAction(g.state, lesson.rival)) || await chooseAction(g.state, g.difficulty);
@@ -440,7 +440,7 @@ async function driveAi() {
       undoStack = []; useStore.setState({ canUndo: false }); // the opponent acted: nothing before this can be taken back
       // step-through: hold after each AI move while the AI still has the next decision
       const after = useStore.getState().game;
-      if (useStore.getState().settings.stepOpponent && after && after.state.phase !== 'over' && actor(after.state) !== after.local) {
+      if (useStore.getState().settings.stepOpponent && after && after.state.phase !== 'over' && decider(after.state) !== after.local) {
         useStore.setState({ aiThinking: false, aiWaiting: true });
         await new Promise<void>((r) => { aiGate = r; });
         last = performance.now();
@@ -456,7 +456,7 @@ async function driveAi() {
   finally { aiBusy = false; aiGate = null; useStore.setState({ aiThinking: false, aiSettling: false, aiWaiting: false }); }
   // a game started or restored while the last move was settling may be waiting on the AI
   const g = useStore.getState().game;
-  if (!failed && g && g.mode === 'ai' && g.state.phase !== 'over' && actor(g.state) !== g.local) driveAi();
+  if (!failed && g && g.mode === 'ai' && g.state.phase !== 'over' && decider(g.state) !== g.local) driveAi();
 }
 
 /** Official precons that resolve completely against the pool, then the user's own decks. */
