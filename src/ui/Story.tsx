@@ -2,7 +2,7 @@
 // ending. The lessons, goals and the rival's script live in ../tutorial/dojo.
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { actor, codexUrl } from '../engine';
+import { decider, codexUrl } from '../engine';
 import { type Game, useStore } from '../store';
 import { ASIDES, CAST, EPILOGUE, LESSONS, type Line, dojoDecks } from '../tutorial/dojo';
 
@@ -68,7 +68,7 @@ export function StoryLayer() {
   const t = g?.tutorial;
   if (!g || !t || view !== 'play') return null;
   const s = g.state; const L = LESSONS[Math.min(t.lesson, LESSONS.length - 1)];
-  const mine = s.phase !== 'over' && actor(s) === g.local && !aiThinking;
+  const mine = s.phase !== 'over' && decider(s) === g.local && !aiThinking;
   let body: React.ReactNode = null;
   if (s.phase === 'over') {
     const won = s.winner === g.local;

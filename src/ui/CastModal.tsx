@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, Reorder, motion } from 'motion/react';
 import {
   type Action, type CardDef, type Choice, type Effect, type GameState, type Loc, type PlayerId, type Source, type Trigger,
-  type ManualOp, type Unit, transformCardOk, stepPath, isDocument, roadCells, siteSwapCells, buryCells, pullLine, arkKeeps, accordOk, knightCells, nearby, sitesOf, power, isWater, KEYWORDS, KEYWORD_HELP, RULE_TERMS, actor, codexUrl, auraArea, auraSteps, cardOf, casterOrigins, castersFor, cellsFor, pickOptions, projectileCandidates, shotDirs, siteMoveCells, chainBase, chainNext, objectsFor, displaceCells, permCells, orthAdjacent, cell, teleportCells, forwardCells, check, effectsOn, graveSources, needsChoice, other, sourceOf, targetsFor, unitCard, xy,
+  type ManualOp, type Unit, transformCardOk, stepPath, isDocument, roadCells, siteSwapCells, buryCells, pullLine, arkKeeps, accordOk, knightCells, nearby, sitesOf, power, isWater, KEYWORDS, KEYWORD_HELP, RULE_TERMS, actor, decider, codexUrl, auraArea, auraSteps, cardOf, casterOrigins, castersFor, cellsFor, pickOptions, projectileCandidates, shotDirs, siteMoveCells, chainBase, chainNext, objectsFor, displaceCells, permCells, orthAdjacent, cell, teleportCells, forwardCells, check, effectsOn, graveSources, needsChoice, other, sourceOf, targetsFor, unitCard, xy,
 } from '../engine';
 import { type Game, useStore } from '../store';
 import { CardFace, clearZoom, hoverProps, mainElement } from './CardFace';
@@ -101,7 +101,7 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
     for (const i of pl.idx) { const cl = locCells(s, pl, i, c[i]); if (cl?.length === 1 && c[i]?.cell === undefined) c[i] = { ...(c[i] ?? {}), cell: cl[0] }; }
     setChoices(c); setReady(true);
   }, [pl]);
-  const mine0 = req.k === 'hand' || g.mode === 'hotseat' || actor(s) === g.local;
+  const mine0 = req.k === 'hand' || g.mode === 'hotseat' || decider(s) === g.local;
   // the next line that still needs a square goes straight to the board
   useEffect(() => {
     if (!pl || !ready || !mine0 || req.k === 'hand' || phase !== 'choose' || picking !== null || field !== null) return;
@@ -141,7 +141,7 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
     }, useStore.getState().settings.reduceMotion ? 0 : 900 * pace);
   };
   const skip = () => { if (act({ t: 'trigger', skip: true })) close(); };
-  const mine = req.k === 'hand' || g.mode === 'hotseat' || actor(s) === g.local;
+  const mine = req.k === 'hand' || g.mode === 'hotseat' || decider(s) === g.local;
   // with something to choose, the pop-up sits at the side so the board stays in view (and lights up what is pointed at)
   // Codex "May and Can": an effect is optional only when it says "may" or "can". A triggered ability that doesn't can still pass when it has nothing to act on
   const allMay = pl.idx.every((i) => d.effects[i].optional || d.effects[i].op === 'manual');

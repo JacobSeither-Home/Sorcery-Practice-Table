@@ -1,4 +1,4 @@
-import { type GameState, type PlayerId, type Hist, cardOf, has, isWater, unitCard, xy } from '../../engine';
+import { type CardDef, type GameState, type PlayerId, type Hist, cardOf, has, isWater, unitCard, xy } from '../../engine';
 import { type BeingTheme, type El, type LandTheme, type SpellTheme, beingTheme, elementsOf, landTheme, spellTheme } from './themes';
 
 /**
@@ -34,6 +34,13 @@ function weightOf(name: string, sub: string[], defense: number): Weight {
 
 const histKey = (h: Hist) => `${h.t}|${h.k}|${h.p}|${h.card ?? ''}|${h.unit ?? ''}|${h.c ?? ''}`;
 
+const isProjectile = (d: CardDef) => d.effects.some((x) => x.op === 'shoot') || /\bshoots? (a|an|two|three|four|five|x)\b[^.]*projectile/i.test(d.rules ?? '');
+/** How many projectiles of this card struck something in the log lines written since the last state. */
+function shotsLogged(prev: GameState, s: GameState, name: string) {
+  const last = prev.log[prev.log.length - 1]; const at = last ? s.log.lastIndexOf(last) : -1; // the log keeps its last 400 lines
+  const added = at >= 0 ? s.log.slice(at + 1) : s.log.slice(prev.log.length);
+  return added.filter((l) => l.text.startsWith(`${name}'s projectile hits `) && !l.text.endsWith('hits nothing.') || l.text.startsWith(`${name} hits `) || l.text.startsWith(`${name} explodes on `)).length;
+}
 /** "Shoot three projectiles…", "Shoot X projectiles…" (as many as struck, at most five), else one. */
 function projectileCount(rules: string, hit: number) {
   const m = /shoot (two|three|four|five|x) projectiles/i.exec(rules); if (!m) return 1;
@@ -110,7 +117,18 @@ export function realmEvents(prev: GameState, s: GameState): FxEvent[] {
     const caster = h.unit ? s.units[h.unit] ?? prev.units[h.unit] : s.units[s.players[h.p].avatar];
     const from = caster?.c ?? null;
     const to = [...new Set(hits.length ? hits : h.c !== undefined ? [h.c] : from !== null ? [from] : [])];
-    out.push({ k: 'spell', from, to, theme: spellTheme(d), el: elementsOf(d), p: h.p, name: d.name, projectile: d.effects.some((x) => x.op === 'shoot') || /\bshoots? (a|an|two|three|four|five|x)\b[^.]*projectile/i.test(d.rules ?? ''), shots: projectileCount(d.rules ?? '', hits.length), pierce: /\bpiercing projectile/i.test(d.rules ?? '') });
+    const proj = isProjectile(d);
+    // a shot whose shooter picks what each later projectile hits stops after the first ones: only those fly now
+    const waiting = s.queue?.[0]?.shots && s.inst[s.queue[0].inst] === d.id;
+    const shots = waiting ? Math.max(1, shotsLogged(prev, s, d.name)) : projectileCount(d.rules ?? '', hits.length);
+    out.push({ k: 'spell', from, to, theme: spellTheme(d), el: elementsOf(d), p: h.p, name: d.name, projectile: proj, shots, pierce: /\bpiercing projectile/i.test(d.rules ?? '') });
+  }
+  // the later projectiles of such a shot, once their shooter has picked what each hits
+  const q0 = prev.queue?.[0];
+  if (q0?.shots && q0.loc && !(s.queue ?? []).some((q) => q.id === q0.id && q.shots?.left === q0.shots!.left)) {
+    const d = s.cards[prev.inst[q0.inst] ?? s.inst[q0.inst]];
+    const n = d ? shotsLogged(prev, s, d.name) : 0;
+    if (d && n > 0) out.push({ k: 'spell', from: q0.loc.c, to: [...new Set(hits)], theme: spellTheme(d), el: elementsOf(d), p: q0.by, name: d.name, projectile: true, shots: n, pierce: false });
   }
 
   for (const p of [0, 1] as PlayerId[]) {

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   type Action, hasStealth, type GameState, type Loc, type PlayerId, type Unit, CELLS, COLS, ELEMENTS, KEYWORD_HELP,
-  actor, attackTargets, cardOf, cell, check, legalActions, codexUrl, defenseOf, has, isDisabled, power, summonCells, isWater, other, playableSiteCells, reach, responders,
+  actor, decider, attackTargets, cardOf, cell, check, legalActions, codexUrl, defenseOf, has, isDisabled, power, summonCells, isWater, other, playableSiteCells, reach, responders,
   sitesOf, summoningSick, thresholdOf, unitCard, validTargets, xy, autoSplit, strikeOf, shotCandidates, warded, followUps, castersFor, cellsFor, siteMoveCells, pathMatters, moveOf, type Choice,
 } from '../engine';
 import { type Game, useArt, useStore } from '../store';
@@ -42,8 +42,13 @@ export function Table() {
   const s = g.state;
   const who = actor(s);
   const hot = g.mode === 'hotseat';
-  const viewer: PlayerId = hot ? (s.pending ? s.active : who) : g.local;
-  const myInput = s.phase !== 'over' && (hot || (who === g.local && !settling));
+  // who decides: usually whoever acts, but on a turn one player steers for the other (Courtesan Thaïs) the steerer
+  // decides, sees the hand of the player they steer, and plays it for them
+  /** whether the local player makes a decision that belongs to player p (on a steered turn, the steerer makes it) */
+  const decides = (p: PlayerId) => (s.possessed === p ? other(p) : p) === g.local;
+  const steering = !hot && decider(s) === g.local && who !== g.local;
+  const viewer: PlayerId = hot ? (s.pending ? s.active : who) : steering ? who : g.local;
+  const myInput = s.phase !== 'over' && (hot || (decider(s) === g.local && !settling));
   const flip = !hot && g.local === 1;
 
   const [sel, setSel] = useState<Sel>(null);
@@ -114,7 +119,7 @@ export function Table() {
   const q0 = s.queue?.[0];
   // a trigger's panel closes once its ability is gone from the queue (resolved elsewhere, or taken back by Undo)
   useEffect(() => { if (cast?.k === 'trigger' && !s.queue?.some((q) => q.id === cast.id)) setCast(null); }, [s, cast]);
-  useEffect(() => { if (q0 && !s.pending && !settling && (hot || q0.by === g.local) && (!cast || cast.k === 'hand')) { if (!cast) setCast({ k: 'trigger', id: q0.id }); } }, [q0?.id, cast, settling]);
+  useEffect(() => { if (q0 && !s.pending && !settling && (hot || decides(q0.by)) && (!cast || cast.k === 'hand')) { if (!cast) setCast({ k: 'trigger', id: q0.id }); } }, [q0?.id, cast, settling]);
   /** Play a card from hand: straight onto the table when it has no text, through the cast pop-up when it does. */
   const play = (inst: string, c0?: number, bearer?: string) => {
     const d = cardOf(s, inst);
@@ -320,7 +325,7 @@ export function Table() {
       if (bp.cells) { clickCell(u.c); return; } }
     if (cast) return;
     if (manual) { setMenu(null); setSel({ k: 'unit', id: u.id }); return; }
-    if (s.pending && s.pending.kind !== 'allocate' && (hot || s.pending.by === g.local)) { // choosing defenders or interceptors on the table
+    if (s.pending && s.pending.kind !== 'allocate' && (hot || decides(s.pending.by))) { // choosing defenders or interceptors on the table
       const verb = s.pending.kind === 'defend' ? 'defend' : 'intercept';
       if (responders(s).includes(u.id)) setPicks(picks.includes(u.id) ? picks.filter((x) => x !== u.id) : [...picks, u.id]);
       else if (u.id === s.pending.attacker) toast(`${unitCard(s, u).name} is the attacker.`);
@@ -482,10 +487,11 @@ export function Table() {
   const pendActs = pend && pend.kind === 'defend' ? legalActions(s).filter((a): a is Extract<Action, { t: 'respond' }> => a.t === 'respond') : [];
   const evades = pendActs.filter((a) => a.evade);
   const boost = pendActs.find((a) => a.boost)?.boost?.inst;
-  const responding = !!pend && pend.kind !== 'allocate' && (hot || pend.by === g.local);
+  const responding = !!pend && pend.kind !== 'allocate' && (hot || decides(pend.by));
 
   const cellPos = (c: number) => { const i = order.indexOf(c); return [((i % COLS) + 0.5) * 100, (Math.floor(i / COLS) + 0.5) * 100] as const; };
-  const opp = other(viewer);
+  // the seats stay put on a steered turn: your panel at the bottom, the other player's at the top
+  const seat: PlayerId = hot ? viewer : g.local; const opp = other(seat);
   const openMenu = () => setTableMenu(true);
   const leaveGame = () => { if (confirm('Leave this game?')) { useStore.getState().leave(); useStore.setState({ game: null }); } };
 
@@ -499,7 +505,7 @@ export function Table() {
       <aside className="rail left">
         <PlayerPanel g={g} p={opp} manual={manual} />
         <RailLog s={s} g={g} />
-        <PlayerPanel g={g} p={viewer} manual={manual} />
+        <PlayerPanel g={g} p={seat} manual={manual} />
       </aside>
 
       <main className="mat-wrap">
@@ -507,7 +513,7 @@ export function Table() {
         <div className="turnbar">
           <AnimatePresence mode="wait">
             <motion.div key={s.turn + ':' + s.active + s.phase} className={`turnchip p${s.active} ${aiThinking && !myInput ? 'thinking' : ''}`} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 * pace }}>
-              {s.phase === 'over' ? `${PNAME(g, s.winner!)} wins` : s.phase === 'mulligan' ? 'Opening hands' : `Turn ${s.turn} · ${PNAME(g, s.active)}`}
+              {s.phase === 'over' ? `${PNAME(g, s.winner!)} wins` : s.phase === 'mulligan' ? 'Opening hands' : `Turn ${s.turn} · ${PNAME(g, s.active)}${s.possessed === s.active ? `, steered by ${PNAME(g, other(s.active))}` : ''}`}
             </motion.div>
           </AnimatePresence>
           {herald ? <Herald h={herald} /> : g.tutorial && myInput && !pend && !drag && !selCard && !selUnit && !placingAura && hasLessonGoal(g) ? <LessonGoal /> : <span className="hint">
@@ -589,7 +595,7 @@ export function Table() {
                 onMouseEnter={() => setHoverJoint(c)} onMouseLeave={() => setHoverJoint((h) => (h === c ? null : h))}
                 onClick={(e) => { e.stopPropagation(); setHoverJoint(null); play(sel!.inst, c); }} />;
             })}
-            <RealmFx s={s} viewer={viewer} near={bottomPlayer} />
+            <RealmFx s={s} viewer={seat} near={bottomPlayer} />
             {!hot && <Reveal s={s} viewer={viewer} near={bottomPlayer} at={(c) => { const [x, y] = cellPos(c); return [x / COLS, y / 4]; }} />}
           </div>
         </div>
@@ -634,7 +640,7 @@ export function Table() {
           </span>)}
         </div>
 
-        <PlayerStrip g={g} p={viewer} manual={manual} onLog={() => setLogOpen(true)} near />
+        <PlayerStrip g={g} p={seat} manual={manual} onLog={() => setLogOpen(true)} near />
         <div className="hand" style={{ '--n': Math.max(1, me.hand.length) } as React.CSSProperties}>
           <AnimatePresence>
             {(curtainFor === null ? shownHand : []).map((inst, i) => {
@@ -731,7 +737,7 @@ export function Table() {
           const set = (id: string, d: number) => setSplit({ ...split, [id]: Math.max(0, (split[id] ?? 0) + d) });
           return (
             <motion.div className="prompt" initial={{ opacity: 0, y: -12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-              {(hot || pend.by === g.local) && atk ? (<>
+              {(hot || decides(pend.by)) && atk ? (<>
                 <h3>{PNAME(g, pend.by)}: split {unitCard(s, atk).name}'s strike</h3>
                 <p>It strikes once for {total} damage, shared among the {foes.length} enemies in the fight as you choose; an enemy can get 0. Each enemy strikes back as normal.
                   {' '}<a href={codexUrl('Fight')} target="_blank" rel="noreferrer">Fight ↗</a></p>
@@ -1001,7 +1007,7 @@ function useHerald(g: Game, s: GameState, hot: boolean, pace: number, waiting: b
     const prev = prevRef.current; prevRef.current = s;
     if (prev === s || hot || g.n === 0 || prev.cards !== s.cards) return;
     const by = actor(prev);
-    if (by === g.local) return; // your own moves: the opponent's last callout simply runs out
+    if (decider(prev) === g.local) return; // your own moves: the opponent's last callout simply runs out
     const lastPrev = prev.log[prev.log.length - 1];
     const from = lastPrev ? s.log.lastIndexOf(lastPrev) + 1 : 0;
     const lines = s.log.slice(from).filter((l) => !/^Turn \d+/.test(l.text)).map((l) => names(g, l.text));
