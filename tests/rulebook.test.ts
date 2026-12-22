@@ -6234,3 +6234,33 @@ describe('Untested rule clusters, fifth batch (2026-12-22)', () => {
   });
 });
 
+describe('Untested rule clusters, sixth batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  it("poachers: 'Genesis → Search a spellbook for up to three Beasts, banish them, then shuffle.'", async () => {
+    const pc = await rd('Minion', 'Test Poachers', 'Genesis → Search a spellbook for up to three Beasts, banish them, then shuffle.', { attack: 3, defense: 3, cost: 0, thresholds: free });
+    const bear = T('Test Bear', 'Minion', { attack: 3, defense: 3, subtypes: ['Beast'] });
+    const s = start(0); site(s, 0, cell(2, 3)); const theirs = ['1kb1', '1kb2']; for (const k of theirs) { s.inst[k] = bear; s.players[1].spellbook.unshift(k); }
+    const k = give(s, 0, pc);
+    const opt = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k).find((a) => theirs.every((x) => JSON.stringify(a).includes(x)))!;
+    expect(opt).toBeDefined();
+    const g = apply(s, opt); expect(theirs.some((x) => g.players[1].spellbook.includes(x))).toBe(false);
+  });
+  it("gall: 'Genesis → Look at a collection and banish three cards from it.'", async () => {
+    const lg = await rd('Minion', 'Test Legion', 'Genesis → Look at a collection and banish three cards from it.', { attack: 5, defense: 5, cost: 0, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); const col = ['1kc1', '1kc2', '1kc3', '1kc4']; for (const k of col) s.inst[k] = T('Test Trinket', 'Artifact', { cost: 1 }); s.players[1].collection = col.slice();
+    const k = give(s, 0, lg);
+    const opt = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k).find((a) => col.filter((x) => JSON.stringify(a).includes(x)).length === 3)!;
+    expect(opt).toBeDefined();
+    expect(apply(s, opt).players[1].collection?.length).toBe(1);
+  });
+  it("harvest: 'Summon Eltham and Serava Townsfolk from your collection to an allied site.'", async () => {
+    const hf = await rd('Magic', 'Test Harvest', 'Summon Testa and Testb Townsfolk from your collection to an allied site.', { cost: 0, thresholds: free });
+    const a = T('Testa Townsfolk', 'Minion', { attack: 1, defense: 1 }); const b = T('Testb Townsfolk', 'Minion', { attack: 1, defense: 1 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); s.inst['0kta'] = a; s.inst['0ktb'] = b; s.players[0].collection = ['0kta', '0ktb'];
+    const g = apply(s, { t: 'cast', inst: give(s, 0, hf), choices: [{ cell: cell(1, 3) }] });
+    const here = Object.values(g.units).filter((u) => u.c === cell(1, 3)).map((u) => cards[g.inst[u.inst]].name).sort();
+    expect(here).toEqual(['Testa Townsfolk', 'Testb Townsfolk']); expect(g.players[0].collection).toEqual([]);
+  });
+});
+
