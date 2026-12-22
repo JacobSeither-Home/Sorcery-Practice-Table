@@ -6644,3 +6644,15 @@ describe('AI choices that used to be left empty (found by self-play: the spell d
   });
 });
 
+describe('Led Astray: the AI leads a group of enemies a step', () => {
+  it("'Choose any number of enemies at target location. They take a step together to another location they're adjacent to.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = "Choose any number of enemies at target location. They take a step together to another location they're adjacent to.";
+    const la = T('Test Led Astray', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Led Astray') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); site(s, 1, cell(1, 2)); site(s, 1, cell(3, 2));
+    const foe = unit(s, 1, cell(2, 2), T('Test Raider', 'Minion', { attack: 2, defense: 2 }));
+    const k = give(s, 0, la); const act = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!; expect(act).toBeDefined();
+    const g = apply(s, act); expect(g.units[foe].c).not.toBe(cell(2, 2));
+  });
+});
+
