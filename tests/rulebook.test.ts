@@ -5939,3 +5939,16 @@ describe('Every Avatar and Spellcaster (rule cluster vivien, 2026-12-21)', () =>
     expect(has(s, s.units[v], 'Airborne')).toBe(true);
   });
 });
+describe("Take the Avatar's place (rule cluster usurp, 2026-12-22)", () => {
+  it("Mephistopheles: cast to your Avatar's location, he becomes your Avatar; once on your turn he calls an Evil minion from hand to an adjacent site", () => {
+    const txt = "Must be cast to your Avatar's location, taking their life and replacing them as your Avatar.\n\nOnce on your turn, you may summon an Evil minion from your hand to an adjacent site.";
+    const me = T('Test Meph', 'Minion', { attack: 4, defense: 4, cost: 0, subtypes: ['Demon'], effects: effectsFromText('Minion', txt, 'Test Meph') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const old = s.players[0].avatar; const life = s.players[0].life;
+    const inst = give(s, 0, me); expect(check(s, { t: 'cast', inst, c: cell(2, 2) }).ok).toBe(false);
+    s = apply(s, { t: 'cast', inst, c: cell(2, 3) }); while (s.queue?.length) s = apply(s, { t: 'trigger', choices: [] });
+    const av = s.units[s.players[0].avatar]; expect(av.inst).toBe(inst); expect(av.avatar).toBe(true); expect(s.units[old]).toBeUndefined(); expect(s.players[0].life).toBe(life);
+    const imp = give(s, 0, T('Test Imp', 'Minion', { attack: 1, cost: 5, subtypes: ['Demon'] })); const fx = cards[me].effects.findIndex((e) => e.op === 'mephSummon'); const ch: Choice[] = []; ch[fx] = { card: imp, cell: cell(2, 2) };
+    s = apply(s, { t: 'ability', src: { unit: av.id }, fx, choices: ch }); expect(Object.values(s.units).find((u) => u.inst === imp)?.c).toBe(cell(2, 2));
+    expect(check(s, { t: 'ability', src: { unit: av.id }, fx, choices: ch }).ok).toBe(false);
+  });
+});
