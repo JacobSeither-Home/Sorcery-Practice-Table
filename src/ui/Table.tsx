@@ -112,6 +112,8 @@ export function Table() {
   useEffect(() => { const fu = Object.values(s.units).find((u) => u.owner === actor(s) && followUps(s, u).length); setSel(fu ? { k: 'unit', id: fu.id } : null); setMenu(null); setPicks([]); setRemoveOrig(false); setMull([]); setSplit(s.pending?.kind === 'allocate' ? autoSplit(s, s.pending.attacker, s.pending.foes ?? []) : {}); }, [s]);
   // a triggered ability waiting for this player opens the pop-up by itself
   const q0 = s.queue?.[0];
+  // a trigger's panel closes once its ability is gone from the queue (resolved elsewhere, or taken back by Undo)
+  useEffect(() => { if (cast?.k === 'trigger' && !s.queue?.some((q) => q.id === cast.id)) setCast(null); }, [s, cast]);
   useEffect(() => { if (q0 && !s.pending && !settling && (hot || q0.by === g.local) && (!cast || cast.k === 'hand')) { if (!cast) setCast({ k: 'trigger', id: q0.id }); } }, [q0?.id, cast, settling]);
   /** Play a card from hand: straight onto the table when it has no text, through the cast pop-up when it does. */
   const play = (inst: string, c0?: number, bearer?: string) => {
