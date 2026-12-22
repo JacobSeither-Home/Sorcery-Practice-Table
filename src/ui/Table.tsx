@@ -465,16 +465,16 @@ export function Table() {
         <PlayerStrip g={g} p={opp} manual={manual} onLog={() => setLogOpen(true)} />
         <div className="turnbar">
           <AnimatePresence mode="wait">
-            <motion.div key={s.turn + ':' + s.active + s.phase} className={`turnchip p${s.active}`} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 * pace }}>
+            <motion.div key={s.turn + ':' + s.active + s.phase} className={`turnchip p${s.active} ${aiThinking && !myInput ? 'thinking' : ''}`} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 * pace }}>
               {s.phase === 'over' ? `${PNAME(g, s.winner!)} wins` : s.phase === 'mulligan' ? 'Opening hands' : `Turn ${s.turn} · ${PNAME(g, s.active)}`}
             </motion.div>
           </AnimatePresence>
           {herald ? <Herald h={herald} /> : g.tutorial && myInput && !pend && !drag && !selCard && !selUnit && !placingAura && hasLessonGoal(g) ? <LessonGoal /> : <span className="hint">
-            {s.phase === 'over' ? '' : !myInput ? (aiWaiting ? `${PNAME(g, who)} moved. Tap Continue for the next move.` : settling ? `${PNAME(g, who === 0 ? 1 : 0)}'s move is landing…` : aiThinking ? `${PNAME(g, who)} is thinking…` : `Waiting for ${PNAME(g, who)}…`)
-              : pend ? '' : s.phase === 'draw' ? 'Start of turn: draw one card from either deck.'
+            {s.phase === 'over' ? '' : !myInput ? (aiWaiting ? `${PNAME(g, who)} moved. Tap Continue for the next move.` : '')
+              : pend ? '' : s.phase === 'draw' ? ''
               : placingAura ? 'An aura goes on a joint where four squares meet and affects those four. Choose a glowing joint, or drag the card to one.'
               : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? 'Opening the spell…' : 'Choose one of your sites.')
-              : selUnit ? 'Green squares: move. Red squares: something to attack.' : 'Drag a card onto the realm, or tap one of your units. Hold any card to read it.'}
+              : selUnit ? 'Green squares: move. Red squares: something to attack.' : ''}
           </span>}
           <button className="pacechip" onClick={openMenu} aria-label="Table options: pace and board size" data-tip="Animation pace, step-through, board size">
             <span aria-hidden>⏱</span><span className="lbl">{PACES.find((x) => x.v === pace)?.label ?? 'Pace'}</span>
@@ -571,8 +571,8 @@ export function Table() {
             </div>}
           {aiWaiting && <button className="primary pulse" onClick={() => useStore.getState().aiNext()}>Continue ▸ <small>{PNAME(g, who)}'s next move</small></button>}
           {myInput && !pend && s.phase === 'draw' && (<>
-            <button className="primary" disabled={!me.spellbook.length} onClick={() => act({ t: 'draw', deck: 'spellbook' })} data-tip="Spells: minions, magic, auras, artifacts">Draw a spell ({me.spellbook.length})</button>
-            <button className="primary" disabled={!me.atlas.length} onClick={() => act({ t: 'draw', deck: 'atlas' })} data-tip="Sites give mana and threshold">Draw a site ({me.atlas.length})</button>
+            <button className="deckpile spellbook" disabled={!me.spellbook.length} onClick={() => act({ t: 'draw', deck: 'spellbook' })} data-tip="Draw a spell: minions, magic, auras, artifacts" aria-label={`Draw a spell (${me.spellbook.length} left)`}><span className="pile-sigil" aria-hidden>✦</span><span className="pile-name">Spellbook</span><span className="pile-n">{me.spellbook.length}</span></button>
+            <button className="deckpile atlas" disabled={!me.atlas.length} onClick={() => act({ t: 'draw', deck: 'atlas' })} data-tip="Draw a site: sites give mana and threshold" aria-label={`Draw a site (${me.atlas.length} left)`}><span className="pile-sigil" aria-hidden>◈</span><span className="pile-name">Atlas</span><span className="pile-n">{me.atlas.length}</span></button>
           </>)}
           {myInput && !pend && s.phase === 'main' && (<>
             {(abilities.length > 0 || me.cemetery.some((i) => cardOf(s, i).effects.some((e) => e.op === 'castRule' && e.fromCemetery))) && <button className="ability" onClick={() => setAbilOpen(true)} data-tip="Abilities of your units, sites and artifacts that you use when you choose">✦ Abilities ({abilities.filter((x) => x.ok).length})</button>}
@@ -995,7 +995,7 @@ function RuneRing() {
 export function Preview({ card: given }: { card?: CardDef }) {
   const hovered = useHover((h) => h.card);
   const card = given ?? hovered;
-  if (!card) return <div className="preview empty"><p>Point at any card, unit or site to read it here. On touch, hold a card.</p></div>;
+  if (!card) return <div className="preview empty" aria-hidden />;
   const kws = [...card.keywords, ...(ELEMENTS.some((e) => card.thresholds[e]) && card.type !== 'Site' ? ['Threshold'] : [])];
   return (
     <div className="preview">

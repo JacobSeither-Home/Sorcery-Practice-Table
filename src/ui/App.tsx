@@ -49,7 +49,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user" transition={{ duration: 0.3 * pace }}>
       <VoidBackdrop />
-      <div className="app" style={{ '--pace': pace } as React.CSSProperties}>
+      <div className={`app ${view === 'play' && game ? 'ingame' : ''}`} style={{ '--pace': pace } as React.CSSProperties}>
         {bar}
         <header className="topbar">
           <span className="brand"><span className="sigil" aria-hidden>✦</span><span className="full">Sorcery Practice Table</span></span>
