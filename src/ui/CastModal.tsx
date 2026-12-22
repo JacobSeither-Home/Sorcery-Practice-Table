@@ -245,7 +245,7 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField, d
   const loc = locCells(s, pl, i, c);
   const locName = (cl: number) => { const here = Object.values(s.units).filter((u) => u.c === cl); return here.length ? here.map((u) => unitCard(s, u).name).join(', ') : s.sites[cl]?.inst ? cardOf(s, s.sites[cl]!.inst!).name : s.sites[cl] ? 'Rubble' : 'void'; };
   const targets = e.who === 'target' && !e.ref ? targetsFor(s, pl.p, pl.d, i, pl.origins, pl.self) : [];
-  const cells = e.who === 'atTarget' && !e.refCell ? cellsFor(s, pl.d, i, pl.origins) : [];
+  const cells = e.who === 'atTarget' && !e.refCell ? cellsFor(s, pl.d, i, pl.origins, pl.p) : [];
   const q0 = s.queue?.[0]; const shq = pl.verb === 'Resolve' && q0?.shots && q0.by === pl.p && q0.shots.idx === i && cardOf(s, q0.inst).id === pl.d.id ? q0.shots : undefined;
   const dirs = e.op === 'shoot' ? (shq ? [shq.dir] : shotDirs(s, pl.p, pl.origins[0] ?? { c: 0, r: 'surface' })) : [];
   // where each direction's projectile lands: aimed by choosing that square on the board
@@ -495,6 +495,8 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField, d
         {e.op === 'whirl' && <div className="chips targets col"><div className="chips targets"><small>Spin:</small><button className={`chip ${c?.alt !== 1 ? 'on' : ''}`} onClick={() => set({ alt: 0 })}>Clockwise</button><button className={`chip ${c?.alt === 1 ? 'on' : ''}`} onClick={() => set({ alt: 1 })}>Counterclockwise</button></div>
           {BF('whirl', { label: 'Top-left square:', cells: Array.from({ length: 20 }, (_, k) => k).filter((k) => k % 5 < 4 && Math.floor(k / 5) < 3), picked: c?.cell !== undefined ? [c.cell] : [], onPick: (x) => set({ cell: x as number }) })}</div>}
         {e.op === 'quest' && e.on === 'asked' && BF('quest', { label: 'Quest site:', cells: s.sites.map((x, k) => (x?.inst ? k : -1)).filter((k) => k >= 0), picked: c?.cell !== undefined ? [c.cell] : [], onPick: (x) => set({ cell: x as number }) })}
+        {e.op === 'swap' && c?.target && (() => { const others = targetsFor(s, pl.p, pl.d, i, pl.origins, pl.self).filter((x) => x !== c.target && s.units[x]?.c !== s.units[c.target!]?.c);
+          return BF('swap2', { label: 'Trades places with:', units: others, picked: c.chain?.[0] ? [c.chain[0]] : [], onPick: (id) => set({ chain: [id as string] }) }); })()}
         {e.op === 'siteSwap' && pl.origins[0] && (() => { const cl = siteSwapCells(s, e, pl.origins[0].c, pl.p);
           return BF('swap', { label: 'With:', cells: cl, picked: c?.cell !== undefined ? [c.cell] : [], onPick: (x) => set({ cell: x as number, skip: false }) }); })()}
         {e.op === 'roadSite' && e.on === 'asked' && pl.origins[0] && (() => { const hand = s.players[pl.p].hand.filter((k) => cardOf(s, k).type === 'Site'); const cl = roadCells(s, pl.origins[0].c);

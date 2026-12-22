@@ -20,7 +20,7 @@ const weighted = (a) => { const w = a.map((c) => 1 / (1 + (ledger.cards[c.id]?.g
 const all = Object.values(pool); const EL = ['air', 'earth', 'fire', 'water'];
 const fits = (c, els) => EL.every((e) => !c.thresholds[e] || els.includes(e));
 function deck() {
-  const els = [pick(EL), pick(EL)];
+  const r0 = rnd(); const drop = pick(EL); const els = r0 < 0.12 ? [...EL] : r0 < 0.35 ? EL.filter((e) => e !== drop) : [pick(EL), pick(EL)]; // some three- and four-element decks, so cards that need three or four elements are dealt too (King Arthur, Armageddon)
   const spells = all.filter((c) => !['Site', 'Avatar'].includes(c.type) && c.category !== 'Token' && fits(c, els));
   const sites = all.filter((c) => c.type === 'Site' && c.category !== 'Token' && fits(c, els));
   return { name: els.join('+'), avatar: weighted(all.filter((c) => c.type === 'Avatar')).id, spellbook: Array.from({ length: 40 }, () => weighted(spells).id), atlas: Array.from({ length: 20 }, () => weighted(sites).id),
@@ -43,7 +43,7 @@ function invariants(s, a, g) {
 }
 // A cast that changed nothing on the board or in the players' numbers, apart from paying for it, is worth a look:
 // either the spell fizzled for a good reason or its effect never happened. Counted per card, not thrown.
-const sig = (s) => JSON.stringify([Object.values(s.units).map((u) => [u.id, u.c, u.r, u.damage, u.tapped, u.mods?.length ?? 0]), s.sites.map((x) => x && [x.inst, x.owner]), s.perms.map((m) => [m.id, m.c]),
+const sig = (s) => JSON.stringify([Object.values(s.units).map((u) => [u.id, u.c, u.r, u.damage, u.tapped, u.mods?.length ?? 0, u.owner, u.inst, !!u.ward, u.follow ? 1 : 0, u.acted ?? 0]), s.sites.map((x) => x && [x.inst, x.owner, JSON.stringify({ ...x, inst: 0, owner: 0 })]), s.perms.map((m) => [m.id, m.c, m.carrier, m.owner, m.inst]), s.offers?.length ?? 0, s.players.map((p) => JSON.stringify({ ...p, hand: 0, spellbook: 0, atlas: 0, cemetery: 0, mana: 0, cast: 0, spent: 0 })), (s.effects ?? s.lasting ?? []).length, Object.keys(s).filter((k) => !['log', 'units', 'sites', 'perms', 'players', 'turn', 'nextId', 'inst', 'cards', 'rng', 'seed', 'hist'].includes(k)).map((k) => [k, JSON.stringify(s[k])?.length]),
   s.players.map((p) => [p.life, p.hand.length, p.spellbook.length, p.atlas.length, p.cemetery.length]), s.ongoing?.length ?? 0, s.queue?.length ?? 0, !!s.pending]);
 const effectSeen = (a0, a1, act, g) => {
   const d = E.cardOf(a0, act.inst); if (d.type !== 'Magic' || !d.effects.some((e) => e.on === 'cast' && e.op !== 'manual')) return;
@@ -63,7 +63,7 @@ for (let g = 0; g < games && Date.now() < until; g++) {
       const a = await chooseAction(s, n % 3 ? 'easy' : 'medium', 15); last = a;
       if (Date.now() - ta > 3000) { const tl = Date.now(); const nl = E.legalActions(s).length; note('slow AI choice', null, `${Date.now() - ta} ms (listing ${nl} options takes ${Date.now() - tl} ms), turn ${s.turn}, hand ${s.players[E.actor(s)].hand.map((i) => E.cardOf(s, i).name).join(', ')}`, g); }
       if (!a) throw new Error(`no legal action (phase ${s.phase}, queue ${s.queue?.length ?? 0}, pending ${!!s.pending})`);
-      const inst = a.t === 'cast' ? a.inst : a.t === 'ability' ? E.sourceOf(s, a.src)?.inst : a.t === 'trigger' ? s.queue?.[0]?.inst : null;
+      const inst = a.t === 'cast' ? a.inst : a.t === 'ability' ? E.sourceOf(s, a.src)?.inst : a.t === 'trigger' ? s.queue?.[0]?.inst : a.t === 'respond' ? (a.evade?.inst ?? a.boost?.inst ?? null) : null; // a spell cast in answer to an attack counts too (Dodge Roll, Valor)
       if (inst) L(s.inst[inst]).used++;
       // a site is used when played; an Avatar when its "Tap → Play or draw a site" is
       if (a.t === 'playSite') L(s.inst[a.inst]).used++;
