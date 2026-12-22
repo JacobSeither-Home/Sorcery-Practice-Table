@@ -120,6 +120,10 @@ const MARKS: [RegExp, string][] = [
   [/^burrowed allies can move as if this were adjacent to your other sites\.$/i, 'Tunnel'],
   [/^whenever an enemy drowns nearby, summon a skeleton token atop that site\.$/i, 'Watery grave'],
   [/^opponents can'?t affect cards in your cemetery\.$/i, 'Guards its cemetery'],
+  [/^treat your opponent'?s cemetery as yours, and vice versa\.$/i, 'Swaps cemeteries'],
+  [/^bearer'?s controller determines all random outcomes\.$/i, 'Determines all random outcomes'],
+  [/^bearer'?s controller has [“"]whenever you would determine an outcome at random, determine it an extra time and choose one\.?[”"]\.?$/i, 'Lucky charm'],
+  [/^determine opponent'?s random outcomes\.$/i, "Determines opponent's random outcomes"],
   [/^players must pay \(2\) to access a collection or cemetery\.$/i, 'Bureau'],
   [/^can leap entirely over adjacent sites in one step\.$/i, 'Leaps'],
   [/^edges of the realm can'?t be connected, crossed, or shifted\.$/i, 'Flat realm'],
@@ -389,11 +393,11 @@ function readPick(ss: string[], k: number, self: string): { fx: Omit<Effect, 'on
     return null;
   }
   // (Bearer may) cast an Exceptional spell from your collection / an Ordinary magic from a cemetery, banishing it afterward / a dead minion.
-  if ((m = t.match(/^(?:(bearer|this|you) )?(?:may )?cast (an? .+?) from (your collection|a cemetery|your cemetery|any cemetery)( that targets an enemy spellcaster, or their location or site)?(, banishing it afterward)?\.$/i)) || (m = t.match(/^()cast (a dead minion)()()()\.$/i))) {
-    const cf = cardFilter(m[2], self);
+  if ((m = t.match(/^(?:(bearer|this|you) )?(?:may )?cast (an? .+?) from (your collection|a cemetery|your cemetery|any cemetery)(?<here> here)?( that targets an enemy spellcaster, or their location or site)?(, banishing it afterward)?(?<dis>, disabled until your next turn)?\.$/i)) || (m = t.match(/^()cast (a dead minion)()()()\.$/i))) {
+    const cf = cardFilter(m[2].replace(/@ /, ''), self); // Ancient Thaw's API text has a stray "@" before "Beast" (a lost symbol; read as any Beast)
     if (cf) { const undead = next(/^It becomes Undead instead and is banished if it dies\.$/i);
     const zone: Zone = /collection/i.test(m[3]) ? 'collection' : /your cemetery/i.test(m[3]) ? 'cemetery' : 'anyCemetery';
-      return { fx: pickFx({ zones: [zone], take: 1, filter: m[3] ? cf.filter : { minion: true }, to: 'offer', offer: { by: /^this$/i.test(m[1] ?? '') ? 'self' : 'bearer', ...(m[5] ? { banish: true } : {}), ...(undead ? { undead: true, banish: true } : {}) } }, false), used }; }
+      return { fx: pickFx({ zones: [zone], take: 1, filter: m[3] ? cf.filter : { minion: true }, to: 'offer', offer: { by: /^this$/i.test(m[1] ?? '') ? 'self' : 'bearer', ...(m[5] ? { banish: true } : {}), ...(undead ? { undead: true, banish: true } : {}), ...(m.groups?.here ? { here: true } : {}), ...(m.groups?.dis ? { disabled: true } : {}) } }, false), used }; } // Ancient Thaw: "… from your collection here, disabled until your next turn"
   }
   // (You may) return a minion (that died this turn) from your cemetery to your hand.
   if ((m = t.match(/^(you may )?return (.+?) from your cemetery to your hand\.$/i))) {
@@ -1115,7 +1119,7 @@ export const RULES: Rule[] = [
     build: (m) => { const v = nounPhrase(m[1] ?? m[2]); return v?.who === 'target' ? [{ op: 'teleport', ...v, dest: m[1] ? 'site' : 'nearby' }] : null; } },
   { id: 'give-movement', label: 'Give … Movement +N', re: new RegExp(`^give (.+?) movement \\+(\\d+)${UNTIL}\\.$`, 'i'),
     build: (m, on) => { const v = nounPhrase(m[1]); return v && on !== 'static' ? [{ op: 'grant', ...v, keyword: 'Movement', n: +m[2], until: until(m[3], on) }] : null; } },
-  { id: 'site-flooded', label: 'This site is flooded', re: /^this site is flooded\.$/i, build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'siteHere', keyword: 'Flood', until: 'permanent' }] : null) },
+  { id: 'site-flooded', label: 'This site is flooded', re: /^(this site is )?flooded\.$/i, build: (m, on, type) => (on === 'static' && (m[1] || type === 'Site') ? [{ op: 'grant', who: 'siteHere', keyword: 'Flood', until: 'permanent' }] : null) },
   { id: 'reminder', label: 'Reminder sentence (nothing to do)', re: /^(?:it|this) is a water site\.$|^they'?re water sites\.$/i, build: () => [] },
   // rulebook p28 "Carrying Units": "May carry an ally", "May carry a weaker allied minion", "May carry any number of (allied) minions"
   { id: 'carry-units', label: 'May carry units', re: /^may carry (an ally|an allied minion|a weaker allied minion|any number of allied minions|any number of minions)\.?$/i,
