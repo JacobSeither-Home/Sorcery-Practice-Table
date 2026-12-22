@@ -6081,3 +6081,48 @@ describe('A spell whose cost is X (rule cluster x-cost, 2026-12-22)', () => {
     expect(check(s, { t: 'cast', inst: k, choices: [{ n: 4, dir: [0, -1] }] }).ok).toBe(false); // can't pay 4
   });
 });
+
+describe('Untested rule clusters, first batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  it("heal-and-drain: 'you heal 1 and your opponent loses 1 life'", async () => {
+    const m = await rd('Minion', 'Test Ember Priest', 'Genesis → You heal 1 and your opponent loses 1 life.', { cost: 0, attack: 1, defense: 1, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].life = 15;
+    let g = apply(s, { t: 'cast', inst: give(s, 0, m), c: cell(2, 3) });
+    const tr = legalActions(g).find((a) => a.t === 'trigger' && !a.skip); if (tr) g = apply(g, tr);
+    expect(g.players[0].life).toBe(16); expect(g.players[1].life).toBe(s.players[1].life - 1);
+  });
+  it("arbalest: 'Bearer has Ranged and its strikes deal 1 more damage to units for each of the following they are: Evil, artifact bearers, spellcasters, …'", async () => {
+    const arb = await rd('Artifact', 'Test Arbalest', 'Bearer has Ranged and its strikes deal 1 more damage to units for each of the following they are: Evil, artifact bearers, spellcasters, voidwalkers, submergers, burrowers, and Frogs.', { cost: 0 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');
+    const me = unit(s, 0, cell(2, 3), T('Test Crossbowman', 'Minion', { attack: 1, defense: 1 }));
+    const k = '0karb'; s.inst[k] = arb; s.perms.push({ id: 'parb', inst: k, owner: 0, c: cell(2, 3), kind: 'artifact', carrier: me });
+    const imp = unit(s, 1, cell(2, 2), T('Test Imp Mage', 'Minion', { attack: 1, defense: 9, subtypes: ['Demon'], keywords: ['Spellcaster'] }));
+    const plain = unit(s, 1, cell(2, 2), T('Test Farmer', 'Minion', { attack: 1, defense: 9 }));
+    expect(legalActions(s).some((a) => a.t === 'shoot' && a.unit === me)).toBe(true);       // Ranged from the bow
+    const g = apply(s, { t: 'shoot', unit: me, dx: 0, dy: -1, hit: imp }); expect(g.units[imp].damage).toBe(3); // 1 + Evil + spellcaster
+    const g2 = apply(s, { t: 'shoot', unit: me, dx: 0, dy: -1, hit: plain }); expect(g2.units[plain].damage).toBe(1);
+  });
+  it("submerge-it-return: 'Whenever a minion enters an affected water site, submerge it and return this to its owner's hand.'", async () => {
+    const cur = await rd('Aura', "Test Curse", "Whenever a minion enters an affected water site, submerge it and return Test Curse to its owner's hand.", { cost: 3 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');
+    s.inst['1cur'] = cur; s.perms.push({ id: 'pc', inst: '1cur', owner: 1, c: cell(2, 2), kind: 'aura' });
+    const me = unit(s, 0, cell(2, 3), T('Test Sailor', 'Minion', { attack: 1, defense: 1 }));
+    let g = apply(s, { t: 'move', unit: me, path: [{ c: cell(2, 2), r: 'surface' }] });
+    for (let i = 0; i < 3 && g.pending; i++) { const a = legalActions(g).find((x) => x.t === 'trigger' && !x.skip) ?? legalActions(g)[0]; g = apply(g, a); }
+    expect(g.units[me]?.r ?? 'gone').not.toBe('surface');                       // submerged (or drowned)
+    expect(g.perms.some((m) => m.id === 'pc')).toBe(false); expect(g.players[1].hand).toContain('1cur');
+  });
+  it("aura-step: 'At the end of your turn, deal 3 damage to a random unit atop affected sites, then you may move this one step.'", async () => {
+    const st = await rd('Aura', 'Test Storm', 'At the end of your turn, deal 3 damage to a random unit atop affected sites, then you may move Test Storm one step.', { cost: 4 });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(1, 1), 'Mill Pond');
+    s.inst['0st'] = st; s.perms.push({ id: 'ps', inst: '0st', owner: 0, c: cell(1, 1), kind: 'aura' });
+    const foe = unit(s, 1, cell(1, 1), T('Test Goat', 'Minion', { attack: 1, defense: 3 }));
+    let g = apply(s, { t: 'endTurn' }); const moves: number[] = [];
+    expect(g.queue?.length).toBe(1);                                              // the storm's end-of-turn ability waits for P1
+    const stay = apply(g, { t: 'trigger', choices: [null as unknown as Choice, { skip: true }] });
+    expect(stay.units[foe]).toBeUndefined(); expect(stay.perms.find((m) => m.id === 'ps')?.c).toBe(cell(1, 1));
+    const steps = legalActions(g).filter((x) => x.t === 'trigger' && !x.skip && JSON.stringify(x.choices?.[1] ?? null) !== JSON.stringify({ skip: true }));
+    if (steps.length) { const mv = apply(g, steps[0]); moves.push(mv.perms.find((m) => m.id === 'ps')!.c); expect(moves[0]).not.toBe(cell(1, 1)); } // or it moves one step
+  });
+});
