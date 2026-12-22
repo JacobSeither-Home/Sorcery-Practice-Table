@@ -4529,10 +4529,10 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'playSiteHand') { // the AI plays its first site where it can, or else draws one
       const site = s.players[p].hand.find((x) => cardOf(s, x).type === 'Site'); const cl = siteCells(s, p);
       base[i] = site && cl.length ? { alt: 0, card: site, cell: cl[0] } : { alt: 1 }; continue; }
-    if (e.who === 'atTarget' && !e.refCell && !['damage', 'destroy', 'banish', 'strike', 'tap', 'sink', 'choose'].includes(e.op)) { const cl = cellsFor(s, d, i, origins); if (!cl.length) return []; base[i] = { ...(base[i] ?? {}), cell: cl[0] }; }
+    if (e.who === 'atTarget' && !e.refCell && !['damage', 'destroy', 'banish', 'strike', 'tap', 'sink', 'choose'].includes(e.op)) { const cl = cellsFor(s, d, i, origins, p); if (!cl.length) return []; base[i] = { ...(base[i] ?? {}), cell: cl[0] }; }
     else if (e.who === 'atTarget' && !e.refCell) {
       // the AI aims area effects at squares with more enemies than allies
-      const cells = cellsFor(s, d, i, origins).map((c) => ({ c, v: Object.values(s.units).filter((u) => u.c === c).reduce((n, u) => n + (u.owner === p ? -1 : 1), 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+      const cells = cellsFor(s, d, i, origins, p).map((c) => ({ c, v: Object.values(s.units).filter((u) => u.c === c).reduce((n, u) => n + (u.owner === p ? -1 : 1), 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
       if (!cells.length) return []; base[i] = { ...(base[i] ?? {}), cell: cells[0].c };
     }
     if (e.op === 'push' && e.pushEach) { // the AI pushes enemies into the void where it can, and its own units onto sites
@@ -4546,7 +4546,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       const opts = pickOptions(s, p, d, e).sort((a, b) => (s.cards[b.cardId]?.cost ?? 0) - (s.cards[a.cardId]?.cost ?? 0));
       const usable = e.pick.to === 'cast' ? opts.filter((o) => (s.cards[o.cardId]?.cost ?? 0) <= s.players[p].mana) : opts;
       base[i] = { ...(base[i] ?? {}), cards: usable.slice(0, e.pick.take).map((o) => o.key) };
-      if (e.pick.where === 'choose') { const cl = cellsFor(s, d, i, origins); if (cl.length) base[i] = { ...base[i]!, cell: cl[0] }; }
+      if (e.pick.where === 'choose') { const cl = cellsFor(s, d, i, origins, p); if (cl.length) base[i] = { ...base[i]!, cell: cl[0] }; }
     }
     if (e.op === 'teleport' && chosenDest(e) && (e.who === 'target' || e.who === 'self')) { const t = base[i]?.target ? s.units[base[i]!.target!] : self ? s.units[self] : undefined; const cl = teleportCells(s, e, t, origins[0]); if (!cl.length) return []; base[i] = { ...(base[i] ?? {}), cell: cl[0] }; }
     if (e.op === 'shoot') { const dirs = origins.length ? shotDirs(s, p, origins[0]) : []; const dir = dirs.find(([dx, dy]) => projectileHit(s, p, origins[0], dx, dy, 9, self)?.owner !== p); if (!dir) return []; base[i] = { ...(base[i] ?? {}), dir }; }

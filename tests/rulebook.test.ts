@@ -6596,3 +6596,14 @@ describe('Swap: two targets trade places (found by self-play: the second target 
   });
 });
 
+describe('Ash of Effort: sacrifice a site to draw three sites', () => {
+  it("'Sacrifice a site to draw three sites.' is castable and draws", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Sacrifice a site to draw three sites.';
+    const ash = T('Test Ash', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Ash') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); const k = give(s, 0, ash);
+    const acts = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k);  expect(acts.length).toBeGreaterThan(0);
+    const at = s.players[0].atlas.length; const g = apply(s, acts[0]); expect(g.players[0].atlas.length).toBe(at - 3);
+  });
+});
+
