@@ -1082,3 +1082,11 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .gameover .row { justify-content: center; }
 .gameover.won { --goc: #f1cf73; } .gameover.lost { --goc: #b06a7a; }
 .gameover.lost .dialog { filter: saturate(.8); }
+/* opening hand on a short landscape screen (a phone on its side): the two rows sit side by side at a size the height allows */
+@media (max-height: 560px) and (orientation: landscape) {
+  .dialog.opening { display: grid; grid-template-columns: auto auto; justify-content: center; column-gap: 22px; padding: 10px 16px; max-height: 96vh; overflow-y: auto;
+    --zw: min(200px, calc((100vh - 130px) / 1.45), calc((100vw - 150px) / 8)); }
+  .dialog.opening > h2, .dialog.opening > p, .dialog.opening > .row { grid-column: 1 / -1; }
+  .dialog.opening > h2 { font-size: 18px; margin: 0; } .dialog.opening > p { font-size: 12px; margin: 2px 0; }
+  .dialog.opening .mullrow { gap: 8px; } .dialog.opening .row { margin-top: 6px; }
+}
