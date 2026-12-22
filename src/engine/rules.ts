@@ -786,6 +786,9 @@ export function createGame(cards: Record<string, CardDef>, decks: [DeckList, Dec
   return s;
 }
 
+/** Who physically makes the decision now: the actor, unless the other player controls them this turn (Courtesan Thaïs). */
+export function decider(s: GameState): PlayerId { const a = actor(s); return s.possessed === a ? other(a) : a; }
+
 /** Whose decision it is right now. */
 export function actor(s: GameState): PlayerId {
   if (s.pending) return s.pending.by;
@@ -796,6 +799,7 @@ export function actor(s: GameState): PlayerId {
 
 function startTurn(s: GameState, p: PlayerId) {
   s.turn++; s.active = p;
+  delete s.possessed; if (s.possess?.includes(p)) { s.possessed = p; s.possess = s.possess.filter((q) => q !== p); if (!s.possess.length) delete s.possess; log(s, `${pname(other(p))} controls ${pname(p)} this turn.`, p); }
   delete s.players[p].named;
   if (s.links) { s.links = s.links.filter((l) => l.turn >= s.turn); if (!s.links.length) delete s.links; }
   for (const c0 of markedSites(s, 'Wedding', p)) { const here = Object.values(s.units).filter((u) => u.c === c0 && u.owner === p).map((u) => unitCard(s, u).name); if (here.some((n) => /\bArthur\b/.test(n)) && here.some((n) => /\bGuinevere\b/.test(n))) { log(s, `Arthur and Guinevere start the turn at ${cardOf(s, s.sites[c0]!.inst!).name}.`, null); win(s, p); return; } }
@@ -1538,6 +1542,7 @@ function lastSiteEl(s: GameState, p: PlayerId): Element | null {
   if (!last) return null; const d = s.cards[last.slice(5)]; return d ? (ELEMENTS.find((e) => d.thresholds[e] > 0) ?? null) : null;
 }
 let fitSubj: string | undefined; // the unit a triggered ability is about, for "another …" targets
+let shotCont: Queued['shots']; // set while a queued later projectile resolves
 function resolve(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Loc | null, ch: (Choice | null)[], src?: Source, subject?: string) {
   const was = fitSubj; fitSubj = subject;
   try { resolve1(s, d, idx, p, loc0, ch, src, subject); } finally { fitSubj = was; }
@@ -1676,9 +1681,16 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
             if (m) { let last = loc.c; for (let k = 1; k < 9; k++) { const cc = cell(x0 + c.dir[0] * k, y0 + c.dir[1] * k); if (cc < 0) break; last = cc; } delete m.carrier; m.c = last; log(s, `${d.name} comes to rest at the end of its path.`, p); } }
           break;
         }
-        const shots = e.shots === -1 ? Math.max(1, c?.n ?? 1) : e.shots ?? 1;
+        const cont = shotCont; shotCont = undefined; // a later projectile of the same shot, after its shooter picked what it hits
+        const shots = cont ? cont.left : e.shots === -1 ? Math.max(1, c?.n ?? 1) : e.shots ?? 1;
         for (let k = 0; k < shots && (s.phase as string) !== 'over'; k++) {
           const dv = e.aimEach && c.dirs?.[k] ? c.dirs[k] : c.dir;
+          // Rulebook p30: with several valid units, the shooter chooses which each projectile hits, one at a time, after the earlier ones resolve
+          if (k > 0 && !e.aimEach && !e.explode && idx[idx.length - 1] === i && projectileCandidates(s, p, loc, dv[0], dv[1], e.steps ?? 9, self).length > 1) {
+            const qi = Object.keys(s.inst).find((x) => x.startsWith(`${p}shot`) && s.inst[x] === d.id) ?? `${p}shot${s.nextId++}`; s.inst[qi] = d.id; // a handle on the card for the queue
+            (s.queue ??= []).unshift({ id: `q${s.nextId++}`, by: p, inst: qi, fx: [i], loc, ...(src ? { src } : {}), shots: { left: shots - k, dir: dv, self, idx: i } });
+            log(s, `${pname(p)} chooses what ${d.name}'s next projectile hits.`, p); break;
+          }
           const hit = projectileHit(s, p, loc, dv[0], dv[1], e.steps ?? 9, self, k === 0 ? c.hit : undefined);
           if (!hit) { log(s, `${d.name}'s projectile hits nothing.`, p); break; }
           lastHit = hit.id; hitAt = { c: hit.c, r: hit.r };
@@ -2280,6 +2292,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
       case 'banName': if (lastNamed) { s.players[p].named = lastNamed; log(s, `${lastNamed} can't be cast until ${pname(p)}'s next turn (${d.name}).`, p); } break;
       case 'feast': { if (!lastNamed) break; const q = other(p); const own = s.players[q]; let nb = 0; for (const z of ['hand', 'spellbook', 'cemetery'] as const) { if (z === 'cemetery' && markedSites(s, 'Guards its cemetery', q).length) continue; const keep = own[z].filter((k) => cardOf(s, k).name !== lastNamed); nb += own[z].length - keep.length; own[z] = keep; }
         shuffle(s, own.spellbook); log(s, `${d.name}: ${nb} card${nb === 1 ? '' : 's'} named ${lastNamed} ${nb === 1 ? 'is' : 'are'} banished from ${pname(q)}'s hand, spellbook and cemetery; they shuffle.`, p); break; }
+      case 'possess': s.possess = [other(p), p]; log(s, `${d.name}: during their next turn, each player is controlled by the other.`, p); break; // two players: "the previous one" is the other
       case 'band': { const at = castBy && s.units[castBy] ? s.units[castBy].c : loc?.c; if (at === undefined) break; const names = new Set<string>(); for (const u of Object.values(s.units)) if (!u.avatar && nearby(at).includes(u.c) && unitCard(s, u).subtypes.includes('Undead')) names.add(unitCard(s, u).name);
         for (const m of s.perms) if (m.kind === 'artifact' && nearby(at).includes(m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c) && cardOf(s, m.inst).subtypes.includes('Instrument')) names.add(cardOf(s, m.inst).name);
         log(s, `${d.name}: ${names.size} join the band.`, p); for (let k = 0; k < names.size; k++) if (!drawCard(s, p, c?.deck ?? 'spellbook')) break; break; }
@@ -3612,7 +3625,7 @@ function check0(s: GameState, a: Action): Check {
       at = s.queue.findIndex((x) => x.id === a.id);
       if (at < 0 || s.queue.slice(0, at + 1).some((x) => x.by !== s.queue![0].by)) return no('That ability is not next on the storyline.', 'Storyline');
     }
-    if (a.skip) return { ok: true };
+    if (a.skip) return s.queue[at].shots ? no('Every projectile is shot: choose what this one hits.', 'Projectile') : { ok: true };
     const q = s.queue[at]; const d = cardOf(s, q.inst);
     const self = q.src && 'unit' in q.src ? q.src.unit : undefined;
     const wasS = fitSubj; fitSubj = q.subject;
@@ -4069,7 +4082,7 @@ export function apply(state: GameState, a: Action): GameState {
       const at = a.id ? s.queue!.findIndex((x) => x.id === a.id) : 0;
       const q = s.queue!.splice(at, 1)[0]; const d = cardOf(s, q.inst);
       if (a.skip) log(s, `${pname(q.by)} lets ${d.name}'s ability pass.`, q.by);
-      else resolve(s, d, q.fx, q.by, q.loc, a.choices ?? [], q.src, q.subject);
+      else { shotCont = q.shots; try { resolve(s, d, q.fx, q.by, q.loc, q.shots ? (a.choices ?? []).map((c0, j) => (j === q.shots!.idx ? { ...(c0 ?? {}), dir: q.shots!.dir } : c0)) : a.choices ?? [], q.src, q.subject); } finally { shotCont = undefined; } }
       if (q.cemetery) toCemetery(s, q.cemetery); // a dead minion whose Deathrite waited for this
       if (!s.queue!.length) delete s.queue;
       break;
@@ -4354,6 +4367,13 @@ function manual(s: GameState, a: ManualOp) {
 
 // ---------- enumeration (AI + move highlighting) ----------
 /** Candidate choices for effects `idx`: every target for the first targeted effect, the first valid one for the rest. X is 1. */
+/** The next projectile of a multi-shot: one choice per unit it could hit, enemies first (the weakest first, so the AI finishes what it can). */
+function shotSets(s: GameState, q: Queued): Choice[][] {
+  const sh = q.shots!; const e = cardOf(s, q.inst).effects[sh.idx];
+  const there = projectileCandidates(s, q.by, q.loc!, sh.dir[0], sh.dir[1], e?.steps ?? 9, sh.self)
+    .sort((a, b) => Number(a.owner === q.by) - Number(b.owner === q.by) || (defenseOf(s, a) - a.damage) - (defenseOf(s, b) - b.damage));
+  return there.map((u) => { const c: Choice[] = []; c[sh.idx] = { dir: sh.dir, hit: u.id }; return c; });
+}
 function choiceSets(s: GameState, p: PlayerId, d: CardDef, idx: number[], origins: Loc[], self?: string): Choice[][] {
   // "A, or B": each option is offered on its own, so one with nothing to act on (no target, no square) does not hide the other
   const alt = idx.map((i) => d.effects[i].alt).find((a) => !!a);
@@ -4571,9 +4591,9 @@ function legal0(s: GameState): Action[] {
   if (s.queue?.length) {
     const q = s.queue[0]; const d = cardOf(s, q.inst);
     const self = q.src && 'unit' in q.src ? q.src.unit : undefined;
-    const wasS = fitSubj; fitSubj = q.subject; let sets: Choice[][]; try { sets = choiceSets(s, q.by, d, q.fx, q.loc ? [q.loc] : casterOrigins(s, q.by), self); } finally { fitSubj = wasS; }
+    const wasS = fitSubj; fitSubj = q.subject; let sets: Choice[][]; try { sets = q.shots && q.loc ? shotSets(s, q) : choiceSets(s, q.by, d, q.fx, q.loc ? [q.loc] : casterOrigins(s, q.by), self); } finally { fitSubj = wasS; }
     for (const choices of sets) { const a: Action = { t: 'trigger', choices }; if (check(s, a).ok) out.push(a); }
-    out.push({ t: 'trigger', skip: true });
+    if (!q.shots) out.push({ t: 'trigger', skip: true });
     return out;
   }
   if (s.phase === 'mulligan') return [{ t: 'mulligan', cards: [] }];

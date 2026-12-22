@@ -124,7 +124,7 @@ export type Op =
   /** Mimic: a carriable artifact turns out to be this minion */
   | 'mimic'
   /** Assorted Animals: different Beasts from the spellbook with combined cost X or less, to hand */
-  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror' | 'bust' | 'gargoyle' | 'rasputin' | 'crave' | 'corpseBlast' | 'archive' | 'unarchive' | 'maw' | 'ark' | 'contract' | 'animate' | 'fireHand' | 'dragonlord' | 'mask' | 'animateAura' | 'usurp' | 'mephSummon' | 'stitch'
+  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'possess' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror' | 'bust' | 'gargoyle' | 'rasputin' | 'crave' | 'corpseBlast' | 'archive' | 'unarchive' | 'maw' | 'ark' | 'contract' | 'animate' | 'fireHand' | 'dragonlord' | 'mask' | 'animateAura' | 'usurp' | 'mephSummon' | 'stitch'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
@@ -830,6 +830,8 @@ export interface Queued {
   src?: Source;
   /** reactions: the unit the event happened to ("it" in the card text) */
   subject?: string;
+  /** the rest of a multi-projectile shot, waiting for its shooter to pick what the next projectile hits (rulebook p30, Firebolts) */
+  shots?: { left: number; dir: [number, number]; self?: string; idx: number };
 }
 
 export interface LogEntry { turn: number; p: PlayerId | null; text: string; manual?: boolean }
@@ -892,6 +894,7 @@ export interface GameState {
   /** units not "at rest" while the current action resolves: the mover and its defenders (Codex "At Rest") */
   busy?: string[];
   /** effects abilities left behind for a while (Codex "Ongoing Effect"): applied like static text from `loc`, ending at the start of `next`'s turn */
+  /** Courtesan Thaïs: players whose next turn the other player controls, and the player being controlled right now */ possess?: PlayerId[]; possessed?: PlayerId;
   /** Mismanaged Mortuary: the two players' cemeteries are swapped (an odd number of them in the realm) */ cemSwap?: boolean;
   /** Mirror Realm: a site card shown as a copy of another; its own card id, restored when it leaves the realm */ mirror?: Record<string, string>;
   /** Kairos the Archivist: the realm as it was at his Genesis, by his card */ archive?: Record<string, { units: Unit[]; perms: Permanent[]; sites: Record<number, Site> }>;

@@ -89,7 +89,8 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
       if (e.who === 'target' && !e.ref) { const t = targetsFor(s, pl.p, pl.d, i, pl.origins, pl.self); if (t.length === 1) c[i] = { target: t[0] }; else if (req.k === 'cast' && req.unit && t.includes(req.unit)) c[i] = { target: req.unit }; }
       // dropped on a square: that is the target location (and its unit, when the spell picks one there)
       if (req.k === 'cast' && req.at !== undefined && e.who === 'atTarget' && !e.refCell && cellsFor(s, pl.d, i, pl.origins, pl.p).includes(req.at)) c[i] = { ...(c[i] ?? {}), cell: req.at };
-      if (e.op === 'shoot') { const dirs = shotDirs(s, pl.p, pl.origins[0] ?? { c: 0, r: 'surface' }); if (dirs.length === 1) c[i] = { ...(c[i] ?? {}), dir: dirs[0] }; }
+      const sh = req.k === 'trigger' ? s.queue?.find((x) => x.id === req.id)?.shots : undefined; // a later projectile of a multi-shot keeps the shot's direction
+      if (e.op === 'shoot') { const dirs = sh ? [sh.dir] : shotDirs(s, pl.p, pl.origins[0] ?? { c: 0, r: 'surface' }); if (dirs.length === 1) c[i] = { ...(c[i] ?? {}), dir: dirs[0] }; }
       if (e.x) c[i] = { ...(c[i] ?? {}), n: 1 };
       if (e.op === 'draw' && !e.deck) c[i] = { ...(c[i] ?? {}), deck: 'spellbook' };
       if (e.op === 'playSiteHand') { // "Play or draw a site": with no site in hand, or nowhere to put one, it starts on "draw"
@@ -244,7 +245,8 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField, d
   const locName = (cl: number) => { const here = Object.values(s.units).filter((u) => u.c === cl); return here.length ? here.map((u) => unitCard(s, u).name).join(', ') : s.sites[cl]?.inst ? cardOf(s, s.sites[cl]!.inst!).name : s.sites[cl] ? 'Rubble' : 'void'; };
   const targets = e.who === 'target' && !e.ref ? targetsFor(s, pl.p, pl.d, i, pl.origins, pl.self) : [];
   const cells = e.who === 'atTarget' && !e.refCell ? cellsFor(s, pl.d, i, pl.origins) : [];
-  const dirs = e.op === 'shoot' ? shotDirs(s, pl.p, pl.origins[0] ?? { c: 0, r: 'surface' }) : [];
+  const q0 = s.queue?.[0]; const shq = pl.verb === 'Resolve' && q0?.shots && q0.by === pl.p && q0.shots.idx === i && cardOf(s, q0.inst).id === pl.d.id ? q0.shots : undefined;
+  const dirs = e.op === 'shoot' ? (shq ? [shq.dir] : shotDirs(s, pl.p, pl.origins[0] ?? { c: 0, r: 'surface' })) : [];
   const DIR: Record<string, string> = { '0,-1': '↑ Up', '0,1': '↓ Down', '-1,0': '← Left', '1,0': '→ Right' };
   return (
     <li className={e.op === 'manual' ? 'by-hand' : needsChoice(e) ? 'choose' : 'auto'}>

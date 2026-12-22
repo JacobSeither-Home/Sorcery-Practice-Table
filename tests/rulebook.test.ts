@@ -6552,3 +6552,35 @@ describe('Untested rule clusters, fifteenth batch (2026-12-22)', () => {
   });
 });
 
+describe('Courtesan Thaïs: control of the next turns (2026-12-22)', () => {
+  it("'Genesis → During their next turn, each player is controlled by the previous one.' (two players: each by the other)", async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { decider, actor } = await import('../src/engine/rules');
+    const txt = 'Genesis → During their next turn, each player is controlled by the previous one.';
+    const ct = T('Test Courtesan', 'Minion', { rules: txt, attack: 1, defense: 1, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Minion', txt, 'Test Courtesan') });
+    const s = start(0); site(s, 0, cell(2, 3));
+    const k = give(s, 0, ct); let g = apply(s, legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!);
+    expect(decider(g)).toBe(0);
+    g = apply(g, { t: 'endTurn' }); expect(actor(g)).toBe(1); expect(decider(g)).toBe(0);     // P2's turn, steered by P1
+    g = apply(g, { t: 'draw', deck: 'spellbook' }); g = apply(g, { t: 'endTurn' }); expect(actor(g)).toBe(0); expect(decider(g)).toBe(1); // P1's turn, steered by P2
+    g = apply(g, { t: 'draw', deck: 'spellbook' }); g = apply(g, { t: 'endTurn' }); expect(decider(g)).toBe(1);          // back to normal
+    g = apply(g, { t: 'draw', deck: 'spellbook' }); g = apply(g, { t: 'endTurn' }); expect(decider(g)).toBe(0);
+  });
+});
+
+describe('Firebolts: the shooter picks what each projectile hits (rulebook p30)', () => {
+  it("'Shoot three projectiles in the same direction, one at a time. Each deals 1 damage.': a choice for each, after the earlier ones resolve", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Shoot three projectiles in the same direction, one at a time. Each deals 1 damage.';
+    const fb = T('Test Firebolts', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Firebolts') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 1)); const foeAv = s.players[1].avatar; s.units[foeAv].c = cell(2, 1);
+    const a = unit(s, 1, cell(2, 1), T('Test Imp', 'Minion', { attack: 1, defense: 1 })); const b = unit(s, 1, cell(2, 1), T('Test Brute', 'Minion', { attack: 3, defense: 3 }));
+    const life = s.players[1].life; const k = give(s, 0, fb);
+    let g = apply(s, { t: 'cast', inst: k, choices: [{ dir: [0, -1], hit: b }] });
+    expect(g.units[b].damage).toBe(1); expect(g.queue?.[0]?.shots?.left).toBe(2);
+    const opts = legalActions(g).filter((x) => x.t === 'trigger'); expect(opts.length).toBe(3); expect(opts.some((x) => x.t === 'trigger' && x.skip)).toBe(false);
+    g = apply(g, opts.find((x) => JSON.stringify(x).includes(foeAv))!); expect(g.players[1].life).toBe(life - 1);
+    g = apply(g, legalActions(g).find((x) => x.t === 'trigger' && JSON.stringify(x).includes(a))!); expect(g.units[a]).toBeUndefined();
+    expect(g.queue?.length ?? 0).toBe(0); expect(g.units[b].damage).toBe(1);
+  });
+});
+
