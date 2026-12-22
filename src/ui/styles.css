@@ -640,6 +640,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
   .rail.left:has(.raillog.shut) .thr { font-size: 16px; } .rail.left:has(.raillog.shut) .thr .elsign { margin-right: 1px; }
   .rail.left:has(.raillog.shut) .player footer { gap: 4px 8px; font-size: 12px; }
 }
+.pinned header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .pinned h2 { flex: 1; margin: 0; font: 700 17px/1.2 var(--display); color: var(--parch); }
 @media (max-width: 1100px) { .wide-only { display: none; } }
 .site-art-box.upright img { width: 100%; height: 100%; transform: translate(-50%, -50%); }
 
@@ -1119,9 +1120,3 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 }
 /* no keyboard on a touch screen: keyboard hints are left off */
 @media (pointer: coarse) and (hover: none) { .cancel-act kbd { display: none; } }
-/* right-click / long-press: the card alone, large, over a dimmed table; a click anywhere puts it away */
-.cardview { position: fixed; inset: 0; z-index: 95; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; background: #03020899; backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); cursor: zoom-out; }
-.cardview-card { filter: drop-shadow(0 24px 50px #000d); }
-.cardview-foot { cursor: auto; max-width: min(520px, 100%); width: max-content; }
-.cardview-foot > .link { color: var(--muted); font-size: 13px; } .cardview-foot > .link:hover { color: var(--parch); }
-.cardview-foot .ticket.open { background: var(--glass-strong); border: 1px solid var(--line-soft); border-radius: 12px; padding: 12px 14px; }

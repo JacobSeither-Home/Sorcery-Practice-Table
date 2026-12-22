@@ -9,7 +9,7 @@ import { type Game, useArt, useStore } from '../store';
 import { type CardDef } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
-import { CardFace, ElementSign, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect } from './CardFace';
+import { CardFace, ElementSign, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost } from './CardFace';
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
@@ -81,6 +81,12 @@ export function Table() {
   const pace = settings.pace ?? 1;
   const boardSize = settings.boardSize ?? 'fit';
   const narrow = useMedia('(max-width: 820px)');
+  // the right-hand card viewer exists from 1101px up (styles.css); there a right-click reads the card in it, opening it if it is closed
+  const railFits = useMedia('(min-width: 1101px)');
+  const pinned = useInspect((x) => x.card);
+  useEffect(() => { useRailHost.setState({ on: railFits }); return () => useRailHost.setState({ on: false }); }, [railFits]);
+  useEffect(() => () => useInspect.getState().open(null), []);
+  useEffect(() => { if (railFits && pinned && !railCovered() && useStore.getState().settings.infoPanel !== true) useStore.getState().setSettings({ infoPanel: true }); }, [railFits, pinned]);
   const scroller = useRef<HTMLDivElement>(null);
   // roomy views start centred; the fit view never scrolls (a scroll left over from roomy would push the board under the turn bar)
   useEffect(() => { const el = scroller.current; if (!el) return; if (boardSize === 'fit') { el.scrollLeft = 0; el.scrollTop = 0; return; } el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; }, [boardSize]);
@@ -662,7 +668,13 @@ export function Table() {
         <span aria-hidden>{settings.infoPanel !== true ? '‹' : '›'}</span><small aria-hidden>Card</small>
       </button>
       <aside className="rail right">
-        <Preview />
+        {railFits && pinned ? (
+          <div className="pinned">
+            <header><h2>{pinned.name}</h2><button className="iconbtn" onClick={() => useInspect.getState().open(null)} aria-label="Close" data-tip="Back to the card under the pointer">✕</button></header>
+            <Preview card={pinned} />
+            <RuleTicket key={pinned.id} card={pinned} />
+          </div>
+        ) : <Preview />}
         <div className="tools">
           <label className="switch" data-tip="For card text the app does not automate: adjust life and mana, damage or destroy units, right-click a hand card to discard. Everything manual is marked in the log."><input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} /> Manual tools</label>
           <button className="ghost" onClick={() => useStore.getState().setView('settings')}>Report a problem or wish</button>
@@ -1074,24 +1086,23 @@ export function Preview({ card: given }: { card?: CardDef }) {
   );
 }
 
-/** Large card reader: long-press on touch, right-click with a mouse. Works on every screen: the card alone over a dimmed screen. */
+/** Large card reader: long-press on touch, right-click with a mouse. Works on every screen; on the table, wherever the right-hand card viewer fits, the card opens there instead. */
+/** a table dialog (opening hand, game over) or a spell panel is over the card viewer, so a card read now needs its own sheet */
+const railCovered = () => !!document.querySelector('.table > .veil, .spell-veil:not(.picking)');
 export function Inspector() {
   const card = useInspect((x) => x.card); const close = () => useInspect.getState().open(null);
-  const [ticket, setTicket] = useState(false);
-  useEffect(() => { setTicket(false); if (!card) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [card]);
-  // just the card, as large as the window allows; a click anywhere puts it away
-  const wide = card?.type === 'Site'; const room = innerHeight - 90;
-  const W = Math.min(wide ? 760 : 540, innerWidth - 32, wide ? room * 7 / 5 : room * 5 / 7);
+  const inRail = useRailHost((x) => x.on); // the table's card viewer shows it instead
+  useEffect(() => { if (!card) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [card]);
+  if (inRail && !(card && railCovered())) return null;
   return (
     <AnimatePresence>
       {card && (
-        <motion.div className="cardview" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close} role="dialog" aria-label={card.name}>
-          <motion.div className="cardview-card" style={{ ['--zw' as string]: `${wide ? W / 1.4 : W}px` }} initial={{ scale: 0.92 }} animate={{ scale: 1 }} exit={{ scale: 0.96 }}>
-            <CardFace card={card} size="xl" />
+        <motion.div className="sheet-veil inspect" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close}>
+          <motion.div className="sheet" initial={{ y: 50, scale: 0.97 }} animate={{ y: 0, scale: 1 }} exit={{ y: 30, opacity: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={card.name}>
+            <header><h2>{card.name}</h2><button className="iconbtn" onClick={close} aria-label="Close">✕</button></header>
+            <Preview card={card} />
+            <RuleTicket key={card.id} card={card} />
           </motion.div>
-          <div className="cardview-foot" onClick={(e) => e.stopPropagation()}>
-            {ticket ? <RuleTicket key={card.id} card={card} start /> : <button className="link" onClick={() => setTicket(true)} data-tip="Report that this card is not working the way it should">🎫 Rule ticket</button>}
-          </div>
         </motion.div>
       )}
     </AnimatePresence>
@@ -1099,8 +1110,8 @@ export function Inspector() {
 }
 /** A rule ticket: say what a card did wrong and why, straight from the card. It lands in the problem reports (Settings → Wishlist and problems)
  *  with the card, how the app reads its text, and the last moves of the game attached. */
-function RuleTicket({ card, start = false }: { card: CardDef; start?: boolean }) {
-  const [open, setOpen] = useState(start); const [what, setWhat] = useState(''); const [should, setShould] = useState(''); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
+function RuleTicket({ card }: { card: CardDef }) {
+  const [open, setOpen] = useState(false); const [what, setWhat] = useState(''); const [should, setShould] = useState(''); const [note, setNote] = useState(''); const [busy, setBusy] = useState(false);
   const send = async () => {
     setBusy(true); setNote('');
     try {
