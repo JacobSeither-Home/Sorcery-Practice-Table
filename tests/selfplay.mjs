@@ -69,6 +69,7 @@ for (let g = 0; g < games && Date.now() < until; g++) {
       if (a.t === 'playSite') L(s.inst[a.inst]).used++;
       if (a.t === 'playSite' || a.t === 'drawSite') { const av = s.units[s.players[E.actor(s)].avatar]; if (av) L(s.inst[av.inst]).used++; }
       const before = s; s = E.apply(s, a); invariants(s, a, g);
+      for (const k of [...Object.values(s.units).map((u) => u.inst), ...s.perms.map((m) => m.inst)]) { const cid = s.inst[k]; if (pool[cid]?.category === 'Token' && !inDeck.has(cid)) { inDeck.add(cid); L(cid).games++; L(cid).used++; } } // a token is dealt, and used, when it appears
       if (a.t === 'cast') effectSeen(before, s, a, g);
     }
     console.error(`game ${g}: ${s.phase === 'over' ? 'over' : 'unfinished'} turn ${s.turn} actions ${n} ${Math.round((Date.now() - gEnd + 120000) / 1000)}s`);
