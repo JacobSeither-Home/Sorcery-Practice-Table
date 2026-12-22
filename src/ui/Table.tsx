@@ -968,6 +968,11 @@ export function TableOptions() {
         <small>The panel on the right of the table. Hovering or right-clicking a card shows the same card, so it can be hidden to give the board more room.</small>
       </div>
       <div className="opt">
+        <span>Enlarge on hover</span>
+        <div className="seg">{([[0.5, 'Quick'], [1, '1 s'], [2, '2 s'], [0, 'Off']] as const).map(([v, l]) => <button key={l} className={(st.hoverZoom ?? 2) === v ? 'on' : ''} onClick={() => set({ hoverZoom: v })}>{l}</button>)}</div>
+        <small>How long the pointer rests on a card before a large copy of it appears beside it.</small>
+      </div>
+      <div className="opt">
         <span>Animation pace</span>
         <div className="seg">{PACES.map((x) => <button key={x.v} className={pace === x.v ? 'on' : ''} onClick={() => set({ pace: x.v })}>{x.label}</button>)}</div>
         <small>Slows every move, the opponent's turn and the move callouts.</small>

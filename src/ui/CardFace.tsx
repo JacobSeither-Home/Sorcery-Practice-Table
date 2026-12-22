@@ -18,7 +18,9 @@ function startZoom(card: CardDef, el: Element, tokens?: ZoomToken[]) {
   clearTimeout(zoomTimer);
   if (zoomHeld) return;
   if (Date.now() - lastTouch < 900) return; // a finger, not a cursor: long-press opens the inspector instead
-  zoomTimer = window.setTimeout(() => { if (el.isConnected) useZoom.setState({ card, rect: el.getBoundingClientRect(), el, tokens }); }, 320);
+  const wait = useStore.getState().settings.hoverZoom ?? 2;
+  if (wait <= 0) return;
+  zoomTimer = window.setTimeout(() => { if (el.isConnected) useZoom.setState({ card, rect: el.getBoundingClientRect(), el, tokens }); }, wait * 1000);
 }
 /** The card opened large in the inspector sheet (long-press on touch, right-click with a mouse). */
 export const useInspect = create<{ card: CardDef | null; open: (c: CardDef | null) => void }>((set) => ({ card: null, open: (card) => set({ card }) }));
