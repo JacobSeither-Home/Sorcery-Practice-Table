@@ -6036,3 +6036,33 @@ describe('Swapped cemeteries (rule cluster swap-cemeteries, 2026-12-22)', () => 
     expect(g.players[0].cemetery).toContain(mine); expect(g.players[1].cemetery).toContain(theirs);
   });
 });
+
+describe('Who determines random outcomes (rule cluster random-control, 2026-12-22)', () => {
+  const carry = (s: GameState, p: PlayerId, card: string, bearer: string) => { const k = `${p}a${Object.keys(s.inst).length}`; s.inst[k] = card; s.perms.push({ id: 'p' + k, inst: k, owner: p, c: s.units[bearer].c, kind: 'artifact', carrier: bearer }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  const setup = async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const rd = (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) });
+    const dice = rd('Magic', 'Test Dice', 'Roll a d20.', { cost: 0, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0));
+    const me = unit(s, 0, cell(2, 3), T('Test Page', 'Minion', { attack: 1, defense: 1 }));
+    return { rd, dice, s, me };
+  };
+  const rolled = (g: GameState) => Number(g.log.map((l) => l.text).find((t) => /rolls a d20/.test(t))!.match(/: (\d+)\./)![1]);
+  it("Kythera Mechanism: 'Bearer's controller determines all random outcomes.'", async () => {
+    const { rd, dice, s, me } = await setup();
+    carry(s, 0, rd('Artifact', 'Test Gears', "Bearer's controller determines all random outcomes."), me);
+    const g = apply(s, { t: 'cast', inst: give(s, 0, dice) }); expect(rolled(g)).toBe(20);
+  });
+  it("Black Cat: 'Determine opponent's random outcomes.'", async () => {
+    const { rd, dice, s } = await setup();
+    unit(s, 1, cell(2, 0), rd('Minion', 'Test Cat', "Determine opponent's random outcomes.", { attack: 1, defense: 1 }));
+    const g = apply(s, { t: 'cast', inst: give(s, 0, dice) }); expect(rolled(g)).toBe(1);   // the cat's controller picks the worst roll for P1
+  });
+  it("Lucky Charm: 'determine it an extra time and choose one'", async () => {
+    const { rd, dice, s, me } = await setup();
+    const plain = rolled(apply(s, { t: 'cast', inst: give(s, 0, dice) }));
+    carry(s, 0, rd('Artifact', 'Test Clover', "Bearer's controller has “Whenever you would determine an outcome at random, determine it an extra time and choose one.”"), me);
+    expect(rolled(apply(s, { t: 'cast', inst: give(s, 0, dice) }))).toBeGreaterThanOrEqual(plain);
+  });
+});
