@@ -20,7 +20,7 @@ for (const f of fs.readdirSync('tests').filter((f) => f.endsWith('.test.ts'))) {
     if ((m[1] ?? m[2] ?? m[3]).length < 12) continue;
     const txt = (m[1] ?? m[2] ?? m[3]).replace(/\\n/g, '\n').replace(/\\'/g, "'");
     // tests name their stand-in cards "Test …": read the wording with that name too, as the card's own name becomes "this"
-    const names = ['', ...new Set([...txt.matchAll(/\bTest(?: [A-Z][\w'-]*)+/g)].map((x) => x[0]))];
+    const names = ['', ...new Set([...txt.matchAll(/\bTest(?: [A-Z][\w'-]*)+/g), ...txt.matchAll(/\b(?:[A-Z][\w'-]* (?:of |the )?)+Test(?: [A-Z][\w'-]*)+/g)].map((x) => x[0]))]; // "Test Ice", "Wall of Test Ice"
     for (const nm of names) for (const type of ['Minion', 'Magic', 'Artifact', 'Aura', 'Site']) for (const e of E.readRules(type, txt, nm).effects) for (const p of parts(e.rule)) tested.add(p);
   }
 }
