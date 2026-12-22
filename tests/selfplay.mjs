@@ -20,7 +20,7 @@ const weighted = (a) => { const w = a.map((c) => 1 / (1 + (ledger.cards[c.id]?.g
 const all = Object.values(pool); const EL = ['air', 'earth', 'fire', 'water'];
 const fits = (c, els) => EL.every((e) => !c.thresholds[e] || els.includes(e));
 function deck() {
-  const els = [pick(EL), pick(EL)];
+  const r0 = rnd(); const drop = pick(EL); const els = r0 < 0.12 ? [...EL] : r0 < 0.35 ? EL.filter((e) => e !== drop) : [pick(EL), pick(EL)]; // some three- and four-element decks, so cards that need three or four elements are dealt too (King Arthur, Armageddon)
   const spells = all.filter((c) => !['Site', 'Avatar'].includes(c.type) && c.category !== 'Token' && fits(c, els));
   const sites = all.filter((c) => c.type === 'Site' && c.category !== 'Token' && fits(c, els));
   return { name: els.join('+'), avatar: weighted(all.filter((c) => c.type === 'Avatar')).id, spellbook: Array.from({ length: 40 }, () => weighted(spells).id), atlas: Array.from({ length: 20 }, () => weighted(sites).id),

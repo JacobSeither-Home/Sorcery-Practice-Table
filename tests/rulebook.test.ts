@@ -6607,3 +6607,21 @@ describe('Ash of Effort: sacrifice a site to draw three sites', () => {
   });
 });
 
+describe('Projectiles ignore allies at their starting location (rulebook p30)', () => {
+  it("Flamecaller-style 'Tap, Banish all your dead fire minions → Shoot a projectile.' passes over an ally on its own square", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Tap → Play or draw a site.\n\nTap, Banish all your dead fire minions → Shoot a projectile. It deals damage equal to to the sum of their (F).';
+    const fc = T('Test Flame Avatar', 'Avatar', { rules: txt, attack: 1, defense: 1, effects: effectsFromText('Avatar', txt, 'Test Flame Avatar') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 1)); const av = s.players[0].avatar; s.units[av].tapped = false; s.inst[s.units[av].inst] = fc;
+    const pal = unit(s, 0, cell(2, 3), T('Test Squire', 'Minion', { attack: 1, defense: 1 })); const foe = unit(s, 1, cell(2, 1), T('Test Raider', 'Minion', { attack: 2, defense: 2 }));
+    s.inst['0kdead'] = T('Test Imp', 'Minion', { attack: 1, defense: 1, thresholds: { air: 0, earth: 0, fire: 2, water: 0 } }); s.players[0].cemetery.push('0kdead');
+    const opts = legalActions(s).filter((a) => a.t === 'ability' && 'unit' in a.src && a.src.unit === av && JSON.stringify(a).includes('dir'));
+    expect(opts.length).toBeGreaterThan(0);
+    for (const o of opts) { const g = apply(s, o); expect(g.units[pal]?.damage ?? 99).toBe(0); }
+    const up = opts.find((o) => JSON.stringify(o).includes('[0,-1]'))!; const g = apply(s, up); expect(g.units[foe]).toBeUndefined();
+    const s2 = structuredClone(s); const near = unit(s2, 1, cell(2, 3), T('Test Raider', 'Minion', { attack: 2, defense: 2 })); // an enemy on the shooter's own square is the first thing in the path
+    const o2 = legalActions(s2).find((a) => a.t === 'ability' && 'unit' in a.src && a.src.unit === av && JSON.stringify(a).includes('dir'))!; const g2 = apply(s2, o2);
+    expect(g2.units[near]).toBeUndefined(); expect(g2.units[foe]).toBeDefined(); expect(g2.units[pal].damage).toBe(0);
+  });
+});
+
