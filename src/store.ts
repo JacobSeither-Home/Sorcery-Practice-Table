@@ -5,23 +5,29 @@ import { db } from './data/db';
 import { type ArtReport, artKey, loadArtUrls, orderVariants, variantBlob } from './data/artSync';
 import { BUILT_IN_KEY, DRIVE_INDEX, type DriveFolderIndex, driveCache, folderVariants } from './data/driveFolder';
 import { driveToken } from './data/driveArt';
+import { restoredCards } from './data/restoreCards';
 import { useEffect } from 'react';
 import { type Difficulty, chooseAction } from './ai/ai';
 import { type Link, type Msg, deckHash, newRoomCode, openLink, stateHash } from './net/online';
 import { push as logError } from './feedback/feedback';
+import { LESSONS, RIVAL_NAME, asidesFor, goalMet, rivalAction, startDojo } from './tutorial/dojo';
 
 export type Mode = 'ai' | 'hotseat' | 'online';
 export interface Settings { artChoice: Record<string, string>; zoom: number; name: string; supabaseUrl: string; supabaseKey: string; reduceMotion: boolean; showLegal: boolean;
   /** animation and opponent pacing: duration multiplier (bigger = slower) */ pace: number;
   /** board cell size: fit the screen, or larger cells that scroll */ boardSize: 'fit' | 'roomy' | 'spacious';
-  /** the card panel on the right of the table; off gives the board that width (the same card shows on hover and right-click) */ infoPanel?: boolean;
+  /** the card panel on the right of the table (closed unless set true); off gives the board that width (the same card shows on hover and right-click) */ infoPanel?: boolean;
   /** pause after each opponent (AI) action until the player taps Continue */ stepOpponent: boolean;
   /** Google OAuth client ID for reading art zips from the user's own Drive (not a secret) */ driveClientId?: string;
   /** Google API key for reading a Drive folder shared with anyone who has the link (not a secret; restricted to this site) */ googleApiKey?: string;
   /** most megabytes of art fetched from a Drive folder kept on this device */ driveCapMb?: number;
-  /** long side, in pixels, that art fetched from a Drive folder is shrunk to */ driveArtPx?: number }
+  /** long side, in pixels, that art fetched from a Drive folder is shrunk to */ driveArtPx?: number;
+  /** loudness of the realm's sound effects, 0 (off) to 1 */ sound?: number;
+  /** the quiet wind of the void under the game (on unless set false) */ ambient?: boolean }
 export interface Toast { id: number; text: string; keyword?: string; tone: 'info' | 'error' }
-export interface Game { state: GameState; mode: Mode; difficulty: Difficulty; local: PlayerId; names: [string, string]; n: number }
+/** The story tutorial's place: the lesson open now, whether its scene is showing, and the one-time asides. */
+export interface Tutorial { lesson: number; scene: boolean; asides: string[]; seen: string[] }
+export interface Game { state: GameState; mode: Mode; difficulty: Difficulty; local: PlayerId; names: [string, string]; n: number; tutorial?: Tutorial }
 /** A game as saved after every move: the state with only the cards it uses. */
 export interface SavedGame { v: 1; savedAt: string; game: Omit<Game, 'state'> & { state: Omit<GameState, 'cards'> & { cards: Record<string, CardDef> } } }
 export interface Online { role: 'host' | 'guest'; code: string; status: 'waiting' | 'connected' | 'closed'; note: string }
@@ -76,6 +82,12 @@ interface Store {
   setSettings: (p: Partial<Settings>) => void;
   reloadArt: () => Promise<void>;
   newGame: (mode: Mode, decks: [DeckList, DeckList], difficulty: Difficulty) => void;
+  /** the story tutorial: a new duel in the Sparring Circle */
+  startTutorial: () => void;
+  /** the scene has been read: close it (a lesson with nothing to do moves straight on to the next) */
+  tutorialRead: () => void;
+  /** the first aside has been read */
+  asideRead: () => void;
   host: (deck: DeckList) => void;
   join: (code: string, deck: DeckList) => void;
   leave: () => void;
@@ -214,6 +226,21 @@ export const useStore = create<Store>((set, get) => ({
     set({ game: { state, mode, difficulty, local: 0, names: mode === 'ai' ? [get().settings.name, `AI (${difficulty})`] : ['Player 1', 'Player 2'], n: 0 }, view: 'play' });
     driveAi();
   },
+  startTutorial: () => {
+    get().aiNext();
+    const state = startDojo(get().pool, (Math.random() * 2 ** 31) | 0);
+    set({ game: { state, mode: 'ai', difficulty: 'easy', local: 0, names: [get().settings.name && get().settings.name !== 'Player' ? get().settings.name : 'Apprentice', RIVAL_NAME], n: 0, tutorial: { lesson: 0, scene: true, asides: [], seen: [] } }, view: 'play', canUndo: false });
+  },
+  tutorialRead: () => {
+    const g = get().game; const t = g?.tutorial; if (!g || !t) return;
+    const L = LESSONS[t.lesson];
+    let next: Tutorial = { ...t, scene: false };
+    // a lesson whose goal is already met (or that has none) hands over to the next one
+    if (L && (L.goal.k === 'none' || goalMet(L.goal, null, g.state, null, g.local))) next = { ...next, lesson: t.lesson + 1, scene: t.lesson + 1 < LESSONS.length };
+    set({ game: { ...g, tutorial: next } });
+    driveAi();
+  },
+  asideRead: () => { const g = get().game; const t = g?.tutorial; if (!g || !t) return; set({ game: { ...g, tutorial: { ...t, asides: t.asides.slice(1) } } }); driveAi(); },
   host: (deck) => {
     get().leave();
     const code = newRoomCode();
@@ -262,7 +289,7 @@ export const useStore = create<Store>((set, get) => ({
     const c = check(g.state, a);
     if (!c.ok) { get().toast(c.reason, 'error', c.keyword); return false; }
     commit(a);
-    if (g.mode === 'ai') {
+    if (g.mode === 'ai' && !g.tutorial) {
       if (revealsInfo(g.state, get().game!.state, a, g.local)) undoStack = []; else undoStack.push(g.state);
       set({ canUndo: undoStack.length > 0 });
     }
@@ -272,9 +299,7 @@ export const useStore = create<Store>((set, get) => ({
   },
   restoreGame: (saved) => {
     const pool = get().pool; const st = saved.game.state;
-    // the saved cards keep the game playable if the pool changed; current definitions win so rule fixes apply
-    const cards: Record<string, CardDef> = {};
-    for (const id of Object.keys(st.cards)) cards[id] = pool[id] ?? st.cards[id];
+    const cards = restoredCards(pool, st.cards); // the whole pool, so Rubble and tokens are found by name (and show their art)
     // the Ordinary draft sites a face-down trap counts as (Codex "Trap"): bring them from the pool, and put the real card
     // (with its art) in place of a stand-in made while one was missing
     const inst = { ...st.inst };
@@ -339,7 +364,7 @@ function revealsInfo(prev: GameState, next: GameState, a: Action, me: PlayerId):
 }
 function commit(a: Action) {
   const g = useStore.getState().game!;
-  try { useStore.setState({ game: { ...g, state: apply(g.state, a), n: g.n + 1 } }); }
+  try { const state = apply(g.state, a); useStore.setState({ game: { ...g, state, n: g.n + 1, ...(g.tutorial ? { tutorial: tutorialAfter(g.tutorial, g.state, state, a, g.local) } : {}) } }); }
   catch (e) { logError(`engine: ${(e as Error).message} on ${JSON.stringify(a)}`); throw e; }
 }
 function closeOnline(why: string) {
@@ -355,6 +380,17 @@ function onWire(m: Msg) {
   commit(m.a);
   if (stateHash(useStore.getState().game!.state) !== m.hash) closeOnline('The two tables disagree about the game state. Both players need the same Card Sync.');
 }
+
+/** Lesson progress after a move: the goal of the open lesson, and any first-time asides the move calls for. */
+function tutorialAfter(t: Tutorial, prev: GameState, next: GameState, a: Action, me: PlayerId): Tutorial {
+  const fresh = asidesFor(prev, next, me, [...t.seen, ...t.asides]);
+  let out: Tutorial = fresh.length ? { ...t, asides: [...t.asides, ...fresh], seen: [...t.seen, ...fresh] } : t;
+  const L = LESSONS[t.lesson];
+  if (L && !t.scene && goalMet(L.goal, prev, next, a, me)) out = { ...out, lesson: t.lesson + 1, scene: t.lesson + 1 < LESSONS.length };
+  return out;
+}
+/** While a scene or an aside is on screen the rival waits for it to be read. */
+const storyShowing = (g: Game) => !!g.tutorial && ((g.tutorial.scene && actor(g.state) === g.local) || g.tutorial.asides.length > 0);
 
 let aiBusy = false;
 let aiGate: (() => void) | null = null;
@@ -391,9 +427,10 @@ async function driveAi() {
   try {
     for (;;) {
       const g = useStore.getState().game;
-      if (!g || g.mode !== 'ai' || g.state.phase === 'over' || actor(g.state) === g.local) break;
+      if (!g || g.mode !== 'ai' || g.state.phase === 'over' || actor(g.state) === g.local || storyShowing(g)) break;
       useStore.setState({ aiThinking: true });
-      const a = await chooseAction(g.state, g.difficulty);
+      const lesson = g.tutorial ? LESSONS[Math.min(g.tutorial.lesson, LESSONS.length - 1)] : null;
+      const a = (lesson && rivalAction(g.state, lesson.rival)) || await chooseAction(g.state, g.difficulty);
       // pacing: the previous move finishes on screen before the next one starts
       await settled(last);
       const now = useStore.getState().game;

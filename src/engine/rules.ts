@@ -750,7 +750,9 @@ export function clone(s: GameState): GameState {
 }
 
 // ---------- setup ----------
-export function createGame(cards: Record<string, CardDef>, decks: [DeckList, DeckList], seed: number, first?: PlayerId): GameState {
+/** `stacked`: keep each spellbook and atlas in the order the deck list gives (top card first) instead of shuffling them,
+ *  for the story tutorial, whose decks are arranged to bring out one rule at a time. */
+export function createGame(cards: Record<string, CardDef>, decks: [DeckList, DeckList], seed: number, first?: PlayerId, opts?: { stacked?: boolean }): GameState {
   const s: GameState = {
     cards, inst: {}, seed, rng: seed | 0, turn: 0, active: 0, first: 0, phase: 'mulligan', winner: null,
     players: [null!, null!], sites: Array(CELLS).fill(null), units: {}, perms: [], pending: null, nextId: 1, log: [],
@@ -763,7 +765,7 @@ export function createGame(cards: Record<string, CardDef>, decks: [DeckList, Dec
     s.units[unitId] = { id: unitId, inst: av, owner: p, c: AVATAR_START[p], r: 'surface', tapped: false, damage: 0, enteredTurn: 0, avatar: true, stealthLost: false, lance: false, ...(cards[d.avatar]?.keywords.includes('Ward') ? { ward: true } : {}) };
     const pl: PlayerState = {
       life: cards[d.avatar]?.life || 20, deathsDoor: false, ddTurn: -1, mana: 0,
-      spellbook: shuffle(s, mk(d.spellbook, 's')), atlas: shuffle(s, mk(d.atlas, 'a')), hand: [], cemetery: [], avatar: unitId, mulliganDone: false,
+      spellbook: opts?.stacked ? mk(d.spellbook, 's') : shuffle(s, mk(d.spellbook, 's')), atlas: opts?.stacked ? mk(d.atlas, 'a') : shuffle(s, mk(d.atlas, 'a')), hand: [], cemetery: [], avatar: unitId, mulliganDone: false,
       ...(d.collection?.length ? { collection: mk(d.collection, 'k') } : {}),
     };
     { const txt = cards[d.avatar]?.rules ?? ''; let nA = 3, nS = 3; let w: RegExpMatchArray | null; // opening hands the Avatar's own text changes

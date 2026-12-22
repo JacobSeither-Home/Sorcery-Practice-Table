@@ -9,17 +9,22 @@ import { type Game, useArt, useStore } from '../store';
 import { type CardDef } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
-import { CardFace, ElementSign, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect } from './CardFace';
+import { CardFace, ElementSign, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost } from './CardFace';
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
+import { LessonGoal, hasLessonGoal } from './Story';
+import { RealmFx } from './fx/RealmFx';
+import { Reveal } from './fx/Reveal';
+import { uiSound } from './fx/audio';
+import { landTheme } from './fx/themes';
 declare const __APP_VERSION__: string;
 import { submit as submitFeedback, recentErrors } from '../feedback/feedback';
 import { feedbackRemote, useAuth } from '../cloud/cloud';
 
 /** site: one of your sites whose ability moves it (Cloud City), waiting for the void to go to */
 type Sel = null | { k: 'hand'; inst: string; c?: number } | { k: 'unit'; id: string; /** the route being plotted step by step, when the way matters */ route?: Loc[] } | { k: 'site'; c: number; fx: number };
-interface Opt { label: string; hint?: string; action: Action }
+interface Opt { label: string; hint?: string; action?: Action; run?: () => void; off?: boolean }
 
 const PNAME = (g: Game, p: PlayerId) => g.names[p];
 /** Each player's own hand order, kept across re-renders of the table while the page is open. */
@@ -76,6 +81,12 @@ export function Table() {
   const pace = settings.pace ?? 1;
   const boardSize = settings.boardSize ?? 'fit';
   const narrow = useMedia('(max-width: 820px)');
+  // the right-hand card viewer exists from 1101px up (styles.css); there a right-click reads the card in it, opening it if it is closed
+  const railFits = useMedia('(min-width: 1101px)');
+  const pinned = useInspect((x) => x.card);
+  useEffect(() => { useRailHost.setState({ on: railFits }); return () => useRailHost.setState({ on: false }); }, [railFits]);
+  useEffect(() => () => useInspect.getState().open(null), []);
+  useEffect(() => { if (railFits && pinned && !railCovered() && useStore.getState().settings.infoPanel !== true) useStore.getState().setSettings({ infoPanel: true }); }, [railFits, pinned]);
   const scroller = useRef<HTMLDivElement>(null);
   // roomy views start centred; the fit view never scrolls (a scroll left over from roomy would push the board under the turn bar)
   useEffect(() => { const el = scroller.current; if (!el) return; if (boardSize === 'fit') { el.scrollLeft = 0; el.scrollTop = 0; return; } el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; }, [boardSize]);
@@ -94,10 +105,15 @@ export function Table() {
     return () => { ro.disconnect(); window.removeEventListener('resize', place); };
   }, [boardSize, settings.infoPanel]);
 
+  // the small sounds of the hands: a unit taken up, a menu opened
+  const selKey = sel?.k === 'unit' ? sel.id : ''; useEffect(() => { if (selKey) uiSound('pick'); }, [selKey]);
+  useEffect(() => { if (menu) uiSound('open'); }, [menu?.c]); // eslint-disable-line react-hooks/exhaustive-deps
   // clear transient UI whenever the game state moves on
   useEffect(() => { const fu = Object.values(s.units).find((u) => u.owner === actor(s) && followUps(s, u).length); setSel(fu ? { k: 'unit', id: fu.id } : null); setMenu(null); setPicks([]); setRemoveOrig(false); setMull([]); setSplit(s.pending?.kind === 'allocate' ? autoSplit(s, s.pending.attacker, s.pending.foes ?? []) : {}); }, [s]);
   // a triggered ability waiting for this player opens the pop-up by itself
   const q0 = s.queue?.[0];
+  // a trigger's panel closes once its ability is gone from the queue (resolved elsewhere, or taken back by Undo)
+  useEffect(() => { if (cast?.k === 'trigger' && !s.queue?.some((q) => q.id === cast.id)) setCast(null); }, [s, cast]);
   useEffect(() => { if (q0 && !s.pending && !settling && (hot || q0.by === g.local) && (!cast || cast.k === 'hand')) { if (!cast) setCast({ k: 'trigger', id: q0.id }); } }, [q0?.id, cast, settling]);
   /** Play a card from hand: straight onto the table when it has no text, through the cast pop-up when it does. */
   const play = (inst: string, c0?: number, bearer?: string) => {
@@ -109,6 +125,37 @@ export function Table() {
     if (explain(a)) act(a); else setSel(null);
   };
   const abilities = useMemo(() => (myInput && !s.pending && !s.queue?.length && s.phase === 'main' ? abilityList(s, who) : []), [s, myInput, who]);
+  /** Plays the table has no gesture of its own for, offered where they happen and in the abilities list:
+   *  a site into a rift (Rift Valley), a site from the collection (Ersatz Platz), a card cast as something else
+   *  (Avatar of Fire, Animist), an attack on several units at once (Karkemish Chimera). */
+  const alts = useMemo(() => (myInput && !s.pending && !s.queue?.length && s.phase === 'main' ? legalActions(s).filter((a) =>
+    (a.t === 'playSite' && (!!a.dir || !s.players[who].hand.includes(a.inst))) || (a.t === 'cast' && !!a.as) || (a.t === 'move' && !!a.attack?.also?.length)) : []), [s, myInput, who]);
+  const altLabel = (a: Action): string => {
+    const DIR: Record<string, string> = { '0,-1': 'up', '0,1': 'down', '-1,0': 'left', '1,0': 'right' }; const dn = (d?: [number, number]) => (d ? DIR[d.join(',')] ?? '' : '');
+    if (a.t === 'playSite' && a.dir) return `${cardOf(s, a.inst).name}: open a rift at ${sqName(a.c)}, pushing the line ${flip ? dn([-a.dir[0], -a.dir[1]] as [number, number]) : dn(a.dir)}`;
+    if (a.t === 'playSite') return `${cardOf(s, a.inst).name} from your collection, in place of ${s.sites[a.c]?.inst ? cardOf(s, s.sites[a.c]!.inst!).name : 'the site'} at ${sqName(a.c)}`;
+    if (a.t === 'cast' && a.as === 'spirit') return `${cardOf(s, a.inst).name} as a Spirit at ${sqName(a.c!)}`;
+    if (a.t === 'cast' && a.as) {
+      const ch = (a.choices ?? []).filter(Boolean).map((c) => c.dir ? `aimed ${flip ? dn([-c.dir[0], -c.dir[1]] as [number, number]) : dn(c.dir)}` : c.target && s.units[c.target] ? `at ${unitCard(s, s.units[c.target]).name}` : c.cell !== undefined ? `at ${sqName(c.cell)}` : '').filter(Boolean);
+      return `${cardOf(s, a.inst).name} as ${s.cards[a.as]?.name ?? 'a spell'}${ch.length ? ', ' + ch.join(', ') : ''}`;
+    }
+    if (a.t === 'move' && a.attack) { const names = [a.attack.unit!, ...(a.attack.also ?? [])].map((id) => unitCard(s, s.units[id]).name); return `${unitCard(s, s.units[a.unit]).name}: attack ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} at once`; }
+    return a.t;
+  };
+  const altOpt = (a: Action): Opt => ({ label: altLabel(a), action: a });
+  // abilities live on the cards that have them: a ✦ marks a card on the board whose ability can be used now, and clicking it offers them
+  /** With a square's menu open, its attack choices are on the board too: click the unit, or the site itself. */
+  const menuAttack = (pick: { unit?: string; site?: boolean }) => menu?.opts.find((o) => o.action?.t === 'move' && o.action.attack && (pick.site ? o.action.attack.site : o.action.attack.unit === pick.unit));
+  const runOpt = (o: Opt) => { setMenu(null); if (o.run) o.run(); else if (o.action) act(o.action); };
+  const abilOpt = (x: (typeof abilities)[number]): Opt => ({ label: `✦ ${x.on === 'tap' ? 'Tap: ' : ''}${x.label}`, hint: x.ok ? x.name : `${x.name}: ${x.why}`, off: !x.ok, run: () => { setSel(null); setCast({ k: 'ability', src: x.src, fx: x.fx }); } });
+  const abilReady = useMemo(() => { const m = new Set<string>(); for (const x of abilities) if (x.ok) m.add('unit' in x.src ? 'u:' + x.src.unit : 'perm' in x.src ? 'p:' + x.src.perm : 'site' in x.src ? 's:' + x.src.site : ''); return m; }, [abilities]);
+  /** A unit's own abilities and those of the artifacts it carries (and, for the Avatar, drawing a site). */
+  const unitAbilOpts = (u: Unit): Opt[] => [
+    ...abilities.filter((x) => ('unit' in x.src && x.src.unit === u.id) || ('perm' in x.src && s.perms.find((m) => m.id === (x.src as { perm: string }).perm)?.carrier === u.id)).map(abilOpt),
+    ...(u.avatar && u.owner === who && myInput && !s.pending && s.phase === 'main' ? [{ label: '✦ Tap: draw a site', hint: u.tapped ? 'Your Avatar is tapped' : !s.players[who].atlas.length ? 'Your atlas is empty' : 'Instead of playing a site this turn', off: u.tapped || !s.players[who].atlas.length, action: { t: 'drawSite' } as Action }] : []),
+  ];
+  /** The abilities of a site and of the artifacts lying on that square. */
+  const cellAbilOpts = (c: number): Opt[] => abilities.filter((x) => ('site' in x.src && x.src.site === c) || ('perm' in x.src && (() => { const m = s.perms.find((q) => q.id === (x.src as { perm: string }).perm); return !!m && !m.carrier && m.c === c; })())).map(abilOpt);
   // hotseat: hide the hand while the device changes hands
   useEffect(() => { if (hot && !s.pending && s.phase !== 'over' && viewer !== seen) setCurtainFor(viewer); }, [hot, viewer, seen, s.pending, s.phase]);
 
@@ -139,6 +186,7 @@ export function Table() {
     if (selCard && sel?.k === 'hand') {
       const needs = selCard.effects.some((e) => e.who === 'target' && e.on === (selCard.type === 'Magic' ? 'cast' : 'genesis'));
       if (selCard.type === 'Site') { if (!s.units[me.avatar].tapped) for (const c of playableSiteCells(s, who)) cells.set(c, 'place'); }
+      for (const a of alts) if (a.t === 'playSite' && a.dir && a.inst === sel.inst) cells.set(a.c, 'place'); else if (a.t === 'cast' && a.as === 'spirit' && a.inst === sel.inst && a.c !== undefined && !cells.has(a.c)) cells.set(a.c, 'place');
       else if (selCard.type === 'Magic') {
         if (needs) for (const id of validTargets(s, who, selCard)) units.add(id);
         // spells that act "at target location": the squares it may be dropped on
@@ -161,9 +209,9 @@ export function Table() {
       }
     }
     return { cells, units };
-  }, [s, sel, myInput, boardPick, pickUnits, nextSteps]);
+  }, [s, sel, myInput, boardPick, pickUnits, nextSteps, alts]);
 
-  const explain = (a: Action) => { const r = check(s, a); if (!r.ok) toast(r.reason, 'error', r.keyword); return r.ok; };
+  const explain = (a: Action) => { const r = check(s, a); if (!r.ok) { uiSound('nope'); toast(r.reason, 'error', r.keyword); } return r.ok; };
 
   function unitOptions(u: Unit, c: number): Opt[] {
     const opts: Opt[] = [];
@@ -191,6 +239,7 @@ export function Table() {
         opts.push({ label: `${path.length ? (end.c === u.c ? verb + ', attack ' : `Move${where}, attack `) : 'Attack '}${name}`, hint: t.site ? `${PNAME(g, other(u.owner))} loses ${power(s, u)} life if nobody defends` : `${stats}. Both strike at once`, action: { t: 'move', unit: u.id, path, attack: t } });
       }
       if (path.length) opts.push({ label: verb, action: { t: 'move', unit: u.id, path } });
+      for (const a of alts) if (a.t === 'move' && a.unit === u.id && JSON.stringify(a.path) === JSON.stringify(path)) opts.push({ ...altOpt(a), hint: 'Every unit named takes the strike; each strikes back' });
     }
     if (unitCard(s, u).ranged) {
       const [ux, uy] = xy(u.c), [cx, cy] = xy(c);
@@ -218,14 +267,22 @@ export function Table() {
 
   function clickCell(c: number) {
     if (dragged.current) return;
+    if (menu?.c === c) { const o = menuAttack({ site: true }); if (o) { runOpt(o); return; } }
     { const bp = useBoardPick.getState(); if (bp.cells) { if (bp.cells.includes(c)) bp.pick?.(c); else toast('Choose one of the glowing squares, or Cancel at the top.'); return; }
       if (bp.units) { toast('Choose one of the glowing units, or go back at the top.'); return; } }
     if (cast) return; // a pop-up is open at the side: finish or cancel it first
     if (!myInput || s.pending) return;
     setMenu(null);
     if (sel?.k === 'hand' && selCard) {
-      if (selCard.type === 'Site') { if (explain({ t: 'playSite', inst: sel.inst, c })) act({ t: 'playSite', inst: sel.inst, c }); return; }
-      if (selCard.type === 'Magic') { setSel(null); setCast({ k: 'cast', inst: sel.inst, at: c }); return; } // that square is its target location
+      const here = alts.filter((a) => (a.t === 'playSite' && a.dir || a.t === 'cast' && a.as === 'spirit') && a.inst === sel.inst && (a as { c?: number }).c === c);
+      if (selCard.type === 'Site') {
+        const a0: Action = { t: 'playSite', inst: sel.inst, c };
+        if (!here.length) { if (explain(a0)) act(a0); return; }
+        setMenu({ c, opts: [...(check(s, a0).ok ? [{ label: `Play ${selCard.name} here`, action: a0 }] : []), ...here.map(altOpt)] }); return;
+      }
+      if (selCard.type === 'Magic') {
+        if (here.length) { const inst = sel.inst; setMenu({ c, opts: [{ label: `Cast ${selCard.name}`, run: () => { setSel(null); setCast({ k: 'cast', inst, at: c }); } }, ...here.map(altOpt)] }); return; }
+        setSel(null); setCast({ k: 'cast', inst: sel.inst, at: c }); return; } // that square is its target location
       if (selCard.type === 'Aura') return; // an aura is placed on a joint, not a square
       if (!summonCells(s, who, selCard).includes(c)) { explain({ t: 'cast', inst: sel.inst, c }); return; }
       play(sel.inst, c);
@@ -236,6 +293,7 @@ export function Table() {
       if (d && siteMoveCells(s, sel.c).includes(c)) { const ch: Choice[] = []; ch[sel.fx] = { cell: c }; const a: Action = { t: 'ability', src: { site: sel.c }, fx: sel.fx, choices: ch }; if (explain(a)) act(a); }
       return; }
     if (!sel) { const fx = flyFx(c); if (fx >= 0) { setSel({ k: 'site', c, fx }); toast(`${cardOf(s, s.sites[c]!.inst!).name} may fly: choose a glowing void next to it, or drag the site there.`); return; } }
+    if (!sel) { const ao = [...cellAbilOpts(c), ...alts.filter((a) => a.t === 'playSite' && !a.dir && a.c === c).map(altOpt)]; if (ao.length) { setMenu(menu?.c === c ? null : { c, opts: ao }); return; } } // a site or artifact with abilities (or a site from the collection that may replace it): they open right there
     if (selUnit && route && routeEnd) { // plotting: a glowing square adds a step, a square on the route goes back to it
       const nx = nextSteps.find((l) => l.c === c);
       if (nx && c !== routeEnd.c) { setSel({ k: 'unit', id: selUnit.id, route: [...route, nx] }); return; }
@@ -250,12 +308,13 @@ export function Table() {
       const opts = unitOptions(selUnit, c);
       if (!opts.length) { explain({ t: 'move', unit: selUnit.id, path: [{ c, r: selUnit.r }] }); return; }
       // one option elsewhere is taken straight away; on its own square the choice is always shown (attack the site or a unit there)
-      if (opts.length === 1 && c !== selUnit.c) act(opts[0].action); else setMenu({ c, opts });
+      if (opts.length === 1 && c !== selUnit.c) runOpt(opts[0]); else setMenu({ c, opts });
     }
   }
   function clickUnit(u: Unit, e: React.MouseEvent) {
     e.stopPropagation();
     if (dragged.current) return; // the click that ends dragging a unit along its path
+    if (menu?.c === u.c) { const o = menuAttack({ unit: u.id }); if (o) { runOpt(o); return; } }
     { const bp = useBoardPick.getState();
       if (bp.units) { if (bp.units.includes(u.id)) bp.pickUnit?.(u.id); else toast(`${unitCard(s, u).name} can't be chosen for this. Choose one of the glowing units.`); return; }
       if (bp.cells) { clickCell(u.c); return; } }
@@ -288,7 +347,12 @@ export function Table() {
     if (dragged.current) return; // the click that ends a drag
     if (!myInput || s.pending || s.phase !== 'main') { if (s.phase === 'draw' && myInput) toast('Draw a card first: choose your spellbook or atlas.'); return; }
     setMenu(null);
-    if (cardOf(s, inst).type === 'Magic') { play(inst); return; } // magic goes straight to the cast pop-up
+    const asSpirit = alts.some((a) => a.t === 'cast' && a.as === 'spirit' && a.inst === inst);
+    // magic goes straight to the cast pop-up; one that may also be summoned as a Spirit (Animist) waits for a square first, and a second click casts it
+    if (cardOf(s, inst).type === 'Magic' && (!asSpirit || (sel?.k === 'hand' && sel.inst === inst))) { play(inst); return; }
+    if (asSpirit && !(sel?.k === 'hand' && sel.inst === inst)) toast(`Choose a glowing square to summon ${cardOf(s, inst).name} as a Spirit, or click the card again to cast it.`);
+    else if (alts.some((a) => a.t === 'cast' && a.as && a.as !== 'spirit' && a.inst === inst) && !(sel?.k === 'hand' && sel.inst === inst)) toast(`${cardOf(s, inst).name} may also be cast as ${s.cards[(alts.find((a) => a.t === 'cast' && a.inst === inst) as { as: string }).as]?.name ?? 'a spell'}: see ✦ Abilities.`);
+    if (!(sel?.k === 'hand' && sel.inst === inst)) uiSound('pick');
     setSel(sel?.k === 'hand' && sel.inst === inst ? null : { k: 'hand', inst });
   }
 
@@ -426,7 +490,7 @@ export function Table() {
   const leaveGame = () => { if (confirm('Leave this game?')) { useStore.getState().leave(); useStore.setState({ game: null }); } };
 
   return (
-    <div className={`table board-${boardSize} ${settings.infoPanel === false ? 'no-info' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
+    <div className={`table board-${boardSize} ${settings.infoPanel !== true ? 'no-info' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
       onClick={(e) => { // a click on empty table puts down what was picked up
         if (dragged.current || (e.target as HTMLElement).closest('button, a, input, select, textarea, label, summary, [role=dialog], [data-cell], [data-unit], .cellmenu, .handcard, .spell-veil, .sheet-veil, .cardlink')) return;
         if (sel || menu) { setSel(null); setMenu(null); }
@@ -442,16 +506,16 @@ export function Table() {
         <PlayerStrip g={g} p={opp} manual={manual} onLog={() => setLogOpen(true)} />
         <div className="turnbar">
           <AnimatePresence mode="wait">
-            <motion.div key={s.turn + ':' + s.active + s.phase} className={`turnchip p${s.active}`} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 * pace }}>
+            <motion.div key={s.turn + ':' + s.active + s.phase} className={`turnchip p${s.active} ${aiThinking && !myInput ? 'thinking' : ''}`} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 * pace }}>
               {s.phase === 'over' ? `${PNAME(g, s.winner!)} wins` : s.phase === 'mulligan' ? 'Opening hands' : `Turn ${s.turn} · ${PNAME(g, s.active)}`}
             </motion.div>
           </AnimatePresence>
-          {herald ? <Herald h={herald} /> : <span className="hint">
-            {s.phase === 'over' ? '' : !myInput ? (aiWaiting ? `${PNAME(g, who)} moved. Tap Continue for the next move.` : settling ? `${PNAME(g, who === 0 ? 1 : 0)}'s move is landing…` : aiThinking ? `${PNAME(g, who)} is thinking…` : `Waiting for ${PNAME(g, who)}…`)
-              : pend ? '' : s.phase === 'draw' ? 'Start of turn: draw one card from either deck.'
+          {herald ? <Herald h={herald} /> : g.tutorial && myInput && !pend && !drag && !selCard && !selUnit && !placingAura && hasLessonGoal(g) ? <LessonGoal /> : <span className="hint">
+            {s.phase === 'over' ? '' : !myInput ? (aiWaiting ? `${PNAME(g, who)} moved. Tap Continue for the next move.` : '')
+              : pend ? '' : s.phase === 'draw' ? ''
               : placingAura ? 'An aura goes on a joint where four squares meet and affects those four. Choose a glowing joint, or drag the card to one.'
-              : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? 'Opening the spell…' : 'Choose one of your sites.')
-              : selUnit ? 'Green squares: move. Red squares: something to attack.' : 'Drag a card onto the realm, or tap one of your units. Hold any card to read it.'}
+              : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? (alts.some((a) => a.t === 'cast' && a.as === 'spirit' && sel?.k === 'hand' && a.inst === sel.inst) ? 'A glowing square summons it as a Spirit; click the card again to cast it.' : 'Opening the spell…') : 'Choose one of your sites.')
+              : selUnit ? 'Green squares: move. Red squares: something to attack.' : ''}
           </span>}
           <button className="pacechip" onClick={openMenu} aria-label="Table options: pace and board size" data-tip="Animation pace, step-through, board size">
             <span aria-hidden>⏱</span><span className="lbl">{PACES.find((x) => x.v === pace)?.label ?? 'Pace'}</span>
@@ -460,38 +524,46 @@ export function Table() {
         </div>
 
         <div className="board-scroll" ref={scroller}>
-          <div className="mat" onClick={() => { if (dragged.current) return; setSel(null); setMenu(null); }}>
+          <div className={`mat ${pickUnits || (responding && pendUnits.length) ? 'pick-units' : ''} ${boardPick ? 'pick-cells' : ''}`} onClick={() => { if (dragged.current) return; setSel(null); setMenu(null); }}>
             <svg className="rune-ring" viewBox="-100 -100 200 200" aria-hidden><RuneRing /></svg>
             {order.map((c, di) => {
               const site = s.sites[c]; const d = site?.inst ? cardOf(s, site.inst) : undefined; const hi = hiCells.get(c);
               const rub = site && !site.inst ? rubble : undefined; // Rubble is a token card in the pool: show its art and let it be read like any card
               const [x, y] = xy(c); const mark = herald?.marks.get(c);
               return (
-                <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${hi ? 'hi-' + hi : ''} ${boardPick && pickedOnBoard.includes(c) ? 'picked' : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
+                <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${hi ? 'hi-' + hi : ''} ${boardPick && pickedOnBoard.includes(c) ? 'picked' : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c && menuAttack({ site: true }) ? 'site-tgt' : ''} ${menu?.c === c || (selUnit?.c === c && selUnit.owner === who && !menu) ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
                   onClick={(e) => { e.stopPropagation(); clickCell(c); }} {...hoverProps(d ?? rub)} onPointerDown={(e) => { hoverProps(d ?? rub).onPointerDown(e); siteDown(c, e); }} data-cell={c}>
+                  {d && <span className="land-slab" aria-hidden />}
                   {d && <SiteArt id={d.id} />}
+                  {d && <><span className={`land-life lt-${landTheme(d)}`} aria-hidden /><span className={`land-under lt-${landTheme(d)}`} aria-hidden /></>}
                   {rub && <SiteArt id={rub.id} upright={rub.type !== 'Site'} />}
-                  {d && <span className="site-flash" key={site!.inst} />}
-                  {d && <div className="site-label"><span>{d.name}</span><Pips t={d.thresholds} /></div>}
+                  {d && <div className="site-label" style={{ '--nl': d.name.length, '--np': Object.values(d.thresholds).reduce((a, b) => a + b, 0) } as React.CSSProperties}><span>{d.name}</span><Pips t={d.thresholds} /></div>}
                   {site && !site.inst && <div className="site-label"><span>Rubble</span></div>}
                   {route && route.some((l) => l.c === c) && <span className="route-step" aria-label="On the chosen route">{route.map((l, k) => (l.c === c ? k + 1 : null)).filter(Boolean).join(', ')}</span>}
                   {s.marks?.some((m) => m.c === c && m.kind === 'fire') && <span className="burn-mark" data-tip={`Burning: ${s.marks.find((m) => m.c === c)!.from} passed through here this turn`} aria-label="Burning">🔥</span>}
                   {site?.trap && site.owner === viewer && <span className="trap-mark" {...hoverProps(cardOf(s, site.trap))} onMouseLeave={clearZoom} aria-label={`Your face-down trap: ${cardOf(s, site.trap).name}. Your opponent sees ${d?.name ?? 'an Ordinary site'}.`}>⚠ {cardOf(s, site.trap).name}</span>}
                   <span className="coord">{'ABCDE'[x]}{4 - y}</span>
+                  {abilReady.has('s:' + c) && <span className="abil-mark site" data-tip="This site has an ability you can use now: click the square">✦</span>}
+                  {selUnit && selUnit.c === c && selUnit.owner === who && myInput && !menu && !cast && !unitGhost && (() => { const ao = unitAbilOpts(selUnit); return ao.length > 0 && (
+                    <div className="abil-pop" onClick={(e) => e.stopPropagation()} role="group" aria-label={`${unitCard(s, selUnit).name}: abilities`}>
+                      {ao.map((o, i) => <button key={i} disabled={o.off} data-tip={o.hint} onClick={() => runOpt(o)}>{o.label.length > 40 ? o.label.slice(0, 38) + '…' : o.label}</button>)}
+                    </div>); })()}
                   {([0, 1] as PlayerId[]).filter((q) => s.players[q].portals?.includes(c)).map((q) => <span key={q} className={`portal p${q}`} data-tip={`${PNAME(g, q)}'s Harbinger square: once on their turn they may cast a minion here for 1 less`}>✧</span>)}
                   {([other(bottomPlayer), bottomPlayer] as PlayerId[]).map((p) => (
                     <div key={p} className={`side ${p === bottomPlayer ? 'near' : 'far'}`}>
                       {s.perms.filter((m) => m.c === c && m.owner === p && !m.carrier && m.kind !== 'aura').map((m) => {
                         const pc = cardOf(s, m.inst); const hp = hoverProps(pc);
-                        return <span key={m.id} className={`perm p${m.owner}`} {...hp} onClick={(e) => { if (manual) { e.stopPropagation(); act({ t: 'manual', op: 'destroyPerm', perm: m.id }); } }} data-tip={manual ? 'Manual: destroy' : pc.name}>{m.kind === 'aura' ? '◌' : '◆'}</span>;
+                        return <span key={m.id} className={`perm p${m.owner} ${abilReady.has('p:' + m.id) ? 'has-abil' : ''}`} {...hp} onClick={(e) => { if (manual) { e.stopPropagation(); act({ t: 'manual', op: 'destroyPerm', perm: m.id }); return; } const ao = abilities.filter((x) => 'perm' in x.src && x.src.perm === m.id).map(abilOpt); if (ao.length && !cast) { e.stopPropagation(); setSel(null); setMenu({ c, opts: ao }); } }} data-tip={manual ? 'Manual: destroy' : pc.name}>{m.kind === 'aura' ? '◌' : '◆'}</span>;
                       })}
-                      {(unitsByCell.get(c) ?? []).filter((u) => u.owner === p).map((u) => <UnitToken key={u.id} s={s} u={u} pace={pace} selected={selUnit?.id === u.id} target={hiUnits.has(u.id) || focusUnit === u.id || (responding && u.id === pend!.attacker) || (pend?.kind === 'allocate' && !!pend.foes?.includes(u.id))} respond={pickUnits ? (pickUnits.includes(u.id) ? (pickedOnBoard.includes(u.id) ? 'on' : 'can') : undefined) : responding && pendUnits.includes(u.id) ? (picks.includes(u.id) ? 'on' : 'can') : undefined} dropping={drag?.unit === u.id && hiUnits.has(u.id)} dragging={unitGhost?.id === u.id} grab={canMoveUnit(u)} onClick={(e) => clickUnit(u, e)} onPointerDown={(e) => unitDown(u, e)} />)}
+                      {(unitsByCell.get(c) ?? []).filter((u) => u.owner === p).map((u) => <UnitToken key={u.id} s={s} u={u} pace={pace} selected={selUnit?.id === u.id} target={hiUnits.has(u.id) || focusUnit === u.id || (menu?.c === c && !!menuAttack({ unit: u.id })) || (responding && u.id === pend!.attacker) || (pend?.kind === 'allocate' && !!pend.foes?.includes(u.id))} respond={pickUnits ? (pickUnits.includes(u.id) ? (pickedOnBoard.includes(u.id) ? 'on' : 'can') : undefined) : responding && pendUnits.includes(u.id) ? (picks.includes(u.id) ? 'on' : 'can') : undefined} dropping={drag?.unit === u.id && hiUnits.has(u.id)} dragging={unitGhost?.id === u.id} grab={canMoveUnit(u)} abil={abilReady.has('u:' + u.id) || s.perms.some((m) => m.carrier === u.id && abilReady.has('p:' + m.id))} onClick={(e) => clickUnit(u, e)} onPointerDown={(e) => unitDown(u, e)} />)}
                     </div>
                   ))}
                   {drag?.c === c && hi === 'place' && <span className="drop-label">{selCard?.type === 'Magic' ? 'Release to cast it here' : 'Release to play here'}</span>}
                   {menu?.c === c && !narrow && (
-                    <motion.div className="cellmenu" initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.18 * pace }} onClick={(e) => e.stopPropagation()}>
-                      {menu.opts.map((o, i) => <button key={i} onClick={() => act(o.action)}>{o.label}{o.hint && <small>{o.hint}</small>}</button>)}
+                    <motion.div className={`cellmenu ${Math.floor(di / COLS) >= 2 ? 'up' : ''}`} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.18 * pace }} onClick={(e) => e.stopPropagation()}>
+                      {menu.opts.map((o, i) => <button key={i} disabled={o.off} onClick={() => runOpt(o)}>{o.label}{o.hint && <small>{o.hint}</small>}</button>)}
+                      {menu.opts.some((o) => o.action?.t === 'move' && o.action.attack) && <small className="menu-note">Or click the red-outlined target on the board.</small>}
+                      {s.sites[c] && !s.sites[c]!.inst && menu.opts.some((o) => o.action?.t === 'move') && <small className="menu-note">Rubble belongs to no player, so it can't be attacked; units on it can.</small>}
                       <button className="ghost" onClick={() => setMenu(null)}>Cancel</button>
                     </motion.div>
                   )}
@@ -523,6 +595,8 @@ export function Table() {
                 {herald.trails.map(([, b], i) => { const [x2, y2] = cellPos(b); return <circle key={'e' + i} cx={x2} cy={y2} r={9} />; })}
               </svg>
             )}
+            <RealmFx s={s} viewer={viewer} near={bottomPlayer} />
+            {!hot && <Reveal s={s} viewer={viewer} near={bottomPlayer} at={(c) => { const [x, y] = cellPos(c); return [x / COLS, y / 4]; }} />}
           </div>
         </div>
 
@@ -541,14 +615,13 @@ export function Table() {
             </div>}
           {aiWaiting && <button className="primary pulse" onClick={() => useStore.getState().aiNext()}>Continue ▸ <small>{PNAME(g, who)}'s next move</small></button>}
           {myInput && !pend && s.phase === 'draw' && (<>
-            <button className="primary" disabled={!me.spellbook.length} onClick={() => act({ t: 'draw', deck: 'spellbook' })} data-tip="Spells: minions, magic, auras, artifacts">Draw a spell ({me.spellbook.length})</button>
-            <button className="primary" disabled={!me.atlas.length} onClick={() => act({ t: 'draw', deck: 'atlas' })} data-tip="Sites give mana and threshold">Draw a site ({me.atlas.length})</button>
+            <button className="deckpile spellbook" disabled={!me.spellbook.length} onClick={() => act({ t: 'draw', deck: 'spellbook' })} data-tip="Draw a spell: minions, magic, auras, artifacts" aria-label={`Draw a spell (${me.spellbook.length} left)`}><span className="pile-sigil" aria-hidden>✦</span><span className="pile-name">Spellbook</span><span className="pile-n">{me.spellbook.length}</span></button>
+            <button className="deckpile atlas" disabled={!me.atlas.length} onClick={() => act({ t: 'draw', deck: 'atlas' })} data-tip="Draw a site: sites give mana and threshold" aria-label={`Draw a site (${me.atlas.length} left)`}><span className="pile-sigil" aria-hidden>◈</span><span className="pile-name">Atlas</span><span className="pile-n">{me.atlas.length}</span></button>
           </>)}
           {myInput && !pend && s.phase === 'main' && (<>
-            {selUnit && selUnit.owner === who && abilities.filter((x) => 'unit' in x.src && x.src.unit === selUnit.id).map((x) => <button key={x.fx} className="ability" disabled={!x.ok} data-tip={x.ok ? x.label : x.why} onClick={() => setCast({ k: 'ability', src: x.src, fx: x.fx })}>✦ {x.on === 'tap' ? 'Tap: ' : ''}{x.label.length > 34 ? x.label.slice(0, 32) + '…' : x.label}</button>)}
-            {(abilities.length > 0 || me.cemetery.some((i) => cardOf(s, i).effects.some((e) => e.op === 'castRule' && e.fromCemetery))) && <button className="ability" onClick={() => setAbilOpen(true)} data-tip="Abilities of your units, sites and artifacts that you use when you choose">✦ Abilities ({abilities.filter((x) => x.ok).length})</button>}
-            <button disabled={s.units[me.avatar].tapped || !me.atlas.length} onClick={() => act({ t: 'drawSite' })} data-tip="Avatar ability: tap to draw a site instead of playing one">Tap Avatar: draw a site</button>
-            {g.mode === 'ai' && <button disabled={!canUndo} onClick={undo} data-tip={canUndo ? 'Take back your last move' : 'Nothing to take back. Moves that draw a card, pass the turn, or that the opponent has answered cannot be undone.'}>Undo</button>}
+            {(abilities.length > 0 || alts.length > 0 || me.cemetery.some((i) => cardOf(s, i).effects.some((e) => e.op === 'castRule' && e.fromCemetery))) && <button className="ability" onClick={() => setAbilOpen(true)} data-tip="Abilities of your units, sites and artifacts that you use when you choose">✦ Abilities ({abilities.filter((x) => x.ok).length + alts.length})</button>}
+            <button disabled={s.units[me.avatar].tapped || !me.atlas.length} onClick={() => act({ t: 'drawSite' })} data-tip="Avatar ability: tap to draw a site instead of playing one"><span className="long">Tap Avatar: draw a site</span><span className="short">Draw a site</span></button>
+            {g.mode === 'ai' && !g.tutorial && <button disabled={!canUndo} onClick={undo} data-tip={canUndo ? 'Take back your last move' : 'Nothing to take back. Moves that draw a card, pass the turn, or that the opponent has answered cannot be undone.'}>Undo</button>}
             {selUnit && selUnit.owner === who && !selUnit.tapped && moveOf(s, selUnit) > 0 && (route
               ? <span className="route-bar"><b>Route:</b> {route.length ? route.map((l) => sqName(l.c)).join(' → ') : 'choose the first glowing square'}
                   <button disabled={!route.length} onClick={() => setSel({ k: 'unit', id: selUnit.id, route: route.slice(0, -1) })}>Undo step</button>
@@ -589,9 +662,19 @@ export function Table() {
         </div>
       </main>
 
+      <button className="info-toggle" aria-expanded={settings.infoPanel === true} aria-label={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer'}
+        onClick={() => useStore.getState().setSettings({ infoPanel: settings.infoPanel !== true })}
+        data-tip={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer and give the board the room'}>
+        <span aria-hidden>{settings.infoPanel !== true ? '‹' : '›'}</span><small aria-hidden>Card</small>
+      </button>
       <aside className="rail right">
-        <button className="ghost hide-info" onClick={() => useStore.getState().setSettings({ infoPanel: false })} data-tip="Hide this panel and give the board the room. It comes back from the ☰ menu.">Hide panel ›</button>
-        <Preview />
+        {railFits && pinned ? (
+          <div className="pinned">
+            <header><h2>{pinned.name}</h2><button className="iconbtn" onClick={() => useInspect.getState().open(null)} aria-label="Close" data-tip="Back to the card under the pointer">✕</button></header>
+            <Preview card={pinned} />
+            <RuleTicket key={pinned.id} card={pinned} />
+          </div>
+        ) : <Preview />}
         <div className="tools">
           <label className="switch" data-tip="For card text the app does not automate: adjust life and mana, damage or destroy units, right-click a hand card to discard. Everything manual is marked in the log."><input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} /> Manual tools</label>
           <button className="ghost" onClick={() => useStore.getState().setView('settings')}>Report a problem or wish</button>
@@ -605,7 +688,7 @@ export function Table() {
           <motion.div className="sheet-veil cellsheet" key="cellmenu" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setMenu(null)}>
             <motion.div className="sheet" initial={{ y: 40 }} animate={{ y: 0 }} exit={{ y: 40 }} transition={spring(pace, 420, 34)} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Choose a move">
               <header><h2>{selUnit ? unitCard(s, selUnit).name : 'Choose'} → {'ABCDE'[xy(menu.c)[0]]}{4 - xy(menu.c)[1]}</h2><button className="iconbtn" onClick={() => setMenu(null)} aria-label="Close">✕</button></header>
-              {menu.opts.map((o, i) => <button key={i} onClick={() => act(o.action)}>{o.label}{o.hint && <small>{o.hint}</small>}</button>)}
+              {menu.opts.map((o, i) => <button key={i} disabled={o.off} onClick={() => runOpt(o)}>{o.label}{o.hint && <small>{o.hint}</small>}</button>)}
             </motion.div>
           </motion.div>
         )}
@@ -631,6 +714,7 @@ export function Table() {
               <p className="note">Abilities you use when you choose. Tap abilities tap the card; the others can be used once per turn.</p>
               {me.cemetery.filter((i) => cardOf(s, i).effects.some((e) => e.op === 'castRule' && e.fromCemetery)).map((i) => { const cd = cardOf(s, i); return (
                 <button key={i} className="abil-row" onClick={() => { setAbilOpen(false); if (cd.type === 'Magic') play(i); else { setSel({ k: 'hand', inst: i }); toast(`Choose one of your sites for ${cd.name}.`); } }}><b>{cd.name}</b> <span>Cast it from your cemetery (costs {cd.cost})</span></button>); })}
+              {alts.map((a, i) => <button key={'alt' + i} className="abil-row" onClick={() => { setAbilOpen(false); act(a); }}><b>{altLabel(a).split(':')[0].split(' as ')[0].split(' from ')[0]}</b> <span>{altLabel(a)}</span></button>)}
               {abilities.map((x, i) => <button key={i} className="abil-row" disabled={!x.ok} onClick={() => { setAbilOpen(false); setCast({ k: 'ability', src: x.src, fx: x.fx }); }}><b>{x.name}</b> <span>{x.on === 'tap' ? 'Tap → ' : ''}{x.label}</span>{!x.ok && <small>{x.why}</small>}</button>)}
             </motion.div>
           </motion.div>
@@ -701,13 +785,26 @@ export function Table() {
           <div className="row"><button className="primary" onClick={() => { setSeen(curtainFor); setCurtainFor(null); }}>I'm {PNAME(g, curtainFor)} — show my hand</button></div>
         </div></div>
       )}
-      {s.phase === 'over' && (
-        <div className="veil"><motion.div className="dialog" initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-          <h2>{PNAME(g, s.winner!)} wins</h2>
-          <p>{s.log[s.log.length - 2]?.text}</p>
-          <div className="row"><button className="primary" onClick={() => { useStore.getState().leave(); useStore.setState({ game: null }); }}>Back to setup</button></div>
-        </motion.div></div>
-      )}
+      {s.phase === 'over' && !g.tutorial && <GameOver g={g} s={s} hot={hot} pace={pace} />}
+    </div>
+  );
+}
+
+/** The end of a game: the final blow plays out on the realm first, then the outcome is named from the viewer's side. */
+function GameOver({ g, s, hot, pace }: { g: Game; s: GameState; hot: boolean; pace: number }) {
+  const [shown, setShown] = useState(false);
+  useEffect(() => { const t = window.setTimeout(() => setShown(true), 1500 * pace); return () => clearTimeout(t); }, [pace]);
+  if (!shown) return null;
+  const won = s.winner === g.local; const name = PNAME(g, s.winner!);
+  const cause = [...s.log].reverse().find((l) => !/wins|^Turn \d+/.test(l.text))?.text;
+  return (
+    <div className={`veil gameover ${hot ? '' : won ? 'won' : 'lost'} p${s.winner}`}>
+      <motion.div className="dialog" initial={{ scale: 0.85, opacity: 0, y: 20 }} animate={{ scale: 1, opacity: 1, y: 0 }} transition={{ duration: 0.6 * pace, ease: 'easeOut' }}>
+        <motion.h2 initial={{ letterSpacing: '0.5em', opacity: 0 }} animate={{ letterSpacing: '0.12em', opacity: 1 }} transition={{ duration: 1.1 * pace, ease: 'easeOut' }}>{hot ? `${name} prevails` : won ? 'Victory' : 'Defeat'}</motion.h2>
+        <p className="claim">{name} claims the realm.</p>
+        {cause && <p className="cause">{names(g, cause)}</p>}
+        <div className="row"><button className="primary" onClick={() => { useStore.getState().leave(); useStore.setState({ game: null }); }}>Back to setup</button></div>
+      </motion.div>
     </div>
   );
 }
@@ -742,7 +839,7 @@ function sheen(e: React.PointerEvent<HTMLElement>) {
   e.currentTarget.style.setProperty('--my', `${((e.clientY - r.top) / r.height) * 100}%`);
 }
 
-function UnitToken({ s, u, pace, selected, target, dropping, dragging, grab, respond, onClick, onPointerDown }: { s: GameState; u: Unit; pace: number; selected: boolean; target: boolean; dropping?: boolean; dragging?: boolean; grab?: boolean; respond?: 'can' | 'on'; onClick: (e: React.MouseEvent) => void; onPointerDown?: (e: React.PointerEvent) => void }) {
+function UnitToken({ s, u, pace, selected, target, dropping, dragging, grab, abil, respond, onClick, onPointerDown }: { s: GameState; u: Unit; pace: number; selected: boolean; target: boolean; dropping?: boolean; dragging?: boolean; grab?: boolean; abil?: boolean; respond?: 'can' | 'on'; onClick: (e: React.MouseEvent) => void; onPointerDown?: (e: React.PointerEvent) => void }) {
   const d = unitCard(s, u);
   const carried = s.perms.filter((m) => m.carrier === u.id);
   const art = useArt(d.id);
@@ -755,11 +852,12 @@ function UnitToken({ s, u, pace, selected, target, dropping, dragging, grab, res
   const lanceCard = u.lance ? Object.values(s.cards).find((c) => c.name === 'Lance' && c.category === 'Token') : undefined;
   const hp = hoverProps(d, tags.map((name) => ({ name, tag: STATUSES[name]?.tag ?? name.slice(0, 2), id: name === 'Lance' && lanceCard ? lanceCard.id : 'status:' + name.toLowerCase() })));
   return (
-    <motion.button layout layoutId={u.inst} className={`unit p${u.owner} ${d.category === 'Token' ? 'token' : ''} ${u.avatar ? 'avatar' : ''} ${u.tapped ? 'tapped' : ''} ${selected ? 'sel' : ''} ${target ? 'tgt' : ''} ${dropping ? 'dropping' : ''} ${dragging ? 'dragging' : ''} ${grab ? 'grab' : ''} ${respond ? 'can-respond' + (respond === 'on' ? ' picked' : '') : ''} ${below ? 'under ' + below.toLowerCase() : ''} ${flying ? 'airborne' : ''} ${isDisabled(s, u) ? 'disabled' : ''} ${!u.avatar && atk > d.attack ? 'pw-up' : !u.avatar && atk < d.attack ? 'pw-down' : ''}`}
+    <motion.button layout layoutId={u.inst} className={`unit p${u.owner} ${d.category === 'Token' ? 'token' : ''} ${u.avatar ? 'avatar' : ''} ${!u.avatar && summoningSick(s, u) ? 'fresh' : ''} ${u.tapped ? 'tapped' : ''} ${selected ? 'sel' : ''} ${target ? 'tgt' : ''} ${dropping ? 'dropping' : ''} ${dragging ? 'dragging' : ''} ${grab ? 'grab' : ''} ${respond ? 'can-respond' + (respond === 'on' ? ' picked' : '') : ''} ${below ? 'under ' + below.toLowerCase() : ''} ${flying ? 'airborne' : ''} ${isDisabled(s, u) ? 'disabled' : ''} ${!u.avatar && atk > d.attack ? 'pw-up' : !u.avatar && atk < d.attack ? 'pw-down' : ''}`}
       animate={{ rotate: u.tapped ? 90 : 0, scale: selected ? 1.12 : 1 }} transition={spring(pace)} onClick={onClick} {...hp} onPointerDown={(e) => { hp.onPointerDown(e); onPointerDown?.(e); }}
       data-unit={u.id} aria-pressed={respond ? respond === 'on' : undefined} aria-label={`${d.name}${u.tapped ? ', tapped' : ''}${respond ? (respond === 'on' ? ', chosen' : ', can be chosen') : ''}`}>
       {respond === 'on' && <span className="pick-check" aria-hidden>✓</span>}
-      <span className="unit-face">{art ? <img src={art} alt="" draggable={false} /> : <span className="unit-name">{d.name}</span>}</span>
+      {abil && !respond && <span className="abil-mark" data-tip="Has an ability you can use now: click the unit">✦</span>}
+      <span className={`unit-face ${art ? '' : `bare el-${mainElement(d)}`}`}>{art ? <img src={art} alt="" draggable={false} /> : <>{(() => { const el = ELEMENTS.find((e) => d.thresholds[e] > 0); return el ? <ElementSign el={el} className="ghost-sign" /> : null; })()}<span className="unit-name" style={{ '--lw': Math.max(...d.name.split(/\s+/).map((w) => w.length)) } as React.CSSProperties}>{d.name}</span></>}</span>
       {u.avatar ? <span className="aura-ring" aria-hidden /> : null}
       {!u.avatar && <motion.span key={u.damage + ':' + life + ':' + atk} className={`badge ${u.damage ? 'hurt' : ''} ${atk > d.attack ? 'up' : atk < d.attack ? 'down' : ''}`} data-tip={atk !== d.attack ? `Power ${atk}: printed ${d.attack}, ${atk > d.attack ? '+' : ''}${atk - d.attack} from cards` : `Power ${atk}`} initial={{ scale: 1.8 }} animate={{ scale: 1 }} transition={spring(pace, 500, 22)}>{atk === def && !u.damage ? atk : `${atk}/${life}`}</motion.span>}
       {boosted && <span className="mods" data-tip={[...(u.mods ?? []).map((m) => `${m.kw ? m.kw : `${m.atk >= 0 ? '+' : ''}${m.atk} power`}${m.turn !== undefined ? ' this turn' : ''} (${m.from})`), atk !== d.attack + (u.mods ?? []).reduce((n, m) => n + m.atk, 0) ? 'boosted by a card nearby' : ''].filter(Boolean).join(', ')}>✦</span>}
@@ -788,13 +886,18 @@ function PlayerPanel({ g, p, manual }: { g: Game; p: PlayerId; manual: boolean }
         <div className="thr" data-tip="Threshold: element symbols on sites you control">{ELEMENTS.map((e) => <span key={e} className={t[e] ? '' : 'zero'}><ElementSign el={e} />{t[e]}</span>)}</div>
       </div>
       <footer>
-        <span data-tip="Cards in hand">Hand {pl.hand.length}</span><span data-tip="Spellbook">Spells {pl.spellbook.length}</span><span data-tip="Atlas">Sites {pl.atlas.length}</span>
-        <span data-tip={pl.cemetery.slice(-12).map((i) => cardOf(s, i).name).join(', ') || 'Empty'}>Cemetery {pl.cemetery.length}</span>
+        <span className="zone" data-tip={`Hand: ${pl.hand.length} cards`} aria-label={`Hand ${pl.hand.length}`}><ZoneIcon k="hand" />{pl.hand.length}</span><span className="zone" data-tip={`Spellbook: ${pl.spellbook.length} spells left`} aria-label={`Spellbook ${pl.spellbook.length}`}><ZoneIcon k="book" />{pl.spellbook.length}</span><span className="zone" data-tip={`Atlas: ${pl.atlas.length} sites left`} aria-label={`Atlas ${pl.atlas.length}`}><ZoneIcon k="atlas" />{pl.atlas.length}</span>
+        <span className="zone" data-tip={`Cemetery: ${pl.cemetery.slice(-12).map((i) => cardOf(s, i).name).join(', ') || 'empty'}`} aria-label={`Cemetery ${pl.cemetery.length}`}><ZoneIcon k="grave" />{pl.cemetery.length}</span>
       </footer>
     </section>
   );
 }
 
+/** Small line icons for a player's zones; the words are in the hover. */
+function ZoneIcon({ k }: { k: 'hand' | 'book' | 'atlas' | 'grave' }) {
+  const d = k === 'hand' ? 'M3 5.5 8.5 3l2.6 9.4-5.5 1.6zM9.5 3.6l4.3.4-.8 9.6-2-.2' : k === 'book' ? 'M3 3.5c2-.8 3.6-.6 5 .6 1.4-1.2 3-1.4 5-.6v9c-2-.8-3.6-.6-5 .6-1.4-1.2-3-1.4-5-.6zM8 4.1v9' : k === 'atlas' ? 'M8 2.5 13.5 8 8 13.5 2.5 8zM8 5.5 10.5 8 8 10.5 5.5 8z' : 'M4.5 14V7a3.5 3.5 0 0 1 7 0v7zM8 6.5v4M6.5 8h3M3 14h10';
+  return <svg className="zicon" viewBox="0 0 16 16" aria-hidden><path d={d} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round" /></svg>;
+}
 /** A number that flashes when it changes (life lost, mana spent), so the change is noticed. */
 function Num({ n, className }: { n: number; className?: string }) {
   const prev = useRef(n); const dir = n < prev.current ? 'down' : n > prev.current ? 'up' : ''; useEffect(() => { prev.current = n; }, [n]);
@@ -861,7 +964,7 @@ export function TableOptions() {
     <div className="options">
       <div className="opt wide-only">
         <span>Card panel</span>
-        <div className="seg">{([[true, 'Shown'], [false, 'Hidden']] as const).map(([v, l]) => <button key={l} className={(st.infoPanel !== false) === v ? 'on' : ''} onClick={() => set({ infoPanel: v })}>{l}</button>)}</div>
+        <div className="seg">{([[true, 'Shown'], [false, 'Hidden']] as const).map(([v, l]) => <button key={l} className={(st.infoPanel === true) === v ? 'on' : ''} onClick={() => set({ infoPanel: v })}>{l}</button>)}</div>
         <small>The panel on the right of the table. Hovering or right-clicking a card shows the same card, so it can be hidden to give the board more room.</small>
       </div>
       <div className="opt">
@@ -873,6 +976,16 @@ export function TableOptions() {
         <span>Opponent moves</span>
         <div className="seg">{([[false, 'Play through'], [true, 'Step one at a time']] as const).map(([v, l]) => <button key={l} className={!!st.stepOpponent === v ? 'on' : ''} onClick={() => set({ stepOpponent: v })}>{l}</button>)}</div>
         <small>Step: the AI waits after each move until you tap Continue.</small>
+      </div>
+      <div className="opt">
+        <span>Sound</span>
+        <div className="seg">{([[0, 'Off'], [0.3, 'Quiet'], [0.6, 'Normal'], [1, 'Loud']] as const).map(([v, l]) => <button key={l} className={(st.sound ?? 0.6) === v ? 'on' : ''} onClick={() => set({ sound: v })}>{l}</button>)}</div>
+        <small>Land rising, creatures arriving, spells and blows. Made in the browser; no sound files.</small>
+      </div>
+      <div className="opt">
+        <span>Void ambience</span>
+        <div className="seg">{([[true, 'On'], [false, 'Off']] as const).map(([v, l]) => <button key={l} className={(st.ambient !== false) === v ? 'on' : ''} onClick={() => set({ ambient: v })}>{l}</button>)}</div>
+        <small>A low wind of the void under the game.</small>
       </div>
       <div className="opt">
         <span>Board size</span>
@@ -955,7 +1068,7 @@ function RuneRing() {
 export function Preview({ card: given }: { card?: CardDef }) {
   const hovered = useHover((h) => h.card);
   const card = given ?? hovered;
-  if (!card) return <div className="preview empty"><p>Point at any card, unit or site to read it here. On touch, hold a card.</p></div>;
+  if (!card) return <div className="preview empty" aria-hidden />;
   const kws = [...card.keywords, ...(ELEMENTS.some((e) => card.thresholds[e]) && card.type !== 'Site' ? ['Threshold'] : [])];
   return (
     <div className="preview">
@@ -968,10 +1081,14 @@ export function Preview({ card: given }: { card?: CardDef }) {
   );
 }
 
-/** Large card reader: long-press on touch, right-click with a mouse. Works on every screen. */
+/** Large card reader: long-press on touch, right-click with a mouse. Works on every screen; on the table, wherever the right-hand card viewer fits, the card opens there instead. */
+/** a table dialog (opening hand, game over) or a spell panel is over the card viewer, so a card read now needs its own sheet */
+const railCovered = () => !!document.querySelector('.table > .veil, .spell-veil:not(.picking)');
 export function Inspector() {
   const card = useInspect((x) => x.card); const close = () => useInspect.getState().open(null);
+  const inRail = useRailHost((x) => x.on); // the table's card viewer shows it instead
   useEffect(() => { if (!card) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [card]);
+  if (inRail && !(card && railCovered())) return null;
   return (
     <AnimatePresence>
       {card && (

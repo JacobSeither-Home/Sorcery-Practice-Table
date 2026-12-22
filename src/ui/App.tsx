@@ -9,7 +9,9 @@ import { StatusPop, ZoomCard } from './CardFace';
 import { VoidBackdrop } from './VoidBackdrop';
 import { Decks, Library, Settings, Setup } from './Screens';
 import { Tracker } from './Tracker';
+import { StoryLayer } from './Story';
 import { reloadToNewest } from '../app/pwa';
+import { useGamepad } from './gamepad';
 
 const NAV = [['play', 'Table'], ['decks', 'Decks'], ['library', 'Card library'], ['tracker', 'Tracker'], ['settings', 'Settings']] as const;
 
@@ -32,6 +34,7 @@ export function App() {
   const newer = useNewerBuild(); const [later, setLater] = useState(false);
   const { ready, view, setView, game, toasts, init, artJob } = useStore();
   const auth = useAuth();
+  useGamepad();
   const pace = useStore((s) => s.settings.pace ?? 1);
   useEffect(() => { init().then(() => useAuth.getState().init()).then(() => {
     // back from Google's sign-in for art zips (index.html left this mark): open Settings, where the zips are listed
@@ -48,8 +51,13 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user" transition={{ duration: 0.3 * pace }}>
       <VoidBackdrop />
-      <div className="app" style={{ '--pace': pace } as React.CSSProperties}>
+      <div className={`app ${view === 'play' && game ? 'ingame' : ''}`} style={{ '--pace': pace } as React.CSSProperties}>
         {bar}
+        {view === 'play' && game && (
+          <div className="pad-legend" aria-hidden>
+            <span><i className="pb a">A</i>Choose</span><span><i className="pb b">B</i>Back</span><span><i className="pb x">X</i>Confirm / End turn</span><span><i className="pb y">Y</i>Card</span><span><i className="pb sh">LB RB</i>Hand</span><span><i className="pb sh">☰</i>Menu</span>
+          </div>
+        )}
         <header className="topbar">
           <span className="brand"><span className="sigil" aria-hidden>✦</span><span className="full">Sorcery Practice Table</span></span>
           <nav>{NAV.map(([v, n]) => <button key={v} className={view === v ? 'on' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>{n}{v === 'play' && game && game.state.phase !== 'over' ? <i className="live" /> : null}</button>)}</nav>
@@ -57,6 +65,7 @@ export function App() {
           <span className="unofficial">Unofficial fan project, not affiliated with Erik's Curiosa</span>
         </header>
         {view === 'play' ? (game ? <Table /> : <Setup />) : view === 'decks' ? <Decks /> : view === 'library' ? <Library /> : view === 'tracker' ? <Tracker /> : <Settings />}
+        <StoryLayer />
         <Inspector />
         <ZoomCard />
         <StatusPop />

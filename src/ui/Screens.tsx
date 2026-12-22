@@ -17,6 +17,7 @@ import { CardFace, ElementSign, STATUS_CARDS, hoverProps, useInspect } from './C
 import { type AccessRow, LOCAL_ONLY, addAccess, feedbackRemote, listAccess, removeAccess, uploadCatalog, useAuth } from '../cloud/cloud';
 import { Preview, TableOptions } from './Table';
 import { DeckInsights, DeckVisual } from './DeckInsights';
+import { StoryEntry } from './Story';
 import { AppPanel } from '../app/AppPanel';
 
 declare const __APP_VERSION__: string;
@@ -50,6 +51,7 @@ export function Setup() {
           <button className="link" onClick={() => setView('settings')}>Card Sync and Art Sync are in Settings</button>
         </p>
       </section>
+      <StoryEntry />
       {!all.length ? (
         <section className="panel newgame">
           <h2>No decks to play with yet</h2>
