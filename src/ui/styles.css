@@ -1198,3 +1198,8 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .cardbacks .backpick img, .cardbacks .noback { width: 44px; height: 62px; object-fit: cover; border-radius: 4px; box-shadow: 0 2px 6px #000a; }
 .cardbacks .backpick img.atlas, .cardbacks .noback.atlas { width: 62px; height: 44px; }
 .cardbacks .noback { display: inline-grid; place-items: center; border: 1px dashed var(--line); color: var(--muted); font-size: 11px; box-shadow: none; }
+/* phones: the action bar's buttons stay on screen together (Cancel shrinks to its ✕) */
+@media (max-width: 480px) {
+  .actionbar { gap: 6px; } .actionbar > button { padding-inline: 10px; font-size: 14px; }
+  .actionbar > .cancel-act { font-size: 0; padding-inline: 12px; } .actionbar > .cancel-act::before { content: '✕'; font-size: 16px; }
+}
