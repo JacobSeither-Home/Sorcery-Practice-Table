@@ -110,7 +110,7 @@ export function isWater(s: GameState, c: number): boolean {
   if (siteMark(s, c, 'Dry')) return false; // Drought: "Affected sites aren't water sites"
   if (siteMark(s, c, 'Drowned')) return true; // Atlantean Fate
   const d = cardOf(s, site.inst);
-  if (d.thresholds.water > 0 || d.keywords.includes('Flood') || s.players?.some((pl) => pl?.flooded === c) || s.floods?.some((f) => f.c === c && f.turn === s.turn)) return true; // Codex "Flooded": a flooded site is a water site
+  if (d.thresholds.water > 0 || d.keywords.includes('Flood') || (d.type === 'Site' && d.effects.some((e) => e.on === 'static' && e.op === 'grant' && e.who === 'siteHere' && e.keyword === 'Flood')) || s.players?.some((pl) => pl?.flooded === c) || s.floods?.some((f) => f.c === c && f.turn === s.turn)) return true; // Codex "Flooded": a flooded site is a water site
   if (siteMark(s, c, 'Flood')) return true;
   return poolHasKw(s, 'Flood') && Object.values(s.units).some((u) => u.c === c && unitCard(s, u).effects.some((e) => e.on === 'static' && e.op === 'grant' && e.keyword === 'Flood' && e.who === 'siteHere'));
 }
@@ -4178,6 +4178,9 @@ export function apply(state: GameState, a: Action): GameState {
     case 'manual': manual(s, a); break;
   }
   if (vind?.length) vindCheck(s, p, vind);
+  if (s.cemSwap || poolHasKw(s, 'Swaps cemeteries')) { // Mismanaged Mortuary: "Treat your opponent's cemetery as yours, and vice versa" (each player's cemetery is the other's while it is in the realm)
+    const n = s.sites.filter((st, c0) => st?.inst && !st.trap && !siteSilenced(s, c0) && cardOf(s, st.inst).effects.some((e) => e.keyword === 'Swaps cemeteries')).length;
+    if ((n % 2 === 1) !== !!s.cemSwap) { const [a0, b0] = [s.players[0].cemetery, s.players[1].cemetery]; s.players[0].cemetery = b0; s.players[1].cemetery = a0; if (s.cemSwap) delete s.cemSwap; else s.cemSwap = true; log(s, n % 2 ? 'Each player now treats the other\'s cemetery as their own.' : 'The cemeteries are their owners\' again.', null); } }
   if (poolHasKw(s, 'Disables here are permanent')) for (const u of Object.values(s.units)) { if (!u.mods) continue; // Permafrost
     const st = s.sites[u.c]; const frost = !u.avatar && !!st?.inst && !st.trap && !siteSilenced(s, u.c) && cardOf(s, st.inst).effects.some((e) => e.keyword === 'Disables here are permanent');
     if (frost) for (const m of u.mods) { if (m.kw === 'Disabled' && m.frost === undefined && (m.turn !== undefined || m.next !== undefined || m.hurt)) { delete m.turn; delete m.next; delete m.hurt; m.frost = u.c; } }

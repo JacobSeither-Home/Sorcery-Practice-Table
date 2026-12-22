@@ -892,6 +892,7 @@ export interface GameState {
   /** units not "at rest" while the current action resolves: the mover and its defenders (Codex "At Rest") */
   busy?: string[];
   /** effects abilities left behind for a while (Codex "Ongoing Effect"): applied like static text from `loc`, ending at the start of `next`'s turn */
+  /** Mismanaged Mortuary: the two players' cemeteries are swapped (an odd number of them in the realm) */ cemSwap?: boolean;
   /** Mirror Realm: a site card shown as a copy of another; its own card id, restored when it leaves the realm */ mirror?: Record<string, string>;
   /** Kairos the Archivist: the realm as it was at his Genesis, by his card */ archive?: Record<string, { units: Unit[]; perms: Permanent[]; sites: Record<number, Site> }>;
   /** cards held by a unit until it leaves the realm (Pith Imp), then returned to their owner's hand */ stolen?: { by: string; inst: string; from: PlayerId }[];

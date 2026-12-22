@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
 import type { Action, CardDef, Choice, GameState, PlayerId, Unit } from '../src/engine/types';
 import { makeCard } from '../src/engine/cards';
-import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics } from '../src/engine/rules';
+import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater } from '../src/engine/rules';
 
 const AVATAR_START_0 = cell(2, 3);
 const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c) => [c.id, c]));
@@ -6010,5 +6010,29 @@ describe('A site that lets you cast from your collection there (rule cluster col
     const u = Object.values(g3.units).find((x) => x.inst === '0kmam')!;
     expect(u.c).toBe(cell(2, 2)); expect(u.mods?.some((m) => m.kw === 'Disabled')).toBe(true);
     expect(g3.players[0].mana).toBe(4); expect(g3.players[0].collection).toEqual([]);
+  });
+});
+
+describe('Swapped cemeteries (rule cluster swap-cemeteries, 2026-12-22)', () => {
+  it("Mismanaged Mortuary: 'Flooded. Treat your opponent's cemetery as yours, and vice versa.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = "Flooded.\n\nTreat your opponent's cemetery as yours, and vice versa.";
+    const mm = T('Test Mortuary', 'Site', { rules: txt, effects: effectsFromText('Site', txt, 'Test Mortuary') });
+    const rec = 'Return a minion from your cemetery to your hand.';
+    const raise = T('Test Recall', 'Magic', { cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, rules: rec, effects: effectsFromText('Magic', rec, 'Test Recall') });
+    const s = start(0); site(s, 0, cell(2, 3));
+    const mine = '0kdead'; s.inst[mine] = T('Test Squire', 'Minion', { attack: 1, defense: 1 }); s.players[0].cemetery = [mine];
+    const theirs = '1kdead'; s.inst[theirs] = T('Test Brute', 'Minion', { attack: 5, defense: 5 }); s.players[1].cemetery = [theirs];
+    const k = give(s, 0, mm);
+    let g = apply(s, { t: 'playSite', inst: k, c: cell(2, 2) });
+    expect(g.players[0].cemetery).toEqual([theirs]); expect(g.players[1].cemetery).toEqual([mine]); // each treats the other's as their own
+    expect(isWater(g, cell(2, 2))).toBe(true);
+    const r = give(g, 0, raise);
+    const opts = legalActions(g).filter((a) => a.t === 'cast' && a.inst === r);
+    expect(opts.some((a) => a.t === 'cast' && JSON.stringify(a.choices ?? []).includes(theirs))).toBe(true);
+    expect(opts.some((a) => a.t === 'cast' && JSON.stringify(a.choices ?? []).includes(mine))).toBe(false);
+    g = { ...g, sites: g.sites.map((st, c0) => (c0 === cell(2, 2) ? null : st)) };   // the site leaves the realm
+    g = apply(g, { t: 'endTurn' });
+    expect(g.players[0].cemetery).toContain(mine); expect(g.players[1].cemetery).toContain(theirs);
   });
 });

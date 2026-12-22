@@ -332,6 +332,8 @@ and the peek display; Accusation's pick; which artifact Replication copies.
 
 ## Changed 2026-12-22 (tests: the "2026-12-22" blocks in `tests/rulebook.test.ts`)
 - collection-offer (widened): "Cast … from your collection here, disabled until your next turn" offers the card for this turn, only to that site, and it arrives disabled (Ancient Thaw). The API text has a stray "@" before "Beast"; it is read as any Beast. No primary source for what the symbol was.
+- swap-cemeteries (new): "Treat your opponent's cemetery as yours, and vice versa" swaps the two players' cemetery piles while an odd number of such sites are in the realm, and swaps them back when that changes (Mismanaged Mortuary). Reading from the card text alone: cards put into "your cemetery" meanwhile go to the pile you now treat as yours.
+- A site's own "Flooded." line makes it a water site (as the keyword does).
 - Fight: a foe that leaves the realm before its controller's opponent splits the strike takes no share (found in self-play).
 
 ## Enforced by the engine (`src/engine/rules.ts`, tests in `tests/engine.test.ts` and `tests/rulebook.test.ts`)

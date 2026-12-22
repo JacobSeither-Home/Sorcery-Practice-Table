@@ -120,6 +120,7 @@ const MARKS: [RegExp, string][] = [
   [/^burrowed allies can move as if this were adjacent to your other sites\.$/i, 'Tunnel'],
   [/^whenever an enemy drowns nearby, summon a skeleton token atop that site\.$/i, 'Watery grave'],
   [/^opponents can'?t affect cards in your cemetery\.$/i, 'Guards its cemetery'],
+  [/^treat your opponent'?s cemetery as yours, and vice versa\.$/i, 'Swaps cemeteries'],
   [/^players must pay \(2\) to access a collection or cemetery\.$/i, 'Bureau'],
   [/^can leap entirely over adjacent sites in one step\.$/i, 'Leaps'],
   [/^edges of the realm can'?t be connected, crossed, or shifted\.$/i, 'Flat realm'],
@@ -1115,7 +1116,7 @@ export const RULES: Rule[] = [
     build: (m) => { const v = nounPhrase(m[1] ?? m[2]); return v?.who === 'target' ? [{ op: 'teleport', ...v, dest: m[1] ? 'site' : 'nearby' }] : null; } },
   { id: 'give-movement', label: 'Give … Movement +N', re: new RegExp(`^give (.+?) movement \\+(\\d+)${UNTIL}\\.$`, 'i'),
     build: (m, on) => { const v = nounPhrase(m[1]); return v && on !== 'static' ? [{ op: 'grant', ...v, keyword: 'Movement', n: +m[2], until: until(m[3], on) }] : null; } },
-  { id: 'site-flooded', label: 'This site is flooded', re: /^this site is flooded\.$/i, build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'siteHere', keyword: 'Flood', until: 'permanent' }] : null) },
+  { id: 'site-flooded', label: 'This site is flooded', re: /^(?:this site is )?flooded\.$/i, build: (m, on, type) => (on === 'static' && type === 'Site' ? [{ op: 'grant', who: 'siteHere', keyword: 'Flood', until: 'permanent' }] : null) },
   { id: 'reminder', label: 'Reminder sentence (nothing to do)', re: /^(?:it|this) is a water site\.$|^they'?re water sites\.$/i, build: () => [] },
   // rulebook p28 "Carrying Units": "May carry an ally", "May carry a weaker allied minion", "May carry any number of (allied) minions"
   { id: 'carry-units', label: 'May carry units', re: /^may carry (an ally|an allied minion|a weaker allied minion|any number of allied minions|any number of minions)\.?$/i,
