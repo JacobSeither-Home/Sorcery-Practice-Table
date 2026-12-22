@@ -275,7 +275,7 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
   margin: 0 max(calc(var(--hw) * -.64), min(-6px, calc((100cqw - var(--n) * var(--hw)) / (2 * var(--n))))); }
 .handcard:active { cursor: grabbing; }
 /* a site lies sideways, wider than the others: it tucks in further so the hand still fits */
-.hand .handcard:has(> .card.wide) { margin-inline: max(calc(var(--hw) * -.9), min(-6px, calc((100cqw - var(--n) * var(--hw)) / (2 * var(--n)) - var(--hw) * .2))); }
+.hand .handcard:has(> .card.wide) { margin-inline: max(calc(var(--hw) * -.9), min(-6px, calc((100cqw - var(--n) * var(--hw)) / (2 * var(--n)) - var(--hw) * .32))); }
 .handcard:hover:not(:disabled) { background: none; }
 .handcard .card { box-shadow: 0 12px 20px -8px #000d, 0 2px 4px #0009; transition: box-shadow .18s; }
 .handcard::after { content: ''; position: absolute; inset: 0; border-radius: calc(var(--hw) * .055); background: radial-gradient(circle at var(--mx, 50%) var(--my, 0%), #ffffff45, #fff0 50%); opacity: 0; transition: opacity .2s; pointer-events: none; mix-blend-mode: soft-light; }
