@@ -5782,3 +5782,14 @@ describe('Loose the boulder (rule cluster maw, 2026-12-21)', () => {
     expect(s.perms.find((m) => m.inst === '0rb')?.c).toBe(cell(2, 0)); expect(s.players[0].collection).toEqual([]);
   });
 });
+describe('Two by two, one of each (rule cluster ark, 2026-12-21)', () => {
+  it("The Flood: 'Permanently flood the entire realm, including voids. Submerge everything except one minion of each type.'", () => {
+    const fl = T('Test Flood', 'Magic', { cost: 0, effects: effectsFromText('Magic', 'Permanently flood the entire realm, including voids. Submerge everything except one minion of each type.', 'Test Flood') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3));
+    const b1 = unit(s, 0, cell(2, 3), T('Test Wolf', 'Minion', { attack: 2, subtypes: ['Beast'] })); const b2 = unit(s, 1, cell(1, 3), T('Test Bear', 'Minion', { attack: 4, subtypes: ['Beast'] }));
+    const m1 = unit(s, 1, cell(1, 3), T('Test Farmer', 'Minion', { attack: 1, subtypes: ['Mortal'] })); const fish = unit(s, 1, cell(1, 3), T('Test Fish', 'Minion', { attack: 1, subtypes: ['Beast'], keywords: ['Submerge'], rules: 'Submerge' }));
+    s = apply(s, { t: 'cast', inst: give(s, 0, fl), choices: [{}, { units: [b2] }] });
+    expect(s.units[b2].r).toBe('surface'); expect(s.units[m1].r).toBe('surface'); // the caster kept the enemy Bear; the only Mortal stays too
+    expect(s.units[b1]).toBeUndefined(); expect(s.units[fish].r).toBe('under');
+  });
+});
