@@ -1095,7 +1095,8 @@ function damageUnit(s: GameState, u: Unit, n0: number, lethal = false, from?: Dm
   if (emp && srcCard && srcCard.thresholds.fire > 0) { (u.mods ??= []).push({ atk: emp, def: emp, turn: s.turn, from: 'fire' }); log(s, `${unitCard(s, u).name} takes no fire damage and gains +${emp} power this turn instead.`, null); return; }
   if (!u.avatar && !lethal && anyStatic(s) && bonus(s, u).kws.includes('Damage to it is lethal')) lethal = true; // Drums of Doom
   let n = afterPrevention(s, u, n0, from);
-  if (has(s, u, 'Immune to damage') || (from?.card?.type === 'Magic' && !from.unit && has(s, u, "Can't be damaged by magic"))) n = 0;
+  if (has(s, u, 'Immune to damage') || (u.mods ?? []).some((m) => m.kw === 'Immune to damage') || // granted by an effect, it holds even while the unit is disabled (Frost Mage's encasing)
+     (from?.card?.type === 'Magic' && !from.unit && has(s, u, "Can't be damaged by magic"))) n = 0;
   else { const src = from?.unit ? unitCard(s, from.unit) : from?.card; const el = ELEMENTS.find((x) => has(s, u, `Immune to ${x} damage`)); if (el && src && src.thresholds[el] > 0) n = 0; }
   if (n <= 0) { log(s, `${unitCard(s, u).name} takes no damage.`, null); return; }
   if (!u.avatar && has(s, u, 'Prevent first damage each turn') && u.shieldTurn !== s.turn) { u.shieldTurn = s.turn; log(s, `${unitCard(s, u).name} prevents the first damage it takes this turn.`, null); return; }

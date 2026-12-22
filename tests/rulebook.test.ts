@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
 import type { Action, CardDef, Choice, GameState, PlayerId, Unit } from '../src/engine/types';
 import { makeCard } from '../src/engine/cards';
-import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has, siteSilenced } from '../src/engine/rules';
+import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has, siteSilenced, nearby } from '../src/engine/rules';
 
 const AVATAR_START_0 = cell(2, 3);
 const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c) => [c.id, c]));
@@ -6421,6 +6421,31 @@ describe('Untested rule clusters, eleventh batch (2026-12-22)', () => {
     ch2.forEach((_c, i) => { if (!ch2[i] && ai2.choices?.[i]) ch2[i] = ai2.choices[i]!; });                     // the dead minion the AI listed
     const act2: Action = { t: 'ability', src: { perm: 'pcp' }, fx: ai2.fx, choices: ch2 };
     const g2 = apply(s2, act2); expect(g2.units[foe].damage).toBe(4); expect(g2.players[0].cemetery).not.toContain('0kdead');
+  });
+});
+
+describe('Untested rule clusters, twelfth batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  it("encase: '(2), Once on your turn → Encase target nearby minion in ice. It is disabled and takes no damage until your next turn.'", async () => {
+    const fm = await rd('Minion', 'Test Frost Adept', '(2), Once on your turn → Encase target nearby minion in ice. It is disabled and takes no damage until your next turn.', { attack: 1, defense: 1 });
+    const bolt = T('Test Smite', 'Magic', { cost: 0, thresholds: free, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 5, range: 'any' }] });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); s.players[0].mana = 3;
+    const me = unit(s, 0, cell(2, 3), fm); const foe = unit(s, 1, cell(2, 2), T('Test Raider', 'Minion', { attack: 3, defense: 3 }));
+    const act = legalActions(s).find((a) => a.t === 'ability' && 'unit' in a.src && a.src.unit === me && JSON.stringify(a).includes(foe))!; expect(act).toBeDefined();
+    let g = apply(s, act); expect(g.players[0].mana).toBe(1);
+    expect(g.units[foe].mods?.some((m) => m.kw === 'Disabled')).toBe(true);
+    g = apply(g, { t: 'cast', inst: give(g, 0, bolt), choices: [{ target: foe }] }); expect(g.units[foe]).toBeDefined(); // takes no damage
+  });
+  it("horror: 'Genesis → Summon each other dead Voidwalk minion to a nearby site or void.'", async () => {
+    const uh = await rd('Minion', 'Test Horror', 'Voidwalk\n\nGenesis → Summon each other dead Voidwalk minion to a nearby site or void.', { attack: 6, defense: 6, cost: 0, thresholds: free, keywords: ['Voidwalk'] });
+    const s = start(0); site(s, 0, cell(2, 3));
+    s.inst['0kvw'] = T('Test Void Wisp', 'Minion', { attack: 1, defense: 1, keywords: ['Voidwalk'] }); s.inst['0kpl'] = T('Test Peasant', 'Minion', { attack: 1, defense: 1 });
+    s.players[0].cemetery = ['0kvw', '0kpl'];
+    const k = give(s, 0, uh); const opt = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!;
+    let g = apply(s, opt); for (let i = 0; i < 4 && (g.queue?.length || g.pending); i++) g = apply(g, legalActions(g).find((x) => x.t === 'trigger' && !x.skip) ?? legalActions(g)[0]);
+    const w = Object.values(g.units).find((u) => u.inst === '0kvw'); expect(w).toBeDefined(); const hz = Object.values(g.units).find((u) => cards[g.inst[u.inst]].name === 'Test Horror')!; expect(nearby(hz.c).includes(w!.c)).toBe(true);
+    expect(g.players[0].cemetery).toEqual(['0kpl']);
   });
 });
 
