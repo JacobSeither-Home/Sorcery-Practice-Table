@@ -117,6 +117,24 @@ export function Table() {
     if (explain(a)) act(a); else setSel(null);
   };
   const abilities = useMemo(() => (myInput && !s.pending && !s.queue?.length && s.phase === 'main' ? abilityList(s, who) : []), [s, myInput, who]);
+  /** Plays the table has no gesture of its own for, offered where they happen and in the abilities list:
+   *  a site into a rift (Rift Valley), a site from the collection (Ersatz Platz), a card cast as something else
+   *  (Avatar of Fire, Animist), an attack on several units at once (Karkemish Chimera). */
+  const alts = useMemo(() => (myInput && !s.pending && !s.queue?.length && s.phase === 'main' ? legalActions(s).filter((a) =>
+    (a.t === 'playSite' && (!!a.dir || !s.players[who].hand.includes(a.inst))) || (a.t === 'cast' && !!a.as) || (a.t === 'move' && !!a.attack?.also?.length)) : []), [s, myInput, who]);
+  const altLabel = (a: Action): string => {
+    const DIR: Record<string, string> = { '0,-1': 'up', '0,1': 'down', '-1,0': 'left', '1,0': 'right' }; const dn = (d?: [number, number]) => (d ? DIR[d.join(',')] ?? '' : '');
+    if (a.t === 'playSite' && a.dir) return `${cardOf(s, a.inst).name}: open a rift at ${sqName(a.c)}, pushing the line ${flip ? dn([-a.dir[0], -a.dir[1]] as [number, number]) : dn(a.dir)}`;
+    if (a.t === 'playSite') return `${cardOf(s, a.inst).name} from your collection, in place of ${s.sites[a.c]?.inst ? cardOf(s, s.sites[a.c]!.inst!).name : 'the site'} at ${sqName(a.c)}`;
+    if (a.t === 'cast' && a.as === 'spirit') return `${cardOf(s, a.inst).name} as a Spirit at ${sqName(a.c!)}`;
+    if (a.t === 'cast' && a.as) {
+      const ch = (a.choices ?? []).filter(Boolean).map((c) => c.dir ? `aimed ${flip ? dn([-c.dir[0], -c.dir[1]] as [number, number]) : dn(c.dir)}` : c.target && s.units[c.target] ? `at ${unitCard(s, s.units[c.target]).name}` : c.cell !== undefined ? `at ${sqName(c.cell)}` : '').filter(Boolean);
+      return `${cardOf(s, a.inst).name} as ${s.cards[a.as]?.name ?? 'a spell'}${ch.length ? ', ' + ch.join(', ') : ''}`;
+    }
+    if (a.t === 'move' && a.attack) { const names = [a.attack.unit!, ...(a.attack.also ?? [])].map((id) => unitCard(s, s.units[id]).name); return `${unitCard(s, s.units[a.unit]).name}: attack ${names.slice(0, -1).join(', ')} and ${names[names.length - 1]} at once`; }
+    return a.t;
+  };
+  const altOpt = (a: Action): Opt => ({ label: altLabel(a), action: a });
   // abilities live on the cards that have them: a ✦ marks a card on the board whose ability can be used now, and clicking it offers them
   /** With a square's menu open, its attack choices are on the board too: click the unit, or the site itself. */
   const menuAttack = (pick: { unit?: string; site?: boolean }) => menu?.opts.find((o) => o.action?.t === 'move' && o.action.attack && (pick.site ? o.action.attack.site : o.action.attack.unit === pick.unit));
@@ -160,6 +178,7 @@ export function Table() {
     if (selCard && sel?.k === 'hand') {
       const needs = selCard.effects.some((e) => e.who === 'target' && e.on === (selCard.type === 'Magic' ? 'cast' : 'genesis'));
       if (selCard.type === 'Site') { if (!s.units[me.avatar].tapped) for (const c of playableSiteCells(s, who)) cells.set(c, 'place'); }
+      for (const a of alts) if (a.t === 'playSite' && a.dir && a.inst === sel.inst) cells.set(a.c, 'place'); else if (a.t === 'cast' && a.as === 'spirit' && a.inst === sel.inst && a.c !== undefined && !cells.has(a.c)) cells.set(a.c, 'place');
       else if (selCard.type === 'Magic') {
         if (needs) for (const id of validTargets(s, who, selCard)) units.add(id);
         // spells that act "at target location": the squares it may be dropped on
@@ -182,7 +201,7 @@ export function Table() {
       }
     }
     return { cells, units };
-  }, [s, sel, myInput, boardPick, pickUnits, nextSteps]);
+  }, [s, sel, myInput, boardPick, pickUnits, nextSteps, alts]);
 
   const explain = (a: Action) => { const r = check(s, a); if (!r.ok) toast(r.reason, 'error', r.keyword); return r.ok; };
 
@@ -212,6 +231,7 @@ export function Table() {
         opts.push({ label: `${path.length ? (end.c === u.c ? verb + ', attack ' : `Move${where}, attack `) : 'Attack '}${name}`, hint: t.site ? `${PNAME(g, other(u.owner))} loses ${power(s, u)} life if nobody defends` : `${stats}. Both strike at once`, action: { t: 'move', unit: u.id, path, attack: t } });
       }
       if (path.length) opts.push({ label: verb, action: { t: 'move', unit: u.id, path } });
+      for (const a of alts) if (a.t === 'move' && a.unit === u.id && JSON.stringify(a.path) === JSON.stringify(path)) opts.push({ ...altOpt(a), hint: 'Every unit named takes the strike; each strikes back' });
     }
     if (unitCard(s, u).ranged) {
       const [ux, uy] = xy(u.c), [cx, cy] = xy(c);
@@ -246,8 +266,15 @@ export function Table() {
     if (!myInput || s.pending) return;
     setMenu(null);
     if (sel?.k === 'hand' && selCard) {
-      if (selCard.type === 'Site') { if (explain({ t: 'playSite', inst: sel.inst, c })) act({ t: 'playSite', inst: sel.inst, c }); return; }
-      if (selCard.type === 'Magic') { setSel(null); setCast({ k: 'cast', inst: sel.inst, at: c }); return; } // that square is its target location
+      const here = alts.filter((a) => (a.t === 'playSite' && a.dir || a.t === 'cast' && a.as === 'spirit') && a.inst === sel.inst && (a as { c?: number }).c === c);
+      if (selCard.type === 'Site') {
+        const a0: Action = { t: 'playSite', inst: sel.inst, c };
+        if (!here.length) { if (explain(a0)) act(a0); return; }
+        setMenu({ c, opts: [...(check(s, a0).ok ? [{ label: `Play ${selCard.name} here`, action: a0 }] : []), ...here.map(altOpt)] }); return;
+      }
+      if (selCard.type === 'Magic') {
+        if (here.length) { const inst = sel.inst; setMenu({ c, opts: [{ label: `Cast ${selCard.name}`, run: () => { setSel(null); setCast({ k: 'cast', inst, at: c }); } }, ...here.map(altOpt)] }); return; }
+        setSel(null); setCast({ k: 'cast', inst: sel.inst, at: c }); return; } // that square is its target location
       if (selCard.type === 'Aura') return; // an aura is placed on a joint, not a square
       if (!summonCells(s, who, selCard).includes(c)) { explain({ t: 'cast', inst: sel.inst, c }); return; }
       play(sel.inst, c);
@@ -258,7 +285,7 @@ export function Table() {
       if (d && siteMoveCells(s, sel.c).includes(c)) { const ch: Choice[] = []; ch[sel.fx] = { cell: c }; const a: Action = { t: 'ability', src: { site: sel.c }, fx: sel.fx, choices: ch }; if (explain(a)) act(a); }
       return; }
     if (!sel) { const fx = flyFx(c); if (fx >= 0) { setSel({ k: 'site', c, fx }); toast(`${cardOf(s, s.sites[c]!.inst!).name} may fly: choose a glowing void next to it, or drag the site there.`); return; } }
-    if (!sel) { const ao = cellAbilOpts(c); if (ao.length) { setMenu(menu?.c === c ? null : { c, opts: ao }); return; } } // a site or artifact with abilities: they open right there
+    if (!sel) { const ao = [...cellAbilOpts(c), ...alts.filter((a) => a.t === 'playSite' && !a.dir && a.c === c).map(altOpt)]; if (ao.length) { setMenu(menu?.c === c ? null : { c, opts: ao }); return; } } // a site or artifact with abilities (or a site from the collection that may replace it): they open right there
     if (selUnit && route && routeEnd) { // plotting: a glowing square adds a step, a square on the route goes back to it
       const nx = nextSteps.find((l) => l.c === c);
       if (nx && c !== routeEnd.c) { setSel({ k: 'unit', id: selUnit.id, route: [...route, nx] }); return; }
@@ -312,7 +339,11 @@ export function Table() {
     if (dragged.current) return; // the click that ends a drag
     if (!myInput || s.pending || s.phase !== 'main') { if (s.phase === 'draw' && myInput) toast('Draw a card first: choose your spellbook or atlas.'); return; }
     setMenu(null);
-    if (cardOf(s, inst).type === 'Magic') { play(inst); return; } // magic goes straight to the cast pop-up
+    const asSpirit = alts.some((a) => a.t === 'cast' && a.as === 'spirit' && a.inst === inst);
+    // magic goes straight to the cast pop-up; one that may also be summoned as a Spirit (Animist) waits for a square first, and a second click casts it
+    if (cardOf(s, inst).type === 'Magic' && (!asSpirit || (sel?.k === 'hand' && sel.inst === inst))) { play(inst); return; }
+    if (asSpirit && !(sel?.k === 'hand' && sel.inst === inst)) toast(`Choose a glowing square to summon ${cardOf(s, inst).name} as a Spirit, or click the card again to cast it.`);
+    else if (alts.some((a) => a.t === 'cast' && a.as && a.as !== 'spirit' && a.inst === inst) && !(sel?.k === 'hand' && sel.inst === inst)) toast(`${cardOf(s, inst).name} may also be cast as ${s.cards[(alts.find((a) => a.t === 'cast' && a.inst === inst) as { as: string }).as]?.name ?? 'a spell'}: see ✦ Abilities.`);
     setSel(sel?.k === 'hand' && sel.inst === inst ? null : { k: 'hand', inst });
   }
 
@@ -474,7 +505,7 @@ export function Table() {
             {s.phase === 'over' ? '' : !myInput ? (aiWaiting ? `${PNAME(g, who)} moved. Tap Continue for the next move.` : '')
               : pend ? '' : s.phase === 'draw' ? ''
               : placingAura ? 'An aura goes on a joint where four squares meet and affects those four. Choose a glowing joint, or drag the card to one.'
-              : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? 'Opening the spell…' : 'Choose one of your sites.')
+              : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? (alts.some((a) => a.t === 'cast' && a.as === 'spirit' && sel?.k === 'hand' && a.inst === sel.inst) ? 'A glowing square summons it as a Spirit; click the card again to cast it.' : 'Opening the spell…') : 'Choose one of your sites.')
               : selUnit ? 'Green squares: move. Red squares: something to attack.' : ''}
           </span>}
           <button className="pacechip" onClick={openMenu} aria-label="Table options: pace and board size" data-tip="Animation pace, step-through, board size">
@@ -577,7 +608,7 @@ export function Table() {
             <button className="deckpile atlas" disabled={!me.atlas.length} onClick={() => act({ t: 'draw', deck: 'atlas' })} data-tip="Draw a site: sites give mana and threshold" aria-label={`Draw a site (${me.atlas.length} left)`}><span className="pile-sigil" aria-hidden>◈</span><span className="pile-name">Atlas</span><span className="pile-n">{me.atlas.length}</span></button>
           </>)}
           {myInput && !pend && s.phase === 'main' && (<>
-            {(abilities.length > 0 || me.cemetery.some((i) => cardOf(s, i).effects.some((e) => e.op === 'castRule' && e.fromCemetery))) && <button className="ability" onClick={() => setAbilOpen(true)} data-tip="Abilities of your units, sites and artifacts that you use when you choose">✦ Abilities ({abilities.filter((x) => x.ok).length})</button>}
+            {(abilities.length > 0 || alts.length > 0 || me.cemetery.some((i) => cardOf(s, i).effects.some((e) => e.op === 'castRule' && e.fromCemetery))) && <button className="ability" onClick={() => setAbilOpen(true)} data-tip="Abilities of your units, sites and artifacts that you use when you choose">✦ Abilities ({abilities.filter((x) => x.ok).length + alts.length})</button>}
             <button disabled={s.units[me.avatar].tapped || !me.atlas.length} onClick={() => act({ t: 'drawSite' })} data-tip="Avatar ability: tap to draw a site instead of playing one">Tap Avatar: draw a site</button>
             {g.mode === 'ai' && !g.tutorial && <button disabled={!canUndo} onClick={undo} data-tip={canUndo ? 'Take back your last move' : 'Nothing to take back. Moves that draw a card, pass the turn, or that the opponent has answered cannot be undone.'}>Undo</button>}
             {selUnit && selUnit.owner === who && !selUnit.tapped && moveOf(s, selUnit) > 0 && (route
@@ -672,6 +703,7 @@ export function Table() {
               <p className="note">Abilities you use when you choose. Tap abilities tap the card; the others can be used once per turn.</p>
               {me.cemetery.filter((i) => cardOf(s, i).effects.some((e) => e.op === 'castRule' && e.fromCemetery)).map((i) => { const cd = cardOf(s, i); return (
                 <button key={i} className="abil-row" onClick={() => { setAbilOpen(false); if (cd.type === 'Magic') play(i); else { setSel({ k: 'hand', inst: i }); toast(`Choose one of your sites for ${cd.name}.`); } }}><b>{cd.name}</b> <span>Cast it from your cemetery (costs {cd.cost})</span></button>); })}
+              {alts.map((a, i) => <button key={'alt' + i} className="abil-row" onClick={() => { setAbilOpen(false); act(a); }}><b>{altLabel(a).split(':')[0].split(' as ')[0].split(' from ')[0]}</b> <span>{altLabel(a)}</span></button>)}
               {abilities.map((x, i) => <button key={i} className="abil-row" disabled={!x.ok} onClick={() => { setAbilOpen(false); setCast({ k: 'ability', src: x.src, fx: x.fx }); }}><b>{x.name}</b> <span>{x.on === 'tap' ? 'Tap → ' : ''}{x.label}</span>{!x.ok && <small>{x.why}</small>}</button>)}
             </motion.div>
           </motion.div>
