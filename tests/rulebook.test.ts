@@ -5816,3 +5816,14 @@ describe("A copy of the spell (rule cluster orb, 2026-12-21)", () => {
     s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: foe }] }); expect(s.units[foe].damage).toBe(3); // once a turn
   });
 });
+describe('The lightning tree (rule cluster oak, 2026-12-21)', () => {
+  it("Blasted Oak: 'If a spell or non-basic ability can target—in order of precedence—this, its site or location, or anything else at its site or location, it must.'", () => {
+    const oak = T('Test Oak', 'Artifact', { cost: 3, subtypes: ['Monument'], rules: 'Draws every target', effects: effectsFromText('Artifact', 'If a spell or non-basic ability can target—in order of precedence—Test Oak, its site or location, or anything else at its site or location, it must.', 'Test Oak') });
+    const bolt = T('Test Bolt', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 1, range: 'any' }] });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 1)); site(s, 0, cell(1, 1)); s.inst['1oak'] = oak; s.perms.push({ id: 'mk', inst: '1oak', owner: 1, c: cell(1, 1), kind: 'artifact' });
+    const a = unit(s, 1, cell(2, 1), T('Test Ogre', 'Minion', { attack: 1, defense: 5 })); const b = unit(s, 1, cell(1, 1), T('Test Troll', 'Minion', { attack: 1, defense: 5 }));
+    const inst = give(s, 0, bolt);
+    expect(check(s, { t: 'cast', inst, choices: [{ target: a }] }).ok).toBe(false);
+    s = apply(s, { t: 'cast', inst, choices: [{ target: b }] }); expect(s.units[b].damage).toBe(1);
+  });
+});

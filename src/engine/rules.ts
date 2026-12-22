@@ -1155,7 +1155,12 @@ function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: numbe
   return true;
 }
 /** Squares effect `i` may choose for "at target location" (only squares that have a site or a unit). */
+/** Blasted Oak: a spell or ability that could aim at its location or anything there must (a reading of "in order of precedence": the location first) */
+function oakCells(s: GameState): number[] { if (!poolHasKw(s, 'Draws every target')) return []; return s.perms.filter((m) => !m.under && !m.carrier && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Draws every target')).map((m) => m.c); }
 export function cellsFor(s: GameState, d: CardDef, i: number, origins0: Loc[], p?: PlayerId): number[] {
+  const all = cellsFor0(s, d, i, origins0, p); const oak = oakCells(s); const hit = all.filter((c0) => oak.includes(c0)); return hit.length ? hit : all;
+}
+function cellsFor0(s: GameState, d: CardDef, i: number, origins0: Loc[], p?: PlayerId): number[] {
   const e = d.effects[i]; if (e?.who !== 'atTarget') return [];
   if (e.op === 'creep') { const o = origins0[0]; const m = o ? s.perms.find((x) => x.kind === 'aura' && x.one && x.c === o.c && s.inst[x.inst] === d.id) : undefined; return m ? orthAdjacent(m.c).filter((c0) => !m.visited?.includes(c0)) : []; }
   if (e.op === 'stepSelf') { const o = origins0[0]; const me = o ? Object.values(s.units).find((u) => u.c === o.c && u.r === o.r && u.owner === p && s.inst[u.inst] === d.id) : undefined;
@@ -1250,6 +1255,9 @@ export function effectsOn(d: CardDef, on: Trigger, fx?: number): number[] {
 }
 /** Units effect `i` of card `d` may target, measured from `origins` (spellcasters for magic, the source otherwise). */
 export function targetsFor(s: GameState, p: PlayerId, d: CardDef, i: number, origins: Loc[], self?: string): string[] {
+  const all = targetsFor0(s, p, d, i, origins, self); const oak = oakCells(s); if (!oak.length) return all; const hit = all.filter((id) => s.units[id] && oak.includes(s.units[id].c)); return hit.length ? hit : all;
+}
+function targetsFor0(s: GameState, p: PlayerId, d: CardDef, i: number, origins: Loc[], self?: string): string[] {
   const e = d.effects[i];
   if (!e || e.who !== 'target' || e.ref) return [];
   if (e.op === 'cull') return origins[0] ? cullTied(s, origins[0], e.extreme ?? 'weakest').map((u) => u.id) : [];
