@@ -5,6 +5,7 @@ import { db } from './data/db';
 import { type ArtReport, artKey, loadArtUrls, orderVariants, variantBlob } from './data/artSync';
 import { BUILT_IN_KEY, DRIVE_INDEX, type DriveFolderIndex, driveCache, folderVariants } from './data/driveFolder';
 import { driveToken } from './data/driveArt';
+import { restoredCards } from './data/restoreCards';
 import { useEffect } from 'react';
 import { type Difficulty, chooseAction } from './ai/ai';
 import { type Link, type Msg, deckHash, newRoomCode, openLink, stateHash } from './net/online';
@@ -272,9 +273,7 @@ export const useStore = create<Store>((set, get) => ({
   },
   restoreGame: (saved) => {
     const pool = get().pool; const st = saved.game.state;
-    // the saved cards keep the game playable if the pool changed; current definitions win so rule fixes apply
-    const cards: Record<string, CardDef> = {};
-    for (const id of Object.keys(st.cards)) cards[id] = pool[id] ?? st.cards[id];
+    const cards = restoredCards(pool, st.cards); // the whole pool, so Rubble and tokens are found by name (and show their art)
     // the Ordinary draft sites a face-down trap counts as (Codex "Trap"): bring them from the pool, and put the real card
     // (with its art) in place of a stand-in made while one was missing
     const inst = { ...st.inst };
