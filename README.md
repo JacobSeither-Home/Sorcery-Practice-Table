@@ -33,6 +33,7 @@ The built site is a Progressive Web App: Chrome and Edge (Windows, Mac, Android,
 
 - `src/engine/` rules engine, no UI dependencies (`rules.ts`, `cards.ts`, `phrases.ts` card-text reader, `types.ts`)
 - `src/ai/` Easy / Medium / Hard opponent
+- `src/tutorial/` the story tutorial ("The Sparring Circle"): lessons, stacked Beta Sparkmage and Flamecaller decks, the rival's script; `src/ui/Story.tsx` shows it
 - `src/data/` card sync, art sync, decks, official precon lists
 - `src/net/` online play (moves only)
 - `src/feedback/` wishlist + problem reports

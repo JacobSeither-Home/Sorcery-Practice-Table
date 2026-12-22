@@ -9,6 +9,7 @@ import { StatusPop, ZoomCard } from './CardFace';
 import { VoidBackdrop } from './VoidBackdrop';
 import { Decks, Library, Settings, Setup } from './Screens';
 import { Tracker } from './Tracker';
+import { StoryLayer } from './Story';
 import { reloadToNewest } from '../app/pwa';
 
 const NAV = [['play', 'Table'], ['decks', 'Decks'], ['library', 'Card library'], ['tracker', 'Tracker'], ['settings', 'Settings']] as const;
@@ -57,6 +58,7 @@ export function App() {
           <span className="unofficial">Unofficial fan project, not affiliated with Erik's Curiosa</span>
         </header>
         {view === 'play' ? (game ? <Table /> : <Setup />) : view === 'decks' ? <Decks /> : view === 'library' ? <Library /> : view === 'tracker' ? <Tracker /> : <Settings />}
+        <StoryLayer />
         <Inspector />
         <ZoomCard />
         <StatusPop />

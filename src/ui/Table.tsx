@@ -13,6 +13,7 @@ import { CardFace, ElementSign, Pips, RulesText, STATUSES, clearZoom, holdZoom, 
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
+import { LessonGoal, hasLessonGoal } from './Story';
 declare const __APP_VERSION__: string;
 import { submit as submitFeedback, recentErrors } from '../feedback/feedback';
 import { feedbackRemote, useAuth } from '../cloud/cloud';
@@ -446,7 +447,7 @@ export function Table() {
               {s.phase === 'over' ? `${PNAME(g, s.winner!)} wins` : s.phase === 'mulligan' ? 'Opening hands' : `Turn ${s.turn} · ${PNAME(g, s.active)}`}
             </motion.div>
           </AnimatePresence>
-          {herald ? <Herald h={herald} /> : <span className="hint">
+          {herald ? <Herald h={herald} /> : g.tutorial && myInput && !pend && !drag && !selCard && !selUnit && !placingAura && hasLessonGoal(g) ? <LessonGoal /> : <span className="hint">
             {s.phase === 'over' ? '' : !myInput ? (aiWaiting ? `${PNAME(g, who)} moved. Tap Continue for the next move.` : settling ? `${PNAME(g, who === 0 ? 1 : 0)}'s move is landing…` : aiThinking ? `${PNAME(g, who)} is thinking…` : `Waiting for ${PNAME(g, who)}…`)
               : pend ? '' : s.phase === 'draw' ? 'Start of turn: draw one card from either deck.'
               : placingAura ? 'An aura goes on a joint where four squares meet and affects those four. Choose a glowing joint, or drag the card to one.'
@@ -548,7 +549,7 @@ export function Table() {
             {selUnit && selUnit.owner === who && abilities.filter((x) => 'unit' in x.src && x.src.unit === selUnit.id).map((x) => <button key={x.fx} className="ability" disabled={!x.ok} data-tip={x.ok ? x.label : x.why} onClick={() => setCast({ k: 'ability', src: x.src, fx: x.fx })}>✦ {x.on === 'tap' ? 'Tap: ' : ''}{x.label.length > 34 ? x.label.slice(0, 32) + '…' : x.label}</button>)}
             {(abilities.length > 0 || me.cemetery.some((i) => cardOf(s, i).effects.some((e) => e.op === 'castRule' && e.fromCemetery))) && <button className="ability" onClick={() => setAbilOpen(true)} data-tip="Abilities of your units, sites and artifacts that you use when you choose">✦ Abilities ({abilities.filter((x) => x.ok).length})</button>}
             <button disabled={s.units[me.avatar].tapped || !me.atlas.length} onClick={() => act({ t: 'drawSite' })} data-tip="Avatar ability: tap to draw a site instead of playing one">Tap Avatar: draw a site</button>
-            {g.mode === 'ai' && <button disabled={!canUndo} onClick={undo} data-tip={canUndo ? 'Take back your last move' : 'Nothing to take back. Moves that draw a card, pass the turn, or that the opponent has answered cannot be undone.'}>Undo</button>}
+            {g.mode === 'ai' && !g.tutorial && <button disabled={!canUndo} onClick={undo} data-tip={canUndo ? 'Take back your last move' : 'Nothing to take back. Moves that draw a card, pass the turn, or that the opponent has answered cannot be undone.'}>Undo</button>}
             {selUnit && selUnit.owner === who && !selUnit.tapped && moveOf(s, selUnit) > 0 && (route
               ? <span className="route-bar"><b>Route:</b> {route.length ? route.map((l) => sqName(l.c)).join(' → ') : 'choose the first glowing square'}
                   <button disabled={!route.length} onClick={() => setSel({ k: 'unit', id: selUnit.id, route: route.slice(0, -1) })}>Undo step</button>
@@ -701,7 +702,7 @@ export function Table() {
           <div className="row"><button className="primary" onClick={() => { setSeen(curtainFor); setCurtainFor(null); }}>I'm {PNAME(g, curtainFor)} — show my hand</button></div>
         </div></div>
       )}
-      {s.phase === 'over' && (
+      {s.phase === 'over' && !g.tutorial && (
         <div className="veil"><motion.div className="dialog" initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
           <h2>{PNAME(g, s.winner!)} wins</h2>
           <p>{s.log[s.log.length - 2]?.text}</p>
