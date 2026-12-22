@@ -6393,5 +6393,13 @@ describe('Untested rule clusters, eleventh batch (2026-12-22)', () => {
     const g = apply(s, act); expect(g.units[me].lance).toBe(true);
     expect(legalActions(g).some((a) => a.t === 'ability' && 'unit' in a.src && a.src.unit === me)).toBe(false); // once on your turn
   });
+  it("angler: 'At the start of your turn, if this is submerged, force each enemy minion atop adjacent sites to take a step toward this one.'", async () => {
+    const an = await rd('Minion', 'Test Angler', 'Submerge\n\nAt the start of your turn, if Test Angler is submerged, force each enemy minion atop adjacent sites to take a step toward this one.', { attack: 4, defense: 4, keywords: ['Submerge'] });
+    const s = start(0); site(s, 0, cell(2, 2), 'Mill Pond'); site(s, 1, cell(2, 1));
+    const me = unit(s, 0, cell(2, 2), an, { r: 'under' }); const foe = unit(s, 1, cell(2, 1), T('Test Swimmer', 'Minion', { attack: 1, defense: 1 }));
+    let g = apply(s, { t: 'endTurn' }); g = apply(g, { t: 'draw', deck: 'spellbook' } as Action); g = apply(g, { t: 'endTurn' });
+    for (let i = 0; i < 4 && (g.queue?.length || g.pending); i++) { const a = legalActions(g).find((x) => x.t === 'trigger' && !x.skip) ?? legalActions(g)[0]; g = apply(g, a); }
+    expect(g.units[foe].c).toBe(cell(2, 2)); expect(g.units[me].r).toBe('under');
+  });
 });
 
