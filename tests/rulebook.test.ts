@@ -6126,3 +6126,28 @@ describe('Untested rule clusters, first batch (2026-12-22)', () => {
     if (steps.length) { const mv = apply(g, steps[0]); moves.push(mv.perms.find((m) => m.id === 'ps')!.c); expect(moves[0]).not.toBe(cell(1, 1)); } // or it moves one step
   });
 });
+
+describe('Untested rule clusters, second batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const trapAt = (s: GameState, card: string, c: number) => { s.units[s.players[0].avatar].tapped = false; const inst = give(s, 0, card); return apply(s, { t: 'playSite', inst, c }); };
+  it("tap-adjacent-site: 'Trap (1) → Tap minions at one adjacent site. They don't untap the next time they would.'", async () => {
+    const snow = await rd('Site', 'Test Snow', "Trap (1) → Tap minions at one adjacent site. They don't untap the next time they would.");
+    let s = start(0); site(s, 1, cell(2, 2), 'Mill Pond'); s = trapAt(s, snow, cell(2, 3)); s.players[0].mana = 3;
+    const a = unit(s, 1, cell(2, 2), T('Test Yeti', 'Minion', { attack: 2, defense: 2 })); const b = unit(s, 1, cell(2, 2), T('Test Wolf', 'Minion', { attack: 2, defense: 2 }));
+    const fx = cards[snow].effects.findIndex((e) => e.op === 'tap');
+    const ch: Choice[] = []; ch[fx] = { cell: cell(2, 2) };
+    const g = apply(s, { t: 'ability', src: { site: cell(2, 3) }, fx, choices: ch });
+    expect(g.units[a].tapped && g.units[b].tapped).toBe(true); expect(g.units[a].noUntap).toBeTruthy();
+  });
+  it("another-adjacent-location: 'Trap (4) → Deal 3 damage to each unit at another target adjacent location.'", async () => {
+    const busts = await rd('Site', 'Test Busts', 'Trap (4) → Deal 3 damage to each unit at another target adjacent location.');
+    let s = start(0); site(s, 1, cell(2, 2), 'Mill Pond'); s = trapAt(s, busts, cell(2, 3)); s.players[0].mana = 4;
+    const a = unit(s, 1, cell(2, 2), T('Test Yeti', 'Minion', { attack: 2, defense: 5 }));
+    const fx = cards[busts].effects.findIndex((e) => e.op === 'damage');
+    const here: Choice[] = []; here[fx] = { cell: cell(2, 3) };
+    expect(check(s, { t: 'ability', src: { site: cell(2, 3) }, fx, choices: here }).ok).toBe(false);   // another location, not its own
+    const ch: Choice[] = []; ch[fx] = { cell: cell(2, 2) };
+    expect(apply(s, { t: 'ability', src: { site: cell(2, 3) }, fx, choices: ch }).units[a].damage).toBe(3);
+  });
+});
+

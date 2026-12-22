@@ -1,3 +1,4 @@
+// Which cards use given rule clusters: node tests/_cl.mjs <cards.json> cluster1,cluster2 (dev helper, not part of npm test)
 import { createServer } from 'vite'; import fs from 'fs';
 const v = await createServer({ server: { middlewareMode: true }, appType: 'custom', logLevel: 'error' });
 const E = await v.ssrLoadModule('/src/engine/index.ts');
