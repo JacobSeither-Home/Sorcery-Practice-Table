@@ -16,7 +16,7 @@ export type FxEvent =
   /** a unit charges what it attacks: a unit there, or the site itself */
   | { k: 'clash'; c: number; unit: string; target: string | null; weight: Weight }
   | { k: 'death'; c: number; theme: BeingTheme; el: El[] }
-  | { k: 'spell'; from: number | null; to: number[]; theme: SpellTheme; el: El[]; p: PlayerId; name: string }
+  | { k: 'spell'; from: number | null; to: number[]; theme: SpellTheme; el: El[]; p: PlayerId; name: string; /** it shoots a projectile */ projectile: boolean; /** how many, one after another */ shots: number; /** it flies through what it hits */ pierce: boolean }
   | { k: 'conjure'; c: number; kind: 'artifact' | 'aura'; el: El[]; p: PlayerId }
   | { k: 'life'; p: PlayerId; n: number; door: boolean }
   | { k: 'draw'; p: PlayerId; n: number; site: boolean }
@@ -33,6 +33,12 @@ function weightOf(name: string, sub: string[], defense: number): Weight {
 }
 
 const histKey = (h: Hist) => `${h.t}|${h.k}|${h.p}|${h.card ?? ''}|${h.unit ?? ''}|${h.c ?? ''}`;
+
+/** "Shoot three projectiles…", "Shoot X projectiles…" (as many as struck, at most five), else one. */
+function projectileCount(rules: string, hit: number) {
+  const m = /shoot (two|three|four|five|x) projectiles/i.exec(rules); if (!m) return 1;
+  const w = m[1].toLowerCase(); return w === 'x' ? Math.max(1, Math.min(5, hit)) : { two: 2, three: 3, four: 4, five: 5 }[w as 'two'] ?? 1;
+}
 
 export function realmEvents(prev: GameState, s: GameState): FxEvent[] {
   // a new game, a loaded game or an undo is not something that happened in the realm
@@ -104,7 +110,7 @@ export function realmEvents(prev: GameState, s: GameState): FxEvent[] {
     const caster = h.unit ? s.units[h.unit] ?? prev.units[h.unit] : s.units[s.players[h.p].avatar];
     const from = caster?.c ?? null;
     const to = [...new Set(hits.length ? hits : h.c !== undefined ? [h.c] : from !== null ? [from] : [])];
-    out.push({ k: 'spell', from, to, theme: spellTheme(d), el: elementsOf(d), p: h.p, name: d.name });
+    out.push({ k: 'spell', from, to, theme: spellTheme(d), el: elementsOf(d), p: h.p, name: d.name, projectile: d.effects.some((x) => x.op === 'shoot') || /\bshoots? (a|an|two|three|four|five|x)\b[^.]*projectile/i.test(d.rules ?? ''), shots: projectileCount(d.rules ?? '', hits.length), pierce: /\bpiercing projectile/i.test(d.rules ?? '') });
   }
 
   for (const p of [0, 1] as PlayerId[]) {

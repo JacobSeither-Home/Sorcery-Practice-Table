@@ -589,12 +589,6 @@ export function Table() {
                 onMouseEnter={() => setHoverJoint(c)} onMouseLeave={() => setHoverJoint((h) => (h === c ? null : h))}
                 onClick={(e) => { e.stopPropagation(); setHoverJoint(null); play(sel!.inst, c); }} />;
             })}
-            {herald && herald.trails.length > 0 && (
-              <svg key={herald.mid} className={`trails mp${herald.p}`} viewBox={`0 0 ${COLS * 100} 400`} preserveAspectRatio="none" aria-hidden>
-                {herald.trails.map(([a, b], i) => { const [x1, y1] = cellPos(a), [x2, y2] = cellPos(b); return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} pathLength={1} />; })}
-                {herald.trails.map(([, b], i) => { const [x2, y2] = cellPos(b); return <circle key={'e' + i} cx={x2} cy={y2} r={9} />; })}
-              </svg>
-            )}
             <RealmFx s={s} viewer={viewer} near={bottomPlayer} />
             {!hot && <Reveal s={s} viewer={viewer} near={bottomPlayer} at={(c) => { const [x, y] = cellPos(c); return [x / COLS, y / 4]; }} />}
           </div>
