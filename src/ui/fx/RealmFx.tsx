@@ -362,7 +362,10 @@ function spawn(e: FxEvent, E: Env): number | void {
       // the card itself glides there from where it stood, lifted a little on the way
       const el = E.mat.querySelector<HTMLElement>(`[data-unit="${CSS.escape(e.unit)}"]`);
       if (el && el.animate) {
-        const ox = a.cx - b.cx, oy = a.cy - b.cy;
+        // the offset is in the board's own pixels: undo any scale the board is drawn at (in a tilted view the
+        // rectangles are already measured on the board's plane, so its width on screen is not used there)
+        const k = E.mat.closest('.view-perspective') ? 1 : E.mat.offsetWidth / (E.mat.getBoundingClientRect().width || E.mat.offsetWidth);
+        const ox = (a.cx - b.cx) * k, oy = (a.cy - b.cy) * k;
         el.animate([
           { transform: `translate(${ox}px, ${oy}px)`, zIndex: 30 },
           { transform: `translate(${ox * 0.5}px, ${oy * 0.5 - 12}px) scale(1.12)`, zIndex: 30, offset: 0.5 },
