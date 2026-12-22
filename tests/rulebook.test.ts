@@ -5992,3 +5992,23 @@ describe('Stitch the dead together (rule cluster stitch, 2026-12-22)', () => {
     s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: u.id }] }); expect(s.units[u.id]).toBeUndefined();
   });
 });
+
+describe('A site that lets you cast from your collection there (rule cluster collection-offer, 2026-12-22)', () => {
+  it("Ancient Thaw: 'Genesis → Cast a Beast from your collection here, disabled until your next turn.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Genesis → Cast an @ Beast from your collection here, disabled until your next turn.'; // the API text carries a stray "@"
+    const th = T('Test Thaw', 'Site', { rules: txt, effects: effectsFromText('Site', txt, 'Test Thaw') });
+    const beast = T('Test Mammoth', 'Minion', { attack: 4, defense: 4, cost: 2, subtypes: ['Beast'] });
+    const s = start(0); site(s, 0, cell(2, 3));
+    s.inst['0kmam'] = beast; s.players[0].collection = ['0kmam']; s.players[0].mana = 5;
+    const k = give(s, 0, th);
+    const g = apply(s, { t: 'playSite', inst: k, c: cell(2, 2) });
+    const g2 = apply(g, { t: 'trigger', choices: [{ cards: ['0kmam'] }] });
+    expect(g2.offers?.[0]).toMatchObject({ inst: '0kmam', here: cell(2, 2), disabled: true });
+    expect(check(g2, { t: 'cast', inst: '0kmam', c: cell(2, 3) }).ok).toBe(false);     // only to the new site
+    const g3 = apply(g2, { t: 'cast', inst: '0kmam', c: cell(2, 2) });
+    const u = Object.values(g3.units).find((x) => x.inst === '0kmam')!;
+    expect(u.c).toBe(cell(2, 2)); expect(u.mods?.some((m) => m.kw === 'Disabled')).toBe(true);
+    expect(g3.players[0].mana).toBe(4); expect(g3.players[0].collection).toEqual([]);
+  });
+});

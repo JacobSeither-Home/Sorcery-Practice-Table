@@ -389,11 +389,11 @@ function readPick(ss: string[], k: number, self: string): { fx: Omit<Effect, 'on
     return null;
   }
   // (Bearer may) cast an Exceptional spell from your collection / an Ordinary magic from a cemetery, banishing it afterward / a dead minion.
-  if ((m = t.match(/^(?:(bearer|this|you) )?(?:may )?cast (an? .+?) from (your collection|a cemetery|your cemetery|any cemetery)( that targets an enemy spellcaster, or their location or site)?(, banishing it afterward)?\.$/i)) || (m = t.match(/^()cast (a dead minion)()()()\.$/i))) {
-    const cf = cardFilter(m[2], self);
+  if ((m = t.match(/^(?:(bearer|this|you) )?(?:may )?cast (an? .+?) from (your collection|a cemetery|your cemetery|any cemetery)(?<here> here)?( that targets an enemy spellcaster, or their location or site)?(, banishing it afterward)?(?<dis>, disabled until your next turn)?\.$/i)) || (m = t.match(/^()cast (a dead minion)()()()\.$/i))) {
+    const cf = cardFilter(m[2].replace(/@ /, ''), self); // Ancient Thaw's API text has a stray "@" before "Beast" (a lost symbol; read as any Beast)
     if (cf) { const undead = next(/^It becomes Undead instead and is banished if it dies\.$/i);
     const zone: Zone = /collection/i.test(m[3]) ? 'collection' : /your cemetery/i.test(m[3]) ? 'cemetery' : 'anyCemetery';
-      return { fx: pickFx({ zones: [zone], take: 1, filter: m[3] ? cf.filter : { minion: true }, to: 'offer', offer: { by: /^this$/i.test(m[1] ?? '') ? 'self' : 'bearer', ...(m[5] ? { banish: true } : {}), ...(undead ? { undead: true, banish: true } : {}) } }, false), used }; }
+      return { fx: pickFx({ zones: [zone], take: 1, filter: m[3] ? cf.filter : { minion: true }, to: 'offer', offer: { by: /^this$/i.test(m[1] ?? '') ? 'self' : 'bearer', ...(m[5] ? { banish: true } : {}), ...(undead ? { undead: true, banish: true } : {}), ...(m.groups?.here ? { here: true } : {}), ...(m.groups?.dis ? { disabled: true } : {}) } }, false), used }; } // Ancient Thaw: "… from your collection here, disabled until your next turn"
   }
   // (You may) return a minion (that died this turn) from your cemetery to your hand.
   if ((m = t.match(/^(you may )?return (.+?) from your cemetery to your hand\.$/i))) {

@@ -330,6 +330,10 @@ and the peek display; Accusation's pick; which artifact Replication copies.
 - Far East Assassin: the thrown artifact comes to rest, uncarried, at the target's location.
 - Mover of Mountains: "empty" = no units on the site; loose artifacts move with their site.
 
+## Changed 2026-12-22 (tests: the "2026-12-22" blocks in `tests/rulebook.test.ts`)
+- collection-offer (widened): "Cast … from your collection here, disabled until your next turn" offers the card for this turn, only to that site, and it arrives disabled (Ancient Thaw). The API text has a stray "@" before "Beast"; it is read as any Beast. No primary source for what the symbol was.
+- Fight: a foe that leaves the realm before its controller's opponent splits the strike takes no share (found in self-play).
+
 ## Enforced by the engine (`src/engine/rules.ts`, tests in `tests/engine.test.ts` and `tests/rulebook.test.ts`)
 
 - 5×4 realm, Avatars start mid back row; 3 sites + 3 spells opening hand; one mulligan of up to 3
