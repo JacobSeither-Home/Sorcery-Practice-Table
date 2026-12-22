@@ -3936,6 +3936,9 @@ export function apply(state: GameState, a: Action): GameState {
         log(s, `${pname(p)} casts ${d.name}.${hand}`);
         castBy = offer?.perm ? undefined : caster?.id; const om = offer?.perm ? s.perms.find((x) => x.id === offer.perm) : undefined;
         try { resolve(s, d, idx, p, om ? { c: om.c, r: 'surface' } : caster ? { c: caster.c, r: caster.r } : null, ch); } finally { castBy = undefined; }
+        if (d.type === 'Magic' && caster && s.phase !== 'over' && poolHasKw(s, 'Copies the first nearby magic each turn')) for (const m of s.perms) { // Orb of Ba'al Berith: the copy keeps the targets (a reading: choosing new ones isn't offered)
+          if (m.under || !cardOf(s, m.inst).effects.some((e) => e.keyword === 'Copies the first nearby magic each turn') || !nearby(m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c).includes(caster.c) || s.used?.[`orb:${m.id}`] === s.turn) continue;
+          (s.used ??= {})[`orb:${m.id}`] = s.turn; log(s, `${cardOf(s, m.inst).name} creates a copy of ${d.name}.`, p); castBy = caster.id; try { resolve(s, d, idx, p, { c: caster.c, r: caster.r }, ch); } finally { castBy = undefined; } }
         if (d.type === 'Magic' && caster && poolHasKw(s, 'Blesses') && s.perms.some((m) => m.carrier === caster.id && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Blesses'))) { // Book of Blessings
           const picked = [...new Set([a.target, ...(ch ?? []).map((x) => x?.target)].filter((x): x is string => !!x))]; const v = picked.length === 1 ? s.units[picked[0]] : undefined;
           if (v && !v.avatar && v.owner === p && !isEvil(s, v) && !v.ward) { v.ward = true; log(s, `${unitCard(s, v).name} gains Ward (Book of Blessings).`, p); } } // the spell happens where its caster is (rulebook p17)

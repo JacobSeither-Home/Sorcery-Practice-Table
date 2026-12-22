@@ -145,6 +145,7 @@ const MARKS: [RegExp, string][] = [
   [/^whenever another site is played to an adjacent square, summon a skeleton token there\.$/i, 'Bones rise beside it'],
   [/^whenever another site is played nearby, its controller loses (\d+) life\.$/i, 'Curses sites played nearby'],
   [/^the first attack out of this site each turn can'?t be defended\.$/i, 'First attack out of it each turn is undefended'],
+  [/^the first time each turn a magic spell is cast nearby, this creates a copy\. the spell'?s controller may choose new targets\.$/i, 'Copies the first nearby magic each turn'], // Orb of Ba'al Berith
   [/^if this would successfully attack an enemy site, (?:she|he|it) may summon a mortal from your cemetery to (?:her|his|its) location instead\.$/i, 'Summons a Mortal instead of hitting a site'], // Dame Britomart
   [/^players can'?t draw more than one spell each turn\.$/i, 'One spell draw each turn'],
   [/^enemy units can'?t move through this site'?s top border on the ground\.$/i, 'Top border stops enemy ground units'],

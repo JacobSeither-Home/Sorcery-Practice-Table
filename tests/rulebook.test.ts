@@ -5806,3 +5806,13 @@ describe('Sign in blood, or in kind (rule cluster contract, 2026-12-21)', () => 
     s = apply(s, { t: 'cast', inst: inst2, choices: ch }); expect(s.players[0].hand).toContain('0lo'); expect(s.units[goat]).toBeUndefined(); expect(s.players[0].life).toBe(life - 4);
   });
 });
+describe("A copy of the spell (rule cluster orb, 2026-12-21)", () => {
+  it("Orb of Ba'al Berith: 'The first time each turn a Magic spell is cast nearby, this creates a copy.'", () => {
+    const orb = T('Test Orb', 'Artifact', { cost: 5, subtypes: ['Monument'], rules: 'The first time each turn a Magic spell is cast nearby, Test Orb creates a copy.', effects: effectsFromText('Artifact', "The first time each turn a Magic spell is cast nearby, Test Orb creates a copy. The spell's controller may choose new targets.", 'Test Orb') });
+    const bolt = T('Test Bolt', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 1, range: 'any' }] });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 1)); s.inst['0orb'] = orb; s.perms.push({ id: 'mo', inst: '0orb', owner: 0, c: cell(2, 3), kind: 'artifact' });
+    const foe = unit(s, 1, cell(2, 1), T('Test Ogre', 'Minion', { attack: 1, defense: 5 }));
+    s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: foe }] }); expect(s.units[foe].damage).toBe(2);
+    s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: foe }] }); expect(s.units[foe].damage).toBe(3); // once a turn
+  });
+});
