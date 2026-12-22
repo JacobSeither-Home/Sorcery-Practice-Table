@@ -4462,8 +4462,11 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
         const k = [{ c: me.c, r: me.r }, ...path].filter((l, j, all) => all.findIndex((y) => y.c === l.c && y.r === l.r) === j).reduce((t0, l) => t0 + foes(l), 0); if (k > bestN) { bestN = k; best = want; } }
       base[i] = { ...base[i], cells: best };
     }
-    if (e.op === 'herd' && base[i]?.cell !== undefined) { const at = base[i]!.cell!; const foes = Object.values(s.units).filter((u) => u.owner !== p && !u.avatar && u.c === at && u.r === 'surface');
-      const to = orthAdjacent(at).find((x) => foes.length && foes.every((u) => stepOk(s, u, { c: at, r: 'surface' }, { c: x, r: 'surface' }))); if (to === undefined) return []; base[i] = { ...base[i], units: foes.map((u) => u.id), to }; }
+    if (e.op === 'herd') { // Led Astray: the square with the most enemy minions that can all step together somewhere
+      const foesAt = (at: number) => Object.values(s.units).filter((u) => u.owner !== p && !u.avatar && u.c === at && u.r === 'surface');
+      const opts = cellsFor(s, d, i, origins, p).map((at) => { const foes = foesAt(at); const to = foes.length ? orthAdjacent(at).find((x) => foes.every((u) => stepOk(s, u, { c: at, r: 'surface' }, { c: x, r: 'surface' }))) : undefined; return { at, foes, to }; })
+        .filter((x) => x.to !== undefined).sort((a2, b2) => b2.foes.length - a2.foes.length);
+      if (!opts.length) return []; base[i] = { ...base[i], cell: opts[0].at, units: opts[0].foes.map((u) => u.id), to: opts[0].to }; }
     if (e.op === 'burnBook') { const o = other(p); const doc = s.perms.find((m) => m.owner === o && isDocument(s, m.inst)); const mag = s.players[o].cemetery.find((x) => cardOf(s, x).type === 'Magic');
       if (!doc && !mag) return []; base[i] = doc ? { perm: doc.id } : { cards: [mag!] }; continue; }
     if (e.op === 'suffer') { const weakest = Object.values(s.units).filter((u) => !u.avatar && u.owner === p).sort((x, y) => power(s, x) - power(s, y))[0];
@@ -4564,7 +4567,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       const at = (m: Permanent) => (m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c); const cl = cellsFor(s, d, i, origins, p);
       const best = cl.map((c) => ({ c, v: s.perms.filter((m) => (m.kind === 'aura' ? auraArea(m.c, m.one).includes(c) : at(m) === c)).reduce((n, m) => n + (m.owner === p ? -1 : 1), 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v)[0];
       if (!best) return []; base[i] = { ...(base[i] ?? {}), cell: best.c }; }
-    else if (e.who === 'atTarget' && !e.refCell && !['damage', 'destroy', 'banish', 'strike', 'tap', 'sink', 'choose'].includes(e.op)) { const cl = cellsFor(s, d, i, origins, p); if (!cl.length) return []; base[i] = { ...(base[i] ?? {}), cell: cl[0] }; }
+    else if (e.who === 'atTarget' && !e.refCell && !['damage', 'destroy', 'banish', 'strike', 'tap', 'sink', 'choose'].includes(e.op)) { const cl = cellsFor(s, d, i, origins, p); if (!cl.length) return []; if (base[i]?.cell === undefined || !cl.includes(base[i]!.cell!)) base[i] = { ...(base[i] ?? {}), cell: cl[0] }; } // keep a square an op above already chose (Led Astray)
     else if (e.who === 'atTarget' && !e.refCell) {
       // the AI aims area effects at squares with more enemies than allies
       // counting only the units the effect would touch (minions only, of a kind, of an element)
