@@ -53,6 +53,11 @@ export function App() {
       <VoidBackdrop />
       <div className={`app ${view === 'play' && game ? 'ingame' : ''}`} style={{ '--pace': pace } as React.CSSProperties}>
         {bar}
+        {view === 'play' && game && (
+          <div className="pad-legend" aria-hidden>
+            <span><i className="pb a">A</i>Choose</span><span><i className="pb b">B</i>Back</span><span><i className="pb x">X</i>Confirm / End turn</span><span><i className="pb y">Y</i>Card</span><span><i className="pb sh">LB RB</i>Hand</span><span><i className="pb sh">☰</i>Menu</span>
+          </div>
+        )}
         <header className="topbar">
           <span className="brand"><span className="sigil" aria-hidden>✦</span><span className="full">Sorcery Practice Table</span></span>
           <nav>{NAV.map(([v, n]) => <button key={v} className={view === v ? 'on' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>{n}{v === 'play' && game && game.state.phase !== 'over' ? <i className="live" /> : null}</button>)}</nav>

@@ -1090,3 +1090,11 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
   .dialog.opening > h2 { font-size: 18px; margin: 0; } .dialog.opening > p { font-size: 12px; margin: 2px 0; }
   .dialog.opening .mullrow { gap: 8px; } .dialog.opening .row { margin-top: 6px; }
 }
+/* controller: the buttons' meanings, shown only while a controller is driving; fades back once play is under way */
+.pad-legend { display: none; }
+.pad-on .pad-legend { display: flex; position: fixed; left: 50%; top: max(5px, env(safe-area-inset-top)); translate: -50% 0; z-index: 60; gap: 12px; padding: 5px 12px; border-radius: 99px; background: #0b0a14d8; border: 1px solid var(--line-soft); font-size: 11.5px; color: var(--muted); white-space: nowrap; pointer-events: none; animation: pad-legend 8s ease forwards; }
+.pad-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.pad-legend .pb { font: 700 10px/18px var(--sans); font-style: normal; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 99px; text-align: center; color: #0b0a14; background: #ccc; }
+.pad-legend .pb.a { background: #6cc24a; } .pad-legend .pb.b { background: #e0524a; } .pad-legend .pb.x { background: #3f8fe0; } .pad-legend .pb.y { background: #f2c230; } .pad-legend .pb.sh { background: #9a98a8; border-radius: 5px; }
+@keyframes pad-legend { 0%, 70% { opacity: 1; } 100% { opacity: .28; } }
+@media (max-width: 600px) { .pad-on .pad-legend { gap: 8px; font-size: 10px; } .pad-legend span:nth-child(n+5) { display: none; } }
