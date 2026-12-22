@@ -6264,3 +6264,29 @@ describe('Untested rule clusters, sixth batch (2026-12-22)', () => {
   });
 });
 
+describe('Untested rule clusters, seventh batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  it("bearer-ignores-sites: 'Bearer ignores site abilities.'", async () => {
+    const key = await rd('Artifact', 'Test Key', 'Provides (1).\n\nBearer ignores site abilities.', { cost: 1 });
+    const pass = await rd('Site', 'Test Narrow Pass', "Minions can't enter this site on the ground if there's already a minion atop.");
+    const s = start(0); site(s, 0, cell(2, 3)); const kp = '0kpass'; s.inst[kp] = pass; s.sites[cell(2, 2)] = { inst: kp, owner: 0 };
+    unit(s, 0, cell(2, 2), T('Test Sentry', 'Minion', { attack: 1, defense: 1 }));
+    const me = unit(s, 0, cell(2, 3), T('Test Courier', 'Minion', { attack: 1, defense: 1 }));
+    const go = { t: 'move' as const, unit: me, path: [{ c: cell(2, 2), r: 'surface' as const }] };
+    expect(check(s, go).ok).toBe(false);
+    s.inst['0kkey'] = key; s.perms.push({ id: 'pkey', inst: '0kkey', owner: 0, c: cell(2, 3), kind: 'artifact', carrier: me }); forgetStatics(cards);
+    expect(check(s, go).ok).toBe(true);
+  });
+  it("control-until-bearer: 'Bearer has \"Sacrifice this → Gain control of target enemy minion here until this unit leaves the realm.\"'", async () => {
+    const lp = await rd('Artifact', 'Test Philtre', 'Bearer has "Sacrifice Test Philtre → Gain control of target enemy minion here until this unit leaves the realm."', { cost: 6 });
+    const s = start(0); site(s, 0, cell(2, 3));
+    const me = unit(s, 0, cell(2, 3), T('Test Suitor', 'Minion', { attack: 1, defense: 1 }));
+    const foe = unit(s, 1, cell(2, 3), T('Test Beloved', 'Minion', { attack: 4, defense: 4 }));
+    s.inst['0kph'] = lp; s.perms.push({ id: 'pph', inst: '0kph', owner: 0, c: cell(2, 3), kind: 'artifact', carrier: me }); forgetStatics(cards);
+    const act = legalActions(s).find((a) => a.t === 'ability' && JSON.stringify(a).includes(foe))!; expect(act).toBeDefined();
+    let g = apply(s, act); expect(g.units[foe].owner).toBe(0); expect(g.perms.some((m) => m.id === 'pph')).toBe(false);
+    g = { ...g, units: { ...g.units } }; delete g.units[me];                                   // the suitor leaves the realm
+    g = apply(g, { t: 'endTurn' }); expect(g.units[foe].owner).toBe(1);
+  });
+});
+
