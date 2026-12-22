@@ -128,7 +128,9 @@ export function Table() {
       const W = mat.offsetWidth, H = mat.offsetHeight, P = Math.round(Math.max(700, H * 1.7));
       el.style.setProperty('--persp', `${P}px`);
       if (boardSize !== 'fit') { mat.style.setProperty('--tilt-s', '1'); mat.style.setProperty('--tilt-dy', '0px'); return; }
-      const { scale, dy } = fitTilt(W, H, el.clientWidth - 8, el.clientHeight - 6, TILT_DEG, P);
+      // the decks beside the realm lean back with it: fit the board and them together
+      const bank = mat.querySelector<HTMLElement>('.bank'); const rim = bank && getComputedStyle(bank).display !== 'none' ? bank.offsetWidth + 16 : 0;
+      const { scale, dy } = fitTilt(W + 2 * rim, H, el.clientWidth - 8, el.clientHeight - 6, TILT_DEG, P);
       mat.style.setProperty('--tilt-s', scale.toFixed(4)); mat.style.setProperty('--tilt-dy', `${dy.toFixed(1)}px`);
     };
     place(); const ro = new ResizeObserver(place); ro.observe(el); ro.observe(mat);

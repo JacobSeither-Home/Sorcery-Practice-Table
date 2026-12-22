@@ -629,7 +629,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 :is(.info-toggle, .log-toggle) span { font: 700 18px/1 var(--display); }
 :is(.info-toggle, .log-toggle) small { writing-mode: vertical-rl; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; opacity: .8; }
 @media (max-width: 1100px) { .info-toggle { display: none; } }
-@media (max-height: 560px) and (orientation: landscape) { .rail-tabs { display: none; } }
+@media (max-height: 560px) and (orientation: landscape), (max-width: 820px) { .rail-tabs { display: none; } } /* phones: no right column, so no tabs for it (this comes after .rail-tabs, which would otherwise show them) */
 /* card viewer away and the game log folded or away: the column slims to the two sorcerer plates, and the board takes the width */
 @media (min-width: 1101px) {
   .table.no-info:is(:has(.raillog.shut), .log-hidden) { --rw: 212px; }
