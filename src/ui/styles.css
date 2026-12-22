@@ -274,6 +274,8 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 .handcard { background: none; border: 0; padding: 0; border-radius: 7px; position: relative; touch-action: none; cursor: grab; -webkit-touch-callout: none; user-select: none;
   margin: 0 max(calc(var(--hw) * -.64), min(-6px, calc((100cqw - var(--n) * var(--hw)) / (2 * var(--n))))); }
 .handcard:active { cursor: grabbing; }
+/* a site lies sideways, wider than the others: it tucks in further so the hand still fits */
+.hand .handcard:has(> .card.wide) { margin-inline: max(calc(var(--hw) * -.9), min(-6px, calc((100cqw - var(--n) * var(--hw)) / (2 * var(--n)) - var(--hw) * .2))); }
 .handcard:hover:not(:disabled) { background: none; }
 .handcard .card { box-shadow: 0 12px 20px -8px #000d, 0 2px 4px #0009; transition: box-shadow .18s; }
 .handcard::after { content: ''; position: absolute; inset: 0; border-radius: calc(var(--hw) * .055); background: radial-gradient(circle at var(--mx, 50%) var(--my, 0%), #ffffff45, #fff0 50%); opacity: 0; transition: opacity .2s; pointer-events: none; mix-blend-mode: soft-light; }
@@ -379,7 +381,7 @@ button.danger { border-color: #a14a3c; color: #ffb4a4; }
   .table { grid-template-columns: 170px minmax(0, 1fr); } .rail.left { display: flex; } .rail.left .raillog { display: none; }
   .mat-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 220px; grid-template-rows: auto 1fr auto; column-gap: 10px; align-items: stretch; padding: 6px 8px 0; }
   .turnbar { grid-column: 1 / -1; } .board-scroll { grid-column: 1; grid-row: 2 / 4; }
-  .actionbar { grid-column: 2; grid-row: 2; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-end; gap: 5px; overflow-y: auto; min-height: 0; }
+  .actionbar { grid-column: 2; grid-row: 2; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: safe flex-end; gap: 5px; overflow-y: auto; min-height: 0; }
   .actionbar button { min-height: 34px; padding: 5px 10px; font-size: 12.5px; }
   .hand { grid-column: 2; grid-row: 3; --hw: 64px; } .strip { display: none; } .narrow-only { display: inline-flex; }
   .cellmenu { top: 10%; }
