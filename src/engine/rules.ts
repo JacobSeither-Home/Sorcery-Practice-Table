@@ -62,6 +62,22 @@ function silencers0(s: GameState): boolean {
   if (any === undefined) { any = Object.values(s.cards).some((d) => d.effects.some((e) => e.keyword === 'Silenced' || e.keyword === 'Silences the site in front' || (e.keyword ?? '').startsWith('Becomes ') || (e.keyword ?? '').startsWith('Also ') || e.fx?.some((x) => x.keyword === 'Silenced'))); silencerCache.set(s.cards, any); }
   return any;
 }
+/** Is a card that silences units or changes what they are in the realm right now (or left behind as an ongoing effect)?
+ *  Those are the only places a unit's always-on bonus can say so, so without one the bonus need not be worked out. */
+const silencerCard = new WeakMap<CardDef, boolean>();
+const isSilencer = (d: CardDef) => { let v = silencerCard.get(d); if (v === undefined) { v = d.effects.some((e) => e.keyword === 'Silenced' || e.keyword === 'Silences the site in front' || (e.keyword ?? '').startsWith('Becomes ') || (e.keyword ?? '').startsWith('Also ') || !!e.fx?.some((x) => x.keyword === 'Silenced')); silencerCard.set(d, v); } return v; };
+let realmSilMemo: { s: GameState; v: boolean } | null = null;
+function realmSilencers(s: GameState): boolean {
+  if (frozen === s) { if (realmSilMemo?.s !== s) realmSilMemo = { s, v: realmSilencers0(s) }; return realmSilMemo.v; }
+  return realmSilencers0(s);
+}
+function realmSilencers0(s: GameState): boolean {
+  if (s.ongoing?.length) return true;
+  for (const k in s.units) if (isSilencer(cardOf(s, s.units[k].inst))) return true;
+  for (const m of s.perms) if (isSilencer(cardOf(s, m.inst))) return true;
+  for (const st of s.sites) if (st?.inst && isSilencer(cardOf(s, st.inst))) return true;
+  return false;
+}
 let silenceDepth = 0;
 /** Codex "Silenced": a silenced unit loses its printed abilities and can't cast spells; it keeps what other cards give it. */
 export function silenced(s: GameState, u: Unit): boolean {
@@ -70,12 +86,12 @@ export function silenced(s: GameState, u: Unit): boolean {
   const raw = cardOf(s, u.inst);
   if (raw.effects.some((x) => x.on === 'static' && (x.keyword === "Can't be modified" || x.keyword === "Can't be modified except by Wards"))) return false;
   if (u.mods?.some((m) => m.kw === 'Silenced')) return true;
-  if (silenceDepth > 0 || !silencers(s)) return false;
+  if (silenceDepth > 0 || !silencers(s) || !realmSilencers(s)) return false;
   silenceDepth++; try { return bonus(s, u).kws.includes('Silenced'); } finally { silenceDepth--; }
 }
 function becomes(s: GameState, u: Unit): string | null {
   const m = u.mods?.find((x) => x.kw?.startsWith('Becomes ')); if (m) return m.kw!.slice(8);
-  if (silenceDepth > 0 || !silencers(s) || u.avatar) return null;
+  if (silenceDepth > 0 || !silencers(s) || u.avatar || !realmSilencers(s)) return null;
   silenceDepth++; try { const ks = bonus(s, u).kws; const k = ks.find((x) => x.startsWith('Becomes ')); const also = [...new Set(ks.filter((x) => x.startsWith('Also ')).map((x) => x.slice(5)))]; return k ? k.slice(8) : also.length ? '+' + also.join('+') : null; } finally { silenceDepth--; }
 }
 export function orthAdjacent(c: number): number[] {
