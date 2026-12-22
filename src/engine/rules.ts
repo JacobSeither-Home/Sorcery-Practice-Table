@@ -750,6 +750,8 @@ export function createGame(cards: Record<string, CardDef>, decks: [DeckList, Dec
       if (/draw no sites during setup/i.test(txt)) nA = 0;
       if (/start with only two spells and two sites in hand/i.test(txt)) { nA = 2; nS = 2; }
       if (/you have no atlas, but your spellbook may contain sites, and you start with seven cards/i.test(txt)) { pl.spellbook = shuffle(s, [...pl.spellbook, ...pl.atlas]); pl.atlas = []; nA = 0; nS = 7; }
+      if (/before setup, set aside a unique dragon/i.test(txt)) { const pick = (xs: string[]) => xs.filter((k) => { const c = cards[s.inst[k]]; return c?.rarity === 'Unique' && c.type === 'Minion' && c.subtypes.includes('Dragon'); }).sort((a, b) => cards[s.inst[b]].cost - cards[s.inst[a]].cost)[0]; // Dragonlord: from the collection, else the spellbook (a reading: no primary source)
+        const k = pick(pl.collection ?? []) ?? pick(pl.spellbook); if (k) { if (pl.collection?.includes(k)) pl.collection = pl.collection.filter((x) => x !== k); else pl.spellbook = pl.spellbook.filter((x) => x !== k); pl.aside = k; } }
       pl.hand.push(...pl.atlas.splice(0, nA), ...pl.spellbook.splice(0, nS)); }
     // Harbinger: "On setup, determine three random squares." (the card's own text; the Codex has no entry for it yet)
     if (/on setup, determine three random squares/i.test(cards[d.avatar]?.rules ?? '')) { const sq: number[] = []; while (sq.length < 3) { const c = Math.floor(rand(s) * CELLS); if (!sq.includes(c)) sq.push(c); } pl.portals = sq; }
@@ -1337,6 +1339,8 @@ function checkChoices(s: GameState, p: PlayerId, d: CardDef, idx: number[], ch: 
     if (e.who === 'atTarget' && !e.refCell) { const ok = cellsFor(s, d, i, origins, p); if (!ok.length) return no(`${d.name} has no location in range.`); if (c?.cell === undefined || !ok.includes(c.cell)) return no('Choose a location in range.'); }
     if (e.op === 'push' && e.pushEach && c?.pushes && Object.entries(c.pushes).some(([id, to]) => !s.units[id] || !orthAdjacent(s.units[id].c).includes(to))) return no('Each unit is pushed one step, to a square next to it.');
     if (e.op === 'shoot' && (!c?.dir || Math.abs(c.dir[0]) + Math.abs(c.dir[1]) !== 1)) return no('Choose a direction to shoot.');
+    if (e.op === 'dragonlord') { const pl = s.players[p]; const k = pl.aside; if (!k) return no('No Dragon was set aside.'); const dg = cardOf(s, k); if (s.used?.[`dl:${p}`] === s.turn) return no('Once on your turn.'); if (s.active !== p) return no('Only on your turn.');
+      if (!ELEMENTS.every((el) => thresholdOf(s, p)[el] >= (dg.thresholds[el] ?? 0))) return no(`You need ${dg.name}'s threshold.`, 'Threshold'); if (pl.mana < 3) return no('It costs (3).'); }
     if (e.op === 'animate') { const m = c?.perm ? s.perms.find((x) => x.id === c.perm) : undefined; const me = self ? s.units[self] : undefined; if (!m || m.kind !== 'artifact' || m.under || !me || !nearby(me.c).includes(m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c)) return no('Choose a nearby artifact to animate.'); }
     if (e.op === 'contract') { const v = c?.units?.[0] ? s.units[c.units[0]] : undefined; if (v ? !accordOk(s, v, p, e) : s.players[p].life < (e.n ?? 4)) return no(v ? `${unitCard(s, v).name} isn't something the demon will take.` : `${d.name} costs ${e.n ?? 4} life, or a sacrifice.`); }
     if (e.op === 'rasputin') { const v = c?.target ? s.units[c.target] : undefined; if (!v || v.owner !== p || v.avatar || !isEvilFor(s, v, p)) return no('Choose an Evil ally to banish.', 'Evil'); if (s.players[p].mana < d.cost) return no(`Casting ${d.name} costs (${d.cost}).`); }
@@ -1770,6 +1774,9 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         if (k && s.units[me.id]) react(s, 'stops', me);
         break;
       }
+      case 'dragonlord': { const pl = s.players[p]; const k = pl.aside; const av = s.units[pl.avatar]; if (!k || !av) break; const dg = cardOf(s, k); // Dragonlord
+        if (!ELEMENTS.every((el) => thresholdOf(s, p)[el] >= (dg.thresholds[el] ?? 0))) { log(s, `${d.name}: you don't meet ${dg.name}'s threshold.`, p); break; } if (pl.mana < 3) break; pl.mana -= 3;
+        (av.mods ??= []).push({ atk: 0, def: 0, adds: dg.id, turn: s.turn, from: dg.name }); (s.used ??= {})[`dl:${p}`] = s.turn; log(s, `${pname(p)} channels ${dg.name}: its abilities this turn.`, p); break; }
       case 'fireHand': s.players[p].fireballs = s.turn; log(s, `${pname(p)}'s fire sites burn in hand: this turn they are also Fireballs.`, p); break; // Avatar of Fire
       case 'animate': { const m = c?.perm ? s.perms.find((x) => x.id === c.perm) : undefined; if (!m || !self || !s.units[self]) break; const at = m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c; if (!nearby(s.units[self].c).includes(at)) break; // Grösse Poltergeist
         if (m.carrier) { delete m.carrier; m.c = at; } animate(s, m, cardOf(s, m.inst).cost, self, p); break; }

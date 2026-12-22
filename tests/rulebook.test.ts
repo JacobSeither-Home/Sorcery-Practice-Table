@@ -5882,3 +5882,16 @@ describe('Magic as Spirits (rule cluster animist, 2026-12-21)', () => {
     expect(s.players[0].cemetery).toContain(bolt); expect(s.cards[s.inst[bolt]].type).toBe('Magic');
   });
 });
+describe('Channel the dragon (rule cluster dragonlord, 2026-12-21)', () => {
+  it("Dragonlord: 'Once on your turn, if you meet its threshold, you may pay (3) to gain its abilities this turn.'", async () => {
+    const { has } = await import('../src/engine/rules');
+    const txt = 'Before setup, set aside a Unique Dragon. Once on your turn, if you meet its threshold, you may pay (3) to gain its abilities this turn.';
+    let s = start(0); site(s, 0, cell(2, 3)); const av = s.players[0].avatar; const dl = T('Test Dragonlord', 'Avatar', { rules: txt, effects: effectsFromText('Avatar', txt, 'Test Dragonlord') }); s.inst[s.units[av].inst] = dl;
+    s.inst['0drg'] = T('Test Wyrm', 'Minion', { rarity: 'Unique', subtypes: ['Dragon'], keywords: ['Airborne'], thresholds: { air: 0, earth: 0, fire: 1, water: 0 } }); s.players[0].aside = '0drg'; s.players[0].mana = 3;
+    const fx = cards[dl].effects.findIndex((e) => e.op === 'dragonlord');
+    s = apply(s, { t: 'ability', src: { unit: av }, fx, choices: [] });
+    expect(has(s, s.units[av], 'Airborne')).toBe(true); expect(s.players[0].mana).toBe(0);
+    expect(check(s, { t: 'ability', src: { unit: av }, fx, choices: [] }).ok).toBe(false); // once on your turn
+    s = apply(s, { t: 'endTurn' }); expect(has(s, s.units[av], 'Airborne')).toBe(false);
+  });
+});

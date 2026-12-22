@@ -124,7 +124,7 @@ export type Op =
   /** Mimic: a carriable artifact turns out to be this minion */
   | 'mimic'
   /** Assorted Animals: different Beasts from the spellbook with combined cost X or less, to hand */
-  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror' | 'bust' | 'gargoyle' | 'rasputin' | 'crave' | 'corpseBlast' | 'archive' | 'unarchive' | 'maw' | 'ark' | 'contract' | 'animate' | 'fireHand'
+  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror' | 'bust' | 'gargoyle' | 'rasputin' | 'crave' | 'corpseBlast' | 'archive' | 'unarchive' | 'maw' | 'ark' | 'contract' | 'animate' | 'fireHand' | 'dragonlord'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
@@ -756,6 +756,7 @@ export interface PlayerState {
   /** spells cast this turn (card ids), for "the sum of (A) on spells you've cast this turn" */
   cast?: { turn: number; ids: string[] };
   /** Avatar of Fire: the turn fire sites in hand are also Fireballs */ fireballs?: number;
+  /** Dragonlord: the Unique Dragon set aside before setup */ aside?: string;
   /** the site this player's "until you do so again" flood is on */
   flooded?: number;
   /** Harbinger: the three random squares chosen at setup, and the turn their once-per-turn cast was used */
