@@ -5754,3 +5754,18 @@ describe('Hurl the dead (rule cluster corpse-blast, 2026-12-21)', () => {
     expect(s.players[1].cemetery).not.toContain('1big'); expect(s.players[0].cemetery).not.toContain('0third');
   });
 });
+describe('Record the realm (rule cluster archive, 2026-12-21)', () => {
+  it("Kairos the Archivist: 'Genesis → Archive the state of the realm. Deathrite → Return all archived cards to their recorded state. Then banish this.'", () => {
+    const kai = T('Test Kairos', 'Minion', { attack: 3, defense: 3, cost: 0, effects: effectsFromText('Minion', 'Genesis → Archive the state of the realm.\nDeathrite → Return all archived cards to their recorded state. Then banish Test Kairos.', 'Test Kairos') });
+    const kill = T('Test Smite', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'destroy', who: 'target', only: 'minion', range: 'any' }] });
+    let s = start(0); for (const c of [cell(2, 3), cell(1, 3), cell(2, 2)]) site(s, 0, c);
+    const foe = unit(s, 1, cell(2, 2), T('Test Foe', 'Minion', { attack: 2, defense: 2 })); const foeInst = s.units[foe].inst;
+    s = apply(s, { t: 'cast', inst: give(s, 0, kai), c: cell(2, 3) }); while (s.queue?.length) s = apply(s, { t: 'trigger', choices: [] });
+    const k = Object.values(s.units).find((u) => cards[s.inst[u.inst]].name === 'Test Kairos')!;
+    s = apply(s, { t: 'cast', inst: give(s, 0, kill), choices: [{ target: foe }] }); expect(s.units[foe]).toBeUndefined();
+    s.units[k.id].c = cell(1, 3); // anything that moves since is put back too
+    s = apply(s, { t: 'cast', inst: give(s, 0, kill), choices: [{ target: k.id }] }); while (s.queue?.length) s = apply(s, { t: 'trigger', choices: [] });
+    const back = Object.values(s.units).find((u) => u.inst === foeInst); expect(back?.c).toBe(cell(2, 2));
+    expect(s.players[1].cemetery).not.toContain(foeInst); expect(s.players[0].cemetery.some((x) => cards[s.inst[x]].name === 'Test Kairos')).toBe(false);
+  });
+});

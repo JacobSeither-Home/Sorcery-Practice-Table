@@ -932,6 +932,7 @@ function killUnit(s: GameState, u: Unit, force = false) {
     const home = cell(Math.floor(COLS / 2), u.owner === 0 ? ROWS - 1 : 0);
     if (s.sites[home]?.inst) { const id = `u${s.nextId++}`; s.units[id] = { id, inst: u.inst, owner: u.owner, c: home, r: 'under', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: false, banishTurn: s.turn }; log(s, `${d.name} is resummoned beneath ${pname(u.owner)}'s starting square.`, null); }
     else toCemetery(s, u.inst); }
+  else if (!mute && d.effects.some((e) => e.on === 'deathrite' && e.op === 'unarchive')) log(s, `${d.name} is banished.`, null); // Kairos: "Then banish this."
   else if (!mute && d.effects.some((e) => e.on === 'deathrite' && e.op === 'bounce' && e.who === 'self')) { s.players[Number(u.inst[0]) as PlayerId].hand.push(u.inst); log(s, `${d.name} returns to its owner's hand.`, null); } // "Deathrite → Return to hand."
   else if (waiting) waiting.cemetery = u.inst;
   else toCemetery(s, u.inst);
@@ -2375,6 +2376,19 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         s.sites[from!] = { inst: null, owner: null }; log(s, `${d.name} pulls the realm apart; Rubble fills the rift.`, p);
         for (const v of Object.values(s.units).filter((u) => !u.avatar && nearby(from!).includes(u.c))) if (s.units[v.id]) { log(s, `The Rubble deals 1 damage to ${nm(v)}.`, p); damageUnit(s, v, 1, false, { card: d }); }
         break; }
+      case 'archive': { const me = self; const rec = { units: Object.values(s.units).filter((u) => u.id !== me).map((u) => ({ ...u, mods: u.mods?.map((m) => ({ ...m })) })), perms: s.perms.map((m) => ({ ...m })), sites: {} as Record<number, Site> }; // Kairos the Archivist
+        for (let c0 = 0; c0 < CELLS; c0++) { const st = s.sites[c0]; if (st?.inst) rec.sites[c0] = { ...st }; } s.archive = { ...(s.archive ?? {}), [`${p}:${d.id}`]: rec }; log(s, `${d.name} records the realm as it stands.`, p); break; }
+      case 'unarchive': { const key = `${p}:${d.id}`; const rec = s.archive?.[key]; if (!rec) break; const { [key]: _gone, ...rest } = s.archive!; s.archive = rest; // Kairos: what left the realm since comes back from the cemeteries; what is still here goes back where it was (a reading: no primary source for cards that are now in hands, decks or banished)
+        const fromGrave = (inst: string) => { const q = ([0, 1] as const).find((x) => s.players[x].cemetery.includes(inst)); if (q === undefined) return false; s.players[q].cemetery.splice(s.players[q].cemetery.indexOf(inst), 1); return true; };
+        const ids: Record<string, string> = {}; let n = 0;
+        for (const u0 of rec.units) { const cur = Object.values(s.units).find((x) => x.inst === u0.inst);
+          if (cur) { ids[u0.id] = cur.id; if (cur.c !== u0.c || cur.r !== u0.r || cur.damage !== u0.damage) n++; cur.c = u0.c; cur.r = u0.r; cur.damage = u0.damage; cur.tapped = u0.tapped; cur.owner = u0.owner; delete cur.carriedBy; continue; }
+          if (u0.avatar || !fromGrave(u0.inst)) continue; const id = `u${s.nextId++}`; ids[u0.id] = id; s.units[id] = { ...u0, id, mods: u0.mods?.map((m) => ({ ...m })) }; delete s.units[id].carriedBy; n++; }
+        for (const m0 of rec.perms) { const carrier = m0.carrier ? ids[m0.carrier] : undefined; const cur = s.perms.find((m) => m.inst === m0.inst);
+          const put = (m: Permanent) => { m.c = m0.c; if (carrier && s.units[carrier]) m.carrier = carrier; else delete m.carrier; };
+          if (cur) { put(cur); continue; } if (!fromGrave(m0.inst)) continue; const m: Permanent = { ...m0, id: `m${s.nextId++}` }; put(m); s.perms.push(m); n++; }
+        for (const [k, st] of Object.entries(rec.sites)) { const c0 = Number(k); if (s.sites[c0]?.inst || !fromGrave(st.inst!)) continue; s.sites[c0] = { ...st }; n++; }
+        log(s, `${d.name}'s record is read back: ${n} card(s) return to how they were.`, p); break; }
       case 'corpseBlast': { const tl = c?.cell; if (tl === undefined || xy(tl)[0] >= COLS - 1 || xy(tl)[1] >= ROWS - 1) { log(s, `${d.name}: no area chosen.`, p); break; } // Corpse Explosion: corpses go to the area's sites in reading order
         const spots = [tl, tl + 1, tl + COLS, tl + COLS + 1].filter((c0) => !!s.sites[c0]?.inst); const dead = (c?.cards ?? []).filter((k, i, a) => a.indexOf(k) === i && ([0, 1] as const).some((q) => s.players[q].cemetery.includes(k)) && cardOf(s, k).type === 'Minion');
         spots.forEach((c0, i) => { const k = dead[i]; if (!k) return; const q = ([0, 1] as const).find((x) => s.players[x].cemetery.includes(k))!; const pw = cardOf(s, k).attack ?? 0;
