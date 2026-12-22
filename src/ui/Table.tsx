@@ -535,7 +535,7 @@ export function Table() {
                   {d && <SiteArt id={d.id} />}
                   {d && <><span className={`land-life lt-${landTheme(d)}`} aria-hidden /><span className={`land-under lt-${landTheme(d)}`} aria-hidden /></>}
                   {rub && <SiteArt id={rub.id} upright={rub.type !== 'Site'} />}
-                  {d && <div className="site-label"><span>{d.name}</span><Pips t={d.thresholds} /></div>}
+                  {d && <div className="site-label" style={{ '--nl': d.name.length, '--np': Object.values(d.thresholds).reduce((a, b) => a + b, 0) } as React.CSSProperties}><span>{d.name}</span><Pips t={d.thresholds} /></div>}
                   {site && !site.inst && <div className="site-label"><span>Rubble</span></div>}
                   {route && route.some((l) => l.c === c) && <span className="route-step" aria-label="On the chosen route">{route.map((l, k) => (l.c === c ? k + 1 : null)).filter(Boolean).join(', ')}</span>}
                   {s.marks?.some((m) => m.c === c && m.kind === 'fire') && <span className="burn-mark" data-tip={`Burning: ${s.marks.find((m) => m.c === c)!.from} passed through here this turn`} aria-label="Burning">🔥</span>}
@@ -842,7 +842,7 @@ function UnitToken({ s, u, pace, selected, target, dropping, dragging, grab, abi
       data-unit={u.id} aria-pressed={respond ? respond === 'on' : undefined} aria-label={`${d.name}${u.tapped ? ', tapped' : ''}${respond ? (respond === 'on' ? ', chosen' : ', can be chosen') : ''}`}>
       {respond === 'on' && <span className="pick-check" aria-hidden>✓</span>}
       {abil && !respond && <span className="abil-mark" data-tip="Has an ability you can use now: click the unit">✦</span>}
-      <span className={`unit-face ${art ? '' : `bare el-${mainElement(d)}`}`}>{art ? <img src={art} alt="" draggable={false} /> : <>{(() => { const el = ELEMENTS.find((e) => d.thresholds[e] > 0); return el ? <ElementSign el={el} className="ghost-sign" /> : null; })()}<span className="unit-name">{d.name}</span></>}</span>
+      <span className={`unit-face ${art ? '' : `bare el-${mainElement(d)}`}`}>{art ? <img src={art} alt="" draggable={false} /> : <>{(() => { const el = ELEMENTS.find((e) => d.thresholds[e] > 0); return el ? <ElementSign el={el} className="ghost-sign" /> : null; })()}<span className="unit-name" style={{ '--lw': Math.max(...d.name.split(/\s+/).map((w) => w.length)) } as React.CSSProperties}>{d.name}</span></>}</span>
       {u.avatar ? <span className="aura-ring" aria-hidden /> : null}
       {!u.avatar && <motion.span key={u.damage + ':' + life + ':' + atk} className={`badge ${u.damage ? 'hurt' : ''} ${atk > d.attack ? 'up' : atk < d.attack ? 'down' : ''}`} data-tip={atk !== d.attack ? `Power ${atk}: printed ${d.attack}, ${atk > d.attack ? '+' : ''}${atk - d.attack} from cards` : `Power ${atk}`} initial={{ scale: 1.8 }} animate={{ scale: 1 }} transition={spring(pace, 500, 22)}>{atk === def && !u.damage ? atk : `${atk}/${life}`}</motion.span>}
       {boosted && <span className="mods" data-tip={[...(u.mods ?? []).map((m) => `${m.kw ? m.kw : `${m.atk >= 0 ? '+' : ''}${m.atk} power`}${m.turn !== undefined ? ' this turn' : ''} (${m.from})`), atk !== d.attack + (u.mods ?? []).reduce((n, m) => n + m.atk, 0) ? 'boosted by a card nearby' : ''].filter(Boolean).join(', ')}>✦</span>}

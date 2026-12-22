@@ -1056,3 +1056,15 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .reveal-in .card.lg.wide { width: clamp(160px, 24vw, 280px); }
 .reveal.el-fire { --rv: rgba(255,120,40,.55); } .reveal.el-water { --rv: rgba(60,160,255,.55); } .reveal.el-earth { --rv: rgba(190,150,70,.5); } .reveal.el-air { --rv: rgba(190,220,255,.55); }
 @media (max-width: 600px), (max-height: 500px) { .reveal-in .card.lg { --w: clamp(96px, 30vmin, 150px); } }
+/* names fit their square: a long site name or a long single word on a token shrinks a little before it is cut short */
+.site-label[style*="--nl"] { font-size: max(7.5px, min(clamp(9px, calc(var(--cellw) * .07), 13px), calc((var(--cellw) - 18px - var(--np, 1) * 13px) / (var(--nl) * .86)))); }
+.unit-name[style*="--lw"] { font-size: max(5.5px, min(clamp(6px, calc(var(--uw) * .16), 11px), calc((var(--uw) - 5px) / (var(--lw) * .64)))); }
+.unit-face.bare .unit-name[style*="--lw"] { font-size: max(5.5px, min(clamp(7px, calc(var(--uw) * .17), 11px), calc((var(--uw) - 5px) / (var(--lw) * .64)))); }
+/* small squares (phones): the name gets the width and may take two lines; the element signs stand in a column at the right */
+@media (max-width: 600px) {
+  .site-label[style*="--nl"] { align-items: flex-start; padding: 3px 3px 6px 5px; gap: 2px; font-size: max(8px, min(11px, calc((var(--cellw) - 20px) / 6.2))); letter-spacing: 0; line-height: 1.05; }
+  .site-label span:first-child { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: normal; }
+  .site-label .pips { flex-direction: column; gap: 0; }
+  .cell .site-label { z-index: 6; background: linear-gradient(#000c, #0006 70%, #0000); }
+  .site-label .pips .elsign { width: 10px; height: 10px; }
+}
