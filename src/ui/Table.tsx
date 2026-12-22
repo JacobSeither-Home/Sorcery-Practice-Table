@@ -15,6 +15,7 @@ import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
 import { LessonGoal, hasLessonGoal } from './Story';
 import { RealmFx } from './fx/RealmFx';
+import { landTheme } from './fx/themes';
 declare const __APP_VERSION__: string;
 import { submit as submitFeedback, recentErrors } from '../feedback/feedback';
 import { feedbackRemote, useAuth } from '../cloud/cloud';
@@ -526,6 +527,7 @@ export function Table() {
                   onClick={(e) => { e.stopPropagation(); clickCell(c); }} {...hoverProps(d ?? rub)} onPointerDown={(e) => { hoverProps(d ?? rub).onPointerDown(e); siteDown(c, e); }} data-cell={c}>
                   {d && <span className="land-slab" aria-hidden />}
                   {d && <SiteArt id={d.id} />}
+                  {d && <><span className={`land-life lt-${landTheme(d)}`} aria-hidden /><span className={`land-under lt-${landTheme(d)}`} aria-hidden /></>}
                   {rub && <SiteArt id={rub.id} upright={rub.type !== 'Site'} />}
                   {d && <div className="site-label"><span>{d.name}</span><Pips t={d.thresholds} /></div>}
                   {site && !site.inst && <div className="site-label"><span>Rubble</span></div>}
