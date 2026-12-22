@@ -15,6 +15,7 @@ import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
 import { LessonGoal, hasLessonGoal } from './Story';
 import { RealmFx } from './fx/RealmFx';
+import { Reveal } from './fx/Reveal';
 import { uiSound } from './fx/audio';
 import { landTheme } from './fx/themes';
 declare const __APP_VERSION__: string;
@@ -593,6 +594,7 @@ export function Table() {
               </svg>
             )}
             <RealmFx s={s} viewer={viewer} near={bottomPlayer} />
+            {!hot && <Reveal s={s} viewer={viewer} near={bottomPlayer} at={(c) => { const [x, y] = cellPos(c); return [x / COLS, y / 4]; }} />}
           </div>
         </div>
 

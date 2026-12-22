@@ -119,3 +119,19 @@ export function realmEvents(prev: GameState, s: GameState): FxEvent[] {
   const rank = (e: FxEvent) => (e.k === 'spell' ? 0 : e.k === 'land' || e.k === 'summon' || e.k === 'conjure' ? 1 : e.k === 'move' ? 2 : e.k === 'clash' ? 2.5 : 3);
   return out.sort((a, b) => rank(a) - rank(b));
 }
+
+/** Cards the other side has just cast (spells, minions, artifacts, auras), to hold up for the viewer the way a player shows a card across a table: card id, caster, and the square it went to if any. */
+export function reveals(prev: GameState, s: GameState, viewer: PlayerId): { card: string; p: PlayerId; c: number | null }[] {
+  if (prev === s || prev.cards !== s.cards || s.log.length < prev.log.length || s.turn < prev.turn) return [];
+  const seen = new Map<string, number>();
+  for (const h of prev.hist ?? []) seen.set(histKey(h), (seen.get(histKey(h)) ?? 0) + 1);
+  const fresh: Hist[] = [];
+  for (const h of s.hist ?? []) { const k = histKey(h); const n = seen.get(k) ?? 0; if (n > 0) seen.set(k, n - 1); else fresh.push(h); }
+  const out: { card: string; p: PlayerId; c: number | null }[] = [];
+  for (const h of fresh) {
+    if (h.k !== 'cast' || !h.card || h.p === viewer || !s.cards[h.card] || s.cards[h.card].type === 'Site') continue;
+    const summoned = fresh.find((x) => x.k === 'summon' && x.card === h.card);
+    out.push({ card: h.card, p: h.p, c: summoned?.c ?? h.c ?? null });
+  }
+  return out;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
 import { type CardDef, type GameState, apply, clone, createGame, makeCard, normalizeApiCards } from '../src/engine';
-import { realmEvents } from '../src/ui/fx/events';
+import { realmEvents, reveals } from '../src/ui/fx/events';
 import { beingTheme, landTheme, spellTheme } from '../src/ui/fx/themes';
 
 const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c) => [c.id, c]));
@@ -44,6 +44,13 @@ describe('realm effects: what changed between two states', () => {
     const sp = realmEvents(a, b).find((e) => e.k === 'spell');
     expect(sp).toMatchObject({ k: 'spell', to: [2], p: 0 });
     expect(realmEvents(a, b)[0].k).toBe('spell'); // spells first, so the bolt is in flight before the blow lands
+  });
+  it("the other side's cast is held up for the viewer, not one's own", () => {
+    const a = start(); const b = next(a);
+    b.hist = [...(a.hist ?? []), { t: b.turn, k: 'cast', p: 0, card: bolt }];
+    expect(reveals(a, b, 1)).toEqual([{ card: bolt, p: 0, c: null }]);
+    expect(reveals(a, b, 0)).toEqual([]);
+    expect(reveals(b, a, 1)).toEqual([]);
   });
   it('an attack charges the foe it struck', () => {
     const a = start(); const mk = (id: string, owner: 0 | 1) => ({ id, inst: put(a, wolf), owner, c: 7, r: 'surface' as const, tapped: false, damage: 0, enteredTurn: 0, avatar: false, stealthLost: false, lance: false });
