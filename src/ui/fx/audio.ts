@@ -223,7 +223,9 @@ export function playSound(e: FxEvent, pan: (c: number) => number, P: number, vie
       return;
     }
     case 'draw': s.noise({ f: 2600, to: 4200, q: 0.8, dur: 0.14, gain: e.p === viewer ? 0.06 : 0.03, attack: 0.03, pan: e.p === viewer ? 0.1 : -0.1 }); return;
-    case 'turn': s.bell(e.p === viewer ? 784 : 587, { gain: 0.06, dur: 2 }); return;
+    case 'turn': s.bell(e.p === viewer ? 784 : 587, { gain: 0.06, dur: 2 });
+      // the mana motes reaching the Avatar: a soft rising shimmer
+      [1568, 1976, 2349].forEach((f, i) => s.bell(e.p === viewer ? f : f * 0.75, { at: (0.95 + i * 0.12) * P, gain: 0.018, dur: 0.9, bright: 0.3 })); return;
     case 'over': if (e.winner === viewer) s.arp(392, [0, 4, 7, 12, 16, 19, 24], { gap: 0.11, gain: 0.08, dur: 1.8, type: 'triangle' }); else s.arp(330, [12, 10, 7, 3, 0], { gap: 0.2, gain: 0.07, dur: 1.6, type: 'triangle' }); return;
   }
 }
