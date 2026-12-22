@@ -5857,3 +5857,15 @@ describe('Haunted artifacts (rule cluster animate, 2026-12-21)', () => {
     s = apply(s, { t: 'endTurn' }); const cog = Object.values(s.units).find((u) => u.inst === '0cog')!; expect(power(s, cog)).toBe(2);
   });
 });
+describe('Sites kindle into Fireballs (rule cluster fire-hand, 2026-12-21)', () => {
+  it("Avatar of Fire: 'Tap → This turn, fire sites in your hand are also Fireballs.' (the card is a site again once cast)", () => {
+    const fb = T('Fireball', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 3, range: 'any' }] });
+    const fx = effectsFromText('Avatar', 'Tap → This turn, fire sites in your hand are also Fireballs.', 'Test Fire Avatar');
+    let s = start(0); site(s, 0, cell(2, 3)); const av = s.players[0].avatar; s.units[av].tapped = false; const avCard = T('Test Fire Avatar', 'Avatar', { effects: fx }); s.inst[s.units[av].inst] = avCard;
+    const ember = give(s, 0, T('Test Ember Field', 'Site', { thresholds: { air: 0, earth: 0, fire: 1, water: 0 } })); const foe = unit(s, 1, cell(2, 3), T('Test Ogre', 'Minion', { attack: 1, defense: 5 }));
+    expect(check(s, { t: 'cast', as: fb, inst: ember, choices: [{ target: foe }] }).ok).toBe(false); // not yet
+    s = apply(s, { t: 'ability', src: { unit: av }, fx: cards[avCard].effects.findIndex((e) => e.op === 'fireHand'), choices: [] });
+    s = apply(s, { t: 'cast', as: fb, inst: ember, choices: [{ target: foe }] });
+    expect(s.units[foe].damage).toBe(3); expect(s.players[0].cemetery).toContain(ember); expect(cards[s.inst[ember]].type).toBe('Site');
+  });
+});

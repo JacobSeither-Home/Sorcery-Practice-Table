@@ -1770,6 +1770,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         if (k && s.units[me.id]) react(s, 'stops', me);
         break;
       }
+      case 'fireHand': s.players[p].fireballs = s.turn; log(s, `${pname(p)}'s fire sites burn in hand: this turn they are also Fireballs.`, p); break; // Avatar of Fire
       case 'animate': { const m = c?.perm ? s.perms.find((x) => x.id === c.perm) : undefined; if (!m || !self || !s.units[self]) break; const at = m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c; if (!nearby(s.units[self].c).includes(at)) break; // Grösse Poltergeist
         if (m.carrier) { delete m.carrier; m.c = at; } animate(s, m, cardOf(s, m.inst).cost, self, p); break; }
       case 'contract': { const v = c?.units?.[0] ? s.units[c.units[0]] : undefined; if (v && accordOk(s, v, p, e)) { log(s, `${pname(p)} seals the contract with ${nm(v)}.`, p); killUnit(s, v, true); } else { log(s, `${pname(p)} signs in blood: ${e.n ?? 4} life.`, p); loseLife(s, p, e.n ?? 4); } break; } // Demonic Contract
@@ -3112,6 +3113,8 @@ export function accordOk(s: GameState, v: Unit, p: PlayerId, e: Effect): boolean
 /** An artifact becomes an Automaton minion: it leaves the perms for the units, keeping its card */
 function animate(s: GameState, m: Permanent, n: number, by: string, p: PlayerId): string { s.perms.splice(s.perms.indexOf(m), 1); const id = `u${s.nextId++}`; s.units[id] = { id, inst: m.inst, owner: p, c: m.c, r: 'surface', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: false, anim: { n, by, was: m.owner } }; log(s, `${cardOf(s, m.inst).name} comes alive: an Automaton with ${n} power.`, p); return id; }
 function unAnimate(s: GameState, u: Unit) { delete s.units[u.id]; for (const m of s.perms) if (m.carrier === u.id) { delete m.carrier; m.c = u.c; } s.perms.push({ id: `m${s.nextId++}`, inst: u.inst, owner: u.anim!.was, c: u.c, kind: 'artifact', ...(u.r !== 'surface' ? { under: true } : {}) }); log(s, `${cardOf(s, u.inst).name} is an artifact again.`, null); }
+/** Avatar of Fire: the Fireball fire sites become, from the card pool */
+export function fireballFor(s: GameState): CardDef | undefined { return Object.values(s.cards).find((c) => c.name === 'Fireball' && c.type === 'Magic'); }
 export function arkKeeps(s: GameState, p: PlayerId, pick?: string[]): string[] {
   const mins = Object.values(s.units).filter((u) => !u.avatar && u.r === 'surface' && !u.carriedBy); const out: string[] = []; const covered = new Set<string>();
   for (const id of pick ?? []) { const u = s.units[id]; if (!u || !mins.includes(u)) continue; const ts = unitCard(s, u).subtypes.filter((t) => !covered.has(t)); if (!ts.length) continue; out.push(id); ts.forEach((t) => covered.add(t)); }
@@ -3523,6 +3526,9 @@ export function readFrozen<T>(s: GameState, f: () => T): T {
   try { return f(); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }
 }
 export function check(s: GameState, a: Action): Check {
+  if (a.t === 'cast' && a.as) { const pl = s.players[actor(s)]; const fb = fireballFor(s); const d0 = cardOf(s, a.inst); // Avatar of Fire
+    if (pl.fireballs !== s.turn || !fb || a.as !== fb.id || !pl.hand.includes(a.inst) || d0.type !== 'Site' || !(d0.thresholds.fire > 0)) return { ok: false, reason: 'Only a fire site in hand, on the turn your Avatar of Fire made them Fireballs.' };
+    const { as: _as, ...rest } = a; return check({ ...s, inst: { ...s.inst, [a.inst]: fb.id } }, rest); }
   const wasF = curFeed; curFeed = feedFor(s, a); try { return check1(s, a); } finally { curFeed = wasF; }
 }
 function check1(s: GameState, a: Action): Check {
@@ -3845,6 +3851,8 @@ function vindCheck(s: GameState, p: PlayerId, rows: VindRow[]) {
     log(s, `${pname(p)} ${what} a site near ${cardOf(s, r.from).name} and loses ${n} life.`, p); loseLife(s, p, n); }
 }
 export function apply(state: GameState, a: Action): GameState {
+  if (a.t === 'cast' && a.as) { const chk0 = check(state, a); if (!chk0.ok) throw new Error(chk0.reason); const was = state.inst[a.inst]; const { as: _as, ...rest } = a;
+    const out = apply({ ...state, inst: { ...state.inst, [a.inst]: a.as } }, rest); out.inst = { ...out.inst, [a.inst]: was }; return out; } // the card is a site again wherever it goes
   curOffer = undefined;
   const chk = check(state, a);
   if (!chk.ok) throw new Error(chk.reason);
@@ -4509,6 +4517,8 @@ function legal0(s: GameState): Action[] {
     if (pl.collection?.length && poolHasKw(s, 'Makes way for an Exceptional site')) for (let c = 0; c < CELLS; c++) for (const inst of pl.collection) if (ersatzOk(s, p, inst, c) && !edgeBlocks(s, cardOf(s, inst), c)) out.push({ t: 'playSite', inst, c }); // Ersatz Platz
     if (pl.atlas.length) out.push({ t: 'drawSite' });
   }
+  if (pl.fireballs === s.turn) { const fb = fireballFor(s); if (fb) for (const inst of pl.hand.filter((k) => cardOf(s, k).type === 'Site' && cardOf(s, k).thresholds.fire > 0).slice(0, 2)) { const s2 = { ...s, inst: { ...s.inst, [inst]: fb.id } }; let n = 0; // Avatar of Fire
+    for (const choices of choiceSets(s2, p, fb, effectsOn(fb, 'cast'), castOrigins(s2, p, fb))) { const a: Action = { t: 'cast', as: fb.id, inst, ...(choices.length ? { choices } : {}) }; if (check(s, a).ok) { out.push(a); if (++n >= 6) break; } } } }
   const mine = sitesOf(s, p); const seen = new Set<string>();
   for (const inst of [...pl.hand, ...pl.cemetery.filter((i) => castRules(cardOf(s, i)).some((e) => e.fromCemetery))]) {
     const d = cardOf(s, inst);

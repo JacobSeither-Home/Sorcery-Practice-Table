@@ -124,7 +124,7 @@ export type Op =
   /** Mimic: a carriable artifact turns out to be this minion */
   | 'mimic'
   /** Assorted Animals: different Beasts from the spellbook with combined cost X or less, to hand */
-  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror' | 'bust' | 'gargoyle' | 'rasputin' | 'crave' | 'corpseBlast' | 'archive' | 'unarchive' | 'maw' | 'ark' | 'contract' | 'animate'
+  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror' | 'bust' | 'gargoyle' | 'rasputin' | 'crave' | 'corpseBlast' | 'archive' | 'unarchive' | 'maw' | 'ark' | 'contract' | 'animate' | 'fireHand'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
@@ -755,6 +755,7 @@ export interface PlayerState {
   died?: { turn: number; insts: string[] };
   /** spells cast this turn (card ids), for "the sum of (A) on spells you've cast this turn" */
   cast?: { turn: number; ids: string[] };
+  /** Avatar of Fire: the turn fire sites in hand are also Fireballs */ fireballs?: number;
   /** the site this player's "until you do so again" flood is on */
   flooded?: number;
   /** Harbinger: the three random squares chosen at setup, and the turn their once-per-turn cast was used */
@@ -924,7 +925,7 @@ export type Action =
   | { t: 'playSite'; inst: string; c: number; /** Rift Valley: pull the line apart this way to make the void */ dir?: [number, number] }
   | { t: 'drawSite' }
   /** `caster`: which of your spellcasters casts it (rulebook p17); default the Avatar, else the first that can */
-  | { t: 'cast'; inst: string; c?: number; target?: string; choices?: Choice[]; caster?: string; /** a wall: the square on the other side of the border */ to?: number }
+  | { t: 'cast'; /** Avatar of Fire: a fire site from hand cast as this card (the Fireball) */ as?: string; inst: string; c?: number; target?: string; choices?: Choice[]; caster?: string; /** a wall: the square on the other side of the border */ to?: number }
   /** use an activated ability (Tap → … or similar) of a unit, site or permanent you control */
   | { t: 'ability'; src: Source; fx: number; choices?: Choice[]; /** a lent ability: the unit using it */ by?: string }
   /** resolve (or skip) the first triggered ability in the queue; `id` picks another of the same player's
