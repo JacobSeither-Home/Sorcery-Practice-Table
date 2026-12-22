@@ -5753,6 +5753,12 @@ describe('Hurl the dead (rule cluster corpse-blast, 2026-12-21)', () => {
     expect(s.units[b].damage).toBe(3); // the third site in reading order gets the third corpse
     expect(s.players[1].cemetery).not.toContain('1big'); expect(s.players[0].cemetery).not.toContain('0third');
   });
+  it('Corpse Explosion: the AI weighs it with fewer corpses than sites (self-play crash, 2026-12-22)', () => {
+    const ce = T('Test Corpse Blast', 'Magic', { cost: 0, effects: effectsFromText('Magic', "Deal a dead minion to each site in a two-by-two area. Deal damage equal to each corpse's power to units there, then banish the corpses.", 'Test Corpse Blast') });
+    const s = start(0); for (const c of [cell(1, 1), cell(2, 1), cell(1, 2), cell(2, 2)]) site(s, 0, c); unit(s, 1, cell(2, 2), T('Test Brute', 'Minion', { attack: 1, defense: 4 }));
+    s.inst['0one'] = T('Test Lone Corpse', 'Minion', { attack: 2 }); s.players[0].cemetery.push('0one'); give(s, 0, ce);
+    expect(() => legalActions(s)).not.toThrow();
+  });
 });
 describe('Record the realm (rule cluster archive, 2026-12-21)', () => {
   it("Kairos the Archivist: 'Genesis → Archive the state of the realm. Deathrite → Return all archived cards to their recorded state. Then banish this.'", () => {
