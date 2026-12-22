@@ -6690,3 +6690,25 @@ describe('AI: spells that would do nothing are not offered', () => {
     expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(true);
   });
 });
+
+describe('AI: pair spells pick the ally the resolution needs', () => {
+  const Z = { air: 0, earth: 0, fire: 0, water: 0 };
+  const mk = async (name: string, txt: string) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, name) }); };
+  it('Joust!: an ally beside an enemy swaps places with it; not offered with no ally beside one', async () => {
+    const j = await mk('Test Joust', "An ally targets an enemy they're adjacent to, then they both take a step to swap places.");
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1));
+    const k = give(s, 0, j); expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+    const me = unit(s, 0, cell(2, 2), T('Test Squire', 'Minion', { attack: 1, defense: 3 }));
+    const foe = unit(s, 1, cell(2, 1), T('Test Raider', 'Minion', { attack: 1, defense: 3 }));
+    const act = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!; expect(act).toBeDefined();
+    const g = apply(s, act); expect(g.units[me].c).toBe(cell(2, 1)); expect(g.units[foe].c).toBe(cell(2, 2));
+  });
+  it('Lure: an ally tempts an enemy minion at a nearby site', async () => {
+    const l = await mk('Test Lure', 'An ally tempts an enemy minion at a nearby site into taking a step closer.');
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1));
+    unit(s, 0, cell(2, 2), T('Test Squire', 'Minion', { attack: 1, defense: 3 }));
+    const foe = unit(s, 1, cell(2, 1), T('Test Raider', 'Minion', { attack: 1, defense: 3 }));
+    const k = give(s, 0, l); const act = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!; expect(act).toBeDefined();
+    const g = apply(s, act); expect(g.log.some((x) => /needs an ally/.test(x.text))).toBe(false); expect(g.units[foe].c).toBe(cell(2, 2));
+  });
+});
