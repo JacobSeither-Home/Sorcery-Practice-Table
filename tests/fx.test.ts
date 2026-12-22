@@ -8,6 +8,7 @@ const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c)
 const T = (name: string, type: CardDef['type'], extra: Partial<CardDef> = {}) => { const c = makeCard({ name, type, ...extra }); cards[c.id] = c; return c.id; };
 const volcano = T('Test Volcano', 'Site', { thresholds: { air: 0, earth: 0, fire: 1, water: 0 } });
 const wolf = T('Grey Wolf', 'Minion', { subtypes: ['Beast'], defense: 2 });
+const bolts = T('Test Bolts', 'Magic', { rules: 'Shoot three projectiles in the same direction, one at a time. Each deals 1 damage.' });
 const bolt = T('Test Bolt', 'Magic', { rules: 'Deal 3 damage to target minion.', thresholds: { air: 1, earth: 0, fire: 0, water: 0 } });
 
 function start(): GameState {
@@ -44,6 +45,19 @@ describe('realm effects: what changed between two states', () => {
     const sp = realmEvents(a, b).find((e) => e.k === 'spell');
     expect(sp).toMatchObject({ k: 'spell', to: [2], p: 0 });
     expect(realmEvents(a, b)[0].k).toBe('spell'); // spells first, so the bolt is in flight before the blow lands
+  });
+  it('a projectile shot flies as many missiles as struck now; later ones fly once their shooter picks', () => {
+    const a = start(); a.units.w = { id: 'w', inst: put(a, wolf), owner: 1, c: 7, r: 'surface', tapped: false, damage: 0, enteredTurn: 0, avatar: false, stealthLost: false, lance: false };
+    a.units.v = { id: 'v', inst: put(a, wolf), owner: 1, c: 7, r: 'surface', tapped: false, damage: 0, enteredTurn: 0, avatar: false, stealthLost: false, lance: false };
+    const qi = put(a, bolts);
+    const b = next(a); b.units.w = { ...b.units.w, damage: 1 }; b.hist = [...(a.hist ?? []), { t: b.turn, k: 'cast', p: 0, card: bolts }];
+    b.log = [...b.log, { turn: b.turn, p: 0, text: "Test Bolts's projectile hits Grey Wolf for 1." }];
+    b.queue = [{ id: 'q1', by: 0, inst: qi, fx: [0], loc: { c: 17, r: 'surface' }, shots: { left: 2, dir: [0, -1], idx: 0 } }];
+    const sp = realmEvents(a, b).find((e) => e.k === 'spell');
+    expect(sp).toMatchObject({ projectile: true, shots: 1 });
+    const c = next(b); c.queue = []; c.units.v = { ...c.units.v, damage: 1 };
+    c.log = [...c.log, { turn: c.turn, p: 0, text: "Test Bolts's projectile hits Grey Wolf for 1." }, { turn: c.turn, p: 0, text: "Test Bolts's projectile hits Grey Wolf for 1." }];
+    expect(realmEvents(b, c).find((e) => e.k === 'spell')).toMatchObject({ from: 17, to: [7], projectile: true, shots: 2 });
   });
   it("the other side's cast is held up for the viewer, not one's own", () => {
     const a = start(); const b = next(a);

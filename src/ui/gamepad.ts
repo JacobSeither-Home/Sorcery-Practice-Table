@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { useBoardPick } from './boardPick';
 
 /**
  * Play with a game controller (Gamepad API; on iPhone and iPad, Safari reads controllers the system has paired).
@@ -67,7 +68,9 @@ function nearest(from: HTMLElement, xs: HTMLElement[]) {
 }
 function pickStart(all: HTMLElement[]) {
   // start on a glowing square or unit if there is one, else the first of your hand, else the first thing
-  return all.find((el) => /\bhi-(place|go|hit)\b|can-respond|\btgt\b/.test(el.className)) ?? all.find((el) => el.classList.contains('handcard')) ?? all[0];
+  return all.find((el) => /\bhi-(place|go|hit)\b|can-respond|\btgt\b/.test(el.className)) ?? all.find((el) => el.classList.contains('deckpile')) ?? all.find((el) => el.classList.contains('handcard'))
+    // in a pop-up: the first real choice, not its info or close buttons
+    ?? all.find((el) => !el.matches('.ghost, .howto-toggle, [aria-label="Close"], .close, summary')) ?? all[0];
 }
 
 function press(el: HTMLElement | null) {
@@ -115,10 +118,18 @@ export function padButton(i: number) {
 
 export function useGamepad() {
   useEffect(() => {
-    let raf = 0; let on = false; const held = new Map<string, number>(); let axisAt = 0;
+    let raf = 0; let on = false; const held = new Map<string, number>(); let axisAt = 0; let pileAt = 0; let hadPile = false; let pickOwner = 0;
     const poll = (t: number) => {
       raf = requestAnimationFrame(poll);
       const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) as Gamepad[] : []; if (!pads.length) return;
+      // a turn that opens with a draw: the focus goes to the decks
+      if (on && t - pileAt > 250) { pileAt = t; const pile = [...document.querySelectorAll<HTMLElement>('.deckpile:not([disabled])')].find(visible); if (pile && !hadPile && !focusEl?.classList.contains('deckpile')) setPadFocus(pile); hadPile = !!pile;
+        // a choice made on the board just opened: land on the nearest thing that can be chosen
+        const bp = useBoardPick.getState();
+        if (bp.owner && bp.owner !== pickOwner) { const opts = [...document.querySelectorAll<HTMLElement>(bp.units ? bp.units.map((u) => `.mat [data-unit="${u}"]`).join(',') : (bp.cells ?? []).map((c) => `.mat [data-cell="${c}"]`).join(',') || 'x-none')].filter(visible);
+          if (opts.length) { pickOwner = bp.owner; if (!focusEl || !opts.includes(focusEl)) setPadFocus((focusEl && document.contains(focusEl) ? nearest(focusEl, opts) : null) ?? opts[0]); } }
+        if (!bp.owner && pickOwner) { pickOwner = 0; // chosen: the pop-up's go button is next, once nothing else waits on the board
+          setTimeout(() => { if (useBoardPick.getState().owner) return; const go = [...document.querySelectorAll<HTMLElement>('.spell-actions .primary:not([disabled])')].find(visible); if (go) setPadFocus(go); }, 400); } }
       for (const gp of pads) {
         gp.buttons.forEach((b, i) => {
           const k = gp.index + ':' + i; const down = b.pressed || b.value > 0.5; const was = held.get(k);

@@ -753,6 +753,17 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .spell-veil.docked { background: none; backdrop-filter: none; pointer-events: none; place-items: start end; padding: 64px 12px 12px; }
 .spell-veil.docked .spell-sigil, .spell-veil.docked .spell-burst { display: none; }
 .spell-veil.picking, .spell-veil.docked.picking { place-items: end center; padding: 8px 8px 150px; } /* the choose-on-the-board bar sits under the realm, clear of the top row */
+/* phones: the bar goes where the realm isn't, small, so the glowing choices stay in view */
+@media (max-width: 600px) {
+  .spell-veil.picking, .spell-veil.docked.picking { place-items: start stretch; padding: 6px 8px; }
+  .pick-bar { margin: 0; padding: 7px 10px; gap: 6px; font-size: 13px; line-height: 1.3; }
+  .pick-bar span { flex: 1 1 100%; } .pick-bar button { padding: 5px 12px; font-size: 13px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .spell-veil.picking, .spell-veil.docked.picking { place-items: start end; padding: 6px 8px; }
+  .pick-bar { margin: 0; max-width: 250px; padding: 7px 10px; gap: 6px; font-size: 12.5px; line-height: 1.3; }
+  .pick-bar span { flex: 1 1 100%; } .pick-bar button { padding: 5px 10px; font-size: 12.5px; }
+}
 .spell-veil.docked .spell-card { pointer-events: auto; width: min(380px, 100%); background: linear-gradient(160deg, #1a1630, #09081a); max-height: calc(100dvh - 76px); flex-direction: column; align-items: stretch; gap: 10px; padding: 16px 18px; }
 .spell-veil.docked .spell-art { align-self: center; --w: 120px; animation: none; } .spell-veil.docked .spell-art .card { width: 120px; }
 .spell-veil.docked .spell-body h2 { font-size: 19px; }
@@ -1108,3 +1119,8 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 }
 /* no keyboard on a touch screen: keyboard hints are left off */
 @media (pointer: coarse) and (hover: none) { .cancel-act kbd { display: none; } }
+/* phones: a unit's power badge scales with the token, so a crowded square still shows the units under it */
+@media (max-width: 600px), (max-height: 500px) {
+  .unit .badge { font-size: clamp(9px, calc(var(--uw) * .3), 12px); line-height: 1.3; padding: 0 3px; right: -4px; bottom: -4px; min-width: 0; }
+  .unit .badge.up { box-shadow: 0 0 0 1.5px #3fd17a, 0 1px 3px #000a; } .unit .badge.down { box-shadow: 0 0 0 1.5px #ff5a45, 0 1px 3px #000a; }
+}

@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { COLS, type GameState, type PlayerId } from '../../engine';
+import { COLS, type GameState, type PlayerId, cardOf, xy } from '../../engine';
 import { useStore } from '../../store';
 import { playSound, sfx } from './audio';
 import { type FxEvent, realmEvents } from './events';
-import { BEING_COLORS, ELEMENT_COLORS, LAND_COLORS, SPELL_COLORS, type BeingTheme, type LandTheme, type SpellTheme } from './themes';
+import { BEING_COLORS, ELEMENT_COLORS, LAND_COLORS, SPELL_COLORS, elementsOf, type BeingTheme, type LandTheme, type SpellTheme } from './themes';
 
 /**
  * The realm's spectacle: land torn up out of the void when a site is played, creatures called into being,
@@ -11,11 +11,11 @@ import { BEING_COLORS, ELEMENT_COLORS, LAND_COLORS, SPELL_COLORS, type BeingThem
  * on the squares and the board do the rest (a site rising, the board shaking). It only watches the game state
  * and never changes it.
  */
-type Kind = 'glow' | 'smoke' | 'chunk' | 'drop' | 'leaf' | 'flake' | 'streak' | 'ring' | 'flash' | 'bolt' | 'rift' | 'rays' | 'glyph' | 'link' | 'sweep';
+type Kind = 'glow' | 'smoke' | 'chunk' | 'drop' | 'leaf' | 'flake' | 'streak' | 'ring' | 'flash' | 'bolt' | 'rift' | 'rays' | 'glyph' | 'link' | 'sweep' | 'glint';
 interface Pt {
   kind: Kind; x: number; y: number; vx: number; vy: number; ay: number; drag: number;
   age: number; life: number; delay: number; size: number; grow: number; color: string; alpha: number;
-  rot: number; vr: number; sway?: number; x2?: number; y2?: number; pts?: [number, number][]; w?: number; h?: number;
+  rot: number; vr: number; keep?: boolean; sway?: number; x2?: number; y2?: number; pts?: [number, number][]; w?: number; h?: number;
 }
 type R = { x: number; y: number; w: number; h: number; cx: number; cy: number };
 
@@ -51,9 +51,13 @@ export function RealmFx({ s, viewer, near }: { s: GameState; viewer: PlayerId; /
     const cellR = (c: number) => rectOf(mat.querySelector(`[data-cell="${c}"]`));
     const unitR = (id: string, c: number) => rectOf(mat.querySelector(`[data-unit="${CSS.escape(id)}"]`)) ?? cellR(c);
     const pan = (c: number) => { const r = cellR(c); return r ? ((r.cx + base.left - mr.left) / mr.width * 2 - 1) * 0.75 : 0; };
+    // a blow a spell causes lands when the spell arrives, not as it is cast
+    const lands = new Map<number, number>();
+    const env = { cellR, unitR, mat, s, P, near, add: (p: Pt) => parts.current.push(p) };
     for (const e of evs) {
-      playSound(e, pan, P, viewer);
-      if (!still) spawn(e, { cellR, unitR, mat, s, P, near, add: (p) => parts.current.push(p) });
+      const at = still ? 0 : e.k === 'hit' || e.k === 'death' ? lands.get(e.c) ?? 0 : 0;
+      const go = () => { playSound(e, pan, P, viewer); if (!still) { const t = spawn(e, env); if (e.k === 'spell' && t) for (const c of e.to) lands.set(c, Math.max(lands.get(c) ?? 0, t)); } };
+      if (at > 0) window.setTimeout(() => { go(); start(); }, at * 1000); else go();
     }
     if (!still && parts.current.length) start();
   }, [s]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -106,15 +110,23 @@ function glowSprite(color: string) {
 function draw(ctx: CanvasRenderingContext2D, p: Pt) {
   if (p.delay > 0) return;
   const t = p.age / p.life; const fadeIn = Math.min(1, p.age / Math.min(0.12, p.life * 0.25));
-  const a = p.alpha * fadeIn * (1 - t) ** 1.2; const sz = p.size * (1 + p.grow * t);
+  const a = p.alpha * fadeIn * (p.keep ? 1 : (1 - t) ** 1.2); const sz = Math.max(0.1, p.size * (1 + p.grow * t)); // a shrinking particle never goes below nothing
   ctx.globalAlpha = Math.max(0, a);
   switch (p.kind) {
+    case 'glint': {
+      // a speck of glitter: holds, twinkles, then fades
+      const hold = t < 0.35 ? 1 : (1 - (t - 0.35) / 0.65) ** 1.5; const tw = 0.55 + 0.45 * Math.sin(p.age * 17 + p.rot * 9);
+      ctx.globalAlpha = Math.max(0, p.alpha * fadeIn * hold * tw); ctx.globalCompositeOperation = 'lighter';
+      const g = p.size * 2.2; ctx.drawImage(glowSprite(p.color), p.x - g, p.y - g, g * 2, g * 2);
+      const r = p.size * (1.6 + 0.6 * tw); ctx.strokeStyle = '#fffbea'; ctx.lineWidth = Math.max(0.6, p.size * 0.28); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(p.x - r, p.y); ctx.lineTo(p.x + r, p.y); ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x, p.y + r); ctx.stroke(); break;
+    }
     case 'glow': { ctx.globalCompositeOperation = 'lighter'; const s2 = sz * 2.4; ctx.drawImage(glowSprite(p.color), p.x - s2, p.y - s2, s2 * 2, s2 * 2); break; }
     case 'flash': { ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.max(0, p.alpha * (1 - t) ** 2); const w = (p.w ?? sz) * (1 + p.grow * t), h = (p.h ?? sz) * (1 + p.grow * t); ctx.drawImage(glowSprite(p.color), p.x - w, p.y - h, w * 2, h * 2); break; }
     case 'smoke': { ctx.globalCompositeOperation = 'source-over'; const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, sz); g.addColorStop(0, p.color + 'aa'); g.addColorStop(1, p.color + '00'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, sz, 0, 7); ctx.fill(); break; }
     case 'chunk': {
-      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = Math.max(0, p.alpha * (1 - t ** 3));
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); ctx.scale(1 - t * 0.6, 1 - t * 0.6); ctx.fillStyle = p.color; ctx.beginPath();
+      ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = Math.max(0, p.alpha * (p.keep ? 1 : 1 - t ** 3));
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); if (!p.keep) ctx.scale(1 - t * 0.6, 1 - t * 0.6); ctx.fillStyle = p.color; ctx.beginPath();
       const pts = p.pts!; ctx.moveTo(pts[0][0] * sz, pts[0][1] * sz); for (const [x, y] of pts.slice(1)) ctx.lineTo(x * sz, y * sz); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#ffffff22'; ctx.fillRect(-sz * 0.4, -sz * 0.5, sz * 0.8, sz * 0.25); ctx.restore(); break;
     }
@@ -247,6 +259,63 @@ function beingFx(E: Env, r: R, theme: BeingTheme, elColor: string[], heavy: bool
   if (heavy && theme !== 'giant' && theme !== 'dragon') shake(E.mat, 'shake-soft', 400 * P);
 }
 
+/**
+ * A projectile spell's missile, drawn after what the card shows: it leaves the caster and flies straight to what it
+ * hits, arriving at `flight` (seconds, already scaled by pace). Fire is a burning ball shedding embers and smoke,
+ * lightning a crackling bolt, frost a shard in a spray of rime, earth a tumbling rock, water a globe that drips,
+ * wind a gust of streaks, death a dark orb trailing shadow; anything else a bright missile trailing sparks.
+ */
+function projectile(E: Env, a: R, b: R, theme: SpellTheme, flight: number, wait = 0) {
+  const P = E.P; const E0 = E; E = { ...E0, add: (pt: Pt) => { pt.delay += wait; E0.add(pt); } }; const col = SPELL_COLORS[theme]; const dx = b.cx - a.cx, dy = b.cy - a.cy; const vx = dx / flight, vy = dy / flight;
+  const u = Math.max(0.6, Math.min(1.4, a.w / 160)); const n = Math.max(12, Math.min(40, Math.round(Math.hypot(dx, dy) / 10)));
+  const head = (kind: Kind, size: number, color: string, o: Partial<Pt> = {}) => E.add(mk(kind, a.cx, a.cy, { vx, vy, life: flight, size: size * u, color, keep: true, ...o }));
+  const along = (f: number): [number, number] => [a.cx + dx * f + rnd(-3, 3), a.cy + dy * f + rnd(-3, 3)];
+  const trail = (fn: (x: number, y: number, at: number, i: number) => void) => { for (let i = 0; i <= n; i++) { const f = i / n; const [x, y] = along(f); fn(x, y, f * flight, i); } };
+  switch (theme) {
+    case 'fire':
+      head('glow', 16, '#ff8a2a', { alpha: 0.9 }); head('glow', 8, '#fff0b0');
+      trail((x, y, at, i) => {
+        for (let k = 0; k < 2; k++) E.add(mk('flake', x, y, { size: rnd(1, 2.2) * u, color: pick(['#ffd27a', '#ff9a3a', '#ff5a1a']), vx: rnd(-25, 25), vy: rnd(-55, -15), drag: 1.5, life: rnd(0.45, 0.8) * P, delay: at }));
+        if (i % 3 === 0) E.add(mk('smoke', x, y, { size: rnd(6, 11) * u, grow: 1, color: '#3a2a22', vy: -12, life: 1.1 * P, delay: at + 0.05 * P, alpha: 0.32 }));
+        E.add(mk('glow', x, y, { size: 6 * u, color: '#ff7a1a', life: 0.3 * P, delay: at, alpha: 0.6 }));
+      });
+      return;
+    case 'lightning': {
+      head('glow', 10, '#e8f0ff');
+      for (const at of [0.15, 0.45, 0.8]) {
+        const pts: [number, number][] = []; const m = 10; const nx = -dy / (Math.hypot(dx, dy) || 1), ny = dx / (Math.hypot(dx, dy) || 1);
+        for (let i = 0; i <= m; i++) { const f = (i / m) * Math.min(1, at + 0.25); const j = i && i < m ? rnd(-12, 12) * u : 0; pts.push([a.cx + dx * f + nx * j, a.cy + dy * f + ny * j]); }
+        E.add(mk('bolt', 0, 0, { pts, color: col[1], life: 0.28 * P, delay: at * flight }));
+      }
+      trail((x, y, at) => E.add(mk('streak', x, y, { vx: rnd(-90, 90), vy: rnd(-90, 90), drag: 5, size: 1, color: '#dfe8ff', life: 0.25 * P, delay: at })));
+      return;
+    }
+    case 'frost':
+      head('glow', 9, '#cfefff'); head('streak', 2.6, '#ffffff');
+      trail((x, y, at) => E.add(mk('flake', x, y, { size: rnd(1, 2) * u, color: pick(['#ffffff', '#cfefff', '#9fd8ff']), vx: rnd(-15, 15), vy: rnd(5, 30), sway: 20, life: rnd(0.7, 1.1) * P, delay: at })));
+      return;
+    case 'earth':
+      head('chunk', 9, '#6d5a44', { vr: 9, pts: rock() });
+      trail((x, y, at, i) => { if (i % 2 === 0) E.add(mk('smoke', x, y, { size: rnd(5, 9) * u, grow: 0.8, color: '#7a6a58', life: 0.8 * P, delay: at, alpha: 0.35 })); });
+      return;
+    case 'water':
+      head('glow', 12, '#6fcff5', { alpha: 0.9 }); head('glow', 5, '#e8fbff');
+      trail((x, y, at) => E.add(mk('drop', x, y, { size: rnd(1, 2) * u, color: pick(['#bff0ff', '#6fcff5']), vx: rnd(-20, 20), vy: rnd(-30, 0), ay: 380, life: rnd(0.4, 0.7) * P, delay: at })));
+      return;
+    case 'wind':
+      head('glow', 7, '#eaf4ff', { alpha: 0.7 });
+      trail((x, y, at) => E.add(mk('streak', x, y, { vx: vx * 0.6 + rnd(-40, 40), vy: vy * 0.6 + rnd(-40, 40), drag: 3, size: 1.2, color: '#eaf4ff', life: 0.45 * P, delay: at, alpha: 0.7 })));
+      return;
+    case 'death':
+      head('glow', 13, '#6a3a8a', { alpha: 0.9 }); head('glow', 5, '#d8b8ff');
+      trail((x, y, at, i) => { if (i % 2 === 0) E.add(mk('smoke', x, y, { size: rnd(6, 10) * u, grow: 1, color: '#1a1020', life: 1 * P, delay: at, alpha: 0.5 })); });
+      return;
+    default:
+      head('glow', 11, col[1], { alpha: 0.95 }); head('glow', 5, '#ffffff');
+      trail((x, y, at) => E.add(mk('glint', x, y, { size: rnd(1.2, 2.2) * u, color: pick([col[1], '#ffffff', col[0]]), vx: rnd(-10, 10), vy: rnd(-12, 4), rot: rnd(0, 6), life: rnd(0.6, 1) * P, delay: at })));
+  }
+}
+
 function impact(E: Env, r: R, theme: SpellTheme, at: number) {
   const P = E.P; const col = SPELL_COLORS[theme]; const unit = r.w / 140;
   E.add(mk('flash', r.cx, r.cy, { size: r.w * 0.35, color: col[1], life: 0.5 * P, delay: at, alpha: 0.9, grow: 0.5 }));
@@ -265,7 +334,8 @@ function impact(E: Env, r: R, theme: SpellTheme, at: number) {
   }
 }
 
-function spawn(e: FxEvent, E: Env) {
+/** Draws one event; a spell returns when (seconds from now) it reaches its targets, so the blows it causes can wait for it. */
+function spawn(e: FxEvent, E: Env): number | void {
   const P = E.P;
   switch (e.k) {
     case 'land': return landFx(E, e.c, e.theme);
@@ -289,8 +359,28 @@ function spawn(e: FxEvent, E: Env) {
         burst(E, b, 16, { colors: ['#ffffff', '#d0b8ff'], speed: [30, 90], size: [1.2, 2.4], life: [0.5, 0.8], delay: 0.3 });
         return;
       }
-      // a fading trail along the way it went
-      for (let i = 0; i < 14; i++) { const t = i / 13; E.add(mk('glow', a.cx + (b.cx - a.cx) * t, a.cy + (b.cy - a.cy) * t, { size: 2.2, color: col, life: 0.6 * P, delay: t * 0.35 * P, alpha: 0.7 })); }
+      // the card itself glides there from where it stood, lifted a little on the way
+      const el = E.mat.querySelector<HTMLElement>(`[data-unit="${CSS.escape(e.unit)}"]`);
+      if (el && el.animate) {
+        // the offset is in the board's own pixels: undo any scale the board is drawn at (in a tilted view the
+        // rectangles are already measured on the board's plane, so its width on screen is not used there)
+        const k = E.mat.closest('.view-perspective') ? 1 : E.mat.offsetWidth / (E.mat.getBoundingClientRect().width || E.mat.offsetWidth);
+        const ox = (a.cx - b.cx) * k, oy = (a.cy - b.cy) * k;
+        el.animate([
+          { transform: `translate(${ox}px, ${oy}px)`, zIndex: 30 },
+          { transform: `translate(${ox * 0.5}px, ${oy * 0.5 - 12}px) scale(1.12)`, zIndex: 30, offset: 0.5 },
+          { transform: 'translate(0, 0)', zIndex: 30 },
+        ], { duration: 600 * P, easing: 'cubic-bezier(.45,0,.25,1)', composite: 'add' });
+      }
+      // glitter left behind like breadcrumbs: dropped as the card travels, so it fades from where it set out to where it arrived
+      const dx = b.cx - a.cx, dy = b.cy - a.cy, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len;
+      const n = Math.max(14, Math.min(48, Math.round(len / 6))), travel = 0.6 * P; // the card's own glide takes 0.6s (Table.tsx, UnitToken)
+      for (let i = 0; i <= n; i++) {
+        const f = i / n, off = (Math.random() - 0.5) * Math.min(16, b.w * 0.16), x = a.cx + dx * f + nx * off, y = a.cy + dy * f + ny * off;
+        const c = Math.random() < 0.35 ? '#ffe7a8' : Math.random() < 0.5 ? '#ffffff' : col;
+        E.add(mk('glint', x, y, { size: 1.6 + Math.random() * 1.8, color: c, life: (1.9 + Math.random() * 0.4) * P, delay: f * travel, vy: -4 - Math.random() * 6, vx: (Math.random() - 0.5) * 4, rot: Math.random() * 6, alpha: 0.95 }));
+        if (i % 2 === 0) E.add(mk('glow', x, y, { size: 3, color: col, life: 1.6 * P, delay: f * travel, alpha: 0.4 }));
+      }
       const unit = b.w / 70;
       if (e.how === 'fly') burst(E, b, 12, { kind: 'streak', colors: ['#ffffff', '#d4e6ff'], speed: [100, 180], angle: [0, Math.PI * 2], size: [0.8, 1.4], life: [0.3, 0.5], delay: 0.35, drag: 3, alpha: 0.7 });
       else if (e.how === 'swim') burst(E, b, 16, { kind: 'drop', colors: ['#bff0ff', '#6fcff5'], speed: [40, 100], angle: [-Math.PI * 0.95, -Math.PI * 0.05], size: [1, 2], life: [0.5, 0.8], ay: 400, delay: 0.35 });
@@ -329,21 +419,32 @@ function spawn(e: FxEvent, E: Env) {
     case 'spell': {
       const from = e.from !== null ? E.cellR(e.from) : null; const col = SPELL_COLORS[e.theme];
       if (from) E.add(mk('glyph', from.cx, from.cy, { size: from.w * 0.4, h: 0.55, color: col[1], life: 0.9 * P, vr: 2.4 }));
+      // a projectile flies to the nearest square it struck that lies straight out from the caster (its blast covers the others)
+      const inLine = (c: number) => { if (e.from === null) return false; const [x1, y1] = xy(e.from), [x2, y2] = xy(c); return x1 === x2 || y1 === y2; };
+      const dist = (c: number) => { if (e.from === null) return 0; const [x1, y1] = xy(e.from), [x2, y2] = xy(c); return Math.abs(x1 - x2) + Math.abs(y1 - y2); };
+      const firstHit = [...e.to].filter((c) => c !== e.from).sort((p, q) => (+!inLine(p) - +!inLine(q)) || (e.pierce ? dist(q) - dist(p) : dist(p) - dist(q)))[0];
+      const reach = firstHit !== undefined && from ? Math.hypot((E.cellR(firstHit)?.cx ?? from.cx) - from.cx, (E.cellR(firstHit)?.cy ?? from.cy) - from.cy) : 0;
+      let arrive = 0;
       for (const c of e.to) {
-        const to = E.cellR(c); if (!to) continue; const flight = 0.48 * P;
-        if (e.theme === 'lightning') {
+        const to = E.cellR(c); if (!to) continue; const flight = e.projectile ? Math.max(0.45, Math.min(1.1, 0.3 + reach / 500)) * P : 0.48 * P;
+        if (e.projectile && from && (from.cx !== to.cx || from.cy !== to.cy)) {
+          // the missile flies once, to what it hits; the other squares are its blast
+          if (c === firstHit) for (let k = 0; k < e.shots; k++) projectile(E, from, to, e.theme, flight, k * 0.2 * P);
+          arrive = Math.max(arrive, flight + (e.shots - 1) * 0.2 * P);
+        } else if (e.theme === 'lightning') {
           // the bolt comes down out of the dark above the target
           const pts: [number, number][] = []; const x0 = to.cx + rnd(-30, 30), y0 = Math.max(0, to.y - to.h * 1.4); const n = 9;
           for (let i = 0; i <= n; i++) { const t = i / n; pts.push([x0 + (to.cx - x0) * t + (i && i < n ? rnd(-14, 14) : 0), y0 + (to.cy - y0) * t]); }
-          E.add(mk('bolt', 0, 0, { pts, color: col[1], life: 0.5 * P, delay: flight - 0.05 * P }));
+          E.add(mk('bolt', 0, 0, { pts, color: col[1], life: 0.5 * P, delay: flight - 0.05 * P })); arrive = Math.max(arrive, flight - 0.05 * P);
         } else if (from && (from.cx !== to.cx || from.cy !== to.cy)) {
           // a bolt of the spell's colour flies from its caster to where it lands
           const steps = 16; for (let i = 0; i < steps; i++) { const t = i / (steps - 1); const arc = Math.sin(t * Math.PI) * -Math.min(80, Math.hypot(to.cx - from.cx, to.cy - from.cy) * 0.25);
             E.add(mk('glow', from.cx + (to.cx - from.cx) * t, from.cy + (to.cy - from.cy) * t + arc, { size: 4 + t * 2, color: col[1], life: 0.28 * P, delay: 0.15 * P + t * (flight - 0.15 * P), alpha: 0.95 })); }
+          arrive = Math.max(arrive, flight);
         }
         impact(E, to, e.theme, flight);
       }
-      return;
+      return arrive;
     }
     case 'conjure': {
       const c = e.c; const r = E.cellR(c); if (!r) return; const col = ELEMENT_COLORS[e.el[0]];
@@ -363,6 +464,18 @@ function spawn(e: FxEvent, E: Env) {
       const nearIsActive = E.near === e.p; const col = e.p === 0 ? cssVar(E.mat, '--p0') : cssVar(E.mat, '--p1');
       const ox = canvas ? (canvas.clientWidth - w) / 2 : 0;
       E.add(mk('sweep', ox, nearIsActive ? off + h : off, { y2: nearIsActive ? off : off + h, w, color: col, life: 1.4 * P, alpha: 0.18 }));
+      // the realm answers its sorcerer: a mote of mana rises from each of their sites and drifts to their Avatar
+      const av = E.s.units[E.s.players[e.p]?.avatar ?? '']; const to = av ? E.unitR(av.id, av.c) : null; if (!to) return;
+      const mine = Object.entries(E.s.sites).filter(([, x]) => x?.owner === e.p && x.inst).map(([c]) => +c);
+      mine.forEach((c, i) => {
+        const r = E.cellR(c); if (!r) return; const el = elementsOf(cardOf(E.s, E.s.sites[c]!.inst!)); const color = ELEMENT_COLORS[el[0] ?? 'none'][0];
+        const fly = (0.75 + Math.min(0.5, Math.hypot(to.cx - r.cx, to.cy - r.cy) / 900)) * P, wait = (0.35 + i * 0.07) * P;
+        const x0 = r.cx + rnd(-r.w * 0.15, r.w * 0.15), y0 = r.cy + rnd(-r.h * 0.1, r.h * 0.1);
+        E.add(mk('glow', x0, y0, { color, size: 4, life: wait + 0.25 * P, alpha: 0.9, grow: 0.8 })); // it gathers on the land
+        E.add(mk('glow', x0, y0, { color, size: 5, delay: wait, life: fly, keep: true, alpha: 1, vx: (to.cx - x0) / fly, vy: (to.cy - y0) / fly }));
+        for (let k = 1; k <= 5; k++) { const f = k / 6; E.add(mk('glint', x0 + (to.cx - x0) * f, y0 + (to.cy - y0) * f, { color, size: 3.2, delay: wait + fly * f, life: 0.9 * P, alpha: 0.9 })); }
+        E.add(mk('glow', to.cx, to.cy, { color, size: 9, delay: wait + fly, life: 0.5 * P, alpha: 0.7, grow: 1.5 })); // and is taken in
+      });
       return;
     }
     case 'over': {
