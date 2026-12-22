@@ -6175,3 +6175,32 @@ describe('Untested rule clusters, third batch (2026-12-22)', () => {
   });
 });
 
+describe('Untested rule clusters, fourth batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const drain = (g: GameState) => { for (let i = 0; i < 4 && (g.queue?.length || g.pending); i++) { const a = legalActions(g).find((x) => x.t === 'trigger' && !x.skip) ?? legalActions(g)[0]; g = apply(g, a); } return g; };
+  it("draw-per-same-site: 'Genesis → Draw a spell for each other adjacent Leyline Henge.'", async () => {
+    const hg = await rd('Site', 'Test Henge', 'Genesis → Draw a spell for each other adjacent Test Henge.');
+    const s = start(0); site(s, 0, cell(2, 3));
+    for (const c0 of [cell(1, 2), cell(3, 2)]) { const k = `0hg${c0}`; s.inst[k] = hg; s.sites[c0] = { inst: k, owner: 0 }; }
+    s.units[s.players[0].avatar].tapped = false; const hand = s.players[0].hand.length;
+    const g = drain(apply(s, { t: 'playSite', inst: give(s, 0, hg), c: cell(2, 2) }));
+    expect(g.players[0].hand.length).toBe(hand + 2);                                    // two other Henges adjacent
+  });
+  it("conjure-token: 'Genesis → You may pay (1) to conjure a Lance token here.'", async () => {
+    const fg = await rd('Site', 'Test Forge', 'Genesis → You may pay (1) to conjure a Lance token here.');
+    if (!Object.values(cards).some((c) => c.name === 'Lance' && c.type === 'Artifact')) T('Lance', 'Artifact', { category: 'Token', cost: 0 });
+    const s = start(0); site(s, 0, cell(2, 3)); s.units[s.players[0].avatar].tapped = false; s.players[0].mana = 1;
+    const g = drain(apply(s, { t: 'playSite', inst: give(s, 0, fg), c: cell(2, 2) }));
+    const lance = g.perms.find((m) => cards[g.inst[m.inst]]?.name === 'Lance');
+    expect(lance?.c).toBe(cell(2, 2)); expect(g.players[0].mana).toBe(s.players[0].mana + 1 - 1); // the site's mana pays for it
+  });
+  it("draw-from-collection: 'Rip this to pieces → Draw a card from your collection.'", async () => {
+    const ec = await rd('Artifact', 'Test Scrapbook', 'Rip Test Scrapbook to pieces → Draw a card from your collection.', { cost: 1 });
+    const s = start(0); site(s, 0, cell(2, 3)); s.inst['0kcol'] = T('Test Keepsake', 'Magic', { cost: 1 }); s.players[0].collection = ['0kcol'];
+    s.inst['0ksb'] = ec; s.perms.push({ id: 'psb', inst: '0ksb', owner: 0, c: cell(2, 3), kind: 'artifact' });
+    const act = legalActions(s).find((a) => a.t === 'ability' && 'perm' in a.src && a.src.perm === 'psb')!; expect(act).toBeDefined();
+    const g = drain(apply(s, act));
+    expect(g.players[0].hand).toContain('0kcol'); expect(g.perms.some((m) => m.id === 'psb')).toBe(false);
+  });
+});
+
