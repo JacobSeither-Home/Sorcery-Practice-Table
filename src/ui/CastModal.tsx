@@ -75,6 +75,7 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
   const [phase, setPhase] = useState<'choose' | 'casting'>('choose');
   const [why, setWhy] = useState(''); const [whyKw, setWhyKw] = useState<string | undefined>();
   // choosing a square on the board: the pop-up steps aside while the squares glow
+  const owned = useRef(new Set<number>()); // the board picks this pop-up started
   const [picking, setPicking] = useState<number | null>(null); const [declined, setDeclined] = useState<number[]>([]); const [ready, setReady] = useState(false);
   // choosing units (or several squares) on the board for one list on the card: its key, e.g. '2:target'
   const [field, setField] = useState<string | null>(null); const [declinedF, setDeclinedF] = useState<string[]>([]);
@@ -111,13 +112,13 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
     }
   }, [ready, choices, declined, declinedF, picking, field, phase]);
   useEffect(() => {
-    if (picking === null || !pl) { useBoardPick.getState().clear(); return; }
+    if (picking === null || !pl) { useBoardPick.getState().clear(owned.current); return; }
     const i = picking; const cl = locCells(s, pl, i, choices[i]) ?? []; clearZoom();
-    useBoardPick.getState().start(cl, `${pl.d.name}: ${describe(pl.d.effects[i])}`,
+    owned.current.add(useBoardPick.getState().start(cl, `${pl.d.name}: ${describe(pl.d.effects[i])}`,
       (c) => { setChoices((cs) => { const n = cs.slice(); n[i] = { ...(n[i] ?? {}), cell: c }; return n; }); setPicking(null); },
-      () => { setDeclined((d) => [...d, i]); setPicking(null); });
+      () => { setDeclined((d) => [...d, i]); setPicking(null); }));
   }, [picking]);
-  useEffect(() => () => { useBoardPick.getState().clear(); focusCells([]); }, []);
+  useEffect(() => () => { useBoardPick.getState().clear(owned.current); focusCells([]); }, []);
   if (!pl) return null;
   const { d } = pl; const el = mainElement(d);
   const set = (i: number, p: Partial<Choice>) => setChoices((c) => { const n = c.slice(); n[i] = { ...(n[i] ?? {}), ...p }; return n; });
@@ -224,9 +225,9 @@ function BoardField({ k, s, field, setField, focus, label, what, units, cells, p
     if (!active || !setField || busy) return;
     const bp = useBoardPick.getState(); const text = what ?? (label ?? '').replace(/:$/, '');
     const after = () => { if (!multi) setField(null); };
-    if (units) bp.startUnits(units, text, (id) => { pickRef.current(id); after(); }, () => setField(null), { picked: picked as string[], multi });
-    else bp.start(cells ?? [], text, (c) => { pickRef.current(c); after(); }, () => setField(null), { picked: picked as number[], multi });
-    return () => useBoardPick.getState().clear();
+    const tok = units ? bp.startUnits(units, text, (id) => { pickRef.current(id); after(); }, () => setField(null), { picked: picked as string[], multi })
+      : bp.start(cells ?? [], text, (c) => { pickRef.current(c); after(); }, () => setField(null), { picked: picked as number[], multi });
+    return () => useBoardPick.getState().clear(tok);
   }, [active, busy, JSON.stringify(opts), JSON.stringify(picked)]);
   const name = (x: string | number) => typeof x === 'string' ? (s.units[x] ? `${unitCard(s, s.units[x]).name} · ${sq(s.units[x].c)}${s.units[x].r === 'under' ? ' below' : ''}` : '?') : `${sq(x)}${s.sites[x]?.inst ? ' ' + cardOf(s, s.sites[x]!.inst!).name : ''}`;
   if (!opts.length) return null;
@@ -355,8 +356,12 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField, d
         {e.op === 'moveAura' && !c?.skip && pl.origins[0] && <div className="chips targets"><small>Move it to cover:</small>{auraSteps(pl.origins[0].c).map((cl) => { const a = auraArea(cl);
           return <button key={cl} className={`chip ${c?.cell === cl ? 'on' : ''}`} onClick={() => set({ cell: cl })} onPointerEnter={() => focusCells(a)} onPointerLeave={() => focusCells([])} data-tip={`The joint between ${a.map(sq).join(', ')}`}>{sq(a[0])}–{sq(a[3])}<small> {a.map(sq).join(' ')}</small></button>; })}</div>}
         {e.op === 'shoot' && (dirs.length ? <span className="xpick">{dirs.map((dv) => <button key={dv.join()} className={c?.dir?.join() === dv.join() ? 'on' : ''} onClick={() => set({ dir: dv, hit: undefined })} onPointerEnter={() => focusCells(lineFrom(pl.origins[0]?.c, dv))} onPointerLeave={() => focusCells([])}>{DIR[dv.join()]}</button>)}</span> : <small className="none"> — nothing in a straight line to hit</small>)}
+        {e.op === 'shoot' && !(e.aimEach && (e.shots ?? 1) > 1) && dirs.length > 1 && pl.origins[0] && (() => { // aim at the square it lands on, on the board
+          const land = new Map<number, [number, number]>(); for (const dv of dirs) { const u = projectileCandidates(s, pl.p, pl.origins[0]!, dv[0], dv[1], 9, pl.self)[0]; if (u && !land.has(u.c)) land.set(u.c, dv); }
+          const at = c?.dir ? [...land].find(([, dv]) => dv.join() === c.dir!.join())?.[0] : undefined;
+          return land.size > 1 ? BF('aim', { label: 'Aim at:', what: `${pl.d.name}: where the projectile flies`, cells: [...land.keys()], picked: at !== undefined ? [at] : [], auto: true, onPick: (cl) => set({ dir: land.get(cl as number), hit: undefined }) }) : null; })()}
         {e.op === 'shoot' && !e.pierce && c?.dir && pl.origins[0] && (() => { const there = projectileCandidates(s, pl.p, pl.origins[0], c.dir[0], c.dir[1], 9, pl.self); return there.length > 1
-          ? BF('hit', { label: `It lands where ${there.length} units are — you choose which it hits:`, units: there.map((u) => u.id), picked: [c.hit ?? there[0].id], onPick: (id) => set({ hit: id as string }) }) : null; })()}
+          ? BF('hit', { label: `It lands where ${there.length} units are — you choose which it hits:`, what: `${pl.d.name}: which unit the projectile hits`, units: there.map((u) => u.id), picked: c.hit ? [c.hit] : [], none: `${unitCard(s, there[0]).name} unless you choose`, auto: true, onPick: (id) => set({ hit: id as string }) }) : null; })()}
         {['brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab'].includes(e.op) && (() => {
           const first = c?.target ? s.units[c.target] : undefined;
           const ok = (u: Unit) => u.id !== first?.id && (e.op === 'brawl' ? !!first && u.c === first.c && u.r === first.r && u.id !== pl.self
