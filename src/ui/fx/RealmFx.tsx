@@ -110,7 +110,7 @@ function glowSprite(color: string) {
 function draw(ctx: CanvasRenderingContext2D, p: Pt) {
   if (p.delay > 0) return;
   const t = p.age / p.life; const fadeIn = Math.min(1, p.age / Math.min(0.12, p.life * 0.25));
-  const a = p.alpha * fadeIn * (p.keep ? 1 : (1 - t) ** 1.2); const sz = p.size * (1 + p.grow * t);
+  const a = p.alpha * fadeIn * (p.keep ? 1 : (1 - t) ** 1.2); const sz = Math.max(0.1, p.size * (1 + p.grow * t)); // a shrinking particle never goes below nothing
   ctx.globalAlpha = Math.max(0, a);
   switch (p.kind) {
     case 'glint': {
