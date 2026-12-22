@@ -192,7 +192,7 @@ describe('AUDIT: keyword edges', () => {
     const u = unit(s, 0, cell(2, 3), evil);
     const bless = T('Bless', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'grant', who: 'target', range: 'any', keyword: 'Ward', until: 'permanent' }] });
     const inst = give(s, 0, bless);
-    s = apply(s, { t: 'cast', inst, choices: [{ target: u }] });
+    expect(() => apply(s, { t: 'cast', inst, choices: [{ target: u }] })).toThrow(); // not a valid target: the ward would do nothing
     expect(s.units[u].ward ?? false).toBe(false);
   });
 
@@ -6723,5 +6723,26 @@ describe('AI: Replication copies an artifact its caster carries', () => {
     const av = s.players[0].avatar; s.inst['0art'] = id('Old Lantern'); s.perms.push({ id: 'pa', inst: '0art', owner: 0, c: s.units[av].c, kind: 'artifact', carrier: av });
     const act = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!; expect(act).toBeDefined();
     const g = apply(s, act); expect(g.perms.filter((m) => m.carrier === av).length).toBe(2);
+  });
+});
+
+describe('AI: more spells that would do nothing', () => {
+  const Z = { air: 0, earth: 0, fire: 0, water: 0 };
+  const mk = async (name: string, txt: string) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, name) }); };
+  it("Bless doesn't target an Evil minion (Codex Ward)", async () => {
+    const b = await mk('Test Bless', 'Ward a nearby minion or site.');
+    const s = start(0); site(s, 0, cell(2, 3));
+    const evil = unit(s, 0, cell(2, 3), T('Test Ghoul', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] }));
+    const good = unit(s, 0, cell(2, 3), T('Test Squire', 'Minion', { attack: 1, defense: 1 }));
+    const k = give(s, 0, b); const tg = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k).flatMap((a) => (a as { choices?: { target?: string }[] }).choices?.map((c) => c?.target) ?? []);
+    expect(tg).toContain(good); expect(tg).not.toContain(evil);
+  });
+  it('Border Militia and Font of Life are not offered when they would do nothing', async () => {
+    const bm = await mk('Test Militia', 'Summon a Foot Soldier token to each site you control that borders an enemy site.');
+    const fl = await mk('Test Font', 'Each ally heals an amount equal to the number of sites in its body of water.');
+    const s = start(0); site(s, 0, cell(2, 3)); const k1 = give(s, 0, bm); const k2 = give(s, 0, fl);
+    const offered = (k: string) => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    expect(offered(k1)).toBe(false); expect(offered(k2)).toBe(false);
+    site(s, 1, cell(2, 2)); expect(offered(k1)).toBe(true);
   });
 });
