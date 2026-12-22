@@ -5895,3 +5895,16 @@ describe('Channel the dragon (rule cluster dragonlord, 2026-12-21)', () => {
     s = apply(s, { t: 'endTurn' }); expect(has(s, s.units[av], 'Airborne')).toBe(false);
   });
 });
+describe('Put on a mask (rule cluster mask, 2026-12-21)', () => {
+  it("Imposter: '(3) → Banish an Avatar from your collection to mask yourself. Gain their abilities until damaged or until you put on a new mask.'", async () => {
+    const { has } = await import('../src/engine/rules');
+    const txt = '(3) → Banish an Avatar from your collection to mask yourself. Gain their abilities until damaged or until you put on a new mask.';
+    let s = start(0); site(s, 0, cell(2, 3)); const av = s.players[0].avatar; const im = T('Test Imposter', 'Avatar', { effects: effectsFromText('Avatar', txt, 'Test Imposter') }); s.inst[s.units[av].inst] = im;
+    s.inst['0mk'] = T('Test Sky Avatar', 'Avatar', { keywords: ['Airborne'] }); s.players[0].collection = ['0mk']; s.players[0].mana = 3;
+    const fx = cards[im].effects.findIndex((e) => e.op === 'mask'); const ch: Choice[] = []; ch[fx] = { card: '0mk' };
+    s = apply(s, { t: 'ability', src: { unit: av }, fx, choices: ch });
+    expect(has(s, s.units[av], 'Airborne')).toBe(true); expect(s.players[0].collection).toEqual([]); expect(s.players[0].mana).toBe(0);
+    const bolt = T('Test Bolt', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 1, range: 'any' }] });
+    s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: av }] }); expect(has(s, s.units[av], 'Airborne')).toBe(false); // the mask slips when damaged
+  });
+});
