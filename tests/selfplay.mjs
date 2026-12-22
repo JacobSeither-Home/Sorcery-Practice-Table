@@ -50,7 +50,7 @@ const effectSeen = (a0, a1, act, g) => {
   const p = E.actor(a0); const b = structuredClone({ ...a0, log: [] }); // what paying alone would do: the card from hand to cemetery
   b.players[p].hand = b.players[p].hand.filter((i) => i !== act.inst); b.players[p].cemetery = [...b.players[p].cemetery, act.inst];
   if (sig(b) === sig(a1)) note('spell changed nothing', d.name, `turn ${a0.turn}: ${a1.log.slice(-2).map((l) => l.text).join(' | ')}`, g);
-  const th = E.thresholdOf(a0, p); if (E.ELEMENTS.some((el) => th[el] < (d.thresholds[el] ?? 0)) && !d.effects.some((e) => e.costMod?.noThreshold) && !E.spellTerms(a0, p, d, act.at ?? act.c, act.caster ? a0.units[act.caster] : undefined).noThreshold && !(a0.offers ?? []).some((o) => o.inst === act.inst && (o.noThreshold || o.free))) { note('cast without threshold', d.name, `have ${JSON.stringify(th)}`, g); if (process.env.DUMP) fs.writeFileSync('/tmp/thdump-' + seedArg + '.json', JSON.stringify({ act, s: a0 })); }
+  const th = E.thresholdOf(a0, p); if (E.ELEMENTS.some((el) => th[el] < (d.thresholds[el] ?? 0)) && !d.effects.some((e) => e.costMod?.noThreshold) && !(act.caster ? [a0.units[act.caster]] : [undefined, ...Object.values(a0.units).filter((u) => u.owner === p)]).some((u) => E.spellTerms(a0, p, d, act.at ?? act.c, u).noThreshold) && !(a0.offers ?? []).some((o) => o.inst === act.inst && (o.noThreshold || o.free))) { note('cast without threshold', d.name, `have ${JSON.stringify(th)}`, g); if (process.env.DUMP) fs.writeFileSync('/tmp/thdump-' + seedArg + '.json', JSON.stringify({ act, s: a0 })); }
 };
 let played = 0, finished = 0, stuck = 0, errors = 0; const t0 = Date.now();
 for (let g = 0; g < games && Date.now() < until; g++) {
