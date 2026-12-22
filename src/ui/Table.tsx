@@ -828,13 +828,18 @@ function PlayerPanel({ g, p, manual }: { g: Game; p: PlayerId; manual: boolean }
         <div className="thr" data-tip="Threshold: element symbols on sites you control">{ELEMENTS.map((e) => <span key={e} className={t[e] ? '' : 'zero'}><ElementSign el={e} />{t[e]}</span>)}</div>
       </div>
       <footer>
-        <span data-tip="Cards in hand">Hand {pl.hand.length}</span><span data-tip="Spellbook">Spells {pl.spellbook.length}</span><span data-tip="Atlas">Sites {pl.atlas.length}</span>
-        <span data-tip={pl.cemetery.slice(-12).map((i) => cardOf(s, i).name).join(', ') || 'Empty'}>Cemetery {pl.cemetery.length}</span>
+        <span className="zone" data-tip={`Hand: ${pl.hand.length} cards`} aria-label={`Hand ${pl.hand.length}`}><ZoneIcon k="hand" />{pl.hand.length}</span><span className="zone" data-tip={`Spellbook: ${pl.spellbook.length} spells left`} aria-label={`Spellbook ${pl.spellbook.length}`}><ZoneIcon k="book" />{pl.spellbook.length}</span><span className="zone" data-tip={`Atlas: ${pl.atlas.length} sites left`} aria-label={`Atlas ${pl.atlas.length}`}><ZoneIcon k="atlas" />{pl.atlas.length}</span>
+        <span className="zone" data-tip={`Cemetery: ${pl.cemetery.slice(-12).map((i) => cardOf(s, i).name).join(', ') || 'empty'}`} aria-label={`Cemetery ${pl.cemetery.length}`}><ZoneIcon k="grave" />{pl.cemetery.length}</span>
       </footer>
     </section>
   );
 }
 
+/** Small line icons for a player's zones; the words are in the hover. */
+function ZoneIcon({ k }: { k: 'hand' | 'book' | 'atlas' | 'grave' }) {
+  const d = k === 'hand' ? 'M3 5.5 8.5 3l2.6 9.4-5.5 1.6zM9.5 3.6l4.3.4-.8 9.6-2-.2' : k === 'book' ? 'M3 3.5c2-.8 3.6-.6 5 .6 1.4-1.2 3-1.4 5-.6v9c-2-.8-3.6-.6-5 .6-1.4-1.2-3-1.4-5-.6zM8 4.1v9' : k === 'atlas' ? 'M8 2.5 13.5 8 8 13.5 2.5 8zM8 5.5 10.5 8 8 10.5 5.5 8z' : 'M4.5 14V7a3.5 3.5 0 0 1 7 0v7zM8 6.5v4M6.5 8h3M3 14h10';
+  return <svg className="zicon" viewBox="0 0 16 16" aria-hidden><path d={d} fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" strokeLinecap="round" /></svg>;
+}
 /** A number that flashes when it changes (life lost, mana spent), so the change is noticed. */
 function Num({ n, className }: { n: number; className?: string }) {
   const prev = useRef(n); const dir = n < prev.current ? 'down' : n > prev.current ? 'up' : ''; useEffect(() => { prev.current = n; }, [n]);

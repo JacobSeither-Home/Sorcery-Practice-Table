@@ -936,3 +936,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 /* the realm has no frame: the edge fades into the void */
 .app.ingame .mat { box-shadow: none; background: radial-gradient(60% 62% at 50% 50%, #0d0a1f66, #0000 80%); }
 .deckpile { width: 84px; font-size: 10px; letter-spacing: .05em; }
+/* a player's zones: an icon and a number; the words are in the hover */
+.player footer { gap: 4px 12px; font-size: 13px; color: var(--text); }
+.player footer .zone { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; opacity: .85; }
+.player footer .zicon { width: 15px; height: 15px; color: var(--muted); }
