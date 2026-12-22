@@ -1193,6 +1193,7 @@ function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: numbe
   if (e.notSubject && u.id === fitSubj) return false;
   if (e.ofEl && e.on !== 'static' && !(unitCard(s, u).thresholds[e.ofEl] > 0)) return false;
   if (e.nearAllyOnly && !(viewer !== undefined && Object.values(s.units).some((a) => a.owner === viewer && a.id !== u.id && sameRegion(s, a, u) && nearby(a.c).includes(u.c)))) return false;
+  if (e.op === 'sink' && e.under && e.on !== 'static' && (u.r === 'under' || !s.sites[u.c]?.inst || (e.under === 'water') !== isWater(s, u.c))) return false; // only a unit on a water site can be submerged (Trial by Water)
   if (e.disabledOnly && !isDisabled(s, u)) return false;
   if (e.wardedOnly && !warded(s, u)) return false;
   if (e.below && u.r === 'surface') return false;
@@ -4534,6 +4535,8 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       if (me.gut === undefined) { const dead = ([0, 1] as PlayerId[]).flatMap((q) => s.players[q].cemetery).filter((k) => cardOf(s, k).type === 'Minion').sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack); base[i] = dead.length ? { cards: [dead[0]] } : {}; continue; }
       const dirs = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]).filter(([dx, dy]) => { const h = projectileHit(s, p, { c: me.c, r: me.r }, dx, dy, 9, me.id); return !!h && h.owner !== p; }); // the AI spits at an enemy, or anywhere it can
       base[i] = { dir: dirs[0] ?? shotDirs(s, p, { c: me.c, r: me.r })[0] ?? [1, 0] }; continue; }
+    if (e.on === 'cast' && e.who === 'enemiesNearby' && d.effects.filter((x) => x.on === 'cast').length === 1 && origins.length && !origins.some((o) => Object.values(s.units).some((u) => u.owner !== p && (e.only !== 'minion' || !u.avatar) && nearby(o.c).includes(u.c) && fits(s, e, u, self, undefined, p)))) return []; // the AI: Frost Nova with no enemy nearby does nothing
+    if (e.on === 'cast' && e.op === 'revive' && !s.players[p].deathsDoor && d.effects.filter((x) => x.on === 'cast').length === 1) return []; // the AI: Divine Intervention does nothing off Death's Door
     if (e.op === 'chant') { const at = origins[0]?.c; const us = at === undefined ? [] : Object.values(s.units).filter((u) => u.owner === p && !u.avatar && !u.tapped && nearby(at).includes(u.c)).slice(0, 3).map((u) => u.id); if (!us.length) return []; base[i] = { units: us }; continue; } // the AI chants with up to three idle minions
     if (e.op === 'shapeshift') { const mine = Object.values(s.units).filter((u) => u.owner === p && !u.avatar).sort((a, b) => power(s, a) - power(s, b))[0]; // the AI turns its weakest minion into the strongest it sees
       const best = s.players[p].spellbook.slice(0, e.n ?? 5).filter((k) => cardOf(s, k).type === 'Minion').sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack)[0];
