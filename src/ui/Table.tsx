@@ -611,7 +611,7 @@ export function Table() {
           </>)}
           {myInput && !pend && s.phase === 'main' && (<>
             {(abilities.length > 0 || alts.length > 0 || me.cemetery.some((i) => cardOf(s, i).effects.some((e) => e.op === 'castRule' && e.fromCemetery))) && <button className="ability" onClick={() => setAbilOpen(true)} data-tip="Abilities of your units, sites and artifacts that you use when you choose">✦ Abilities ({abilities.filter((x) => x.ok).length + alts.length})</button>}
-            <button disabled={s.units[me.avatar].tapped || !me.atlas.length} onClick={() => act({ t: 'drawSite' })} data-tip="Avatar ability: tap to draw a site instead of playing one">Tap Avatar: draw a site</button>
+            <button disabled={s.units[me.avatar].tapped || !me.atlas.length} onClick={() => act({ t: 'drawSite' })} data-tip="Avatar ability: tap to draw a site instead of playing one"><span className="long">Tap Avatar: draw a site</span><span className="short">Draw a site</span></button>
             {g.mode === 'ai' && !g.tutorial && <button disabled={!canUndo} onClick={undo} data-tip={canUndo ? 'Take back your last move' : 'Nothing to take back. Moves that draw a card, pass the turn, or that the opponent has answered cannot be undone.'}>Undo</button>}
             {selUnit && selUnit.owner === who && !selUnit.tapped && moveOf(s, selUnit) > 0 && (route
               ? <span className="route-bar"><b>Route:</b> {route.length ? route.map((l) => sqName(l.c)).join(' → ') : 'choose the first glowing square'}

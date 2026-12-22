@@ -262,6 +262,7 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 @keyframes ping { 0% { opacity: 1; r: 4; } 100% { opacity: 0; r: 26; } }
 
 .actionbar { display: flex; gap: 8px; align-items: center; justify-content: center; min-height: 48px; padding: 8px 0 2px; flex-wrap: wrap; }
+.actionbar .short { display: none; } @media (max-width: 480px) { .actionbar .short { display: inline; } }
 .actionbar button small { font-weight: 400; color: #1d1608aa; margin-left: 4px; }
 .pulse { animation: pulse calc(1.6s * var(--pace)) ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 5px #cfa64e33, 0 0 24px #cfa64e88; } }
@@ -368,16 +369,18 @@ button.danger { border-color: #a14a3c; color: #ffb4a4; }
   .toasts { bottom: calc(140px + env(safe-area-inset-bottom)); }
   .prompt { top: 8px; }
 }
-@media (max-width: 480px) { .hand { --hw: 72px; } .strip { gap: 8px; padding: 5px 8px; } .strip small { display: none; } .herald p.old { display: none; } .herald p.now { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13px; } .actionbar { gap: 6px; } .actionbar button { padding: 8px 10px; font-size: 12.5px; } }
+@media (max-width: 480px) { .actionbar { flex-wrap: nowrap; overflow-x: auto; justify-content: safe center; scrollbar-width: none; padding-inline: 4px; } .actionbar > * { flex: none; } .actionbar .long { display: none; }
+  .hand { --hw: 72px; } .strip { gap: 8px; padding: 5px 8px; } .strip small { display: none; } .herald p.old { display: none; } .herald p.now { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 13px; } .actionbar { gap: 6px; } .actionbar button { padding: 8px 10px; font-size: 12.5px; } }
 /* short screens: phones held sideways */
 @media (max-height: 560px) and (orientation: landscape) {
   .topbar { height: 38px; } .hand { --hw: 60px; padding-top: 8px; } .turnbar { min-height: 28px; margin-bottom: 2px; } .actionbar { min-height: 40px; padding-top: 4px; }
-  .rail { padding: 8px; gap: 6px; } .player { padding: 6px 10px; } .stats .big { font-size: 26px; } .thr { font-size: 15px; } .player footer { display: none; }
+  .rail { padding: 8px; gap: 6px; } .player { padding: 6px 10px; } .stats .big { font-size: 26px; } .stats .stat small { display: none; } .thr { gap: 2px; } .thr { font-size: 15px; } .player footer { display: none; }
   /* board takes the full height; hand and actions move to a column on the right */
   .table { grid-template-columns: 170px minmax(0, 1fr); } .rail.left { display: flex; } .rail.left .raillog { display: none; }
   .mat-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 220px; grid-template-rows: auto 1fr auto; column-gap: 10px; align-items: stretch; padding: 6px 8px 0; }
   .turnbar { grid-column: 1 / -1; } .board-scroll { grid-column: 1; grid-row: 2 / 4; }
-  .actionbar { grid-column: 2; grid-row: 2; flex-direction: column; align-items: stretch; justify-content: flex-end; }
+  .actionbar { grid-column: 2; grid-row: 2; flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-end; gap: 5px; overflow-y: auto; min-height: 0; }
+  .actionbar button { min-height: 34px; padding: 5px 10px; font-size: 12.5px; }
   .hand { grid-column: 2; grid-row: 3; --hw: 64px; } .strip { display: none; } .narrow-only { display: inline-flex; }
   .cellmenu { top: 10%; }
 }
@@ -607,7 +610,8 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 
 /* the strongest element also moves: sparks rise, rings spread, wisps slide, motes drift */
 /* card panel can be put away: the board takes its width */
-.table.no-info { grid-template-columns: 250px minmax(0, 1fr); } .table.no-info .rail.right { display: none; }
+/* (only where the right rail exists: below 1101px the responsive rules above set the columns, and a closed panel must not bring back the 250px rail on a phone) */
+@media (min-width: 1101px) { .table.no-info { grid-template-columns: 250px minmax(0, 1fr); } } .table.no-info .rail.right { display: none; }
 /* tab on the right edge that opens and closes the card viewer; it rides the panel's edge */
 .info-toggle { position: absolute; top: 50%; right: 280px; z-index: 30; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px;
   width: 22px; padding: 12px 0; border-radius: 10px 0 0 10px; border: 1px solid var(--line-soft); border-right: 0; background: var(--glass-strong); color: var(--parch); cursor: pointer;
