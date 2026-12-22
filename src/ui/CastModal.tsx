@@ -248,6 +248,9 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField, d
   const cells = e.who === 'atTarget' && !e.refCell ? cellsFor(s, pl.d, i, pl.origins) : [];
   const q0 = s.queue?.[0]; const shq = pl.verb === 'Resolve' && q0?.shots && q0.by === pl.p && q0.shots.idx === i && cardOf(s, q0.inst).id === pl.d.id ? q0.shots : undefined;
   const dirs = e.op === 'shoot' ? (shq ? [shq.dir] : shotDirs(s, pl.p, pl.origins[0] ?? { c: 0, r: 'surface' })) : [];
+  // where each direction's projectile lands: aimed by choosing that square on the board
+  const land = new Map<number, [number, number]>();
+  if (e.op === 'shoot' && !(e.aimEach && (e.shots ?? 1) > 1) && dirs.length > 1 && pl.origins[0]) for (const dv of dirs) { const u = projectileCandidates(s, pl.p, pl.origins[0], dv[0], dv[1], 9, pl.self)[0]; if (u && !land.has(u.c)) land.set(u.c, dv); }
   const DIR: Record<string, string> = { '0,-1': '↑ Up', '0,1': '↓ Down', '-1,0': '← Left', '1,0': '→ Right' };
   return (
     <li className={e.op === 'manual' ? 'by-hand' : needsChoice(e) ? 'choose' : 'auto'}>
@@ -355,11 +358,10 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField, d
         {e.op === 'roll' && <span className="xpick">{([[0, -1], [0, 1], [-1, 0], [1, 0]] as [number, number][]).map((dv) => <button key={dv.join()} className={c?.dir?.join() === dv.join() ? 'on' : ''} onClick={() => set({ dir: dv })}>{DIR[dv.join()]}</button>)}</span>}
         {e.op === 'moveAura' && !c?.skip && pl.origins[0] && <div className="chips targets"><small>Move it to cover:</small>{auraSteps(pl.origins[0].c).map((cl) => { const a = auraArea(cl);
           return <button key={cl} className={`chip ${c?.cell === cl ? 'on' : ''}`} onClick={() => set({ cell: cl })} onPointerEnter={() => focusCells(a)} onPointerLeave={() => focusCells([])} data-tip={`The joint between ${a.map(sq).join(', ')}`}>{sq(a[0])}–{sq(a[3])}<small> {a.map(sq).join(' ')}</small></button>; })}</div>}
-        {e.op === 'shoot' && (dirs.length ? <span className="xpick">{dirs.map((dv) => <button key={dv.join()} className={c?.dir?.join() === dv.join() ? 'on' : ''} onClick={() => set({ dir: dv, hit: undefined })} onPointerEnter={() => focusCells(lineFrom(pl.origins[0]?.c, dv))} onPointerLeave={() => focusCells([])}>{DIR[dv.join()]}</button>)}</span> : <small className="none"> — nothing in a straight line to hit</small>)}
-        {e.op === 'shoot' && !(e.aimEach && (e.shots ?? 1) > 1) && dirs.length > 1 && pl.origins[0] && (() => { // aim at the square it lands on, on the board
-          const land = new Map<number, [number, number]>(); for (const dv of dirs) { const u = projectileCandidates(s, pl.p, pl.origins[0]!, dv[0], dv[1], 9, pl.self)[0]; if (u && !land.has(u.c)) land.set(u.c, dv); }
+        {e.op === 'shoot' && land.size < 2 && (dirs.length ? <span className="xpick">{dirs.map((dv) => <button key={dv.join()} className={c?.dir?.join() === dv.join() ? 'on' : ''} onClick={() => set({ dir: dv, hit: undefined })} onPointerEnter={() => focusCells(lineFrom(pl.origins[0]?.c, dv))} onPointerLeave={() => focusCells([])}>{DIR[dv.join()]}</button>)}</span> : <small className="none"> — nothing in a straight line to hit</small>)}
+        {land.size > 1 && (() => { // aim at the square it lands on, on the board
           const at = c?.dir ? [...land].find(([, dv]) => dv.join() === c.dir!.join())?.[0] : undefined;
-          return land.size > 1 ? BF('aim', { label: 'Aim at:', what: `${pl.d.name}: where the projectile flies`, cells: [...land.keys()], picked: at !== undefined ? [at] : [], auto: true, onPick: (cl) => set({ dir: land.get(cl as number), hit: undefined }) }) : null; })()}
+          return BF('aim', { label: 'Aim at:', what: `${pl.d.name}: where the projectile flies`, cells: [...land.keys()], picked: at !== undefined ? [at] : [], auto: true, onPick: (cl) => set({ dir: land.get(cl as number), hit: undefined }) }); })()}
         {e.op === 'shoot' && !e.pierce && c?.dir && pl.origins[0] && (() => { const there = projectileCandidates(s, pl.p, pl.origins[0], c.dir[0], c.dir[1], 9, pl.self); return there.length > 1
           ? BF('hit', { label: `It lands where ${there.length} units are — you choose which it hits:`, what: `${pl.d.name}: which unit the projectile hits`, units: there.map((u) => u.id), picked: c.hit ? [c.hit] : [], none: `${unitCard(s, there[0]).name} unless you choose`, auto: true, onPick: (id) => set({ hit: id as string }) }) : null; })()}
         {['brawl', 'duel', 'urge', 'tempt', 'joust', 'shatter', 'backstab'].includes(e.op) && (() => {
