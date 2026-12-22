@@ -14,6 +14,7 @@ import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
 import { LessonGoal, hasLessonGoal } from './Story';
+import { RealmFx } from './fx/RealmFx';
 declare const __APP_VERSION__: string;
 import { submit as submitFeedback, recentErrors } from '../feedback/feedback';
 import { feedbackRemote, useAuth } from '../cloud/cloud';
@@ -492,9 +493,9 @@ export function Table() {
               return (
                 <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${hi ? 'hi-' + hi : ''} ${boardPick && pickedOnBoard.includes(c) ? 'picked' : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c && menuAttack({ site: true }) ? 'site-tgt' : ''} ${menu?.c === c || (selUnit?.c === c && selUnit.owner === who && !menu) ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
                   onClick={(e) => { e.stopPropagation(); clickCell(c); }} {...hoverProps(d ?? rub)} onPointerDown={(e) => { hoverProps(d ?? rub).onPointerDown(e); siteDown(c, e); }} data-cell={c}>
+                  {d && <span className="land-slab" aria-hidden />}
                   {d && <SiteArt id={d.id} />}
                   {rub && <SiteArt id={rub.id} upright={rub.type !== 'Site'} />}
-                  {d && <span className="site-flash" key={site!.inst} />}
                   {d && <div className="site-label"><span>{d.name}</span><Pips t={d.thresholds} /></div>}
                   {site && !site.inst && <div className="site-label"><span>Rubble</span></div>}
                   {route && route.some((l) => l.c === c) && <span className="route-step" aria-label="On the chosen route">{route.map((l, k) => (l.c === c ? k + 1 : null)).filter(Boolean).join(', ')}</span>}
@@ -553,6 +554,7 @@ export function Table() {
                 {herald.trails.map(([, b], i) => { const [x2, y2] = cellPos(b); return <circle key={'e' + i} cx={x2} cy={y2} r={9} />; })}
               </svg>
             )}
+            <RealmFx s={s} viewer={viewer} near={bottomPlayer} />
           </div>
         </div>
 
@@ -918,6 +920,16 @@ export function TableOptions() {
         <span>Opponent moves</span>
         <div className="seg">{([[false, 'Play through'], [true, 'Step one at a time']] as const).map(([v, l]) => <button key={l} className={!!st.stepOpponent === v ? 'on' : ''} onClick={() => set({ stepOpponent: v })}>{l}</button>)}</div>
         <small>Step: the AI waits after each move until you tap Continue.</small>
+      </div>
+      <div className="opt">
+        <span>Sound</span>
+        <div className="seg">{([[0, 'Off'], [0.3, 'Quiet'], [0.6, 'Normal'], [1, 'Loud']] as const).map(([v, l]) => <button key={l} className={(st.sound ?? 0.6) === v ? 'on' : ''} onClick={() => set({ sound: v })}>{l}</button>)}</div>
+        <small>Land rising, creatures arriving, spells and blows. Made in the browser; no sound files.</small>
+      </div>
+      <div className="opt">
+        <span>Void ambience</span>
+        <div className="seg">{([[true, 'On'], [false, 'Off']] as const).map(([v, l]) => <button key={l} className={(st.ambient !== false) === v ? 'on' : ''} onClick={() => set({ ambient: v })}>{l}</button>)}</div>
+        <small>A low wind of the void under the game.</small>
       </div>
       <div className="opt">
         <span>Board size</span>

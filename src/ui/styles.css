@@ -305,8 +305,6 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 .cell.site-tgt { box-shadow: inset 0 0 0 3px var(--hit), 0 0 18px var(--hit); }
 .pick-check { position: absolute; top: -8px; left: -8px; z-index: 5; width: 22px; height: 22px; border-radius: 50%; background: var(--go); color: #0b1a10; font-weight: 800; font-size: 14px; line-height: 22px; text-align: center; box-shadow: 0 2px 6px #000a; }
 .unit.dropping { box-shadow: 0 0 0 4px #fff, 0 0 22px 4px var(--hit); scale: 1.15; }
-.site-flash { position: absolute; inset: 0; border-radius: 8px; pointer-events: none; animation: land calc(.9s * var(--pace)) ease-out both; }
-@keyframes land { 0% { background: #fff9; box-shadow: 0 0 40px 10px var(--place); scale: 1.12; } 100% { background: #fff0; box-shadow: 0 0 0 0 #0000; scale: 1; } }
 
 .preview { min-height: 330px; } .preview.empty { display: grid; place-items: center; text-align: center; color: var(--muted); border: 1px dashed var(--line-soft); border-radius: 10px; padding: 20px; font-family: var(--serif); }
 .preview .card { margin: 0 auto 10px; box-shadow: 0 20px 34px -12px #000, 0 4px 8px #0009; }
@@ -951,3 +949,36 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 @keyframes summon-in { from { opacity: 1; scale: 1.4; } to { opacity: 0; scale: 1; } }
 @keyframes summon-ring { 0% { opacity: .9; scale: .7; } 100% { opacity: 0; scale: 1.9; } }
 @media (prefers-reduced-motion: reduce) { .unit.fresh .unit-face::before, .unit.fresh::after { animation: none; display: none; } }
+
+/* ---- the realm's spectacle (src/ui/fx): land rising out of the void, blows landing ---- */
+.realm-fx { position: absolute; left: -12%; top: -12%; width: 124%; height: 124%; pointer-events: none; z-index: 25; }
+/* a new site: torn up out of the void, it rises from below, glowing, and settles */
+/* only the land moves: units already standing there (an Avatar) stay put while the ground comes up under them */
+.land-slab { display: none; }
+.cell.rising { background: transparent; border-color: transparent; box-shadow: none; z-index: 2; }
+.cell.rising::before { opacity: 0; }
+.cell.rising > .land-slab { display: block; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--el, #77705f) 60%, #1a1d24), color-mix(in srgb, var(--el, #77705f) 28%, #0e1015));
+  border: 1px solid #ffffff1c; box-shadow: inset 0 1px 0 #ffffff33, inset 0 -3px 0 #0000004d, 0 18px 26px -12px #000, 0 5px 8px #0009; }
+.cell.rising > :is(.land-slab, .site-art) { animation: rise-from-void calc(1.15s * var(--pace, 1)) cubic-bezier(.2, .7, .25, 1) both; }
+.cell.rising > :not(.land-slab, .site-art, .side) { animation: rise-reveal calc(1.15s * var(--pace, 1)) ease-out both; }
+@keyframes rise-from-void {
+  0% { transform: perspective(700px) translateY(38%) scale(.5) rotateX(50deg); opacity: 0; filter: brightness(2.6) saturate(.3) blur(3px); box-shadow: 0 0 0 0 #0000; }
+  22% { opacity: 0; }
+  45% { opacity: 1; filter: brightness(1.9) saturate(.6) blur(1px); box-shadow: 0 0 40px 8px var(--rise, #e0c080); }
+  72% { transform: perspective(700px) translateY(-5%) scale(1.04) rotateX(0deg); filter: brightness(1.25); }
+  100% { transform: none; opacity: 1; filter: none; }
+}
+@keyframes rise-reveal { 0%, 40% { opacity: 0; } 100% { opacity: 1; } }
+.mat.shake { animation: realm-shake calc(.45s * var(--pace, 1)) ease-out; }
+.mat.shake-soft { animation: realm-shake-soft calc(.4s * var(--pace, 1)) ease-out; }
+@keyframes realm-shake { 0%, 100% { transform: none; } 15% { transform: translate(-5px, 3px); } 30% { transform: translate(5px, -3px); } 45% { transform: translate(-3px, -2px); } 60% { transform: translate(3px, 2px); } 80% { transform: translate(-1px, 1px); } }
+@keyframes realm-shake-soft { 0%, 100% { transform: none; } 20% { transform: translate(-2px, 1px); } 40% { transform: translate(2px, -1px); } 60% { transform: translate(-1px, 0); } }
+.unit.struck { animation: struck calc(.5s * var(--pace, 1)) ease-out; }
+@keyframes struck { 0% { translate: 0 0; filter: brightness(3) saturate(0); } 20% { translate: -4px 0; } 40% { translate: 4px 0; filter: brightness(1.6) sepia(1) hue-rotate(-40deg) saturate(4); } 60% { translate: -2px 0; } 100% { translate: 0 0; filter: none; } }
+/* death's door: the doomed player's edge of the realm pulses like a heartbeat */
+.door-glow { position: absolute; left: -4%; right: -4%; height: 38%; pointer-events: none; z-index: -1; animation: heartbeat 1.6s ease-in-out infinite; }
+.door-glow.near { bottom: -8%; background: radial-gradient(60% 70% at 50% 100%, #e0302a55, #0000 70%); }
+.door-glow.far { top: -8%; background: radial-gradient(60% 70% at 50% 0%, #e0302a55, #0000 70%); }
+@keyframes heartbeat { 0%, 100% { opacity: .35; } 12% { opacity: 1; } 24% { opacity: .5; } 36% { opacity: .9; } 60% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .cell.rising > *, .mat.shake, .mat.shake-soft, .unit.struck, .door-glow { animation: none; } }
