@@ -1582,7 +1582,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
       : e.amount === 'nearbyEnemySites' ? (loc ? nearby(loc.c).filter((c0) => s.sites[c0]?.inst && Object.values(s.units).some((u) => u.owner !== p && u.c === c0 && u.r === 'surface')).length : 0)
       : e.amount === 'minionsInVoid' ? Object.values(s.units).filter((u) => !u.avatar && !s.sites[u.c]).length
       : e.amount === 'adjacentSame' ? (loc ? orthAdjacent(loc.c).filter((c0) => s.sites[c0]?.inst && !s.sites[c0]!.trap && cardOf(s, s.sites[c0]!.inst!).name === d.name).length : 0)
-      : e.x ? Math.max(0, c?.n ?? 0) : e.n ?? 1;
+      : e.x && e.shots !== -1 ? Math.max(0, c?.n ?? 0) : e.n ?? 1; // "Shoot X projectiles … Each deals 1 damage": X counts the shots, not the damage
     const all = Object.values(s.units);
     const auraSrc = !!src && 'perm' in src && s.perms.find((m) => m.id === src.perm)?.kind === 'aura';
     // Rulebook p33 "Here & There": when a site is referenced, here means both its surface and subsurface.

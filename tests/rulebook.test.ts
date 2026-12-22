@@ -5834,7 +5834,7 @@ describe("A copy of the spell (rule cluster orb, 2026-12-21)", () => {
     const orb = T('Test Orb', 'Artifact', { cost: 5, subtypes: ['Monument'], rules: 'The first time each turn a Magic spell is cast nearby, Test Orb creates a copy.', effects: effectsFromText('Artifact', "The first time each turn a Magic spell is cast nearby, Test Orb creates a copy. The spell's controller may choose new targets.", 'Test Orb') });
     const bolt = T('Test Bolt', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 1, range: 'any' }] });
     let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 1)); s.inst['0orb'] = orb; s.perms.push({ id: 'mo', inst: '0orb', owner: 0, c: cell(2, 3), kind: 'artifact' });
-    const foe = unit(s, 1, cell(2, 1), T('Test Ogre', 'Minion', { attack: 1, defense: 5 }));
+    site(s, 1, cell(2, 1)); const foe = unit(s, 1, cell(2, 1), T("Test Ogre", 'Minion', { attack: 1, defense: 5 }));
     s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: foe }] }); expect(s.units[foe].damage).toBe(2);
     s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: foe }] }); expect(s.units[foe].damage).toBe(3); // once a turn
   });
@@ -6049,7 +6049,7 @@ describe('Who determines random outcomes (rule cluster random-control, 2026-12-2
     return { rd, dice, s, me };
   };
   const rolled = (g: GameState) => Number(g.log.map((l) => l.text).find((t) => /rolls a d20/.test(t))!.match(/: (\d+)\./)![1]);
-  it("Kythera Mechanism: 'Bearer's controller determines all random outcomes.'", async () => {
+  it("Kythera Mechanism: 'Bearer's controller determines all random outcomes.'", async () => { // covers: roll-d20
     const { rd, dice, s, me } = await setup();
     carry(s, 0, rd('Artifact', 'Test Gears', "Bearer's controller determines all random outcomes."), me);
     const g = apply(s, { t: 'cast', inst: give(s, 0, dice) }); expect(rolled(g)).toBe(20);
@@ -6064,5 +6064,20 @@ describe('Who determines random outcomes (rule cluster random-control, 2026-12-2
     const plain = rolled(apply(s, { t: 'cast', inst: give(s, 0, dice) }));
     carry(s, 0, rd('Artifact', 'Test Clover', "Bearer's controller has “Whenever you would determine an outcome at random, determine it an extra time and choose one.”"), me);
     expect(rolled(apply(s, { t: 'cast', inst: give(s, 0, dice) }))).toBeGreaterThanOrEqual(plain);
+  });
+});
+
+describe('A spell whose cost is X (rule cluster x-cost, 2026-12-22)', () => {
+  it("Arcane Barrage: X is the cost and the number of projectiles; 'Each deals 1 damage.'", async () => { // covers: x-cost
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Shoot X projectiles in the same direction, one at a time. Each deals 1 damage.';
+    const ab = T('Test Barrage', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: [...effectsFromText('Magic', txt, 'Test Barrage'), { on: 'static', op: 'castRule', who: 'controller', costIs: 'x', text: 'Its cost is X.', rule: 'x-cost', auto: true }] });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); s.players[0].mana = 3;
+    site(s, 1, cell(2, 1)); const foe = unit(s, 1, cell(2, 1), T('Test Ogre', 'Minion', { attack: 1, defense: 5 }));
+    const k = give(s, 0, ab);
+    const opts = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k); expect(opts.length).toBeGreaterThan(0); // the AI can cast it
+    const g = apply(s, { t: 'cast', inst: k, choices: [{ n: 2, dir: [0, -1] }] });
+    expect(g.players[0].mana).toBe(1); expect(g.units[foe].damage).toBe(2);   // two shots of 1
+    expect(check(s, { t: 'cast', inst: k, choices: [{ n: 4, dir: [0, -1] }] }).ok).toBe(false); // can't pay 4
   });
 });
