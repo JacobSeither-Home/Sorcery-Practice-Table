@@ -459,8 +459,8 @@ details summary { cursor: pointer; margin: 6px 0; }
 .artpick button.wide img { transform: rotate(90deg) scale(1.4); }
 /* enlarged card on hover */
 .card.xl { --w: var(--zw, 330px); }
-.zoomcard { position: fixed; z-index: 90; pointer-events: none; filter: drop-shadow(0 18px 40px #000c); animation: zoomin .12s ease-out; }
-.zoomcard .card { box-shadow: 0 0 0 1px #fff3; }
+.zoomcard { position: fixed; z-index: 90; pointer-events: none; animation: zoomin .12s ease-out; }
+.zoomcard .card { box-shadow: none; } /* just the card: no outline or shadow around it */
 /* status tokens laid on the enlarged card */
 .zoomtokens { position: absolute; left: 0; right: 0; top: 22%; display: grid; place-items: center; pointer-events: none; }
 .ptoken { grid-area: 1 / 1; width: var(--tw); transform: translate(calc(var(--tx) * var(--tw)), calc(var(--ty) * var(--tw))) rotate(var(--rot)); filter: drop-shadow(0 10px 14px #000b) drop-shadow(0 2px 3px #000a); animation: tokendrop .22s cubic-bezier(.2, 1.4, .5, 1) both; }
