@@ -496,17 +496,12 @@ export function Table() {
   const leaveGame = () => { if (confirm('Leave this game?')) { useStore.getState().leave(); useStore.setState({ game: null }); } };
 
   return (
-    <div className={`table board-${boardSize} ${settings.infoPanel !== true ? 'no-info' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
+    <div className={`table board-${boardSize} ${settings.infoPanel !== true ? 'no-info' : ''} ${settings.logHidden ? 'log-hidden' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
       onClick={(e) => { // a click on empty table puts down what was picked up
         if (dragged.current || (e.target as HTMLElement).closest('button, a, input, select, textarea, label, summary, [role=dialog], [data-cell], [data-unit], .cellmenu, .handcard, .spell-veil, .sheet-veil, .cardlink')) return;
         if (sel || menu) { setSel(null); setMenu(null); }
       }}>
       <ElementAura s={s} />
-      <aside className="rail left">
-        <PlayerPanel g={g} p={opp} manual={manual} />
-        <RailLog s={s} g={g} />
-        <PlayerPanel g={g} p={seat} manual={manual} />
-      </aside>
 
       <main className="mat-wrap">
         <PlayerStrip g={g} p={opp} manual={manual} onLog={() => setLogOpen(true)} />
@@ -662,24 +657,33 @@ export function Table() {
         </div>
       </main>
 
-      <button className="info-toggle" aria-expanded={settings.infoPanel === true} aria-label={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer'}
-        onClick={() => useStore.getState().setSettings({ infoPanel: settings.infoPanel !== true })}
-        data-tip={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer and give the board the room'}>
-        <span aria-hidden>{settings.infoPanel !== true ? '‹' : '›'}</span><small aria-hidden>Card</small>
-      </button>
+      {/* one column on the right: the opponent's plate, the card viewer and the game log between, your plate.
+          The CARD and LOG tabs on its inner edge put either away; with both away it slims to the two plates. */}
+      <div className="rail-tabs">
+        <button className="info-toggle" aria-expanded={settings.infoPanel === true} aria-label={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer'}
+          onClick={() => useStore.getState().setSettings({ infoPanel: settings.infoPanel !== true })}
+          data-tip={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer and give the board the room'}>
+          <span aria-hidden>{settings.infoPanel !== true ? '‹' : '›'}</span><small aria-hidden>Card</small>
+        </button>
+        <button className="log-toggle" aria-expanded={!settings.logHidden} aria-label={settings.logHidden ? 'Show the game log' : 'Hide the game log'}
+          onClick={() => useStore.getState().setSettings({ logHidden: !settings.logHidden })}
+          data-tip={settings.logHidden ? 'Show the game log' : 'Hide the game log and give the board the room'}>
+          <span aria-hidden>{settings.logHidden ? '‹' : '›'}</span><small aria-hidden>Log</small>
+        </button>
+      </div>
       <aside className="rail right">
-        {railFits && pinned ? (
-          <div className="pinned">
-            <header><h2>{pinned.name}</h2><button className="iconbtn" onClick={() => useInspect.getState().open(null)} aria-label="Close" data-tip="Back to the card under the pointer">✕</button></header>
-            <Preview card={pinned} />
-            <RuleTicket key={pinned.id} card={pinned} />
-          </div>
-        ) : <Preview />}
-        <div className="tools">
-          <label className="switch" data-tip="For card text the app does not automate: adjust life and mana, damage or destroy units, right-click a hand card to discard. Everything manual is marked in the log."><input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} /> Manual tools</label>
-          <button className="ghost" onClick={() => useStore.getState().setView('settings')}>Report a problem or wish</button>
-          <button className="ghost" onClick={leaveGame}>Leave game</button>
+        <PlayerPanel g={g} p={opp} manual={manual} />
+        <div className="rail-mid">
+          {settings.infoPanel === true && (railFits && pinned ? (
+            <div className="pinned">
+              <header><h2>{pinned.name}</h2><button className="iconbtn" onClick={() => useInspect.getState().open(null)} aria-label="Close" data-tip="Back to the card under the pointer">✕</button></header>
+              <Preview card={pinned} />
+              <RuleTicket key={pinned.id} card={pinned} />
+            </div>
+          ) : <Preview />)}
+          {!settings.logHidden && <RailLog s={s} g={g} />}
         </div>
+        <PlayerPanel g={g} p={seat} manual={manual} />
       </aside>
 
       {/* ---- overlays ---- */}
@@ -966,6 +970,11 @@ export function TableOptions() {
         <span>Card panel</span>
         <div className="seg">{([[true, 'Shown'], [false, 'Hidden']] as const).map(([v, l]) => <button key={l} className={(st.infoPanel === true) === v ? 'on' : ''} onClick={() => set({ infoPanel: v })}>{l}</button>)}</div>
         <small>The panel on the right of the table. Hovering or right-clicking a card shows the same card, so it can be hidden to give the board more room.</small>
+      </div>
+      <div className="opt">
+        <span>Enlarge on hover</span>
+        <div className="seg">{([[0.5, 'Quick'], [1, '1 s'], [2, '2 s'], [0, 'Off']] as const).map(([v, l]) => <button key={l} className={(st.hoverZoom ?? 2) === v ? 'on' : ''} onClick={() => set({ hoverZoom: v })}>{l}</button>)}</div>
+        <small>How long the pointer rests on a card before a large copy of it appears beside it.</small>
       </div>
       <div className="opt">
         <span>Animation pace</span>
