@@ -499,11 +499,13 @@ export function unmodifiable(d: CardDef): 'all' | 'wards' | null {
   return e ? (e.keyword === "Can't be modified" ? 'all' : 'wards') : null;
 }
 /** While a state is frozen (check / legalActions read it without changing it), each unit's bonus is worked out once. */
-let bonusMemo: { s: GameState; m: WeakMap<Unit, Bonus> } | null = null;
+let bonusMemo: { s: GameState; m: WeakMap<Unit, Bonus>; q: WeakMap<Unit, Bonus> } | null = null;
 export function bonus(s: GameState, u: Unit): Bonus {
-  if (frozen !== s || silenceDepth || s.units[u.id] !== u) return bonus0(s, u);
-  if (bonusMemo?.s !== s) bonusMemo = { s, m: new WeakMap() };
-  let b = bonusMemo.m.get(u); if (!b) { b = bonus0(s, u); bonusMemo.m.set(u, b); }
+  if (frozen !== s || s.units[u.id] !== u || bonusStack.has(u.id)) return bonus0(s, u); // a unit asked about inside its own working-out gets a partial answer: not kept
+  if (bonusMemo?.s !== s) bonusMemo = { s, m: new WeakMap(), q: new WeakMap() };
+  // while silence is being worked out every unit reads as unsilenced, so those answers are kept apart (and are the same at any depth)
+  const memo = silenceDepth ? bonusMemo.q : bonusMemo.m;
+  let b = memo.get(u); if (!b) { b = bonus0(s, u); memo.set(u, b); }
   return b;
 }
 /** Units whose bonus is being worked out: a condition that asks about the same unit ("Lethal while Stealthed") sees only its own mods, not the always-on texts again. */
