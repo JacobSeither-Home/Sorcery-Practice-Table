@@ -146,6 +146,7 @@ const MARKS: [RegExp, string][] = [
   [/^whenever another site is played nearby, its controller loses (\d+) life\.$/i, 'Curses sites played nearby'],
   [/^the first attack out of this site each turn can'?t be defended\.$/i, 'First attack out of it each turn is undefended'],
   [/^if a spell or non-basic ability can target\s*[—-]\s*in order of precedence\s*[—-]\s*this, its site or location, or anything else at its site or location, it must\.$/i, 'Draws every target'], // Blasted Oak
+  [/^you may pull apart a partial row or column to make a void in which to play this\.$/i, 'Plays into a rift'], // Rift Valley
   [/^the first time each turn a magic spell is cast nearby, this creates a copy\. the spell'?s controller may choose new targets\.$/i, 'Copies the first nearby magic each turn'], // Orb of Ba'al Berith
   [/^if this would successfully attack an enemy site, (?:she|he|it) may summon a mortal from your cemetery to (?:her|his|its) location instead\.$/i, 'Summons a Mortal instead of hitting a site'], // Dame Britomart
   [/^players can'?t draw more than one spell each turn\.$/i, 'One spell draw each turn'],

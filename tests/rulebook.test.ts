@@ -5827,3 +5827,13 @@ describe('The lightning tree (rule cluster oak, 2026-12-21)', () => {
     s = apply(s, { t: 'cast', inst, choices: [{ target: b }] }); expect(s.units[b].damage).toBe(1);
   });
 });
+describe('Open a rift (rule cluster rift, 2026-12-21)', () => {
+  it("Rift Valley: 'You may pull apart a partial row or column to make a void in which to play this.'", () => {
+    const rv = T('Test Rift', 'Site', { thresholds: { air: 0, earth: 1, fire: 0, water: 0 }, effects: effectsFromText('Site', 'You may pull apart a partial row or column to make a void in which to play this.', 'Test Rift') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const u = unit(s, 0, cell(2, 2), T('Test Scout', 'Minion', { attack: 1 }));
+    s.units[s.players[0].avatar].tapped = false; const inst = give(s, 0, rv);
+    expect(check(s, { t: 'playSite', inst, c: cell(2, 2), dir: [0, 1] }).ok).toBe(false); // no void at the bottom edge
+    s = apply(s, { t: 'playSite', inst, c: cell(2, 2), dir: [0, -1] });
+    expect(s.sites[cell(2, 2)]!.inst).toBe(inst); expect(s.units[u].c).toBe(cell(2, 1)); expect(s.sites[cell(2, 1)]?.inst).toBeTruthy();
+  });
+});

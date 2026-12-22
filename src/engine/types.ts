@@ -920,7 +920,7 @@ export type ManualOp =
 export type Action =
   | { t: 'mulligan'; cards: string[] }
   | { t: 'draw'; deck: 'spellbook' | 'atlas' }
-  | { t: 'playSite'; inst: string; c: number }
+  | { t: 'playSite'; inst: string; c: number; /** Rift Valley: pull the line apart this way to make the void */ dir?: [number, number] }
   | { t: 'drawSite' }
   /** `caster`: which of your spellcasters casts it (rulebook p17); default the Avatar, else the first that can */
   | { t: 'cast'; inst: string; c?: number; target?: string; choices?: Choice[]; caster?: string; /** a wall: the square on the other side of the border */ to?: number }

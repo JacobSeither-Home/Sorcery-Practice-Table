@@ -3605,6 +3605,8 @@ function check0(s: GameState, a: Action): Check {
       const over = allows(d, 'Replaces your own site') && !!s.sites[a.c]?.inst && s.sites[a.c]!.owner === p && (s.sites[a.c]!.trap ?? s.sites[a.c]!.inst!).startsWith(String(p)); // Mirage: a site you own and control
       const heir = allows(d, 'Replaces an Elite or Unique site') && !!s.sites[a.c]?.inst && !s.sites[a.c]!.trap && ['Elite', 'Unique'].includes(cardOf(s, s.sites[a.c]!.inst!).rarity ?? '') && !siteFixed(s, a.c); // Heirloom Lost
       const babel = allows(d, 'Babel apex') && !!s.sites[a.c]?.inst && s.sites[a.c]!.owner === p && !s.sites[a.c]!.trap && allows(cardOf(s, s.sites[a.c]!.inst!), 'Babel base'); // The Tower of Babel
+      if (a.dir) { if (!allows(d, 'Plays into a rift')) return no(`${d.name} can't pull the realm apart.`, 'Site'); if (Math.abs(a.dir[0]) + Math.abs(a.dir[1]) !== 1 || !pullLine(s, a.c, a.dir)) return no('That line can\'t be pulled apart there: it needs a void at its far end, and no fixed site in it.', 'Site');
+        if (!(s.sites[a.c]?.owner === p || orthAdjacent(a.c).some((c0) => s.sites[c0]?.inst && s.sites[c0]!.owner === p))) return no('The rift must open next to a site you control.', 'Site'); { const why = edgeBlocks(s, d, a.c); if (why) return no(why, 'Site'); } return { ok: true }; } // Rift Valley
       if (!corner && !over && !ersatz && !heir && !babel && !siteCells(s, p).includes(a.c)) return no(sitesOf(s, p).length ? 'A site must go on a void or rubble square next to a site you control (not diagonally).' : "Your first site goes on your Avatar's square.", 'Site');
       { const why = edgeBlocks(s, d, a.c); if (why) return no(why, 'Site'); }
       return { ok: true };
@@ -3866,6 +3868,7 @@ export function apply(state: GameState, a: Action): GameState {
     case 'drawSite': s.units[pl.avatar].tapped = true; drawCard(s, p, 'atlas'); log(s, `${pname(p)}'s Avatar taps to draw a site.`); break;
     case 'playSite': {
       { const d0 = cardOf(s, a.inst); const free = pl.freeSite?.turn === s.turn && (pl.freeSite.kind === 'water') === (d0.thresholds.water > 0 || d0.keywords.includes('Flood')); if (free) delete pl.freeSite; else s.units[pl.avatar].tapped = true; }
+      if (a.dir) { const L = pullLine(s, a.c, a.dir); if (L) { let to = L.gap; for (const k of [...L.seg].reverse()) { s.sites[to] = s.sites[k]; for (const u of Object.values(s.units)) if (u.c === k) u.c = to; for (const m of s.perms) if (m.c === k && !m.carrier) m.c = to; to = k; } s.sites[a.c] = null; log(s, `${pname(p)} pulls the realm apart to open a rift.`, p); } } // Rift Valley
       if (!pl.hand.includes(a.inst) && ersatzOk(s, p, a.inst, a.c)) { log(s, `${cardOf(s, s.sites[a.c]!.inst!).name} is banished; ${pname(p)} plays ${cardOf(s, a.inst).name} from the collection in its place.`, p); pl.collection = (pl.collection ?? []).filter((x) => x !== a.inst); pl.hand.push(a.inst); s.sites[a.c] = null; } // Ersatz Platz
       if (allows(cardOf(s, a.inst), 'Babel apex') && s.sites[a.c]?.inst && s.sites[a.c]!.owner === p && allows(cardOf(s, s.sites[a.c]!.inst!), 'Babel base')) { const base = s.sites[a.c]!.inst!; s.sites[a.c] = null; placeHandSite(s, p, a.inst, a.c); s.sites[a.c]!.below = base; // The Tower of Babel is built
         log(s, `${pname(p)} builds The Tower of Babel!`, p); drawCard(s, p, 'spellbook'); const grp = `babel${s.nextId++}`;
@@ -4486,6 +4489,7 @@ function legal0(s: GameState): Action[] {
       const fit = (c: number) => !edgeBlocks(s, d, c);
       for (const c of cells) if (fit(c)) out.push({ t: 'playSite', inst, c });
       if (allows(d, 'Replaces an Elite or Unique site')) for (let c = 0; c < CELLS; c++) { const st = s.sites[c]; if (!cells.includes(c) && st?.inst && !st.trap && ['Elite', 'Unique'].includes(cardOf(s, st.inst).rarity ?? '') && !siteFixed(s, c)) out.push({ t: 'playSite', inst, c }); }
+      if (allows(d, 'Plays into a rift') && !cells.length) for (const c of sitesOf(s, p)) for (const dv of [[0, -1], [0, 1], [-1, 0], [1, 0]] as [number, number][]) { const a: Action = { t: 'playSite', inst, c, dir: dv }; if (check(s, a).ok) { out.push(a); break; } } // Rift Valley, when there is no plain void to play into
       if (allows(d, 'Babel apex')) for (const c of sitesOf(s, p)) { const st = s.sites[c]; if (st?.inst && !st.trap && allows(cardOf(s, st.inst), 'Babel base')) out.push({ t: 'playSite', inst, c }); } // build The Tower of Babel
       if (allows(d, 'Play to any corner')) for (const c of [0, 4, 15, 19]) if (!cells.includes(c) && (!s.sites[c] || !s.sites[c]!.inst) && fit(c)) out.push({ t: 'playSite', inst, c });
     }
