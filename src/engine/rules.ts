@@ -2264,6 +2264,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         pl2.hand.splice(pl2.hand.indexOf(k), 1); const id = `u${s.nextId++}`; s.units[id] = { id, inst: k, owner: p, c: at, r: 'surface', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: cd.keywords.includes('Lance'), ...(cd.keywords.includes('Ward') ? { ward: true } : {}) }; log(s, `${pname(p)} summons ${cd.name} (${d.name}).`, p);
         resolve(s, cd, effectsOn(cd, 'genesis').filter((x) => !needsChoice(cd.effects[x])), p, { c: at, r: 'surface' }, [], { unit: id }); break; }
       case 'accuse': { const q = other(p); const own = s.players[q]; if (!own.hand.length) { log(s, `${pname(q)} reveals an empty hand (${d.name}).`, p); break; } log(s, `${pname(q)} reveals their hand: ${own.hand.map((k) => cardOf(s, k).name).join(', ')} (${d.name}).`, p);
+        seen(s, q, false); if (!own.hand.length) break;
         const evil = own.hand.some((k) => { const cd = cardOf(s, k); return ['Undead', 'Demon', 'Monster'].some((x) => cd.subtypes.includes(x)); }) || Object.values(s.units).some((u) => u.owner === q && isEvil(s, u));
         const pick = evil && c?.cards?.[0] && own.hand.includes(c.cards[0]) ? c.cards[0] : own.hand[Math.floor(rand(s) * own.hand.length)]; own.hand.splice(own.hand.indexOf(pick), 1); log(s, `${cardOf(s, pick).name} is banished${evil && c?.cards?.[0] === pick ? ` (${pname(p)} chose it)` : ''}.`, p); break; }
       case 'ransom': if (c?.alt === 0 && s.players[p].life > n) { log(s, `${pname(p)} pays ${n} life (${d.name}).`, p); loseLife(s, p, n); } else { log(s, `${pname(other(p))} draws a spell (${d.name}).`, p); drawCard(s, other(p), 'spellbook'); } break;
@@ -2719,7 +2720,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         v.ctrl = { was: v.owner, ...(e.until === 'turn' ? { turn: s.turn } : {}), ...(e.byBearer && bearer ? { by: bearer } : e.bySelf && self ? { by: self } : {}) }; v.owner = p;
         log(s, `${pname(p)} gains control of ${nm(v)}${e.until === 'turn' ? ' this turn' : ''} (${d.name}).`, p);
       } break;
-      case 'pick': { const was = new Set(Object.keys(s.units)); resolvePick(s, d, e, p, loc, c2, src); lastNew = Object.keys(s.units).filter((k) => !was.has(k)); break; }
+      case 'pick': { const was = new Set(Object.keys(s.units)); const zs = e.pick?.zones ?? []; resolvePick(s, d, e, p, loc, c2, src); if (zs.includes('oppHand') || zs.includes('oppSpellbook')) seen(s, other(p), zs.includes('oppSpellbook')); lastNew = Object.keys(s.units).filter((k) => !was.has(k)); break; }
       case 'unward': {
         for (const v of victims) if (v.ward) { v.ward = false; log(s, `${nm(v)}'s Ward breaks (${d.name}).`, p); }
         if (loc && (e.who === 'unitsNearby' || e.who === 'enemiesNearby' || e.who === 'alliesNearby')) for (const c0 of nearby(loc.c)) { const st = s.sites[c0]; if (st?.ward) { st.ward = false; log(s, `A site's Ward breaks (${d.name}).`, p); } }
@@ -3140,6 +3141,10 @@ function unAnimate(s: GameState, u: Unit) { delete s.units[u.id]; for (const m o
 const spiritCache = new Map<string, CardDef>();
 export function spiritOf(d: CardDef): CardDef { let c = spiritCache.get(d.id); if (!c) { c = { ...d, id: `spirit~${d.id}`, type: 'Minion', attack: d.cost, defense: d.cost, subtypes: ['Spirit'], keywords: [], effects: [] } as CardDef; spiritCache.set(d.id, c); } return c; }
 export function animist(s: GameState, p: PlayerId): boolean { const av = s.units[s.players[p].avatar]; return !!av && unitCard(s, av).effects.some((e) => e.keyword === 'Casts magics as Spirits'); }
+/** The Inquisition: when the opponent sees it in your hand (or spellbook), it is summoned, to your Avatar's site if it has one, else your first site (a reading: no primary source for where; the "may" is always taken) */
+function seen(s: GameState, q: PlayerId, book: boolean) { const pl = s.players[q]; for (const zone of book ? (['hand', 'spellbook'] as const) : (['hand'] as const)) for (const k of [...pl[zone]]) { const cd = cardOf(s, k); if (cd.type !== 'Minion' || !cd.effects.some((e) => e.keyword === 'Summons itself when seen')) continue;
+  const av = s.units[pl.avatar]; const at = av && s.sites[av.c]?.inst && s.sites[av.c]!.owner === q ? av.c : sitesOf(s, q)[0]; if (at === undefined) continue; pl[zone] = pl[zone].filter((x) => x !== k);
+  const id = `u${s.nextId++}`; s.units[id] = { id, inst: k, owner: q, c: at, r: 'surface', tapped: false, damage: 0, enteredTurn: s.turn, avatar: false, stealthLost: false, lance: cd.keywords.includes('Lance') }; log(s, `Nobody expects ${cd.name}! Seen in ${pname(q)}'s ${zone}, it is summoned.`, q); fire(s, k, 'genesis', q, { c: at, r: 'surface' }, { unit: id }); } }
 /** Avatar of Fire: the Fireball fire sites become, from the card pool */
 export function fireballFor(s: GameState): CardDef | undefined { return Object.values(s.cards).find((c) => c.name === 'Fireball' && c.type === 'Magic'); }
 export function arkKeeps(s: GameState, p: PlayerId, pick?: string[]): string[] {

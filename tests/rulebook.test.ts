@@ -5952,3 +5952,12 @@ describe("Take the Avatar's place (rule cluster usurp, 2026-12-22)", () => {
     expect(check(s, { t: 'ability', src: { unit: av.id }, fx, choices: ch }).ok).toBe(false);
   });
 });
+describe('Nobody expects it (rule cluster inquisition, 2026-12-22)', () => {
+  it("The Inquisition: 'When an opponent can see this card in your hand or spellbook, you may summon it.'", () => {
+    const inq = T('Test Inquisition', 'Minion', { attack: 3, defense: 3, rules: 'Summons itself when seen', effects: effectsFromText('Minion', 'When an opponent can see this card in your hand or spellbook, you may summon it.', 'Test Inquisition') });
+    const peek = T('Test Peek', 'Magic', { cost: 0, effects: effectsFromText('Magic', "Look at your opponent's hand.", 'Test Peek') });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); const k = give(s, 1, inq);
+    s = apply(s, { t: 'cast', inst: give(s, 0, peek), choices: [{}] }); while (s.queue?.length) s = apply(s, { t: 'trigger', choices: [] });
+    expect(s.players[1].hand).not.toContain(k); const u = Object.values(s.units).find((x) => x.inst === k); expect(u?.owner).toBe(1);
+  });
+});
