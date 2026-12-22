@@ -2147,7 +2147,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         break; }
       case 'wrapStep': { const me = self ? s.units[self] : undefined; if (!me) break; const [x, y] = xy(me.c); if (y !== 0 && y !== ROWS - 1) { log(s, `${nm(me)} is not at the top or bottom edge.`, p); break; }
         const to = cell(x, y === 0 ? ROWS - 1 : 0); if (!s.sites[to] && !has(s, me, 'Voidwalk')) { log(s, `${nm(me)} can't step into the void there.`, p); break; }
-        if (poolHasKw(s, 'Flat realm')) { log(s, `The edges of the realm can't be crossed.`, p); break; }
+        if (flatRealm(s)) { log(s, `The edges of the realm can't be crossed.`, p); break; }
         me.c = to; me.r = 'surface'; me.stealthLost = false; (me.mods ??= []).push({ atk: 0, def: 0, kw: 'Stealth', from: d.name }); log(s, `${nm(me)} steps across the edge of the realm and gains Stealth.`, p); react(s, 'enters', me); break; }
       case 'mutate': { const me = self ? s.units[self] : undefined; if (!me) break; const k = Math.floor(rand(s) * 4); const kw = ['Airborne', 'Ranged', 'Lethal'][k];
         (me.mods ??= []).push(kw ? { atk: 0, def: 0, kw, turn: s.turn, from: d.name } : { atk: n, def: n, turn: s.turn, from: d.name }); log(s, `${nm(me)} mutates: ${kw ?? `+${n} power`} this turn.`, p); break; }

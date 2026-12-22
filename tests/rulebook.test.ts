@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
 import type { Action, CardDef, Choice, GameState, PlayerId, Unit } from '../src/engine/types';
 import { makeCard } from '../src/engine/cards';
-import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater } from '../src/engine/rules';
+import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth } from '../src/engine/rules';
 
 const AVATAR_START_0 = cell(2, 3);
 const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c) => [c.id, c]));
@@ -6148,6 +6148,30 @@ describe('Untested rule clusters, second batch (2026-12-22)', () => {
     expect(check(s, { t: 'ability', src: { site: cell(2, 3) }, fx, choices: here }).ok).toBe(false);   // another location, not its own
     const ch: Choice[] = []; ch[fx] = { cell: cell(2, 2) };
     expect(apply(s, { t: 'ability', src: { site: cell(2, 3) }, fx, choices: ch }).units[a].damage).toBe(3);
+  });
+});
+
+describe('Untested rule clusters, third batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const free = { air: 0, earth: 0, fire: 0, water: 0 };
+  it("additional-discard: 'As an additional cost to cast this, discard a site.'", async () => {
+    const cr = await rd('Magic', 'Test Crack', 'As an additional cost to cast Test Crack, discard a site. Draw a spell.', { cost: 0, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3));
+    s.players[0].hand = s.players[0].hand.filter((k) => cards[s.inst[k]].type !== 'Site');
+    const k = give(s, 0, cr);
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);          // no site to discard
+    const st = give(s, 0, id('Mill Pond'));
+    const opt = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!; expect(opt).toBeDefined();
+    const g = apply(s, opt); expect(g.players[0].hand).not.toContain(st); expect(g.players[0].cemetery).toContain(st);
+  });
+  it("wrap-step: 'At the end of your turn, this may take a step between the top and bottom edges of the realm to gain Stealth.'", async () => {
+    const ai = await rd('Minion', 'Test Selkie', 'At the end of your turn, Test Selkie may take a step between the top and bottom edges of the realm to gain Stealth.', { attack: 3, defense: 3 });
+    const s = start(0); site(s, 0, cell(1, 0)); site(s, 0, cell(1, 3));
+    const me = unit(s, 0, cell(1, 0), ai);
+    const g = apply(s, { t: 'endTurn' }); expect(g.queue?.length).toBe(1);
+    const go = legalActions(g).filter((a) => a.t === 'trigger' && !a.skip);
+    const after = go.map((a) => apply(g, a)).find((x) => x.units[me].c === cell(1, 3));
+    expect(after).toBeDefined(); expect(hasStealth(after!, after!.units[me])).toBe(true); expect(hasStealth(g, g.units[me])).toBe(false);
   });
 });
 
