@@ -4466,6 +4466,9 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
         const k = [{ c: me.c, r: me.r }, ...path].filter((l, j, all) => all.findIndex((y) => y.c === l.c && y.r === l.r) === j).reduce((t0, l) => t0 + foes(l), 0); if (k > bestN) { bestN = k; best = want; } }
       base[i] = { ...base[i], cells: best };
     }
+    if (e.op === 'harvest') { const own = sitesOf(s, p).filter((c0) => !!s.sites[c0]?.inst); if (!own.length) return []; const foe = s.units[s.players[other(p)].avatar]; // Harvest Festival: the allied site nearest the enemy Avatar
+      const dist = (c0: number) => { if (!foe) return 0; const [x, y] = xy(c0), [fx, fy] = xy(foe.c); return Math.abs(x - fx) + Math.abs(y - fy); }; base[i] = { ...(base[i] ?? {}), cell: own.sort((a2, b2) => dist(a2) - dist(b2))[0] }; }
+    if (e.on === 'cast' && d.effects.filter((x) => x.on === 'cast').every((x) => x.who === 'unitsHere' && x.only === 'minion') && origins.length && !origins.some((o) => Object.values(s.units).some((u) => !u.avatar && u.c === o.c && u.r === o.r))) return []; // the AI: Psionic Blast with no minion here
     if (e.op === 'herd') { // Led Astray: the square with the most enemy minions that can all step together somewhere
       const foesAt = (at: number) => Object.values(s.units).filter((u) => u.owner !== p && !u.avatar && u.c === at && u.r === 'surface');
       const opts = cellsFor(s, d, i, origins, p).map((at) => { const foes = foesAt(at); const to = foes.length ? orthAdjacent(at).find((x) => foes.every((u) => stepOk(s, u, { c: at, r: 'surface' }, { c: x, r: 'surface' }))) : undefined; return { at, foes, to }; })
