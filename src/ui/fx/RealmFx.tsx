@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { COLS, type GameState, type PlayerId, xy } from '../../engine';
+import { COLS, type GameState, type PlayerId, cardOf, xy } from '../../engine';
 import { useStore } from '../../store';
 import { playSound, sfx } from './audio';
 import { type FxEvent, realmEvents } from './events';
-import { BEING_COLORS, ELEMENT_COLORS, LAND_COLORS, SPELL_COLORS, type BeingTheme, type LandTheme, type SpellTheme } from './themes';
+import { BEING_COLORS, ELEMENT_COLORS, LAND_COLORS, SPELL_COLORS, elementsOf, type BeingTheme, type LandTheme, type SpellTheme } from './themes';
 
 /**
  * The realm's spectacle: land torn up out of the void when a site is played, creatures called into being,
@@ -464,6 +464,18 @@ function spawn(e: FxEvent, E: Env): number | void {
       const nearIsActive = E.near === e.p; const col = e.p === 0 ? cssVar(E.mat, '--p0') : cssVar(E.mat, '--p1');
       const ox = canvas ? (canvas.clientWidth - w) / 2 : 0;
       E.add(mk('sweep', ox, nearIsActive ? off + h : off, { y2: nearIsActive ? off : off + h, w, color: col, life: 1.4 * P, alpha: 0.18 }));
+      // the realm answers its sorcerer: a mote of mana rises from each of their sites and drifts to their Avatar
+      const av = E.s.units[E.s.players[e.p]?.avatar ?? '']; const to = av ? E.unitR(av.id, av.c) : null; if (!to) return;
+      const mine = Object.entries(E.s.sites).filter(([, x]) => x?.owner === e.p && x.inst).map(([c]) => +c);
+      mine.forEach((c, i) => {
+        const r = E.cellR(c); if (!r) return; const el = elementsOf(cardOf(E.s, E.s.sites[c]!.inst!)); const color = ELEMENT_COLORS[el[0] ?? 'none'][0];
+        const fly = (0.75 + Math.min(0.5, Math.hypot(to.cx - r.cx, to.cy - r.cy) / 900)) * P, wait = (0.35 + i * 0.07) * P;
+        const x0 = r.cx + rnd(-r.w * 0.15, r.w * 0.15), y0 = r.cy + rnd(-r.h * 0.1, r.h * 0.1);
+        E.add(mk('glow', x0, y0, { color, size: 4, life: wait + 0.25 * P, alpha: 0.9, grow: 0.8 })); // it gathers on the land
+        E.add(mk('glow', x0, y0, { color, size: 5, delay: wait, life: fly, keep: true, alpha: 1, vx: (to.cx - x0) / fly, vy: (to.cy - y0) / fly }));
+        for (let k = 1; k <= 5; k++) { const f = k / 6; E.add(mk('glint', x0 + (to.cx - x0) * f, y0 + (to.cy - y0) * f, { color, size: 3.2, delay: wait + fly * f, life: 0.9 * P, alpha: 0.9 })); }
+        E.add(mk('glow', to.cx, to.cy, { color, size: 9, delay: wait + fly, life: 0.5 * P, alpha: 0.7, grow: 1.5 })); // and is taken in
+      });
       return;
     }
     case 'over': {
