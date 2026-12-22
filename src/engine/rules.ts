@@ -4432,7 +4432,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if ((e.op === 'brawl' || e.op === 'duel') && base[i]?.target && s.units[base[i]!.target!]) { const v = s.units[base[i]!.target!]; const mate = Object.values(s.units).find((u) => u.id !== v.id && u.id !== self && (e.op === 'duel' ? u.owner === p && [v.c, ...orthAdjacent(v.c)].includes(u.c) : u.c === v.c && u.r === v.r && (e.only !== 'enemyMinion' || (u.owner !== p && !u.avatar)))); if (!mate) return []; base[i] = { ...base[i], chain: [mate.id] }; }
     if (e.op === 'draw' && !e.deck) base[i] = { ...(base[i] ?? {}), deck: 'spellbook' };
     if (e.op === 'pull' && e.dest !== 'body') { const cl = cellsFor(s, d, i, origins, p).find((x) => Object.values(s.units).some((u) => u.owner !== p && u.r === 'surface' && orthAdjacent(x).includes(u.c))); if (cl === undefined) return []; base[i] = { cell: cl, target: Object.values(s.units).find((u) => u.owner !== p && u.r === 'surface' && orthAdjacent(cl).includes(u.c))!.id }; continue; }
-    if (['urge', 'tempt', 'joust', 'shatter', 'backstab'].includes(e.op)) continue; // two units chosen by the player; the AI does not cast these yet
+    if (['urge', 'tempt', 'joust', 'shatter', 'backstab'].includes(e.op)) continue; // two units: the second is picked with each target below
     if (e.op === 'ransom') { base[i] = { alt: 1 }; continue; }
     if (e.op === 'swapTwo') { base[i] = { skip: true }; continue; }
     if (e.op === 'slideUnit') { base[i] = { ...(base[i] ?? {}), dir: [0, p === 0 ? -1 : 1] }; continue; }
@@ -4444,6 +4444,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'knight') { // Knighthood: the costliest Knight, Sir or Dame in hand, onto an Ordinary Mortal of its own
       const at = Object.values(s.units).find((u) => u.owner === p && !u.avatar && cardOf(s, u.inst).rarity === 'Ordinary' && unitCard(s, u).subtypes.includes('Mortal'))?.c;
       const k = s.players[p].hand.filter((x) => { const cd = cardOf(s, x); return cd.type === 'Minion' && (cd.subtypes.includes('Knight') || /^(Sir|Dame)\b/.test(cd.name)); }).sort((a2, b2) => cardOf(s, b2).cost - cardOf(s, a2).cost)[0];
+      if ((!k || at === undefined) && e.on === 'cast' && d.effects.filter((x) => x.on === 'cast').length === 1) return []; // nothing to knight: not worth a card
       base[i] = k && at !== undefined ? { cards: [k], cell: at } : { skip: true }; continue; }
     if (e.op === 'scorch') { // Scorched Earth: its own sites where enemies stand and no ally does
       const cells = sitesOf(s, p).filter((c0) => Object.values(s.units).some((u) => u.c === c0 && u.owner !== p) && !Object.values(s.units).some((u) => u.c === c0 && u.owner === p)); base[i] = cells.length ? { cells } : {}; continue; }
@@ -4599,6 +4600,16 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     const c = base.slice(); c[spread] = { ...(c[spread] ?? {}), target };
     const e = d.effects[spread];
     if (e.op === 'teleport' && chosenDest(e)) { const cl = teleportCells(s, e, s.units[target], origins[0]); if (!cl.length) return null; c[spread] = { ...c[spread]!, cell: cl[0] }; } // the destination depends on which unit moves
+    if (['urge', 'tempt', 'joust', 'shatter', 'backstab'].includes(e.op)) { // the AI: the second unit of a pair spell, as its resolution requires
+      const v = s.units[target]; if (!v) return null; const mine = Object.values(s.units).filter((u) => u.owner === p && u.id !== v.id);
+      const two = e.op === 'backstab'
+        ? (v.owner === p ? Object.values(s.units).filter((u) => u.owner !== p && !u.avatar && u.tapped && (u.c === v.c || orthAdjacent(v.c).includes(u.c))).sort((a2, b2) => b2.damage - a2.damage)[0] : undefined)
+        : v.owner === p ? undefined
+        : e.op === 'urge' ? mine.filter((u) => power(s, v) < power(s, u)).sort((a2, b2) => power(s, b2) - power(s, a2))[0]
+        : e.op === 'tempt' ? mine.find((u) => nearby(u.c).includes(v.c) && u.c !== v.c && !!s.sites[v.c]?.inst)
+        : e.op === 'joust' ? mine.find((u) => orthAdjacent(u.c).includes(v.c) && u.r === v.r)
+        : mine.find((u) => orthAdjacent(u.c).includes(v.c) || u.c === v.c);
+      if (!two) return null; c[spread] = { ...c[spread]!, chain: [two.id] }; }
     return c;
   }).filter((c): c is Choice[] => !!c);
 }
