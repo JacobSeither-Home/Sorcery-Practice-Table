@@ -13,6 +13,8 @@ export type FxEvent =
   | { k: 'summon'; c: number; unit: string; theme: BeingTheme; el: El[]; p: PlayerId; weight: Weight; avatar: boolean }
   | { k: 'move'; unit: string; from: number; to: number; how: MoveKind; theme: BeingTheme; weight: Weight; p: PlayerId }
   | { k: 'hit'; c: number; unit: string; n: number; avatar: boolean }
+  /** a unit charges what it attacks: a unit there, or the site itself */
+  | { k: 'clash'; c: number; unit: string; target: string | null; weight: Weight }
   | { k: 'death'; c: number; theme: BeingTheme; el: El[] }
   | { k: 'spell'; from: number | null; to: number[]; theme: SpellTheme; el: El[]; p: PlayerId; name: string }
   | { k: 'conjure'; c: number; kind: 'artifact' | 'aura'; el: El[]; p: PlayerId }
@@ -89,6 +91,14 @@ export function realmEvents(prev: GameState, s: GameState): FxEvent[] {
   }
 
   for (const h of fresh) {
+    if (h.k !== 'attack' || !h.unit) continue;
+    const u = s.units[h.unit] ?? prev.units[h.unit]; if (!u) continue; const d = unitCard(s, u);
+    // the target: a foe there that took damage or fell, else the first foe there, else the site
+    const foes = Object.values(prev.units).filter((v) => v.owner !== u.owner && v.c === (h.c ?? u.c));
+    const struck = foes.find((v) => !s.units[v.id] || s.units[v.id].damage > v.damage) ?? foes[0];
+    out.push({ k: 'clash', c: h.c ?? u.c, unit: u.id, target: struck?.id ?? null, weight: weightOf(d.name, d.subtypes, d.defense) });
+  }
+  for (const h of fresh) {
     if (h.k !== 'cast' || !h.card) continue;
     const d = s.cards[h.card]; if (!d || d.type !== 'Magic') continue;
     const caster = h.unit ? s.units[h.unit] ?? prev.units[h.unit] : s.units[s.players[h.p].avatar];
@@ -106,6 +116,6 @@ export function realmEvents(prev: GameState, s: GameState): FxEvent[] {
   if (s.phase === 'over' && prev.phase !== 'over') out.push({ k: 'over', winner: s.winner });
 
   // spells go first so their bolts are in flight before the blows they cause land
-  const rank = (e: FxEvent) => (e.k === 'spell' ? 0 : e.k === 'land' || e.k === 'summon' || e.k === 'conjure' ? 1 : e.k === 'move' ? 2 : 3);
+  const rank = (e: FxEvent) => (e.k === 'spell' ? 0 : e.k === 'land' || e.k === 'summon' || e.k === 'conjure' ? 1 : e.k === 'move' ? 2 : e.k === 'clash' ? 2.5 : 3);
   return out.sort((a, b) => rank(a) - rank(b));
 }

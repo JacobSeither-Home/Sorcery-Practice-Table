@@ -194,6 +194,14 @@ export function playSound(e: FxEvent, pan: (c: number) => number, P: number, vie
       if (!e.avatar) s.tone(1250 + Math.random() * 300, { dur: 0.3, gain: 0.05, attack: 0.001, pan: p, wet: 0.4 }); // the ring of a blade
       return;
     }
+    case 'clash': {
+      // steel on steel (or claw on hide): a bright inharmonic ring over a dull knock, a beat after the charge
+      const p = pan(e.c); const at = 0.18 * P;
+      s.noise({ type: 'highpass', f: 2500, to: 6000, dur: 0.16, gain: 0.12, attack: 0.04, pan: p }); // the swing
+      for (const [f, g] of [[1480, 0.06], [2210, 0.045], [3390, 0.03]] as const) s.tone(f * (0.95 + Math.random() * 0.1), { at, dur: 0.45, gain: g, attack: 0.001, pan: p, wet: 0.4 });
+      s.thud(e.weight === 'heavy' ? 50 : 80, { at, gain: e.weight === 'heavy' ? 0.4 : 0.25, pan: p });
+      return;
+    }
     case 'death': {
       const p = pan(e.c);
       if (e.theme === 'undead' || e.theme === 'construct') s.crackle({ dur: 0.6, n: 18, f: e.theme === 'undead' ? 3500 : 1800, gain: 0.2, pan: p });

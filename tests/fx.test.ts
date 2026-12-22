@@ -45,6 +45,12 @@ describe('realm effects: what changed between two states', () => {
     expect(sp).toMatchObject({ k: 'spell', to: [2], p: 0 });
     expect(realmEvents(a, b)[0].k).toBe('spell'); // spells first, so the bolt is in flight before the blow lands
   });
+  it('an attack charges the foe it struck', () => {
+    const a = start(); const mk = (id: string, owner: 0 | 1) => ({ id, inst: put(a, wolf), owner, c: 7, r: 'surface' as const, tapped: false, damage: 0, enteredTurn: 0, avatar: false, stealthLost: false, lance: false });
+    a.units.x = mk('x', 0); a.units.y = mk('y', 1); a.units.z = mk('z', 1);
+    const b = next(a); b.units.z = { ...b.units.z, damage: 2 }; b.hist = [...(a.hist ?? []), { t: b.turn, k: 'attack', p: 0, unit: 'x', c: 7 }];
+    expect(realmEvents(a, b).find((e) => e.k === 'clash')).toMatchObject({ unit: 'x', target: 'z', c: 7 });
+  });
   it('an undo, a new game or the same state shows nothing', () => {
     const a = start(); const b = next(a); b.sites[7] = { inst: put(b, volcano), owner: 0 };
     expect(realmEvents(b, a)).toEqual([]);

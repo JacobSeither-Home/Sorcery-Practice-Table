@@ -306,6 +306,19 @@ function spawn(e: FxEvent, E: Env) {
       const el = E.mat.querySelector<HTMLElement>(`[data-unit="${CSS.escape(e.unit)}"]`); if (el) shake(el, 'struck', 500 * P);
       return;
     }
+    case 'clash': {
+      // the attacker lunges at its target and springs back; sparks fly where they meet
+      const el = E.mat.querySelector<HTMLElement>(`[data-unit="${CSS.escape(e.unit)}"]`); const a = E.unitR(e.unit, e.c); if (!el || !a) return;
+      const b = (e.target && E.unitR(e.target, e.c)) || E.cellR(e.c); if (!b) return;
+      let dx = b.cx - a.cx, dy = b.cy - a.cy; const len = Math.hypot(dx, dy);
+      if (len < 4) { dx = 0; dy = a.h * 0.25; } else { const k = Math.min(len * 0.6, a.w * 0.8) / len; dx *= k; dy *= k; }
+      el.style.setProperty('--lx', `${dx}px`); el.style.setProperty('--ly', `${dy}px`); shake(el, 'lunge', 520 * P);
+      const mx = a.cx + dx, my = a.cy + dy;
+      E.add(mk('flash', mx, my, { size: a.w * 0.5, color: '#fff4d0', life: 0.3 * P, delay: 0.18 * P }));
+      for (let i = 0; i < 14; i++) { const an = rnd(0, 6.28), v = rnd(140, 260) / P; E.add(mk('streak', mx, my, { vx: Math.cos(an) * v, vy: Math.sin(an) * v, drag: 4, size: rnd(0.8, 1.5), color: pick(['#fff8e0', '#ffd890', '#ffffff']), life: rnd(0.25, 0.4) * P, delay: 0.18 * P })); }
+      if (!e.target) { const cell = E.mat.querySelector<HTMLElement>(`[data-cell="${e.c}"]`); if (cell) setTimeout(() => shake(cell, 'struck-site', 450 * P), 180 * P); }
+      return;
+    }
     case 'death': {
       const r = E.cellR(e.c); if (!r) return; const unit = r.w / 140;
       burst(E, r, 8, { kind: 'smoke', colors: e.theme === 'undead' ? ['#5a6a58'] : ['#3a3448', '#4a4458'], speed: [10, 30], size: [10 * unit, 18 * unit], life: [1, 1.5], up: 25, alpha: 0.55 });
