@@ -5908,3 +5908,18 @@ describe('Put on a mask (rule cluster mask, 2026-12-21)', () => {
     s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: av }] }); expect(has(s, s.units[av], 'Airborne')).toBe(false); // the mask slips when damaged
   });
 });
+describe('Wake an aura (rule cluster animate-aura, 2026-12-21)', () => {
+  it("Enchantress: 'Whenever you cast a spell, you may animate target aura until your next turn. It's an aura minion with power equal to its cost.'", async () => {
+    const { power } = await import('../src/engine/rules');
+    const txt = 'Whenever you cast a spell, you may animate target aura until your next turn. It’s an aura minion with power equal to its cost.';
+    let s = start(0); site(s, 0, cell(2, 3)); const av = s.players[0].avatar; const en = T('Test Enchantress', 'Avatar', { effects: effectsFromText('Avatar', txt, 'Test Enchantress') }); s.inst[s.units[av].inst] = en;
+    s.inst['0au'] = T('Test Mist', 'Aura', { cost: 3 }); s.perms.push({ id: 'ma', inst: '0au', owner: 0, c: cell(2, 3), kind: 'aura' });
+    const fx = cards[en].effects.findIndex((e) => e.op === 'animateAura'); const ch: Choice[] = []; ch[fx] = { perm: 'ma' };
+    s = apply(s, { t: 'cast', inst: give(s, 0, T('Test Spark', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'draw', who: 'controller', n: 0 }] })), choices: [] });
+    while (s.queue?.length) s = apply(s, { t: 'trigger', choices: ch });
+    const m = Object.values(s.units).find((u) => u.inst === '0au')!; expect(power(s, m)).toBe(3);
+    s = apply(s, { t: 'endTurn' }); expect(Object.values(s.units).some((u) => u.inst === '0au')).toBe(true); // through the opponent's turn
+    if (s.players[1].spellbook.length) s = apply(s, { t: 'draw', deck: 'spellbook' }); s = apply(s, { t: 'endTurn' });
+    expect(Object.values(s.units).some((u) => u.inst === '0au')).toBe(false); expect(s.perms.find((x) => x.inst === '0au')?.kind).toBe('aura');
+  });
+});
