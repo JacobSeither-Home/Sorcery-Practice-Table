@@ -7,7 +7,7 @@ import { slugify } from '../engine/cards';
 import type { CardDef } from '../engine/types';
 import { artDb, db } from './db';
 
-export interface ArtReport { matched: number; missing: string[]; unmatched: string[]; files: number; images: number; alts: number; samples: string[] }
+export interface ArtReport { /** card back images found in this run */ backs?: number; matched: number; missing: string[]; unmatched: string[]; files: number; images: number; alts: number; samples: string[] }
 const IMG = /\.(png|jpe?g|webp|avif)$/i;
 type Entry = { name: string; blob: () => Promise<Blob> };
 
@@ -133,6 +133,15 @@ export const artKey = (cardId: string, variant: string) => cardId + SEP + varian
 export function splitKey(k: string): [string, string] { const i = k.lastIndexOf(SEP); return i < 0 ? [k, 'base'] : [k.slice(0, i), k.slice(i + 1)]; }
 
 export interface Match { id: string; variant: string; exact: boolean }
+/** Card backs are cached like card art, under these two ids. */
+export const BACK_ID = { spellbook: '__back_spellbook', atlas: '__back_atlas' } as const;
+export const isBackId = (id: string) => id === BACK_ID.spellbook || id === BACK_ID.atlas;
+/** A file named as a card back: "cardback", "card_back_atlas", "spellbook-back", "site_back"… (no card's name has the word "back" in it).
+ *  A back that names neither deck is taken as the spellbook's. Pure, unit-tested. */
+export function backKind(key: string): 'spellbook' | 'atlas' | null {
+  if (!/(^|_)(card_?)?backs?(_|$)|cardbacks?/.test(key)) return null;
+  return /atlas|site/.test(key) ? 'atlas' : 'spellbook';
+}
 /** Pure, unit-testable. A filename equal to a printing slug becomes that printing; anything else that names a card becomes a variant named after the file. */
 export function matcher(cards: CardDef[]): (key: string) => Match | null {
   const printing = new Map<string, string>(); const exact = new Map<string, string>(); const names: [string, string][] = [];
@@ -147,6 +156,7 @@ export function matcher(cards: CardDef[]): (key: string) => Match | null {
   const tail = (s: string) => s.slice(s.indexOf('_') + 1);
   const byId = new Map(cards.map((c) => [c.id, c]));
   return (k) => {
+    const b = backKind(k); if (b) return { id: BACK_ID[b], variant: 'base', exact: true };
     const p = printing.get(k); if (p) return { id: p, variant: k, exact: true };
     const e = exact.get(k); if (e) return { id: e, variant: 'base', exact: true };
     const hit = names.find(([n]) => n.length > 2 && (`_${k}_`).includes(`_${n}_`));
@@ -177,8 +187,8 @@ async function ingest(source: AsyncIterable<Entry>, cards: CardDef[], onProgress
     await artDb.set(artKey(hit.id, hit.variant), await shrink(await e.blob())); stored++; touched.add(hit.id);
     if (files % 5 === 0) onProgress(`${label()}${files} images read, ${touched.size} cards matched…`);
   }
-  const v = await listVariants();
-  return { matched: touched.size, files, images: stored, alts: Object.values(v).filter((x) => x.length > 1).length, unmatched, samples,
+  const v = await listVariants(); const backs = [...touched].filter(isBackId).length; touched.forEach((id) => { if (isBackId(id)) touched.delete(id); });
+  return { backs, matched: touched.size, files, images: stored, alts: Object.values(v).filter((x) => x.length > 1).length, unmatched, samples,
     missing: cards.filter((c) => c.source === 'api' && !v[c.id]).map((c) => c.name) };
 }
 /** Import one or more zips image by image: match, shrink, cache, move on. Each run adds to what is already cached. */
@@ -190,6 +200,11 @@ export async function importZips(zips: (File | ZipSource)[], cards: CardDef[], o
 export async function importArt(entries: Entry[], cards: CardDef[], onProgress: (text: string) => void): Promise<ArtReport> {
   async function* all() { yield* entries; }
   return ingest(all(), cards, onProgress, () => '');
+}
+
+/** A card back chosen by hand (Settings > Art Sync > Card backs), for an art source that has none or names it differently. */
+export async function setBack(kind: 'spellbook' | 'atlas', file: Blob | null): Promise<void> {
+  if (file) await artDb.set(artKey(BACK_ID[kind], 'base'), await shrink(file)); else await artDb.del(artKey(BACK_ID[kind], 'base'));
 }
 
 // ---- reading the cache ----
