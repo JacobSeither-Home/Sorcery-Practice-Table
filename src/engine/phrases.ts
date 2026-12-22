@@ -1116,7 +1116,7 @@ export const RULES: Rule[] = [
     build: (m) => { const v = nounPhrase(m[1] ?? m[2]); return v?.who === 'target' ? [{ op: 'teleport', ...v, dest: m[1] ? 'site' : 'nearby' }] : null; } },
   { id: 'give-movement', label: 'Give … Movement +N', re: new RegExp(`^give (.+?) movement \\+(\\d+)${UNTIL}\\.$`, 'i'),
     build: (m, on) => { const v = nounPhrase(m[1]); return v && on !== 'static' ? [{ op: 'grant', ...v, keyword: 'Movement', n: +m[2], until: until(m[3], on) }] : null; } },
-  { id: 'site-flooded', label: 'This site is flooded', re: /^(?:this site is )?flooded\.$/i, build: (m, on, type) => (on === 'static' && type === 'Site' ? [{ op: 'grant', who: 'siteHere', keyword: 'Flood', until: 'permanent' }] : null) },
+  { id: 'site-flooded', label: 'This site is flooded', re: /^(this site is )?flooded\.$/i, build: (m, on, type) => (on === 'static' && (m[1] || type === 'Site') ? [{ op: 'grant', who: 'siteHere', keyword: 'Flood', until: 'permanent' }] : null) },
   { id: 'reminder', label: 'Reminder sentence (nothing to do)', re: /^(?:it|this) is a water site\.$|^they'?re water sites\.$/i, build: () => [] },
   // rulebook p28 "Carrying Units": "May carry an ally", "May carry a weaker allied minion", "May carry any number of (allied) minions"
   { id: 'carry-units', label: 'May carry units', re: /^may carry (an ally|an allied minion|a weaker allied minion|any number of allied minions|any number of minions)\.?$/i,
