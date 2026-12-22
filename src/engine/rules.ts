@@ -3749,7 +3749,8 @@ function check0(s: GameState, a: Action): Check {
       if (!effectsOn(d, e.on, a.fx).length) return no(`${d.name} has no ability to use there.`);
       if (src.unit && isDisabled(s, src.unit)) return no(`${d.name} is disabled and its abilities do not work.`, 'Disabled');
       const bearerU = 'perm' in a.src ? (() => { const m = s.perms.find((x) => x.id === (a.src as { perm: string }).perm); return m?.carrier ? s.units[m.carrier] : undefined; })() : undefined;
-      if (e.tapBearer) {
+      const tapB = effectsOn(d, e.on, a.fx).some((i) => d.effects[i].tapBearer); // "Tap bearer and another ally here, Discard a card →": any part of the cost may carry it
+      if (tapB) {
         if (!bearerU) return no(`${d.name} must be carried: its cost taps the bearer.`, 'Carry');
         const can = canAct(s, bearerU); if (!can.ok) return can;
       }
@@ -3759,7 +3760,7 @@ function check0(s: GameState, a: Action): Check {
         if (!Object.values(s.units).some(ok)) return no(`That ability's cost taps ${ce.other ? 'another' : 'an'} untapped ally here, and there is none (units that arrived this turn can't tap unless they have Charge).`, 'Tap');
         if (!t || !ok(t)) return no(`Choose ${ce.other ? 'another' : 'an'} untapped ally here to tap for the cost.`, 'Tap');
       }
-      if (e.on === 'tap' && e.tapBearer) { /* the bearer pays, checked above */ }
+      if (e.on === 'tap' && tapB) { /* the bearer pays, checked above */ }
       else if (e.on === 'tap') {
         if (src.unit) { const can = canAct(s, src.unit); if (!can.ok) return can; }
         else if (src.tapped) return no(`${d.name} is already tapped. A tap ability can be used again after it untaps at the start of your turn.`, 'Tap');
@@ -4038,7 +4039,7 @@ export function apply(state: GameState, a: Action): GameState {
     case 'ability': {
       const src0 = sourceOf(s, a.src)!; const lentTo = a.by !== undefined ? s.units[a.by] : undefined;
       const src = lentTo ? { ...src0, owner: p, loc: { c: lentTo.c, r: lentTo.r }, unit: lentTo, tapped: lentTo.tapped } : src0; const d = cardOf(s, src.inst); const e = d.effects[a.fx];
-      if (e.on === 'tap' && e.tapBearer) { const m = s.perms.find((x) => 'perm' in a.src && x.id === a.src.perm); if (m?.carrier && s.units[m.carrier]) s.units[m.carrier].tapped = true; }
+      if (e.on === 'tap' && effectsOn(d, e.on, a.fx).some((i) => d.effects[i].tapBearer)) { const m = s.perms.find((x) => 'perm' in a.src && x.id === a.src.perm); if (m?.carrier && s.units[m.carrier]) s.units[m.carrier].tapped = true; }
       else if (e.on === 'tap') {
         if (src.unit) s.units[src.unit.id].tapped = true;
         else if ('perm' in a.src) { const m = s.perms.find((x) => x.id === (a.src as { perm: string }).perm); if (m) m.tapped = true; }

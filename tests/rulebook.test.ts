@@ -6401,5 +6401,26 @@ describe('Untested rule clusters, eleventh batch (2026-12-22)', () => {
     for (let i = 0; i < 4 && (g.queue?.length || g.pending); i++) { const a = legalActions(g).find((x) => x.t === 'trigger' && !x.skip) ?? legalActions(g)[0]; g = apply(g, a); }
     expect(g.units[foe].c).toBe(cell(2, 2)); expect(g.units[me].r).toBe('under');
   });
+  it("damage-discarded / catapult: 'Tap bearer and another ally here, Discard a card (Banish a dead minion) → Deal damage equal to its cost (power) to each unit at target location up to three steps away.'", async () => {
+    const tb = await rd('Artifact', 'Test Trebuchet', "Tap bearer and another ally here, Discard a card → Deal damage equal to the discarded card's mana cost to each unit at target location up to three steps away.", { cost: 5, subtypes: ['Weapon'] });
+    const cp = await rd('Artifact', 'Test Catapult', "Tap bearer and another ally here, Banish a dead minion → Deal damage equal to the banished minion's power to each unit at target location up to three steps away.", { cost: 5, subtypes: ['Weapon'] });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 1));
+    const a = unit(s, 0, cell(2, 3), T('Test Engineer', 'Minion', { attack: 1, defense: 1 })); const ld = unit(s, 0, cell(2, 3), T('Test Loader', 'Minion', { attack: 1, defense: 1 }));
+    const foe = unit(s, 1, cell(2, 1), T('Test Rampart Guard', 'Minion', { attack: 1, defense: 9 }));
+    s.players[0].hand = []; const rock = give(s, 0, T('Test Boulder Spell', 'Magic', { cost: 3 }));
+    s.inst['0ktb'] = tb; s.perms.push({ id: 'ptb', inst: '0ktb', owner: 0, c: cell(2, 3), kind: 'artifact', carrier: a }); forgetStatics(cards);
+    expect(legalActions(s).some((x) => x.t === 'ability' && 'perm' in x.src && x.src.perm === 'ptb')).toBe(true);
+    const act: Action = { t: 'ability', src: { perm: 'ptb' }, fx: 0, choices: [null as unknown as Choice, { target: ld }, { cell: cell(2, 1) }] };
+    const g = apply(s, act); expect(g.units[foe].damage).toBe(3); expect(g.players[0].cemetery).toContain(rock); expect(g.units[a].tapped).toBe(true);
+    const s2 = { ...s, perms: s.perms.filter((m) => m.id !== 'ptb') }; s2.inst['0kcp'] = cp; s2.perms.push({ id: 'pcp', inst: '0kcp', owner: 0, c: cell(2, 3), kind: 'artifact', carrier: a });
+    s2.inst['0kdead'] = T('Test Fallen Giant', 'Minion', { attack: 4, defense: 4 }); s2.players[0].cemetery = ['0kdead']; forgetStatics(cards);
+    const fx2 = cards[cp].effects.findIndex((e) => e.op === 'damage'); const ch2: Choice[] = cards[cp].effects.map(() => null as unknown as Choice);
+    cards[cp].effects.forEach((e, i) => { if (e.op === 'tap' && e.isCost) ch2[i] = { target: ld }; }); ch2[fx2] = { cell: cell(2, 1) };
+    expect(legalActions(s2).some((x) => x.t === 'ability' && 'perm' in x.src && x.src.perm === 'pcp')).toBe(true);
+    const ai2 = legalActions(s2).find((x) => x.t === 'ability' && 'perm' in x.src && x.src.perm === 'pcp') as Extract<Action, { t: 'ability' }>;
+    ch2.forEach((_c, i) => { if (!ch2[i] && ai2.choices?.[i]) ch2[i] = ai2.choices[i]!; });                     // the dead minion the AI listed
+    const act2: Action = { t: 'ability', src: { perm: 'pcp' }, fx: ai2.fx, choices: ch2 };
+    const g2 = apply(s2, act2); expect(g2.units[foe].damage).toBe(4); expect(g2.players[0].cemetery).not.toContain('0kdead');
+  });
 });
 
