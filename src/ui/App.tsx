@@ -11,6 +11,7 @@ import { Decks, Library, Settings, Setup } from './Screens';
 import { Tracker } from './Tracker';
 import { StoryLayer } from './Story';
 import { reloadToNewest } from '../app/pwa';
+import { useGamepad } from './gamepad';
 
 const NAV = [['play', 'Table'], ['decks', 'Decks'], ['library', 'Card library'], ['tracker', 'Tracker'], ['settings', 'Settings']] as const;
 
@@ -33,6 +34,7 @@ export function App() {
   const newer = useNewerBuild(); const [later, setLater] = useState(false);
   const { ready, view, setView, game, toasts, init, artJob } = useStore();
   const auth = useAuth();
+  useGamepad();
   const pace = useStore((s) => s.settings.pace ?? 1);
   useEffect(() => { init().then(() => useAuth.getState().init()).then(() => {
     // back from Google's sign-in for art zips (index.html left this mark): open Settings, where the zips are listed

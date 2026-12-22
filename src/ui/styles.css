@@ -1029,3 +1029,9 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 @keyframes wisp { 0%, 100% { transform: translate(0, 0); opacity: .3; } 50% { transform: translate(8%, -14%); opacity: 1; } }
 @keyframes windows { 0%, 100% { opacity: 1; } 40% { opacity: .5; } 60% { opacity: .9; } }
 @media (prefers-reduced-motion: reduce) { .land-life, .land-life::before, .land-life::after, .land-under::after { animation: none; } }
+
+/* ---- a controller (or the arrow keys) is driving: a clear focus that moves over whatever can be pressed ---- */
+.pad-on [data-pad-focus] { outline: 3px solid #ffe08a; outline-offset: 3px; box-shadow: 0 0 0 6px #ffe08a33, 0 0 24px #ffe08a88 !important; z-index: 6; }
+.pad-on .cell[data-pad-focus] { outline-offset: -2px; }
+.pad-on .handcard[data-pad-focus] { translate: 0 -18px; }
+.pad-on, .pad-on * { cursor: none; }
