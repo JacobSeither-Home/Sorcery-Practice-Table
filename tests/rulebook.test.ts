@@ -5837,3 +5837,23 @@ describe('Open a rift (rule cluster rift, 2026-12-21)', () => {
     expect(s.sites[cell(2, 2)]!.inst).toBe(inst); expect(s.units[u].c).toBe(cell(2, 1)); expect(s.sites[cell(2, 1)]?.inst).toBeTruthy();
   });
 });
+describe('Haunted artifacts (rule cluster animate, 2026-12-21)', () => {
+  it("Grösse Poltergeist: 'Tap → Until this leaves the realm, gain control of a nearby artifact and animate it. It's an Automaton with power equal to its cost.'", async () => {
+    const { power } = await import('../src/engine/rules');
+    const pg = T('Test Poltergeist', 'Minion', { attack: 1, defense: 1, effects: effectsFromText('Minion', "Tap → Until this leaves the realm, gain control of a nearby artifact and animate it. It's an Automaton with power equal to its cost, and has its own bearer abilities.", 'Test Poltergeist') });
+    const kill = T('Test Smite', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'destroy', who: 'target', only: 'minion', range: 'any' }] });
+    let s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const g = unit(s, 0, cell(2, 3), pg, { enteredTurn: -1 });
+    s.inst['1axe'] = T('Test Axe', 'Artifact', { cost: 3 }); s.perms.push({ id: 'max', inst: '1axe', owner: 1, c: cell(2, 2), kind: 'artifact' });
+    const fx = cards[pg].effects.findIndex((e) => e.op === 'animate'); const ch: Choice[] = []; ch[fx] = { perm: 'max' };
+    s = apply(s, { t: 'ability', src: { unit: g }, fx, choices: ch });
+    const ax = Object.values(s.units).find((u) => u.inst === '1axe')!; expect(ax.owner).toBe(0); expect(power(s, ax)).toBe(3); expect(s.perms.some((m) => m.inst === '1axe')).toBe(false);
+    s = apply(s, { t: 'cast', inst: give(s, 0, kill), choices: [{ target: g }] }); while (s.queue?.length) s = apply(s, { t: 'trigger', choices: [] });
+    expect(Object.values(s.units).some((u) => u.inst === '1axe')).toBe(false); expect(s.perms.find((m) => m.inst === '1axe')?.owner).toBe(1);
+  });
+  it("Infusion Factory: 'Adjacent artifacts are Automatons with 2 power and their own bearer abilities.'", async () => {
+    const { power } = await import('../src/engine/rules');
+    const fac = T('Test Factory', 'Site', { thresholds: { air: 0, earth: 1, fire: 0, water: 0 }, rules: 'Animates adjacent artifacts', effects: effectsFromText('Site', 'Adjacent artifacts are Automatons with 2 power and their own bearer abilities.', 'Test Factory') });
+    let s = start(0); site(s, 0, cell(2, 3)); s.inst[s.sites[cell(2, 3)]!.inst!] = fac; site(s, 0, cell(2, 2)); site(s, 0, cell(2, 1)); s.inst['0cog'] = T('Test Cog', 'Artifact', { cost: 1 }); s.perms.push({ id: 'mc', inst: '0cog', owner: 0, c: cell(2, 2), kind: 'artifact' });
+    s = apply(s, { t: 'endTurn' }); const cog = Object.values(s.units).find((u) => u.inst === '0cog')!; expect(power(s, cog)).toBe(2);
+  });
+});
