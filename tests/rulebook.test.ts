@@ -6304,5 +6304,16 @@ describe('Untested rule clusters, eighth batch (2026-12-22)', () => {
     expect(pups.every((u) => has(g, u, 'Charge'))).toBe(true);
     const later = apply(g, { t: 'endTurn' }); expect(pups.every((u) => !has(later, later.units[u.id], 'Charge'))).toBe(true);
   });
+  it("keeper: 'Genesis → Summon two Ghouls from your collection here. They can't die while nearby.'", async () => {
+    const dm = await rd('Minion', 'Test Young Master', "Genesis → Summon two Test Ghouls from your collection here. They can't die while nearby.", { attack: 2, defense: 2, cost: 0, thresholds: free });
+    const gh = T('Test Ghoul', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] });
+    const bolt = T('Test Smite', 'Magic', { cost: 0, thresholds: free, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 5, range: 'any' }] });
+    const s = start(0); site(s, 0, cell(2, 3)); s.inst['0kg1'] = gh; s.inst['0kg2'] = gh; s.players[0].collection = ['0kg1', '0kg2'];
+    const k = give(s, 0, dm); const opt = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k).find((a) => JSON.stringify(a).includes('0kg1') && JSON.stringify(a).includes('0kg2'))!;
+    expect(opt).toBeDefined(); let g = apply(s, opt);
+    const ghoul = Object.values(g.units).find((u) => u.inst === '0kg1')!; expect(ghoul.c).toBe(cell(2, 3));
+    g = apply(g, { t: 'cast', inst: give(g, 0, bolt), choices: [{ target: ghoul.id }] });
+    expect(g.units[ghoul.id]).toBeDefined();                                                  // can't die while the master is nearby
+  });
 });
 

@@ -1110,14 +1110,15 @@ function damageUnit(s: GameState, u: Unit, n0: number, lethal = false, from?: Dm
   if (u.parts?.length && !lethal) { // Stitched Abomination: the damage goes part by part, the weakest first (a reading: no primary source for who chooses)
     let left = n; for (const pt of [...u.parts].sort((a, b) => a.n - a.dmg - (b.n - b.dmg))) { if (left <= 0) break; const take = Math.min(left, pt.n - pt.dmg); pt.dmg += take; left -= take; }
     const gone = u.parts.filter((pt) => pt.dmg >= pt.n); u.parts = u.parts.filter((pt) => pt.dmg < pt.n); for (const pt of gone) log(s, `${cardOf(s, pt.inst).name}, stitched into ${unitCard(s, u).name}, is torn away.`, null);
-    stitchMod(s, u); react(s, 'damaged', u); if (!u.parts.length && s.units[u.id]) { killerNow = killer; try { killUnit(s, u, true); } finally { killerNow = undefined; } } return; }
+    stitchMod(s, u); react(s, 'damaged', u); if (!u.parts.length && s.units[u.id]) { killerNow = killer; try { killUnit(s, u); } finally { killerNow = undefined; } } return; }
   u.damage += n;
   if (has(s, u, 'Shares its damage')) { log(s, `${unitCard(s, u).name}'s controller takes that damage as well.`, null); damageAvatar(s, u.owner, n); } // Hemogolem
   const dies = lethal || u.damage >= defenseOf(s, u);
   if (!dies && has(s, u, 'Heals from damage that does not kill it')) { u.damage = 0; log(s, `${unitCard(s, u).name} heals at once.`, null); }
   if (!dies && poolHasKw(s, 'Heals nearby survivors')) { const doc = Object.values(s.units).find((x) => x.id !== u.id && x.owner === u.owner && !isDisabled(s, x) && unitCard(s, x).effects.some((e) => e.keyword === 'Heals nearby survivors') && sameRegion(s, x, u) && nearby(x.c).includes(u.c)); if (doc) { u.damage = 0; log(s, `${unitCard(s, doc).name} fully heals ${unitCard(s, u).name}.`, null); } }
   react(s, 'damaged', u);
-  if (dies && s.units[u.id]) { killerNow = killer; try { killUnit(s, u, true); } finally { killerNow = undefined; } if (killer && s.units[killer.id] && !s.units[u.id] && !u.avatar) { killer.killed = true;
+  // not forced: "can't die while nearby" and "doesn't die until it's done" hold against damage too
+  if (dies && s.units[u.id]) { killerNow = killer; try { killUnit(s, u); } finally { killerNow = undefined; } if (killer && s.units[killer.id] && !s.units[u.id] && !u.avatar) { killer.killed = true;
       if (killer.mods?.some((m) => m.kw === 'Untaps when it kills') && s.attacking === killer.id) { killer.tapped = false; log(s, `${unitCard(s, killer).name} untaps.`, null); }
       const feast = unitCard(s, killer).subtypes.includes('Giant') ? Object.values(s.units).map((x) => (x.owner === killer.owner && !isDisabled(s, x) ? unitCard(s, x).effects.find((e) => e.keyword === 'Giants feast') : undefined)).find(Boolean) : undefined;
       if (feast) { const own = s.players[Number(u.inst[0]) as PlayerId]; const i = own.cemetery.indexOf(u.inst); if (i >= 0) own.cemetery.splice(i, 1); (killer.mods ??= []).push({ atk: feast.n ?? 1, def: feast.n ?? 1, from: 'Giants feast' }); log(s, `${unitCard(s, killer).name} banishes ${cardOf(s, u.inst).name} and permanently gains +${feast.n ?? 1} power.`, null); }

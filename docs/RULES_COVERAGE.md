@@ -335,6 +335,9 @@ and the peek display; Accusation's pick; which artifact Replication copies.
 - swap-cemeteries (new): "Treat your opponent's cemetery as yours, and vice versa" swaps the two players' cemetery piles while an odd number of such sites are in the realm, and swaps them back when that changes (Mismanaged Mortuary). Reading from the card text alone: cards put into "your cemetery" meanwhile go to the pile you now treat as yours.
 - A site's own "Flooded." line makes it a water site (as the keyword does).
 - random-control (new): random outcomes go through one helper. Kythera Mechanism's controller and Black Cat's controller (for the opponent's outcomes) choose; Lucky Charm determines twice and keeps one. The app makes the choice for the chooser, taking the outcome best for them (the higher d20 roll; the costlier card when an opponent discards or loses one at random; an enemy artifact over your own). Random picks with no clear "better" (a random square, a random unit) stay random. Black Cat's "Has nine lives" is not automated: no primary source for what it does.
+- Lethal damage no longer bypasses "can't die while nearby" (Young Master Damion's Ghouls) or "doesn't die until it's done" (glory); found by a test.
+- "Summon two Hellhounds / two Ghouls from your collection" matches the cards by their singular name.
+- Arcane Barrage-style "Shoot X projectiles … Each deals 1 damage": X counts the shots.
 - Fight: a foe that leaves the realm before its controller's opponent splits the strike takes no share (found in self-play).
 
 ## Enforced by the engine (`src/engine/rules.ts`, tests in `tests/engine.test.ts` and `tests/rulebook.test.ts`)
