@@ -67,7 +67,9 @@ function nearest(from: HTMLElement, xs: HTMLElement[]) {
 }
 function pickStart(all: HTMLElement[]) {
   // start on a glowing square or unit if there is one, else the first of your hand, else the first thing
-  return all.find((el) => /\bhi-(place|go|hit)\b|can-respond|\btgt\b/.test(el.className)) ?? all.find((el) => el.classList.contains('handcard')) ?? all[0];
+  return all.find((el) => /\bhi-(place|go|hit)\b|can-respond|\btgt\b/.test(el.className)) ?? all.find((el) => el.classList.contains('deckpile')) ?? all.find((el) => el.classList.contains('handcard'))
+    // in a pop-up: the first real choice, not its info or close buttons
+    ?? all.find((el) => !el.matches('.ghost, .howto-toggle, [aria-label="Close"], .close, summary')) ?? all[0];
 }
 
 function press(el: HTMLElement | null) {
@@ -115,10 +117,12 @@ export function padButton(i: number) {
 
 export function useGamepad() {
   useEffect(() => {
-    let raf = 0; let on = false; const held = new Map<string, number>(); let axisAt = 0;
+    let raf = 0; let on = false; const held = new Map<string, number>(); let axisAt = 0; let pileAt = 0; let hadPile = false;
     const poll = (t: number) => {
       raf = requestAnimationFrame(poll);
       const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) as Gamepad[] : []; if (!pads.length) return;
+      // a turn that opens with a draw: the focus goes to the decks
+      if (on && t - pileAt > 250) { pileAt = t; const pile = [...document.querySelectorAll<HTMLElement>('.deckpile:not([disabled])')].find(visible); if (pile && !hadPile && !focusEl?.classList.contains('deckpile')) setPadFocus(pile); hadPile = !!pile; }
       for (const gp of pads) {
         gp.buttons.forEach((b, i) => {
           const k = gp.index + ':' + i; const down = b.pressed || b.value > 0.5; const was = held.get(k);
