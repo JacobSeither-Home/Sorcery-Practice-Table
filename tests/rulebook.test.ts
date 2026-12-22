@@ -6377,3 +6377,21 @@ describe('Untested rule clusters, tenth batch (2026-12-22)', () => {
   });
 });
 
+describe('Untested rule clusters, eleventh batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  it("shoot-across: 'Ranged. May shoot across the top and bottom edges of the realm.'", async () => {
+    const mk = await rd('Minion', 'Test Marksmen', 'Ranged\n\nMay shoot across the top and bottom edges of the realm.', { attack: 2, defense: 2, keywords: ['Ranged'] });
+    const s = start(0); site(s, 0, cell(1, 3)); site(s, 1, cell(1, 0));
+    const me = unit(s, 0, cell(1, 3), mk); const foe = unit(s, 1, cell(1, 0), T('Test Lookout', 'Minion', { attack: 1, defense: 3 }));
+    const shot = legalActions(s).find((a) => a.t === 'shoot' && a.unit === me && a.dy === 1)!; expect(shot).toBeDefined(); // down, off the bottom edge, onto the top row
+    expect(apply(s, shot).units[foe].damage).toBe(2);
+  });
+  it("lance-token: 'Once on your turn, this may acquire a Lance token.'", async () => {
+    const sm = await rd('Minion', 'Test Spearmarshal', 'Once on your turn, Test Spearmarshal may acquire a Lance token.', { attack: 3, defense: 3 });
+    const s = start(0); site(s, 0, cell(2, 3)); const me = unit(s, 0, cell(2, 3), sm);
+    const act = legalActions(s).find((a) => a.t === 'ability' && 'unit' in a.src && a.src.unit === me)!; expect(act).toBeDefined();
+    const g = apply(s, act); expect(g.units[me].lance).toBe(true);
+    expect(legalActions(g).some((a) => a.t === 'ability' && 'unit' in a.src && a.src.unit === me)).toBe(false); // once on your turn
+  });
+});
+
