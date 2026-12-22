@@ -143,6 +143,23 @@ describe('damage allocation', () => {
     expect(s.units[weak]).toBeDefined();
     expect(s.units[tough]).toBeUndefined();
   });
+  it('an enemy that leaves the realm before the split (an animated artifact turning back) takes no share, and the game goes on', () => {
+    let s = start(0);
+    site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');
+    const atk = unit(s, 0, cell(2, 3), id('Pyre Drake'));
+    const weak = unit(s, 1, cell(2, 2), id('Wind Sprite'));
+    const tough = unit(s, 1, cell(2, 2), id('Storm Roc'));
+    s = apply(s, { t: 'move', unit: atk, path: [{ c: cell(2, 2), r: 'surface' }], attack: { unit: weak } });
+    s = apply(s, { t: 'respond', units: [tough] });
+    expect(s.pending?.kind).toBe('allocate');
+    delete s.units[weak];                                          // gone before the split
+    const opts = legalActions(s).filter((a) => a.t === 'allocate');
+    expect(opts.length).toBeGreaterThan(0);
+    expect(opts.every((a) => a.t === 'allocate' && !(weak in a.split))).toBe(true);
+    s = apply(s, opts[0]);
+    expect(s.pending).toBe(null);
+    expect(s.units[tough]).toBeUndefined();
+  });
   it('a single enemy takes the whole strike with no prompt', () => {
     let s = start(0);
     site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond');

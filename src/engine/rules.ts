@@ -3601,7 +3601,7 @@ function check0(s: GameState, a: Action): Check {
   if (a.t === 'trigger') return no('There is no triggered ability waiting.');
   if (s.pending?.kind === 'allocate') {
     if (a.t !== 'allocate') return no(`${pname(s.pending.by)} must first split ${unitCard(s, s.units[s.pending.attacker]).name}'s damage among the enemies in the fight.`, 'Fight');
-    const foes = s.pending.foes ?? []; const total = strikeOf(s, s.units[s.pending.attacker]);
+    const foes = (s.pending.foes ?? []).filter((id) => s.units[id]); if (!s.units[s.pending.attacker]) return { ok: true }; const total = strikeOf(s, s.units[s.pending.attacker]);
     if (Object.keys(a.split).some((id) => !foes.includes(id))) return no('Damage can only go to the enemies in this fight.', 'Fight');
     if (Object.values(a.split).some((n) => !Number.isInteger(n) || n < 0)) return no('Each share is a whole number from 0 up.', 'Fight');
     const sum = Object.values(a.split).reduce((x, y) => x + y, 0);
@@ -4114,7 +4114,7 @@ export function apply(state: GameState, a: Action): GameState {
       break;
     }
     case 'respond': resolvePending(s, a.units, !!a.removeOriginal, a.evade, a.boost); break;
-    case 'allocate': { const pd = s.pending!; s.pending = null; fight(s, pd.attacker, pd.foes ?? [], null, a.split); break; }
+    case 'allocate': { const pd = s.pending!; s.pending = null; if (s.units[pd.attacker]) fight(s, pd.attacker, (pd.foes ?? []).filter((id) => s.units[id]), null, Object.fromEntries(Object.entries(a.split).filter(([id]) => s.units[id]))); break; } // a foe that has left the realm (an animated artifact that is an artifact again) takes no share
     case 'pickup': { const u = s.units[a.unit]; u.pickedTurn = s.turn;
       for (const k of a.units ?? []) { const t = s.units[k]; t.c = u.c; t.r = u.r; t.carriedBy = u.id; t.carriedAt = { c: u.c, r: u.r }; log(s, `${unitCard(s, u).name} picks up ${unitCard(s, t).name}.`, p); }
       for (const k of a.perms) { const m = s.perms.find((x) => x.id === k)!; const cd = cardOf(s, m.inst); m.carrier = u.id; m.c = u.c; m.owner = u.owner; delete m.under; log(s, `${unitCard(s, u).name} picks up ${cd.name}.`, p);
@@ -4523,7 +4523,7 @@ function legal0(s: GameState): Action[] {
   const p = actor(s); const pl = s.players[p]; const out: Action[] = [];
   if (s.pending?.kind === 'allocate') {
     // the suggested split, and everything on each single enemy
-    const pd = s.pending; const foes = pd.foes ?? []; const total = strikeOf(s, s.units[pd.attacker]);
+    const pd = s.pending; const foes = (pd.foes ?? []).filter((id) => s.units[id]); if (!s.units[pd.attacker]) return [{ t: 'allocate', split: {} }]; const total = strikeOf(s, s.units[pd.attacker]);
     out.push({ t: 'allocate', split: autoSplit(s, pd.attacker, foes) });
     for (const f of foes) out.push({ t: 'allocate', split: Object.fromEntries(foes.map((x) => [x, x === f ? total : 0])) });
     return out;
