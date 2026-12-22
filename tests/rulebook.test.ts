@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
 import type { Action, CardDef, Choice, GameState, PlayerId, Unit } from '../src/engine/types';
 import { makeCard } from '../src/engine/cards';
-import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has } from '../src/engine/rules';
+import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has, siteSilenced } from '../src/engine/rules';
 
 const AVATAR_START_0 = cell(2, 3);
 const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c) => [c.id, c]));
@@ -6351,6 +6351,29 @@ describe('Untested rule clusters, ninth batch (2026-12-22)', () => {
     const g = apply(s, opt); expect(g.units[pix].tapped).toBe(true); expect(g.units[foe].damage).toBe(1);
     const s2 = { ...s, units: { ...s.units, [pix]: { ...s.units[pix], tapped: true } } };
     expect(legalActions(s2).some((a) => a.t === 'ability' && 'site' in a.src && a.src.site === cell(2, 2))).toBe(false); // no untapped Faerie
+  });
+});
+
+describe('Untested rule clusters, tenth batch (2026-12-22)', () => {
+  const rd = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const drain = (g: GameState) => { for (let i = 0; i < 6 && (g.queue?.length || g.pending); i++) { const a = legalActions(g).find((x) => x.t === 'trigger' && !x.skip) ?? legalActions(g)[0]; g = apply(g, a); } return g; };
+  it("regenesis: 'Genesis → Reactivate the Genesis abilities of your nearby Deserts.'", async () => {
+    const sands = await rd('Site', 'Test Sands', 'Genesis → Reactivate the Genesis abilities of your nearby Deserts.');
+    const dune = await rd('Site', 'Test Dune', 'Genesis → Draw a spell.', { subtypes: ['Desert'] });
+    const s = start(0); site(s, 0, cell(2, 3)); const kd = '0kdune'; s.inst[kd] = dune; s.sites[cell(1, 3)] = { inst: kd, owner: 0 };
+    s.units[s.players[0].avatar].tapped = false; const hand = s.players[0].hand.length;
+    const g = drain(apply(s, { t: 'playSite', inst: give(s, 0, sands), c: cell(1, 2) }));
+    expect(g.players[0].hand.length).toBe(hand + 1);                                 // the Dune's Genesis drew a spell
+  });
+  it("hush-courts: 'Genesis → Other Courts are disabled until your next turn.'", async () => {
+    const oc = await rd('Site', 'Test Overflowing Court', 'Genesis → Other Courts are disabled until your next turn.');
+    const ct = T('Test Summer Court', 'Site', { thresholds: { air: 1, earth: 0, fire: 0, water: 0 } });
+    const s = start(0); site(s, 0, cell(2, 3)); const kc = '1kct'; s.inst[kc] = ct; s.sites[cell(2, 0)] = { inst: kc, owner: 1 };
+    s.units[s.players[0].avatar].tapped = false;
+    let g = drain(apply(s, { t: 'playSite', inst: give(s, 0, oc), c: cell(2, 2) }));
+    expect(siteSilenced(g, cell(2, 0))).toBe(true); expect(siteSilenced(g, cell(2, 2))).toBe(false);  // not itself
+    g = apply(g, { t: 'endTurn' }); expect(siteSilenced(g, cell(2, 0))).toBe(true);
+    g = apply(g, { t: 'draw', deck: 'spellbook' } as Action); g = apply(g, { t: 'endTurn' }); expect(siteSilenced(g, cell(2, 0))).toBe(false); // P1's next turn
   });
 });
 
