@@ -43,7 +43,7 @@ function invariants(s, a, g) {
 }
 // A cast that changed nothing on the board or in the players' numbers, apart from paying for it, is worth a look:
 // either the spell fizzled for a good reason or its effect never happened. Counted per card, not thrown.
-const sig = (s) => JSON.stringify([Object.values(s.units).map((u) => [u.id, u.c, u.r, u.damage, u.tapped, u.mods?.length ?? 0]), s.sites.map((x) => x && [x.inst, x.owner]), s.perms.map((m) => [m.id, m.c]),
+const sig = (s) => JSON.stringify([Object.values(s.units).map((u) => [u.id, u.c, u.r, u.damage, u.tapped, u.mods?.length ?? 0, u.owner, u.inst, !!u.ward, u.follow ? 1 : 0, u.acted ?? 0]), s.sites.map((x) => x && [x.inst, x.owner, JSON.stringify({ ...x, inst: 0, owner: 0 })]), s.perms.map((m) => [m.id, m.c, m.carrier, m.owner, m.inst]), s.offers?.length ?? 0, s.players.map((p) => JSON.stringify({ ...p, hand: 0, spellbook: 0, atlas: 0, cemetery: 0, mana: 0, cast: 0, spent: 0 })), (s.effects ?? s.lasting ?? []).length, Object.keys(s).filter((k) => !['log', 'units', 'sites', 'perms', 'players', 'turn', 'nextId', 'inst', 'cards', 'rng', 'seed', 'hist'].includes(k)).map((k) => [k, JSON.stringify(s[k])?.length]),
   s.players.map((p) => [p.life, p.hand.length, p.spellbook.length, p.atlas.length, p.cemetery.length]), s.ongoing?.length ?? 0, s.queue?.length ?? 0, !!s.pending]);
 const effectSeen = (a0, a1, act, g) => {
   const d = E.cardOf(a0, act.inst); if (d.type !== 'Magic' || !d.effects.some((e) => e.on === 'cast' && e.op !== 'manual')) return;

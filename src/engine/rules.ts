@@ -1975,7 +1975,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         if (m) { s.perms.splice(s.perms.indexOf(m), 1); const own = s.players[Number(m.inst[0]) as PlayerId]; if (e.toHand) { own.hand.push(m.inst); log(s, `${d.name} returns to its owner's hand.`, p); } else { own.cemetery.push(m.inst); log(s, `${d.name} is dispelled.`, p); } }
         break; }
       case 'swap': { const a2 = c?.target ? s.units[c.target] : undefined, b2 = c?.chain?.[0] ? s.units[c.chain[0]] : undefined;
-        if (a2 && b2 && a2.id !== b2.id) { const [ac, ar] = [a2.c, a2.r]; a2.c = b2.c; a2.r = b2.r; b2.c = ac; b2.r = ar; log(s, `${d.name}: ${nm(a2)} and ${nm(b2)} trade places.`, p); react(s, 'enters', a2); react(s, 'enters', b2); }
+        if (a2 && b2 && a2.id !== b2.id && !b2.avatar && unitCard(s, b2).type === 'Minion') { const [ac, ar] = [a2.c, a2.r]; a2.c = b2.c; a2.r = b2.r; b2.c = ac; b2.r = ar; log(s, `${d.name}: ${nm(a2)} and ${nm(b2)} trade places.`, p); react(s, 'enters', a2); react(s, 'enters', b2); }
         break; }
       case 'gather': { if (c2?.cell === undefined) break; const to: Loc = { c: c2.cell, r: 'surface' };
         for (const v of Object.values(s.units).filter((u) => !u.avatar && orthAdjacent(c2.cell!).includes(u.c) && u.r === 'surface')) { if (!has(s, v, 'Immobile') && !isDisabled(s, v) && stepOk(s, v, { c: v.c, r: v.r }, to)) { v.c = to.c; log(s, `${nm(v)} steps toward the water (${d.name}).`, p); react(s, 'enters', v); } }
@@ -4404,6 +4404,8 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       base[i] = { dir: bd }; continue; }
     if (e.op === 'windblast') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }
     if (e.op === 'attune') { const th = thresholdOf(s, p); base[i] = { n: ELEMENTS.indexOf([...ELEMENTS].sort((x, y) => th[x] - th[y])[0]) }; continue; }
+    if (e.op === 'swap' && base[i]?.target) { const t0 = s.units[base[i]!.target!]; const others = targetsFor(s, p, d, i, origins, self).filter((x) => x !== t0.id && s.units[x] && s.units[x].c !== t0.c);
+      if (!others.length) return []; const b = others.find((x) => (s.units[x].owner === p) !== (t0.owner === p)) ?? others[0]; base[i] = { ...base[i], chain: [b] }; } // the second target: the AI trades an ally's place with an enemy's when it can
     if (e.op === 'push' && base[i]?.target && s.units[base[i]!.target!]) { const v = s.units[base[i]!.target!]; base[i] = { ...base[i], cell: orthAdjacent(v.c).find((c0) => !s.sites[c0]) ?? orthAdjacent(v.c)[0] }; }
     if ((e.op === 'brawl' || e.op === 'duel') && base[i]?.target && s.units[base[i]!.target!]) { const v = s.units[base[i]!.target!]; const mate = Object.values(s.units).find((u) => u.id !== v.id && u.id !== self && (e.op === 'duel' ? u.owner === p && [v.c, ...orthAdjacent(v.c)].includes(u.c) : u.c === v.c && u.r === v.r && (e.only !== 'enemyMinion' || (u.owner !== p && !u.avatar)))); if (!mate) return []; base[i] = { ...base[i], chain: [mate.id] }; }
     if (e.op === 'draw' && !e.deck) base[i] = { ...(base[i] ?? {}), deck: 'spellbook' };
@@ -4498,7 +4500,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       if (me.gut === undefined) { const dead = ([0, 1] as PlayerId[]).flatMap((q) => s.players[q].cemetery).filter((k) => cardOf(s, k).type === 'Minion').sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack); base[i] = dead.length ? { cards: [dead[0]] } : {}; continue; }
       const dirs = ([[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]).filter(([dx, dy]) => { const h = projectileHit(s, p, { c: me.c, r: me.r }, dx, dy, 9, me.id); return !!h && h.owner !== p; }); // the AI spits at an enemy, or anywhere it can
       base[i] = { dir: dirs[0] ?? shotDirs(s, p, { c: me.c, r: me.r })[0] ?? [1, 0] }; continue; }
-    if (e.op === 'chant') { const at = origins[0]?.c; base[i] = { units: at === undefined ? [] : Object.values(s.units).filter((u) => u.owner === p && !u.avatar && !u.tapped && nearby(at).includes(u.c)).slice(0, 3).map((u) => u.id) }; continue; } // the AI chants with up to three idle minions
+    if (e.op === 'chant') { const at = origins[0]?.c; const us = at === undefined ? [] : Object.values(s.units).filter((u) => u.owner === p && !u.avatar && !u.tapped && nearby(at).includes(u.c)).slice(0, 3).map((u) => u.id); if (!us.length) return []; base[i] = { units: us }; continue; } // the AI chants with up to three idle minions
     if (e.op === 'shapeshift') { const mine = Object.values(s.units).filter((u) => u.owner === p && !u.avatar).sort((a, b) => power(s, a) - power(s, b))[0]; // the AI turns its weakest minion into the strongest it sees
       const best = s.players[p].spellbook.slice(0, e.n ?? 5).filter((k) => cardOf(s, k).type === 'Minion').sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack)[0];
       base[i] = mine && best && cardOf(s, best).attack > power(s, mine) ? { target: mine.id, card: best } : mine ? { target: mine.id } : {}; continue; }

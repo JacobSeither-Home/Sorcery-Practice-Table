@@ -6584,3 +6584,15 @@ describe('Firebolts: the shooter picks what each projectile hits (rulebook p30)'
   });
 });
 
+describe('Swap: two targets trade places (found by self-play: the second target was never asked for)', () => {
+  it("'Swap the location of target minion or artifact with another target minion or artifact.'", async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Swap the location of target minion or artifact with another target minion or artifact.';
+    const sw = T('Test Swap', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Swap') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 1));
+    const mine = unit(s, 0, cell(2, 3), T('Test Squire', 'Minion', { attack: 1, defense: 1 })); const foe = unit(s, 1, cell(2, 1), T('Test Raider', 'Minion', { attack: 2, defense: 2 }));
+    const k = give(s, 0, sw); const act = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!; expect(JSON.stringify(act)).toContain('chain');
+    const g = apply(s, act); expect(g.units[mine].c).toBe(cell(2, 1)); expect(g.units[foe].c).toBe(cell(2, 3));
+  });
+});
+
