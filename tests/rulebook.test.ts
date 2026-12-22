@@ -5961,3 +5961,17 @@ describe('Nobody expects it (rule cluster inquisition, 2026-12-22)', () => {
     expect(s.players[1].hand).not.toContain(k); const u = Object.values(s.units).find((x) => x.inst === k); expect(u?.owner).toBe(1);
   });
 });
+describe('Stitch the dead together (rule cluster stitch, 2026-12-22)', () => {
+  it("Stitched Abomination: combined power; each part is damaged and destroyed separately", async () => {
+    const { power } = await import('../src/engine/rules');
+    const ab = T('Test Abomination', 'Minion', { cost: 0, effects: effectsFromText('Minion', 'Genesis → Banish up to three minions from one cemetery to stitch together. This Abomination has their combined power, but each part may be damaged and destroyed separately.', 'Test Abomination') });
+    const bolt = T('Test Bolt', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'damage', who: 'target', n: 2, range: 'any' }] });
+    let s = start(0); site(s, 0, cell(2, 3));
+    s.inst['0p1'] = T('Test Arm', 'Minion', { attack: 2 }); s.inst['0p2'] = T('Test Leg', 'Minion', { attack: 3 }); s.players[0].cemetery.push('0p1', '0p2');
+    const inst = give(s, 0, ab); s = apply(s, { t: 'cast', inst, c: cell(2, 3), choices: [{ cards: ['0p1', '0p2'] }] }); while (s.queue?.length) s = apply(s, { t: 'trigger', choices: [{ cards: ['0p1', '0p2'] }] });
+    const u = Object.values(s.units).find((x) => x.inst === inst)!; expect(power(s, u)).toBe(5); expect(s.players[0].cemetery).toEqual([]);
+    s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: u.id }] }); expect(power(s, s.units[u.id])).toBe(3); // the Arm is torn away
+    s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: u.id }] }); expect(s.units[u.id]).toBeDefined(); // the Leg has 3
+    s = apply(s, { t: 'cast', inst: give(s, 0, bolt), choices: [{ target: u.id }] }); expect(s.units[u.id]).toBeUndefined();
+  });
+});

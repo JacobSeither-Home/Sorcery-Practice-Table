@@ -124,7 +124,7 @@ export type Op =
   /** Mimic: a carriable artifact turns out to be this minion */
   | 'mimic'
   /** Assorted Animals: different Beasts from the spellbook with combined cost X or less, to hand */
-  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror' | 'bust' | 'gargoyle' | 'rasputin' | 'crave' | 'corpseBlast' | 'archive' | 'unarchive' | 'maw' | 'ark' | 'contract' | 'animate' | 'fireHand' | 'dragonlord' | 'mask' | 'animateAura' | 'usurp' | 'mephSummon'
+  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror' | 'bust' | 'gargoyle' | 'rasputin' | 'crave' | 'corpseBlast' | 'archive' | 'unarchive' | 'maw' | 'ark' | 'contract' | 'animate' | 'fireHand' | 'dragonlord' | 'mask' | 'animateAura' | 'usurp' | 'mephSummon' | 'stitch'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */
@@ -686,6 +686,7 @@ export interface Unit {
   caged?: string;
   /** Tombstone Wardens: an artifact that is a minion for now */
   warden?: boolean;
+  /** Stitched Abomination: the minions stitched into it, each with its own damage */ parts?: { inst: string; n: number; dmg: number }[];
   /** an artifact animated as an Automaton of this power (Grösse Poltergeist, Infusion Factory); `by` is the unit or the site square that animates it, `was` its controller as an artifact */ anim?: { n: number; by: string; was: PlayerId; /** Enchantress: an aura minion, an aura again after */ aura?: boolean };
   /** the turn it last fought (Sir Lancelot) */
   foughtTurn?: number;
