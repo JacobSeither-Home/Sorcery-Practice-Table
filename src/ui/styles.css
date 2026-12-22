@@ -1098,3 +1098,11 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .pad-legend .pb.a { background: #6cc24a; } .pad-legend .pb.b { background: #e0524a; } .pad-legend .pb.x { background: #3f8fe0; } .pad-legend .pb.y { background: #f2c230; } .pad-legend .pb.sh { background: #9a98a8; border-radius: 5px; }
 @keyframes pad-legend { 0%, 70% { opacity: 1; } 100% { opacity: .28; } }
 @media (max-width: 600px) { .pad-on .pad-legend { gap: 8px; font-size: 10px; } .pad-legend span:nth-child(n+5) { display: none; } }
+/* a phone on its side: the spell panel stands at the right, full height, so the realm stays in view; its buttons stay in reach */
+@media (max-height: 560px) and (orientation: landscape) {
+  .spell-veil.docked { place-items: stretch end; padding: 6px; }
+  .spell-veil.docked .spell-card { width: min(360px, 46vw); max-height: calc(100dvh - 12px); padding: 12px 14px 0; }
+  .spell-veil.docked .spell-art { display: none; }
+  .spell-veil.docked .spell-card h2 { font-size: 18px; margin: 0; }
+  .spell-veil .spell-actions { position: sticky; bottom: 0; margin-top: 8px; padding: 8px 0 10px; background: linear-gradient(#09081a00, #09081a 30%); z-index: 2; }
+}
