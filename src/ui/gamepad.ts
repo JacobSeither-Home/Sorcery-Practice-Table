@@ -116,6 +116,16 @@ export function padButton(i: number) {
   }
 }
 
+/** A short rumble on a connected controller that has one (Gamepad vibrationActuator, where the browser offers it). */
+export function rumble(strong: number, weak: number, ms: number) {
+  try {
+    for (const g of navigator.getGamepads ? [...navigator.getGamepads()] : []) {
+      const v = (g as (Gamepad & { vibrationActuator?: { playEffect?: (t: string, o: object) => Promise<unknown> } }) | null)?.vibrationActuator;
+      v?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, strong), weakMagnitude: Math.min(1, weak) })?.catch?.(() => {});
+    }
+  } catch { /* no rumble here */ }
+}
+
 export function useGamepad() {
   useEffect(() => {
     let raf = 0; let on = false; const held = new Map<string, number>(); let axisAt = 0; let pileAt = 0; let hadPile = false; let pickOwner = 0;

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { COLS, type GameState, type PlayerId, cardOf, xy } from '../../engine';
 import { useStore } from '../../store';
 import { playSound, sfx } from './audio';
+import { rumble } from '../gamepad';
 import { type FxEvent, realmEvents } from './events';
 import { BEING_COLORS, ELEMENT_COLORS, LAND_COLORS, SPELL_COLORS, elementsOf, type BeingTheme, type LandTheme, type SpellTheme } from './themes';
 
@@ -56,7 +57,7 @@ export function RealmFx({ s, viewer, near }: { s: GameState; viewer: PlayerId; /
     const env = { cellR, unitR, mat, s, P, near, add: (p: Pt) => parts.current.push(p) };
     for (const e of evs) {
       const at = still ? 0 : e.k === 'hit' || e.k === 'death' ? lands.get(e.c) ?? 0 : 0;
-      const go = () => { playSound(e, pan, P, viewer); if (!still) { const t = spawn(e, env); if (e.k === 'spell' && t) for (const c of e.to) lands.set(c, Math.max(lands.get(c) ?? 0, t)); } };
+      const go = () => { playSound(e, pan, P, viewer); padRumble(e, viewer); if (!still) { const t = spawn(e, env); if (e.k === 'spell' && t) for (const c of e.to) lands.set(c, Math.max(lands.get(c) ?? 0, t)); } };
       if (at > 0) window.setTimeout(() => { go(); start(); }, at * 1000); else go();
     }
     if (!still && parts.current.length) start();
@@ -495,5 +496,16 @@ function spawn(e: FxEvent, E: Env): number | void {
       return;
     }
     default: return;
+  }
+}
+
+/** The controller in hand feels the big moments: a blow to your Avatar, a land rising, a creature falling, the end. */
+function padRumble(e: FxEvent, viewer: PlayerId) {
+  switch (e.k) {
+    case 'hit': if (e.avatar) rumble(e.n >= 4 ? 0.9 : 0.6, 0.4, 180 + e.n * 30); return;
+    case 'land': rumble(0.25, 0.15, 160); return;
+    case 'death': rumble(0.45, 0.3, 160); return;
+    case 'life': if (e.door && e.p === viewer) rumble(1, 0.6, 600); return;
+    case 'over': rumble(0.6, 0.8, 500); return;
   }
 }
