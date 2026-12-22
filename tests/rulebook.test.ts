@@ -6712,3 +6712,16 @@ describe('AI: pair spells pick the ally the resolution needs', () => {
     const g = apply(s, act); expect(g.log.some((x) => /needs an ally/.test(x.text))).toBe(false); expect(g.units[foe].c).toBe(cell(2, 2));
   });
 });
+
+describe('AI: Replication copies an artifact its caster carries', () => {
+  it('not offered with nothing carried; copies the carried one when there is', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Conjure a copy of an artifact carried by the caster.';
+    const r = T('Test Replication', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Replication') });
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, r);
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+    const av = s.players[0].avatar; s.inst['0art'] = id('Old Lantern'); s.perms.push({ id: 'pa', inst: '0art', owner: 0, c: s.units[av].c, kind: 'artifact', carrier: av });
+    const act = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!; expect(act).toBeDefined();
+    const g = apply(s, act); expect(g.perms.filter((m) => m.carrier === av).length).toBe(2);
+  });
+});
