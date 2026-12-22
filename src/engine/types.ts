@@ -124,7 +124,7 @@ export type Op =
   /** Mimic: a carriable artifact turns out to be this minion */
   | 'mimic'
   /** Assorted Animals: different Beasts from the spellbook with combined cost X or less, to hand */
-  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror' | 'bust' | 'gargoyle' | 'rasputin' | 'crave' | 'corpseBlast' | 'archive' | 'unarchive'
+  | 'assort' | 'grasp' | 'retrap' | 'shapeshift' | 'chant' | 'monsterMorph' | 'pith' | 'regurg' | 'snow' | 'ballLightning' | 'twister' | 'terraform' | 'rockPull' | 'bury' | 'hide' | 'sinkArtifact' | 'undertake' | 'quake' | 'pullApart' | 'archimago' | 'deathspeak' | 'evict' | 'mirror' | 'bust' | 'gargoyle' | 'rasputin' | 'crave' | 'corpseBlast' | 'archive' | 'unarchive' | 'maw'
   /** Peace Offering: given to the site's controller; their units can't attack you on their next turn */
   | 'offering'
   /** Dream-Quest: the sleeper may wake at the start of your next turn; `wake` ends the sleep */

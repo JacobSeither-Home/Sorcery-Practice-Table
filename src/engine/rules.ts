@@ -1337,6 +1337,7 @@ function checkChoices(s: GameState, p: PlayerId, d: CardDef, idx: number[], ch: 
     if (e.op === 'shiftRealm' && (!c?.dir || c.dir[0] !== 0 || Math.abs(c.dir[1]) !== 1)) return no('Choose north or south.');
     if (e.op === 'windblast' && (!c?.dir || Math.abs(c.dir[0]) + Math.abs(c.dir[1]) !== 1)) return no('Choose a direction: up, down, left or right.');
     if (e.op === 'roll' && (!c?.dir || Math.abs(c.dir[0]) + Math.abs(c.dir[1]) !== 1)) return no('Choose which way to push it.');
+    if (e.op === 'maw' && c?.dir && Math.abs(c.dir[0]) + Math.abs(c.dir[1]) !== 1) return no('Choose which way it rolls.');
     if (e.op === 'shoot' && e.distinctDirs && c?.dirs && new Set(c.dirs.map((x) => x.join())).size !== c.dirs.length) return no('Each projectile goes in a different direction.', 'Projectile');
     if (e.op === 'shoot' && c?.hit && origins[0] && !projectileCandidates(s, p, origins[0], c.dir![0], c.dir![1], 9, self).some((u) => u.id === c.hit)) return no('The projectile stops at the first square with a unit it can hit; that unit is not there.', 'Projectile');
     if (e.op === 'chain' && c?.chain?.length) {
@@ -1758,6 +1759,11 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         if (k && s.units[me.id]) react(s, 'stops', me);
         break;
       }
+      case 'maw': { const at = loc?.c; const pl = s.players[p]; const k0 = (pl.collection ?? []).find((k) => cardOf(s, k).name === 'Rolling Boulder'); // Bouldermaw: the boulder rolls out of the site and stops where it ends (a reading: no primary source)
+        if (at === undefined || !k0) { log(s, `${d.name}: no Rolling Boulder in the collection.`, p); break; } const dir = c?.dir ?? [0, p === 0 ? -1 : 1]; pl.collection = pl.collection!.filter((k) => k !== k0);
+        const m: Permanent = { id: `m${s.nextId++}`, inst: k0, owner: p, kind: 'artifact', c: at }; s.perms.push(m); const [x0, y0] = xy(at); let k = 1;
+        for (;; k++) { const nc = cell(x0 + dir[0] * k, y0 + dir[1] * k); if (nc < 0 || !s.sites[nc]) break; m.c = nc; for (const v of Object.values(s.units).filter((u) => u.c === nc && u.r === 'surface')) { log(s, `Rolling Boulder rolls over ${nm(v)} for ${n}.`, p); damageUnit(s, v, n, false, { card: cardOf(s, k0) }); } }
+        log(s, `${d.name} spits out a Rolling Boulder; it rolls ${k - 1} square${k === 2 ? '' : 's'}.`, p); break; }
       case 'roll': {
         const m = src && 'perm' in src ? s.perms.find((x) => x.id === src.perm) : undefined;
         if (!m || m.carrier || !c?.dir) break;
@@ -4248,6 +4254,9 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       base[i] = pick; continue;
     }
     if (e.x) base[i] = { ...(base[i] ?? {}), n: d.effects.some((x) => x.op === 'castRule' && x.costIs === 'x') ? Math.max(0, s.players[p].mana) : 1 }; // an X cost: the AI spends what it has
+    if (e.op === 'maw') { const at = origins[0]?.c; if (at === undefined) return []; const [x0, y0] = xy(at); let bd: [number, number] = [0, p === 0 ? -1 : 1], bs = -1e9; // the AI rolls the boulder through the most enemies
+      for (const dv of [[0, -1], [0, 1], [-1, 0], [1, 0]] as [number, number][]) { let sc = 0; for (let k = 1; ; k++) { const nc = cell(x0 + dv[0] * k, y0 + dv[1] * k); if (nc < 0 || !s.sites[nc]) break; for (const u of Object.values(s.units)) if (u.c === nc && u.r === 'surface') sc += (u.owner === p ? -1 : 1) * (u.avatar ? 2 : 1) * Math.min(4, power(s, u) + 1); } if (sc > bs) { bs = sc; bd = dv; } }
+      base[i] = { dir: bd }; continue; }
     if (e.op === 'windblast') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }
     if (e.op === 'attune') { const th = thresholdOf(s, p); base[i] = { n: ELEMENTS.indexOf([...ELEMENTS].sort((x, y) => th[x] - th[y])[0]) }; continue; }
     if (e.op === 'push' && base[i]?.target && s.units[base[i]!.target!]) { const v = s.units[base[i]!.target!]; base[i] = { ...base[i], cell: orthAdjacent(v.c).find((c0) => !s.sites[c0]) ?? orthAdjacent(v.c)[0] }; }

@@ -5769,3 +5769,16 @@ describe('Record the realm (rule cluster archive, 2026-12-21)', () => {
     expect(s.players[1].cemetery).not.toContain(foeInst); expect(s.players[0].cemetery.some((x) => cards[s.inst[x]].name === 'Test Kairos')).toBe(false);
   });
 });
+describe('Loose the boulder (rule cluster maw, 2026-12-21)', () => {
+  it("Bouldermaw: 'Trap (6) → Roll a Rolling Boulder in your collection from here.'", () => {
+    const maw = T('Test Maw', 'Site', { thresholds: { air: 0, earth: 1, fire: 0, water: 0 }, effects: effectsFromText('Site', 'Trap (6) → Roll a Rolling Boulder in your collection from here.', 'Test Maw') });
+    const rb = T('Rolling Boulder', 'Artifact', { cost: 4 });
+    let s = start(0); site(s, 0, cell(2, 2)); site(s, 0, cell(2, 1)); site(s, 0, cell(2, 0));
+    s.units[s.players[0].avatar].tapped = false; const inst = give(s, 0, maw); s = apply(s, { t: 'playSite', inst, c: cell(2, 3) });
+    s.inst['0rb'] = rb; s.players[0].collection = ['0rb']; s.players[0].mana = 6;
+    const f1 = unit(s, 1, cell(2, 1), T('Test Imp A', 'Minion', { attack: 1, defense: 3 })); const f2 = unit(s, 1, cell(2, 0), T('Test Imp B', 'Minion', { attack: 1, defense: 6 }));
+    s = apply(s, { t: 'ability', src: { site: cell(2, 3) }, fx: 0, choices: [{ dir: [0, -1] }] });
+    expect(s.units[f1]).toBeUndefined(); expect(s.units[f2].damage).toBe(4);
+    expect(s.perms.find((m) => m.inst === '0rb')?.c).toBe(cell(2, 0)); expect(s.players[0].collection).toEqual([]);
+  });
+});

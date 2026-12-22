@@ -348,6 +348,7 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField }:
               <div className="gridprev" aria-label="Squares the area hits" onPointerEnter={() => focusCells([...cellsHit.keys()])} onPointerLeave={() => focusCells([])}>{Array.from({ length: 20 }, (_, k) => <span key={k} className={`${cellsHit.has(k) ? 'hit' : ''} ${k === anchor ? 'anchor' : ''}`}>{cellsHit.get(k) || (k === anchor ? '•' : '')}</span>)}</div>)}
           </div>;
         })()}
+        {e.op === 'maw' && <span className="xpick">{([[0, -1], [0, 1], [-1, 0], [1, 0]] as [number, number][]).map((dv) => <button key={dv.join()} className={c?.dir?.join() === dv.join() ? 'on' : ''} onClick={() => set({ dir: dv })}>{DIR[dv.join()]}</button>)}</span>}
         {e.op === 'roll' && <span className="xpick">{([[0, -1], [0, 1], [-1, 0], [1, 0]] as [number, number][]).map((dv) => <button key={dv.join()} className={c?.dir?.join() === dv.join() ? 'on' : ''} onClick={() => set({ dir: dv })}>{DIR[dv.join()]}</button>)}</span>}
         {e.op === 'moveAura' && !c?.skip && pl.origins[0] && <div className="chips targets"><small>Move it to cover:</small>{auraSteps(pl.origins[0].c).map((cl) => { const a = auraArea(cl);
           return <button key={cl} className={`chip ${c?.cell === cl ? 'on' : ''}`} onClick={() => set({ cell: cl })} onPointerEnter={() => focusCells(a)} onPointerLeave={() => focusCells([])} data-tip={`The joint between ${a.map(sq).join(', ')}`}>{sq(a[0])}–{sq(a[3])}<small> {a.map(sq).join(' ')}</small></button>; })}</div>}
