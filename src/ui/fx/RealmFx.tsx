@@ -4,6 +4,7 @@ import { useStore } from '../../store';
 import { playSound, sfx } from './audio';
 import { type FxEvent, realmEvents } from './events';
 import { BEING_COLORS, ELEMENT_COLORS, LAND_COLORS, SPELL_COLORS, elementsOf, type BeingTheme, type LandTheme, type SpellTheme } from './themes';
+import { screenToMat } from '../plane';
 
 /**
  * The realm's spectacle: land torn up out of the void when a site is played, creatures called into being,
@@ -47,10 +48,21 @@ export function RealmFx({ s, viewer, near }: { s: GameState; viewer: PlayerId; /
     const evs = realmEvents(p0, s); if (!evs.length) return;
     const canvas = cv.current; const mat = canvas?.parentElement; if (!canvas || !mat) return;
     const base = canvas.getBoundingClientRect(); const mr = mat.getBoundingClientRect();
-    const rectOf = (el: Element | null | undefined): R | null => { if (!el) return null; const r = el.getBoundingClientRect(); const x = r.left - base.left, y = r.top - base.top; return { x, y, w: r.width, h: r.height, cx: x + r.width / 2, cy: y + r.height / 2 }; };
+    // In the perspective view the canvas leans back with the board, so a place on it is found on the board's own
+    // plane (its flat layout pixels) rather than as an offset on screen.
+    const toMat = mat.closest('.view-perspective') ? screenToMat(mat) : null;
+    const rectOf = (el: Element | null | undefined): R | null => {
+      if (!el) return null; const r = el.getBoundingClientRect();
+      if (toMat) {
+        const [x0, y0] = toMat(r.left, r.top), [x1, y1] = toMat(r.right, r.bottom); const ox = canvas.offsetLeft, oy = canvas.offsetTop;
+        const x = Math.min(x0, x1) - ox, y = Math.min(y0, y1) - oy, w = Math.abs(x1 - x0), h = Math.abs(y1 - y0);
+        return { x, y, w, h, cx: x + w / 2, cy: y + h / 2 };
+      }
+      const x = r.left - base.left, y = r.top - base.top; return { x, y, w: r.width, h: r.height, cx: x + r.width / 2, cy: y + r.height / 2 };
+    };
     const cellR = (c: number) => rectOf(mat.querySelector(`[data-cell="${c}"]`));
     const unitR = (id: string, c: number) => rectOf(mat.querySelector(`[data-unit="${CSS.escape(id)}"]`)) ?? cellR(c);
-    const pan = (c: number) => { const r = cellR(c); return r ? ((r.cx + base.left - mr.left) / mr.width * 2 - 1) * 0.75 : 0; };
+    const pan = (c: number) => { const r = cellR(c); if (!r) return 0; return (toMat ? (r.cx + canvas.offsetLeft) / mat.offsetWidth * 2 - 1 : (r.cx + base.left - mr.left) / mr.width * 2 - 1) * 0.75; };
     // a blow a spell causes lands when the spell arrives, not as it is cast
     const lands = new Map<number, number>();
     const env = { cellR, unitR, mat, s, P, near, add: (p: Pt) => parts.current.push(p) };
