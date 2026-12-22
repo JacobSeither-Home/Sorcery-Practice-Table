@@ -124,9 +124,11 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 .preview .rules .manasym { background: var(--parch); color: var(--ink); }
 
 /* ============ table ============ */
-.table { flex: 1; min-height: 0; display: grid; grid-template-columns: 250px minmax(0, 1fr) 280px; position: relative; }
+.table { --rw: 280px; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--rw); position: relative; }
 .rail { padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.rail.left { border-right: 1px solid var(--line-soft); } .rail.right { border-left: 1px solid var(--line-soft); overflow: auto; }
+.rail.right { border-left: 1px solid var(--line-soft); overflow: auto; }
+/* between the two plates: the card viewer, then the game log */
+.rail-mid { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 
 /* sorcerer plates */
 .player { --pc: var(--p0); border: 1px solid var(--line-soft); border-radius: 12px; padding: 10px 12px; flex: none; position: relative; overflow: hidden;
@@ -153,7 +155,6 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 .raillog-head:hover { color: var(--parch); border-color: var(--line); } .raillog-head .chev { width: 1em; }
 .raillog-last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
 .raillog.shut + .player { margin-top: auto; }
-.table.log-hidden .rail.left > .player + .player { margin-top: auto; }
 .log { flex: 1; min-height: 60px; overflow: auto; font-size: 12.5px; padding: 4px 2px; }
 .log p { margin: 0 0 3px; padding-left: 8px; border-left: 2px solid transparent; max-width: none; }
 .log .p0 { border-left-color: var(--p0); } .log .p1 { border-left-color: var(--p1); } .log .sys { color: var(--muted); } .log .man { font-style: italic; color: #d6b58c; }
@@ -358,9 +359,9 @@ button.danger { border-color: #a14a3c; color: #ffb4a4; }
 .toast.error { border-left-color: var(--hit); }
 
 /* ---- responsive ---- */
-@media (max-width: 1100px) { .table { grid-template-columns: 220px minmax(0, 1fr); } .rail.right { display: none; } .stats .big { font-size: 34px; } .stats .sym { font-size: 17px; } .stats .stat small { font-size: 11px; } .thr { font-size: 17px; } .thr .elsign { margin-right: 2px; } }
+@media (max-width: 1100px) { .table { --rw: 232px; } .rail.right { padding: 10px 8px; } .rail.right .player { padding: 8px 10px; } .rail-mid > .preview, .rail-mid > .pinned { display: none; } .stats .big { font-size: 34px; } .stats .sym { font-size: 17px; } .stats .stat small { font-size: 11px; } .thr { font-size: 17px; } .thr .elsign { margin-right: 2px; } }
 @media (max-width: 820px) {
-  .table { grid-template-columns: 1fr; } .rail.left { display: none; }
+  .table { grid-template-columns: 1fr; } .rail.right, .rail-tabs { display: none; }
   .strip { display: flex; } .narrow-only { display: inline-flex; }
   .mat-wrap { padding: 8px 8px 0; }
   .hand { --hw: 84px; padding-top: 12px; }
@@ -380,7 +381,7 @@ button.danger { border-color: #a14a3c; color: #ffb4a4; }
   .topbar { height: 38px; } .hand { --hw: 60px; padding-top: 8px; } .turnbar { min-height: 28px; margin-bottom: 2px; } .actionbar { min-height: 40px; padding-top: 4px; }
   .rail { padding: 8px; gap: 6px; } .player { padding: 6px 10px; } .stats .big { font-size: 26px; } .stats .stat small { display: none; } .thr { gap: 2px; } .thr { font-size: 15px; } .player footer { display: none; }
   /* board takes the full height; hand and actions move to a column on the right */
-  .table { grid-template-columns: 170px minmax(0, 1fr); } .rail.left { display: flex; } .rail.left .raillog { display: none; }
+  .table { grid-template-columns: 170px minmax(0, 1fr); } .rail.right { display: flex; grid-column: 1; grid-row: 1; border-left: 0; border-right: 1px solid var(--line-soft); } .mat-wrap { grid-column: 2; grid-row: 1; } .rail-mid { display: none; }
   .mat-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 220px; grid-template-rows: auto 1fr auto; column-gap: 10px; align-items: stretch; padding: 6px 8px 0; }
   /* the turn line sits over the actions, so the realm has the column's full height */
   .turnbar { grid-column: 2; grid-row: 1; flex-wrap: wrap; gap: 4px 8px; min-height: 0; } .turnbar .hint, .turnbar .herald { flex-basis: 100%; } .turnbar .herald p { white-space: normal; font-size: 12px; } .turnbar .hint { font-size: 11.5px; }
@@ -619,38 +620,26 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 /* the strongest element also moves: sparks rise, rings spread, wisps slide, motes drift */
 /* card panel can be put away: the board takes its width */
 /* (only where the right rail exists: below 1101px the responsive rules above set the columns, and a closed panel must not bring back the 250px rail on a phone) */
-@media (min-width: 1101px) { .table.no-info { grid-template-columns: 250px minmax(0, 1fr); } } .table.no-info .rail.right { display: none; }
 /* tab on the right edge that opens and closes the card viewer; it rides the panel's edge */
-.info-toggle { position: absolute; top: 50%; right: 280px; z-index: 30; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px;
+.rail-tabs { position: absolute; top: 50%; right: var(--rw); z-index: 30; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; }
+:is(.info-toggle, .log-toggle) { display: flex; flex-direction: column; align-items: center; gap: 4px;
   width: 22px; padding: 12px 0; border-radius: 10px 0 0 10px; border: 1px solid var(--line-soft); border-right: 0; background: var(--glass-strong); color: var(--parch); cursor: pointer;
   box-shadow: -4px 0 14px -6px #000; transition: background .15s, color .15s; }
-.info-toggle:hover, .info-toggle:focus-visible { background: var(--parch); color: var(--ink); }
-.info-toggle span { font: 700 18px/1 var(--display); }
-.info-toggle small { writing-mode: vertical-rl; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; opacity: .8; }
-.table.no-info .info-toggle { right: 0; }
+:is(.info-toggle, .log-toggle):hover, :is(.info-toggle, .log-toggle):focus-visible { background: var(--parch); color: var(--ink); }
+:is(.info-toggle, .log-toggle) span { font: 700 18px/1 var(--display); }
+:is(.info-toggle, .log-toggle) small { writing-mode: vertical-rl; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; opacity: .8; }
 @media (max-width: 1100px) { .info-toggle { display: none; } }
-/* the game log's tab, on the left rail's inner edge: hides the log entirely or brings it back */
-.log-toggle { position: absolute; top: 50%; left: 250px; z-index: 30; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px;
-  width: 22px; padding: 12px 0; border-radius: 0 10px 10px 0; border: 1px solid var(--line-soft); border-left: 0; background: var(--glass-strong); color: var(--parch); cursor: pointer;
-  box-shadow: 4px 0 14px -6px #000; transition: background .15s, color .15s; }
-.log-toggle:hover, .log-toggle:focus-visible { background: var(--parch); color: var(--ink); }
-.log-toggle span { font: 700 18px/1 var(--display); }
-.log-toggle small { writing-mode: vertical-rl; font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; opacity: .8; }
-@media (max-width: 1100px) { .log-toggle { left: 220px; } }
-@media (min-width: 1101px) { .table:is(:has(.raillog.shut), .log-hidden) .log-toggle { left: 212px; } }
-@media (max-width: 820px) { .log-toggle { display: none; } }
-@media (max-height: 560px) and (orientation: landscape) { .log-toggle { display: none; } }
-/* the game log folded: the left rail slims to the two sorcerer plates, and the board takes the width */
+@media (max-height: 560px) and (orientation: landscape) { .rail-tabs { display: none; } }
+/* card viewer away and the game log folded or away: the column slims to the two sorcerer plates, and the board takes the width */
 @media (min-width: 1101px) {
-  .table:is(:has(.rail.left .raillog.shut), .log-hidden) { grid-template-columns: 212px minmax(0, 1fr) 280px; }
-  .table.no-info:is(:has(.rail.left .raillog.shut), .log-hidden) { grid-template-columns: 212px minmax(0, 1fr); }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.left { padding: 10px 8px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.left .player { padding: 8px 10px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.left .stats { gap: 6px 8px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.left .stats .big { font-size: 30px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.left .stats .sym { font-size: 16px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.left .stats .stat small { font-size: 11px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.left .thr { font-size: 16px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.left .thr .elsign { margin-right: 1px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.left .player footer { gap: 4px 8px; font-size: 12px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) { --rw: 212px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right { padding: 10px 8px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player { padding: 8px 10px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats { gap: 6px 8px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .big { font-size: 30px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .sym { font-size: 16px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .stat small { font-size: 11px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .thr { font-size: 16px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .thr .elsign { margin-right: 1px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer { gap: 4px 8px; font-size: 12px; }
 }
 .pinned header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .pinned h2 { flex: 1; margin: 0; font: 700 17px/1.2 var(--display); color: var(--parch); }
 @media (max-width: 1100px) { .wide-only { display: none; } }

@@ -496,16 +496,6 @@ export function Table() {
         if (sel || menu) { setSel(null); setMenu(null); }
       }}>
       <ElementAura s={s} />
-      <button className="log-toggle" aria-expanded={!settings.logHidden} aria-label={settings.logHidden ? 'Show the game log' : 'Hide the game log'}
-        onClick={() => useStore.getState().setSettings({ logHidden: !settings.logHidden })}
-        data-tip={settings.logHidden ? 'Show the game log' : 'Hide the game log and give the board the room'}>
-        <span aria-hidden>{settings.logHidden ? '›' : '‹'}</span><small aria-hidden>Log</small>
-      </button>
-      <aside className="rail left">
-        <PlayerPanel g={g} p={opp} manual={manual} />
-        {!settings.logHidden && <RailLog s={s} g={g} />}
-        <PlayerPanel g={g} p={viewer} manual={manual} />
-      </aside>
 
       <main className="mat-wrap">
         <PlayerStrip g={g} p={opp} manual={manual} onLog={() => setLogOpen(true)} />
@@ -667,24 +657,33 @@ export function Table() {
         </div>
       </main>
 
-      <button className="info-toggle" aria-expanded={settings.infoPanel === true} aria-label={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer'}
-        onClick={() => useStore.getState().setSettings({ infoPanel: settings.infoPanel !== true })}
-        data-tip={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer and give the board the room'}>
-        <span aria-hidden>{settings.infoPanel !== true ? '‹' : '›'}</span><small aria-hidden>Card</small>
-      </button>
+      {/* one column on the right: the opponent's plate, the card viewer and the game log between, your plate.
+          The CARD and LOG tabs on its inner edge put either away; with both away it slims to the two plates. */}
+      <div className="rail-tabs">
+        <button className="info-toggle" aria-expanded={settings.infoPanel === true} aria-label={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer'}
+          onClick={() => useStore.getState().setSettings({ infoPanel: settings.infoPanel !== true })}
+          data-tip={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer and give the board the room'}>
+          <span aria-hidden>{settings.infoPanel !== true ? '‹' : '›'}</span><small aria-hidden>Card</small>
+        </button>
+        <button className="log-toggle" aria-expanded={!settings.logHidden} aria-label={settings.logHidden ? 'Show the game log' : 'Hide the game log'}
+          onClick={() => useStore.getState().setSettings({ logHidden: !settings.logHidden })}
+          data-tip={settings.logHidden ? 'Show the game log' : 'Hide the game log and give the board the room'}>
+          <span aria-hidden>{settings.logHidden ? '‹' : '›'}</span><small aria-hidden>Log</small>
+        </button>
+      </div>
       <aside className="rail right">
-        {railFits && pinned ? (
-          <div className="pinned">
-            <header><h2>{pinned.name}</h2><button className="iconbtn" onClick={() => useInspect.getState().open(null)} aria-label="Close" data-tip="Back to the card under the pointer">✕</button></header>
-            <Preview card={pinned} />
-            <RuleTicket key={pinned.id} card={pinned} />
-          </div>
-        ) : <Preview />}
-        <div className="tools">
-          <label className="switch" data-tip="For card text the app does not automate: adjust life and mana, damage or destroy units, right-click a hand card to discard. Everything manual is marked in the log."><input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} /> Manual tools</label>
-          <button className="ghost" onClick={() => useStore.getState().setView('settings')}>Report a problem or wish</button>
-          <button className="ghost" onClick={leaveGame}>Leave game</button>
+        <PlayerPanel g={g} p={opp} manual={manual} />
+        <div className="rail-mid">
+          {settings.infoPanel === true && (railFits && pinned ? (
+            <div className="pinned">
+              <header><h2>{pinned.name}</h2><button className="iconbtn" onClick={() => useInspect.getState().open(null)} aria-label="Close" data-tip="Back to the card under the pointer">✕</button></header>
+              <Preview card={pinned} />
+              <RuleTicket key={pinned.id} card={pinned} />
+            </div>
+          ) : <Preview />)}
+          {!settings.logHidden && <RailLog s={s} g={g} />}
         </div>
+        <PlayerPanel g={g} p={viewer} manual={manual} />
       </aside>
 
       {/* ---- overlays ---- */}
