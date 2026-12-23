@@ -6817,3 +6817,18 @@ describe('AI: aimed area grids (Burning Hands)', () => {
     const g = apply(s, act); expect(g.units[foe]).toBeUndefined();
   });
 });
+
+describe('AI: Murder of Crows and Blaze of Glory need enemies', () => {
+  const Z = { air: 0, earth: 0, fire: 0, water: 0 };
+  const mk = async (name: string, txt: string) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, name) }); };
+  it('are offered only once an enemy minion is there', async () => {
+    const mc = await mk('Test Crows', 'Deal 1 damage to all enemy minions on the surface. You may cast this spell from your cemetery, banishing it afterward.');
+    const bg = await mk('Test Glory', 'An ally fights each enemy near it, one at a time.');
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const k1 = give(s, 0, mc); const k2 = give(s, 0, bg);
+    const me = unit(s, 0, cell(2, 3), T('Test Brute', 'Minion', { attack: 4, defense: 4 }));
+    const offered = (k: string) => legalActions(s).filter((a) => a.t === 'cast' && a.inst === k);
+    expect(offered(k1).length).toBe(0); expect(offered(k2).length).toBe(0);
+    unit(s, 1, cell(2, 2), T('Test Raider', 'Minion', { attack: 1, defense: 1 }));
+    expect(offered(k1).length).toBeGreaterThan(0); expect(offered(k2).some((a) => JSON.stringify(a).includes(me))).toBe(true);
+  });
+});

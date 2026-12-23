@@ -4455,7 +4455,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       if ((!k || at === undefined) && e.on === 'cast' && d.effects.filter((x) => x.on === 'cast').length === 1) return []; // nothing to knight: not worth a card
       base[i] = k && at !== undefined ? { cards: [k], cell: at } : { skip: true }; continue; }
     if (e.op === 'scorch') { // Scorched Earth: its own sites where enemies stand and no ally does
-      const cells = sitesOf(s, p).filter((c0) => Object.values(s.units).some((u) => u.c === c0 && u.owner !== p) && !Object.values(s.units).some((u) => u.c === c0 && u.owner === p)); base[i] = cells.length ? { cells } : {}; continue; }
+      const cells = sitesOf(s, p).filter((c0) => Object.values(s.units).some((u) => u.c === c0 && u.owner !== p) && !Object.values(s.units).some((u) => u.c === c0 && u.owner === p)); if (!cells.length && d.effects.filter((x) => x.on === 'cast').length === 1) return []; base[i] = cells.length ? { cells } : {}; continue; }
     if (e.op === 'legacy') { base[i] = { cards: s.players[p].cemetery.filter((k) => cardOf(s, k).rarity === 'Unique') }; continue; } // the AI shuffles back every Unique it lost
     if (e.op === 'replicate') { const m = s.perms.filter((x) => x.kind === 'artifact' && x.carrier && s.units[x.carrier]?.owner === p && (s.units[x.carrier].avatar || has(s, s.units[x.carrier], 'Spellcaster')) && (!origins.length || origins.some((o) => o.c === s.units[x.carrier!].c))).sort((a2, b2) => cardOf(s, b2.inst).cost - cardOf(s, a2.inst).cost)[0]; if (!m) return []; base[i] = { ...(base[i] ?? {}), perm: m.id }; continue; } // the AI: copy the costliest artifact the caster carries
     if (e.op === 'accuse') { base[i] = {}; continue; }
@@ -4550,12 +4550,13 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       base[i] = { dir: dirs[0] ?? shotDirs(s, p, { c: me.c, r: me.r })[0] ?? [1, 0] }; continue; }
     if (e.on === 'cast' && e.who === 'enemiesNearby' && d.effects.filter((x) => x.on === 'cast').length === 1 && origins.length && !origins.some((o) => Object.values(s.units).some((u) => u.owner !== p && (e.only !== 'minion' || !u.avatar) && nearby(o.c).includes(u.c) && fits(s, e, u, self, undefined, p)))) return []; // the AI: Frost Nova with no enemy nearby does nothing
     if (e.on === 'cast' && e.op === 'draw' && e.amount === 'uniqueAllies' && d.effects.filter((x) => x.on === 'cast').length === 1 && !Object.values(s.units).some((u) => u.owner === p && cardOf(s, u.inst).rarity === 'Unique')) return []; // the AI: King's Council with no Unique ally draws nothing
-    if (e.on === 'cast' && d.effects.filter((x) => x.on === 'cast').length === 1 && ( // the AI: nothing for the spell to do
+    if (e.on === 'cast' && d.effects.filter((x) => x.on === 'cast' && x.op !== 'castRule').length === 1 && ( // the AI: nothing for the spell to do
       (e.op === 'summon' && e.places === 'bordersEnemy' && !sitesOf(s, p).some((c) => orthAdjacent(c).some((n) => s.sites[n]?.owner === other(p)))) // Border Militia
       || (e.op === 'heal' && e.who === 'allyUnits' && !Object.values(s.units).some((u) => u.owner === p && u.damage > 0)) // Font of Life
       || (e.op === 'heal' && e.who === 'controller' && (s.players[p].deathsDoor || s.players[p].life >= maxLife(s, p))) // Divine Healing at full life
       || (e.op === 'raise' && ![0, 1].some((q) => s.players[q].cemetery.some((k) => cardOf(s, k).type === 'Minion'))) // Raise Dead with no dead minion
       || (e.op === 'pick' && e.pick?.to === 'hand' && e.pick.zones?.length === 1 && e.pick.zones[0] === 'cemetery' && e.pick.filter?.type?.length === 1 && !s.players[p].cemetery.some((k) => cardOf(s, k).type === e.pick!.filter!.type![0])) // Rescue with no minion in the cemetery
+      || (e.op === 'damage' && e.who === 'enemyMinions' && !Object.values(s.units).some((u) => u.owner !== p && !u.avatar && (!e.surface || u.r === 'surface'))) // Murder of Crows with no enemy minion
       || (e.op === 'grasp' && !Object.values(s.units).some((u) => u.owner === p && u.r === 'under')) // Grasping Ground with no burrowed ally
       || (e.op === 'pick' && e.pick?.to === 'summon' && e.pick.zones?.length === 1 && e.pick.zones[0] === 'anyCemetery' && !!e.pick.filter?.sub?.length && ![0, 1].some((q) => s.players[q].cemetery.some((k) => { const cd = cardOf(s, k); return cd.type === 'Minion' && cd.subtypes.some((x) => e.pick!.filter!.sub!.some((y) => y.toLowerCase() === x.toLowerCase())); }))) // Carrionette with no Undead in a cemetery
       || (e.op === 'rubbleMany' && [...Array(CELLS).keys()].every((c0) => !!s.sites[c0])))) return []; // Star-seeds of Uhr
@@ -4631,6 +4632,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     const c = base.slice(); c[spread] = { ...(c[spread] ?? {}), target };
     const e = d.effects[spread];
     if (e.op === 'teleport' && chosenDest(e)) { const cl = teleportCells(s, e, s.units[target], origins[0]); if (!cl.length) return null; c[spread] = { ...c[spread]!, cell: cl[0] }; } // the destination depends on which unit moves
+    if (e.op === 'glory' && e.on === 'cast') { const v = s.units[target]; if (!v || !Object.values(s.units).some((x) => x.owner !== v.owner && sameRegion(s, x, v) && nearby(v.c).includes(x.c))) return null; } // the AI: Blaze of Glory on an ally with enemies near it
     if (['urge', 'tempt', 'joust', 'shatter', 'backstab', 'duel'].includes(e.op)) { // the AI: the second unit of a pair spell, as its resolution requires
       const v = s.units[target]; if (!v) return null; const mine = Object.values(s.units).filter((u) => u.owner === p && u.id !== v.id);
       const two = e.op === 'backstab'
