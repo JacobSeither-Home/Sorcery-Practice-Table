@@ -1203,6 +1203,7 @@ function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: numbe
   if (e.op === 'sink' && e.under && e.on !== 'static' && (u.r === 'under' || !s.sites[u.c]?.inst || (e.under === 'water') !== isWater(s, u.c))) return false; // only a unit on a water site can be submerged (Trial by Water)
   if (e.op === 'grant' && e.keyword === 'Ward' && e.who === 'target' && (u.ward || isEvil(s, u))) return false; // Codex "Ward": an Evil minion can't be warded (Bless)
   if (e.op === 'control' && e.who === 'target' && e.on !== 'static' && viewer !== undefined && u.owner === viewer) return false; // gaining control of your own minion does nothing (Mesmerism)
+  if (e.op === 'siteRite' && e.on !== 'static' && !s.sites[u.c]?.inst) return false; // Desecrate: the ally must stand on a site to strike it
   if (e.disabledOnly && !isDisabled(s, u)) return false;
   if (e.wardedOnly && !warded(s, u)) return false;
   if (e.below && u.r === 'surface') return false;

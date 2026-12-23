@@ -46,7 +46,7 @@ function invariants(s, a, g) {
 const sig = (s) => JSON.stringify([Object.values(s.units).map((u) => [u.id, u.c, u.r, u.damage, u.tapped, u.mods?.length ?? 0, u.owner, u.inst, !!u.ward, u.follow ? 1 : 0, u.acted ?? 0]), s.sites.map((x) => x && [x.inst, x.owner, JSON.stringify({ ...x, inst: 0, owner: 0 })]), s.perms.map((m) => [m.id, m.c, m.carrier, m.owner, m.inst]), s.offers?.length ?? 0, s.players.map((p) => JSON.stringify({ ...p, hand: 0, spellbook: 0, atlas: 0, cemetery: 0, mana: 0, cast: 0, spent: 0 })), (s.effects ?? s.lasting ?? []).length, Object.keys(s).filter((k) => !['log', 'units', 'sites', 'perms', 'players', 'turn', 'nextId', 'inst', 'cards', 'rng', 'seed', 'hist'].includes(k)).map((k) => [k, JSON.stringify(s[k])?.length]),
   s.players.map((p) => [p.life, p.hand.length, p.spellbook.length, p.atlas.length, p.cemetery.length]), s.ongoing?.length ?? 0, s.queue?.length ?? 0, !!s.pending]);
 const effectSeen = (a0, a1, act, g) => {
-  const d = E.cardOf(a0, act.inst); if (d.type !== 'Magic' || !d.effects.some((e) => e.on === 'cast' && e.op !== 'manual')) return;
+  const d = E.cardOf(a0, act.inst); if (d.type !== 'Magic' || !d.effects.some((e) => e.on === 'cast' && e.op !== 'manual') || d.effects.some((e) => e.on === 'cast' && e.op === 'mana')) return; // mana gained isn't in the signature (paying changes it too)
   const p = E.actor(a0); const b = structuredClone({ ...a0, log: [] }); // what paying alone would do: the card from hand to cemetery
   b.players[p].hand = b.players[p].hand.filter((i) => i !== act.inst); b.players[p].cemetery = [...b.players[p].cemetery, act.inst];
   if (sig(b) === sig(a1)) note('spell changed nothing', d.name, `turn ${a0.turn}: ${a1.log.slice(-2).map((l) => l.text).join(' | ')}`, g);
