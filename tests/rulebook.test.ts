@@ -6867,3 +6867,17 @@ describe('Nightly 12-22: Telekinesis, Baptize, Recall', () => {
     const act = offered(k1)[0]; expect(act).toBeDefined(); expect(apply(s, act).units[ally].ward).toBe(true);
   });
 });
+
+describe('AI: All Mortals Gone needs more enemy Mortals than its own', () => {
+  it('is offered only when it hurts the enemy more', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Kill all Mortals.';
+    const am = T('Test Mortals Gone', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Mortals Gone') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); const k = give(s, 0, am);
+    const offered = () => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    const M = T('Test Peasant', 'Minion', { attack: 1, defense: 1, subtypes: ['Mortal'] });
+    unit(s, 0, cell(2, 3), M); unit(s, 0, cell(2, 3), M); unit(s, 1, cell(2, 0), M);
+    expect(offered()).toBe(false);
+    unit(s, 1, cell(2, 0), M); unit(s, 1, cell(2, 0), M); expect(offered()).toBe(true);
+  });
+});
