@@ -6881,3 +6881,15 @@ describe('AI: All Mortals Gone needs more enemy Mortals than its own', () => {
     unit(s, 1, cell(2, 0), M); unit(s, 1, cell(2, 0), M); expect(offered()).toBe(true);
   });
 });
+
+describe('AI: Sjaelström needs a Spirit or aura nearby', () => {
+  it('is offered once a Spirit is near', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Banish all nearby Spirits and auras. Draw a spell for each.';
+    const sj = T('Test Sjael', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Sjael') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); const k = give(s, 0, sj);
+    const offered = () => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    expect(offered()).toBe(false);
+    unit(s, 1, cell(2, 2), T('Test Wisp', 'Minion', { attack: 1, defense: 1, subtypes: ['Spirit'] })); expect(offered()).toBe(true);
+  });
+});

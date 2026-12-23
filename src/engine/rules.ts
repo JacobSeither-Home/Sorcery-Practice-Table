@@ -1202,6 +1202,7 @@ function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: numbe
   if (e.nearAllyOnly && !(viewer !== undefined && Object.values(s.units).some((a) => a.owner === viewer && a.id !== u.id && sameRegion(s, a, u) && nearby(a.c).includes(u.c)))) return false;
   if (e.op === 'sink' && e.under && e.on !== 'static' && (u.r === 'under' || !s.sites[u.c]?.inst || (e.under === 'water') !== isWater(s, u.c))) return false; // only a unit on a water site can be submerged (Trial by Water)
   if (e.op === 'grant' && e.keyword === 'Ward' && e.who === 'target' && (u.ward || isEvil(s, u))) return false; // Codex "Ward": an Evil minion can't be warded (Bless)
+  if (e.op === 'control' && e.who === 'target' && e.on !== 'static' && viewer !== undefined && u.owner === viewer) return false; // gaining control of your own minion does nothing (Mesmerism)
   if (e.disabledOnly && !isDisabled(s, u)) return false;
   if (e.wardedOnly && !warded(s, u)) return false;
   if (e.below && u.r === 'surface') return false;
@@ -4564,6 +4565,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.on === 'cast' && (e.who === 'unitsNearby' || e.who === 'allMinions') && ['banish', 'damage', 'destroy'].includes(e.op) && d.effects.filter((x) => x.on === 'cast' && x.op !== 'castRule').length === 1 && origins.length) { // the AI: Deliverance with no Evil foe nearby, or more allies than enemies caught
       const hit = Object.values(s.units).filter((u) => !(e.only === 'minion' && u.avatar) && u.id !== self && (e.who === 'allMinions' ? !u.avatar : origins.some((o) => nearby(o.c).includes(u.c))) && fits(s, e, u, self, undefined, p));
       const foes = hit.filter((u) => u.owner !== p).length, mine = hit.filter((u) => u.owner === p).length; if (!foes || mine > foes) return []; }
+    if (e.on === 'cast' && e.op === 'banish' && e.aurasToo && e.who === 'unitsNearby' && origins.length && !origins.some((o) => Object.values(s.units).some((u) => !u.avatar && nearby(o.c).includes(u.c) && fits(s, e, u, self, undefined, p)) || s.perms.some((m) => m.kind === 'aura' && permCells(s, m).some((c0) => nearby(o.c).includes(c0))))) return []; // the AI: Sjaelström with no Spirit or aura nearby
     if (e.on === 'cast' && e.op === 'revive' && !s.players[p].deathsDoor && d.effects.filter((x) => x.on === 'cast').length === 1) return []; // the AI: Divine Intervention does nothing off Death's Door
     if (e.op === 'chant') { const at = origins[0]?.c; const us = at === undefined ? [] : Object.values(s.units).filter((u) => u.owner === p && !u.avatar && !u.tapped && nearby(at).includes(u.c)).slice(0, 3).map((u) => u.id); if (!us.length) return []; base[i] = { units: us }; continue; } // the AI chants with up to three idle minions
     if (e.op === 'shapeshift') { const mine = Object.values(s.units).filter((u) => u.owner === p && !u.avatar).sort((a, b) => power(s, a) - power(s, b))[0]; // the AI turns its weakest minion into the strongest it sees
