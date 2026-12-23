@@ -6893,3 +6893,18 @@ describe('AI: Sjaelström needs a Spirit or aura nearby', () => {
     unit(s, 1, cell(2, 2), T('Test Wisp', 'Minion', { attack: 1, defense: 1, subtypes: ['Spirit'] })); expect(offered()).toBe(true);
   });
 });
+
+describe('AI: Twist of Fate only when behind; Unlikely Alliance needs allies', () => {
+  it('follows life totals and allied minions', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const Z = { air: 0, earth: 0, fire: 0, water: 0 };
+    const t1 = 'Draw a card for each rarity among allied minions.';
+    const ua = T('Test Alliance', 'Magic', { rules: t1, cost: 0, thresholds: Z, effects: effectsFromText('Magic', t1, 'Test Alliance') });
+    const tw = T('Test Twist', 'Magic', { cost: 0, thresholds: Z, effects: [{ on: 'cast', op: 'swapLife', who: 'opponent' }] });
+    const s = start(0); site(s, 0, cell(2, 3)); const k1 = give(s, 0, ua); const k2 = give(s, 0, tw);
+    const offered = (k: string) => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    expect(offered(k1)).toBe(false); expect(offered(k2)).toBe(false);
+    unit(s, 0, cell(2, 3), T('Test Squire', 'Minion', { attack: 1, defense: 1 })); s.players[0].life = 8;
+    expect(offered(k1)).toBe(true); expect(offered(k2)).toBe(true);
+  });
+});
