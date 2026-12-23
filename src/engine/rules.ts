@@ -4554,6 +4554,8 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       (e.op === 'summon' && e.places === 'bordersEnemy' && !sitesOf(s, p).some((c) => orthAdjacent(c).some((n) => s.sites[n]?.owner === other(p)))) // Border Militia
       || (e.op === 'heal' && e.who === 'allyUnits' && !Object.values(s.units).some((u) => u.owner === p && u.damage > 0)) // Font of Life
       || (e.op === 'heal' && e.who === 'controller' && (s.players[p].deathsDoor || s.players[p].life >= maxLife(s, p))) // Divine Healing at full life
+      || (e.op === 'raise' && ![0, 1].some((q) => s.players[q].cemetery.some((k) => cardOf(s, k).type === 'Minion'))) // Raise Dead with no dead minion
+      || (e.op === 'pick' && e.pick?.to === 'hand' && e.pick.zones?.length === 1 && e.pick.zones[0] === 'cemetery' && e.pick.filter?.type?.length === 1 && !s.players[p].cemetery.some((k) => cardOf(s, k).type === e.pick!.filter!.type![0])) // Rescue with no minion in the cemetery
       || (e.op === 'grasp' && !Object.values(s.units).some((u) => u.owner === p && u.r === 'under')) // Grasping Ground with no burrowed ally
       || (e.op === 'pick' && e.pick?.to === 'summon' && e.pick.zones?.length === 1 && e.pick.zones[0] === 'anyCemetery' && !!e.pick.filter?.sub?.length && ![0, 1].some((q) => s.players[q].cemetery.some((k) => { const cd = cardOf(s, k); return cd.type === 'Minion' && cd.subtypes.some((x) => e.pick!.filter!.sub!.some((y) => y.toLowerCase() === x.toLowerCase())); }))) // Carrionette with no Undead in a cemetery
       || (e.op === 'rubbleMany' && [...Array(CELLS).keys()].every((c0) => !!s.sites[c0])))) return []; // Star-seeds of Uhr
@@ -4567,7 +4569,8 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       base[i] = { units: pick }; continue; }
     if (e.op === 'assort') { const x = Math.max(0, s.players[p].mana); const seen = new Set<string>(); const pick: string[] = []; let left = x;
       for (const k of [...s.players[p].spellbook].sort((a, b) => cardOf(s, b).cost - cardOf(s, a).cost)) { const cd = cardOf(s, k); if (cd.type !== 'Minion' || !cd.subtypes.some((y) => /^beast$/i.test(y)) || seen.has(cd.name) || cd.cost > left) continue; seen.add(cd.name); pick.push(k); left -= cd.cost; }
-      base[i] = { n: x, cards: pick }; continue; }
+      if (!pick.length) return []; // no Beast it could fetch: not worth a card
+      base[i] = { n: x - left, cards: pick }; continue; }
     if (e.op === 'whirl') { let best = -1, bs = -99; // the AI spins enemies off the edge, or else anywhere with enemies
       for (let y = 0; y < ROWS - 1; y++) for (let x = 0; x < COLS - 1; x++) for (const alt of [0, 1]) { const ring = [cell(x, y), cell(x + 1, y), cell(x + 1, y + 1), cell(x, y + 1)]; let sc = 0;
         for (const u of Object.values(s.units)) { if (!ring.includes(u.c) || u.r !== 'surface' || !s.sites[u.c]?.inst) continue; const k = ring[(ring.indexOf(u.c) + (alt ? 3 : 1)) % 4]; const w = u.owner === p ? -1 : 1; sc += w * (!s.sites[k] && !u.avatar ? 5 : 0.1); }
