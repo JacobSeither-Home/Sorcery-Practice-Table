@@ -61,7 +61,7 @@ for (let g = 0; g < games && Date.now() < until; g++) {
     while (s.phase !== 'over' && n++ < 1500 && Date.now() < gEnd) {
       const ta = Date.now();
       const a = await chooseAction(s, n % 3 ? 'easy' : 'medium', 15); last = a;
-      if (Date.now() - ta > 3000) { const tl = Date.now(); const nl = E.legalActions(s).length; note('slow AI choice', null, `${Date.now() - ta} ms (listing ${nl} options takes ${Date.now() - tl} ms), turn ${s.turn}, hand ${s.players[E.actor(s)].hand.map((i) => E.cardOf(s, i).name).join(', ')}`, g); }
+      if (Date.now() - ta > 3000) { if (process.env.DUMP && Date.now() - ta > 5000) fs.writeFileSync('/tmp/slow-' + seedArg + '.json', JSON.stringify(s)); const tl = Date.now(); const nl = E.legalActions(s).length; note('slow AI choice', null, `${Date.now() - ta} ms (listing ${nl} options takes ${Date.now() - tl} ms), turn ${s.turn}, hand ${s.players[E.actor(s)].hand.map((i) => E.cardOf(s, i).name).join(', ')}`, g); }
       if (!a) throw new Error(`no legal action (phase ${s.phase}, queue ${s.queue?.length ?? 0}, pending ${!!s.pending})`);
       const inst = a.t === 'cast' ? a.inst : a.t === 'ability' ? E.sourceOf(s, a.src)?.inst : a.t === 'trigger' ? s.queue?.[0]?.inst : a.t === 'respond' ? (a.evade?.inst ?? a.boost?.inst ?? null) : null; // a spell cast in answer to an attack counts too (Dodge Roll, Valor)
       if (inst) L(s.inst[inst]).used++;

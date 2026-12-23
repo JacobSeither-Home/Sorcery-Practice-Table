@@ -26,6 +26,9 @@ export function regionOf(s: GameState, l: Loc): RealmRegion {
 export const sameRegion = (s: GameState, a: Loc, b: Loc) => regionOf(s, a) === regionOf(s, b);
 
 export function cardOf(s: GameState, inst: string): CardDef { return s.cards[s.inst[inst]]; }
+const kwSetCache = new WeakMap<CardDef, Set<string>>();
+/** Every keyword a card's effects name (a quick test before reading its effects). */
+function cardKws(d: CardDef): Set<string> { let k = kwSetCache.get(d); if (!k) { k = new Set(d.effects.flatMap((e) => (e.keyword ? [e.keyword] : []))); kwSetCache.set(d, k); } return k; }
 const blankCache = new WeakMap<CardDef, CardDef>(); const beastCache = new WeakMap<CardDef, Map<string, CardDef>>();
 const silencerCache = new WeakMap<object, boolean>();
 /** A unit's card as it is right now: a silenced unit has lost its printed abilities (Codex "Silenced"), and a card may have
@@ -98,7 +101,9 @@ export function orthAdjacent(c: number): number[] {
   const [x, y] = xy(c);
   return [cell(x + 1, y), cell(x - 1, y), cell(x, y + 1), cell(x, y - 1)].filter((n) => n >= 0);
 }
-export function nearby(c: number): number[] {
+const NEAR: number[][] = [];
+export function nearby(c: number): number[] { return NEAR[c] ??= Object.freeze(nearby0(c)) as number[]; } // shared and frozen: the grid doesn't change
+function nearby0(c: number): number[] {
   const [x, y] = xy(c); const out: number[] = [];
   for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const n = cell(x + dx, y + dy); if (n >= 0) out.push(n); }
   return out;
@@ -437,7 +442,8 @@ export const needMet = (s: GameState, p: PlayerId, e: Effect) => !e.need || ELEM
 /** Where an aura at top-left square `c` can go in one step: the joints next to its own, up, down, left or right. */
 export function auraSteps(c: number): number[] { const [x, y] = xy(c); return [[x, y - 1], [x - 1, y], [x + 1, y], [x, y + 1]].filter(([a, b]) => a >= 0 && b >= 0 && a <= COLS - 2 && b <= ROWS - 2).map(([a, b]) => cell(a, b)); }
 /** The four squares an aura at top-left square `c` covers (Codex "Casting Auras"). */
-export function auraArea(c: number, one?: boolean): number[] { if (one) return [c]; const [x, y] = xy(c); return [cell(x, y), cell(x + 1, y), cell(x, y + 1), cell(x + 1, y + 1)].filter((n) => n >= 0); }
+const AREA: number[][] = [];
+export function auraArea(c: number, one?: boolean): number[] { if (one) return [c]; return AREA[c] ??= Object.freeze((() => { const [x, y] = xy(c); return [cell(x, y), cell(x + 1, y), cell(x, y + 1), cell(x + 1, y + 1)].filter((n) => n >= 0); })()) as number[]; } // shared and frozen: the grid doesn't change
 const AURA_HERE: Partial<Record<Effect['who'], Effect['who']>> = { unitsHere: 'affected', minionsHere: 'affected', enemiesHere: 'affected', alliesHere: 'affected' };
 /** Does a static effect of a card (at `at`, controlled by `p`, on unit `self` if it is one) reach unit u? */
 function staticReaches(s: GameState, e: Effect, p: PlayerId, at: Loc, u: Unit, self?: string, bearer?: string): boolean {
@@ -517,6 +523,7 @@ export function unmodifiable(d: CardDef): 'all' | 'wards' | null {
 /** While a state is frozen (check / legalActions read it without changing it), each unit's bonus is worked out once. */
 let bonusMemo: { s: GameState; m: WeakMap<Unit, Bonus>; q: WeakMap<Unit, Bonus> } | null = null;
 export function bonus(s: GameState, u: Unit): Bonus {
+  if (frozen === null && s.units[u.id] === u && !bonusStack.size) return readFrozen(s, () => bonus(s, u)); // working out a bonus only reads the state: its inner questions (threshold, silenced sites) are kept for that while
   if (frozen !== s || s.units[u.id] !== u || bonusStack.has(u.id)) return bonus0(s, u); // a unit asked about inside its own working-out gets a partial answer: not kept
   if (bonusMemo?.s !== s) bonusMemo = { s, m: new WeakMap(), q: new WeakMap() };
   // while silence is being worked out every unit reads as unsilenced, so those answers are kept apart (and are the same at any depth)
@@ -3137,10 +3144,10 @@ function siteSilenced0(s: GameState, c: number): boolean {
   if (poolHasKw(s, 'Disables its site') && s.perms.some((m) => m.kind === 'artifact' && (m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c) === c && cardOf(s, m.inst).effects.some((e) => e.keyword === 'Disables its site'))) return true; // Blightstone
   if (s.ongoing?.some((o) => o.fx.some((e) => e.keyword === 'Silenced' && e.who === 'affectedSites') && nearby(o.loc.c).includes(c))) return true; // Leadworks: "Until your next turn, sites are silenced while nearby"
   // Fields of Phyxis: "The site directly in front is silenced" (in front as its controller sees it; Codex "Forward")
-  if (poolHasKw(s, 'Silences other nearby sites') && !phyxis.includes(c)) for (const b of nearby(c)) { const st = s.sites[b]; if (b === c || !st?.inst || st.trap || !cardOf(s, st.inst).effects.some((e) => e.keyword === 'Silences other nearby sites')) continue;
+  if (poolHasKw(s, 'Silences other nearby sites') && !phyxis.includes(c)) for (const b of nearby(c)) { const st = s.sites[b]; if (b === c || !st?.inst || st.trap || !cardKws(cardOf(s, st.inst)).has('Silences other nearby sites')) continue;
     phyxis.push(c); try { if (!siteSilenced(s, b)) return true; } finally { phyxis.pop(); } }
   if (poolHasKw(s, 'Silences the site in front') && !phyxis.includes(c)) for (let b = 0; b < CELLS; b++) { const st = s.sites[b]; if (b === c || !st?.inst || st.owner === null || st.trap) continue;
-    if (!cardOf(s, st.inst).effects.some((e) => e.on === 'static' && e.keyword === 'Silences the site in front') || forwardCells({ c: b, owner: st.owner }, 1)[0] !== c) continue;
+    if (!cardKws(cardOf(s, st.inst)).has('Silences the site in front') || !cardOf(s, st.inst).effects.some((e) => e.on === 'static' && e.keyword === 'Silences the site in front') || forwardCells({ c: b, owner: st.owner }, 1)[0] !== c) continue;
     phyxis.push(c); try { if (!siteSilenced(s, b)) return true; } finally { phyxis.pop(); } }
   const z = s.sites[c]?.silenced; if (!z) return false;
   if (z.while !== undefined) return !!s.units[z.while];
@@ -3615,7 +3622,7 @@ let frozen: GameState | null = null; let frozenRealm: RealmCard[] | null = null;
 /** Run a query that only reads `s` with the per-pass memos on (see check / legalActions). */
 export function readFrozen<T>(s: GameState, f: () => T): T {
   if (frozen === s) return f();
-  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null;
+  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null; realmSilMemo = null;
   try { return f(); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }
 }
 export function check(s: GameState, a: Action): Check {
@@ -3630,7 +3637,7 @@ export function check(s: GameState, a: Action): Check {
 function check1(s: GameState, a: Action): Check {
   const wasO = curOffer; curOffer = a.t === 'cast' && s.phase !== 'over' && (s.offers?.length || poolHasTop(s)) ? offerFor(s, actor(s), a.inst) : undefined;
   if (frozen === s) { try { return check0(s, a); } finally { curOffer = wasO; } }
-  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null;
+  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null; realmSilMemo = null;
   try { return check0(s, a); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; curOffer = wasO; }
 }
 function check0(s: GameState, a: Action): Check {
@@ -4628,7 +4635,7 @@ export function playableSiteCells(s: GameState, p: PlayerId): number[] { return 
 
 export function legalActions(s: GameState): Action[] {
   if (frozen === s) return legal0(s);
-  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null;
+  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null; realmSilMemo = null;
   // every action offered must pass check(): the table highlights these, and the AI picks from them
   try { return legal0(s).filter((a) => (a.t !== 'cast' && a.t !== 'move') || check(s, a).ok); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }
 }
