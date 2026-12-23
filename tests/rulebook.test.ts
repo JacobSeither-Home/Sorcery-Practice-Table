@@ -6832,3 +6832,17 @@ describe('AI: Murder of Crows and Blaze of Glory need enemies', () => {
     expect(offered(k1).length).toBeGreaterThan(0); expect(offered(k2).some((a) => JSON.stringify(a).includes(me))).toBe(true);
   });
 });
+
+describe('AI: Deliverance needs an Evil foe nearby', () => {
+  it('is offered only once an Evil enemy is near', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Banish all nearby Evil.';
+    const dv = T('Test Deliverance', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Deliverance') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const k = give(s, 0, dv);
+    const offered = () => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    unit(s, 1, cell(2, 2), T('Test Raider', 'Minion', { attack: 1, defense: 1 }));
+    expect(offered()).toBe(false);
+    unit(s, 1, cell(2, 2), T('Test Ghoul', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] }));
+    expect(offered()).toBe(true);
+  });
+});
