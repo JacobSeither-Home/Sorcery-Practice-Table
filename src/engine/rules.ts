@@ -4554,6 +4554,8 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       (e.op === 'summon' && e.places === 'bordersEnemy' && !sitesOf(s, p).some((c) => orthAdjacent(c).some((n) => s.sites[n]?.owner === other(p)))) // Border Militia
       || (e.op === 'heal' && e.who === 'allyUnits' && !Object.values(s.units).some((u) => u.owner === p && u.damage > 0)) // Font of Life
       || (e.op === 'heal' && e.who === 'controller' && (s.players[p].deathsDoor || s.players[p].life >= maxLife(s, p))) // Divine Healing at full life
+      || (e.op === 'raise' && ![0, 1].some((q) => s.players[q].cemetery.some((k) => cardOf(s, k).type === 'Minion'))) // Raise Dead with no dead minion
+      || (e.op === 'pick' && e.pick?.to === 'hand' && e.pick.zones?.length === 1 && e.pick.zones[0] === 'cemetery' && e.pick.filter?.type?.length === 1 && !s.players[p].cemetery.some((k) => cardOf(s, k).type === e.pick!.filter!.type![0])) // Rescue with no minion in the cemetery
       || (e.op === 'grasp' && !Object.values(s.units).some((u) => u.owner === p && u.r === 'under')) // Grasping Ground with no burrowed ally
       || (e.op === 'pick' && e.pick?.to === 'summon' && e.pick.zones?.length === 1 && e.pick.zones[0] === 'anyCemetery' && !!e.pick.filter?.sub?.length && ![0, 1].some((q) => s.players[q].cemetery.some((k) => { const cd = cardOf(s, k); return cd.type === 'Minion' && cd.subtypes.some((x) => e.pick!.filter!.sub!.some((y) => y.toLowerCase() === x.toLowerCase())); }))) // Carrionette with no Undead in a cemetery
       || (e.op === 'rubbleMany' && [...Array(CELLS).keys()].every((c0) => !!s.sites[c0])))) return []; // Star-seeds of Uhr
@@ -4567,7 +4569,8 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       base[i] = { units: pick }; continue; }
     if (e.op === 'assort') { const x = Math.max(0, s.players[p].mana); const seen = new Set<string>(); const pick: string[] = []; let left = x;
       for (const k of [...s.players[p].spellbook].sort((a, b) => cardOf(s, b).cost - cardOf(s, a).cost)) { const cd = cardOf(s, k); if (cd.type !== 'Minion' || !cd.subtypes.some((y) => /^beast$/i.test(y)) || seen.has(cd.name) || cd.cost > left) continue; seen.add(cd.name); pick.push(k); left -= cd.cost; }
-      base[i] = { n: x, cards: pick }; continue; }
+      if (!pick.length) return []; // no Beast it could fetch: not worth a card
+      base[i] = { n: x - left, cards: pick }; continue; }
     if (e.op === 'whirl') { let best = -1, bs = -99; // the AI spins enemies off the edge, or else anywhere with enemies
       for (let y = 0; y < ROWS - 1; y++) for (let x = 0; x < COLS - 1; x++) for (const alt of [0, 1]) { const ring = [cell(x, y), cell(x + 1, y), cell(x + 1, y + 1), cell(x, y + 1)]; let sc = 0;
         for (const u of Object.values(s.units)) { if (!ring.includes(u.c) || u.r !== 'surface' || !s.sites[u.c]?.inst) continue; const k = ring[(ring.indexOf(u.c) + (alt ? 3 : 1)) % 4]; const w = u.owner === p ? -1 : 1; sc += w * (!s.sites[k] && !u.avatar ? 5 : 0.1); }
@@ -4581,7 +4584,15 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'transform' && !e.fromHand && !e.intoName) { const card = s.players[p].hand.find((x) => transformCardOk(s, d, e, x)); if (!card) return []; base[i] = { ...(base[i] ?? {}), card }; }
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }
-    if (e.op === 'grid') { const g = GRIDS[e.gridOf ?? d.name]; if (g?.arms) base[i] = { dirs: [[0, p === 0 ? -1 : 1], [1, 0]] }; else if (g && g.turn !== 'fixed') base[i] = { dir: [0, p === 0 ? -1 : 1] }; }
+    if (e.op === 'grid') { const g = GRIDS[e.gridOf ?? d.name]; if (g?.arms) base[i] = { dirs: [[0, p === 0 ? -1 : 1], [1, 0]] }; else if (g && g.turn !== 'fixed') base[i] = { dir: [0, p === 0 ? -1 : 1] };
+      if (g && (g.anchor === 'caster' || !g.anchor) && origins.length && g.turn !== 'fixed' && (g.arms ?? 1) <= 2) { // the AI aims the area where it hurts enemies most
+        const o = origins[0]; const [ax, ay] = xy(o.c); const C: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+        const opts: Choice[] = g.arms === 2 ? C.flatMap((a2, k) => C.slice(k + 1).map((b2) => ({ dirs: [a2, b2] as [number, number][] }))) : C.map((dv) => ({ dir: dv }));
+        const score = (ch: Choice) => { const hits = new Map<number, number>(); for (const dv of ch.dirs ?? [ch.dir!]) for (const q of gridSquares(g, { x: ax, y: ay }, dv, false, COLS, ROWS)) { const k = cell(q.x, q.y); hits.set(k, Math.max(hits.get(k) ?? 0, q.n)); }
+          let v = 0; for (const [sq, dmg] of hits) for (const u of Object.values(s.units)) { if (u.c !== sq || u.id === self || (u.r !== o.r && g.layers !== 'sitesBoth') || (g.only === 'minion' && u.avatar) || (g.only === 'enemy' && u.owner === p)) continue; const w = Math.max(dmg, g.disable ? 1 : 0); v += u.owner === p ? -w * 1.5 : w; } return v; };
+        const best = opts.map((ch) => ({ ch, v: score(ch) })).sort((a2, b2) => b2.v - a2.v)[0];
+        if (best.v <= 0 && d.effects.filter((x) => x.on === 'cast' && x.op !== 'castRule').length === 1) return [];
+        if (best.v > 0) base[i] = best.ch; } }
     if (e.op === 'moveSite') { const cl = origins[0] ? siteMoveCells(s, origins[0].c) : []; if (!cl.length) return []; base[i] = { cell: cl[0] }; }
     if (e.op === 'moveAura') base[i] = e.optional ? { skip: true } : { cell: origins[0] ? auraSteps(origins[0].c)[0] : undefined }; // the AI leaves its auras where they are
     if (e.op === 'playSiteHand') { // the AI plays its first site where it can, or else draws one
