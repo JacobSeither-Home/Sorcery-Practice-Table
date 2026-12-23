@@ -6765,3 +6765,27 @@ describe('AI: Harvest Festival and Psionic Blast', () => {
     expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(true);
   });
 });
+
+describe('AI: Duel pairs each target with an adjacent ally; healing and digging spells with nothing to do', () => {
+  const Z = { air: 0, earth: 0, fire: 0, water: 0 };
+  const mk = async (name: string, txt: string) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, name) }); };
+  it('Duel is offered only against an enemy with an ally beside it, and that ally fights', async () => {
+    const du = await mk('Test Duel2', 'An ally fights target enemy adjacent to it.');
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 1, cell(2, 1)); site(s, 1, cell(0, 0));
+    unit(s, 1, cell(0, 0), T('Test Far Foe', 'Minion', { attack: 1, defense: 1 }));
+    const me = unit(s, 0, cell(2, 2), T('Test Brute', 'Minion', { attack: 4, defense: 4 }));
+    const near = unit(s, 1, cell(2, 1), T('Test Near Foe', 'Minion', { attack: 1, defense: 1 }));
+    const k = give(s, 0, du); const acts = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k) as { choices?: { target?: string; chain?: string[] }[] }[];
+    expect(acts.length).toBeGreaterThan(0);
+    for (const a of acts) { const c = a.choices!.find((x) => x?.target)!; if (c.target === near) expect(c.chain).toEqual([me]); else expect(s.units[c.target!].owner === 0 || c.chain?.length).toBeTruthy(); }
+    expect(acts.some((a) => a.choices!.some((x) => x?.target === near))).toBe(true);
+  });
+  it('Divine Healing at full life and Grasping Ground with no burrowed ally are not offered', async () => {
+    const dh = await mk('Test Healing', 'You gain 7 life.');
+    const gg = await mk('Test Grasp', 'Each burrowed ally may drag down a target minion or artifact above them.');
+    const s = start(0); site(s, 0, cell(2, 3)); const k1 = give(s, 0, dh); const k2 = give(s, 0, gg);
+    const offered = (k: string) => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    expect(offered(k1)).toBe(false); expect(offered(k2)).toBe(false);
+    s.players[0].life = 12; expect(offered(k1)).toBe(true);
+  });
+});

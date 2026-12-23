@@ -4437,10 +4437,10 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'swap' && base[i]?.target) { const t0 = s.units[base[i]!.target!]; const others = targetsFor(s, p, d, i, origins, self).filter((x) => x !== t0.id && s.units[x] && s.units[x].c !== t0.c);
       if (!others.length) return []; const b = others.find((x) => (s.units[x].owner === p) !== (t0.owner === p)) ?? others[0]; base[i] = { ...base[i], chain: [b] }; } // the second target: the AI trades an ally's place with an enemy's when it can
     if (e.op === 'push' && base[i]?.target && s.units[base[i]!.target!]) { const v = s.units[base[i]!.target!]; base[i] = { ...base[i], cell: orthAdjacent(v.c).find((c0) => !s.sites[c0]) ?? orthAdjacent(v.c)[0] }; }
-    if ((e.op === 'brawl' || e.op === 'duel') && base[i]?.target && s.units[base[i]!.target!]) { const v = s.units[base[i]!.target!]; const mate = Object.values(s.units).find((u) => u.id !== v.id && u.id !== self && (e.op === 'duel' ? u.owner === p && [v.c, ...orthAdjacent(v.c)].includes(u.c) : u.c === v.c && u.r === v.r && (e.only !== 'enemyMinion' || (u.owner !== p && !u.avatar)))); if (!mate) return []; base[i] = { ...base[i], chain: [mate.id] }; }
+    if (e.op === 'brawl' && base[i]?.target && s.units[base[i]!.target!]) { const v = s.units[base[i]!.target!]; const mate = Object.values(s.units).find((u) => u.id !== v.id && u.id !== self && (u.c === v.c && u.r === v.r && (e.only !== 'enemyMinion' || (u.owner !== p && !u.avatar)))); if (!mate) return []; base[i] = { ...base[i], chain: [mate.id] }; }
     if (e.op === 'draw' && !e.deck) base[i] = { ...(base[i] ?? {}), deck: 'spellbook' };
     if (e.op === 'pull' && e.dest !== 'body') { const cl = cellsFor(s, d, i, origins, p).find((x) => Object.values(s.units).some((u) => u.owner !== p && u.r === 'surface' && orthAdjacent(x).includes(u.c))); if (cl === undefined) return []; base[i] = { cell: cl, target: Object.values(s.units).find((u) => u.owner !== p && u.r === 'surface' && orthAdjacent(cl).includes(u.c))!.id }; continue; }
-    if (['urge', 'tempt', 'joust', 'shatter', 'backstab'].includes(e.op)) continue; // two units: the second is picked with each target below
+    if (['urge', 'tempt', 'joust', 'shatter', 'backstab', 'duel'].includes(e.op)) continue; // two units: the second is picked with each target below
     if (e.op === 'ransom') { base[i] = { alt: 1 }; continue; }
     if (e.op === 'swapTwo') { base[i] = { skip: true }; continue; }
     if (e.op === 'slideUnit') { base[i] = { ...(base[i] ?? {}), dir: [0, p === 0 ? -1 : 1] }; continue; }
@@ -4553,6 +4553,9 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.on === 'cast' && d.effects.filter((x) => x.on === 'cast').length === 1 && ( // the AI: nothing for the spell to do
       (e.op === 'summon' && e.places === 'bordersEnemy' && !sitesOf(s, p).some((c) => orthAdjacent(c).some((n) => s.sites[n]?.owner === other(p)))) // Border Militia
       || (e.op === 'heal' && e.who === 'allyUnits' && !Object.values(s.units).some((u) => u.owner === p && u.damage > 0)) // Font of Life
+      || (e.op === 'heal' && e.who === 'controller' && (s.players[p].deathsDoor || s.players[p].life >= maxLife(s, p))) // Divine Healing at full life
+      || (e.op === 'grasp' && !Object.values(s.units).some((u) => u.owner === p && u.r === 'under')) // Grasping Ground with no burrowed ally
+      || (e.op === 'pick' && e.pick?.to === 'summon' && e.pick.zones?.length === 1 && e.pick.zones[0] === 'anyCemetery' && !!e.pick.filter?.sub?.length && ![0, 1].some((q) => s.players[q].cemetery.some((k) => { const cd = cardOf(s, k); return cd.type === 'Minion' && cd.subtypes.some((x) => e.pick!.filter!.sub!.some((y) => y.toLowerCase() === x.toLowerCase())); }))) // Carrionette with no Undead in a cemetery
       || (e.op === 'rubbleMany' && [...Array(CELLS).keys()].every((c0) => !!s.sites[c0])))) return []; // Star-seeds of Uhr
     if (e.on === 'cast' && e.op === 'revive' && !s.players[p].deathsDoor && d.effects.filter((x) => x.on === 'cast').length === 1) return []; // the AI: Divine Intervention does nothing off Death's Door
     if (e.op === 'chant') { const at = origins[0]?.c; const us = at === undefined ? [] : Object.values(s.units).filter((u) => u.owner === p && !u.avatar && !u.tapped && nearby(at).includes(u.c)).slice(0, 3).map((u) => u.id); if (!us.length) return []; base[i] = { units: us }; continue; } // the AI chants with up to three idle minions
@@ -4617,7 +4620,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     const c = base.slice(); c[spread] = { ...(c[spread] ?? {}), target };
     const e = d.effects[spread];
     if (e.op === 'teleport' && chosenDest(e)) { const cl = teleportCells(s, e, s.units[target], origins[0]); if (!cl.length) return null; c[spread] = { ...c[spread]!, cell: cl[0] }; } // the destination depends on which unit moves
-    if (['urge', 'tempt', 'joust', 'shatter', 'backstab'].includes(e.op)) { // the AI: the second unit of a pair spell, as its resolution requires
+    if (['urge', 'tempt', 'joust', 'shatter', 'backstab', 'duel'].includes(e.op)) { // the AI: the second unit of a pair spell, as its resolution requires
       const v = s.units[target]; if (!v) return null; const mine = Object.values(s.units).filter((u) => u.owner === p && u.id !== v.id);
       const two = e.op === 'backstab'
         ? (v.owner === p ? Object.values(s.units).filter((u) => u.owner !== p && !u.avatar && u.tapped && (u.c === v.c || orthAdjacent(v.c).includes(u.c))).sort((a2, b2) => b2.damage - a2.damage)[0] : undefined)
@@ -4625,6 +4628,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
         : e.op === 'urge' ? mine.filter((u) => power(s, v) < power(s, u)).sort((a2, b2) => power(s, b2) - power(s, a2))[0]
         : e.op === 'tempt' ? mine.find((u) => nearby(u.c).includes(v.c) && u.c !== v.c && !!s.sites[v.c]?.inst)
         : e.op === 'joust' ? mine.find((u) => orthAdjacent(u.c).includes(v.c) && u.r === v.r)
+        : e.op === 'duel' ? mine.filter((u) => sameRegion(s, u, v) && [v.c, ...orthAdjacent(v.c)].includes(u.c) && !isDisabled(s, u)).sort((a2, b2) => power(s, b2) - power(s, a2))[0]
         : mine.find((u) => orthAdjacent(u.c).includes(v.c) || u.c === v.c);
       if (!two) return null; c[spread] = { ...c[spread]!, chain: [two.id] }; }
     return c;
