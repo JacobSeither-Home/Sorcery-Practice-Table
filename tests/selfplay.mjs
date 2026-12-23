@@ -32,7 +32,7 @@ function invariants(s, a, g) {
   for (const u of Object.values(s.units)) {
     if (!s.inst[u.inst]) throw new Error('unit without a card');
     const d = E.unitCard(s, u);
-    if (!u.avatar && d.type === 'Minion' && E.defenseOf(s, u) > 0 && u.damage >= E.defenseOf(s, u) && !u.keeper) note('lethal damage left on board', d.name, `damage ${u.damage} vs defense ${E.defenseOf(s, u)} after ${a.t}`, g);
+    if (!u.avatar && d.type === 'Minion' && E.defenseOf(s, u) > 0 && u.damage >= E.defenseOf(s, u) && !u.keeper && !E.has(s, u, "Can't be destroyed")) note('lethal damage left on board', d.name, `damage ${u.damage} vs defense ${E.defenseOf(s, u)} after ${a.t}`, g);
   }
   const seen = new Map();
   for (const u of Object.values(s.units)) { if (seen.has(u.inst) && !dupSeen.has(`${g}:${u.inst}`)) { dupSeen.add(`${g}:${u.inst}`); note('card in two zones', E.cardOf(s, u.inst).name, `two units on the board after ${JSON.stringify(a).slice(0, 200)} :: ${s.log.slice(-8).map((l) => l.text).join(' | ')} :: units ${JSON.stringify(Object.values(s.units).filter((x) => x.inst === u.inst))}`, g); } seen.set(u.inst, 'board'); }
