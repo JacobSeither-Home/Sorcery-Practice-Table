@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
 import type { Action, CardDef, Choice, GameState, PlayerId, Unit } from '../src/engine/types';
 import { makeCard } from '../src/engine/cards';
-import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has, siteSilenced, nearby, orthAdjacent } from '../src/engine/rules';
+import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has, siteSilenced, nearby, orthAdjacent, cardOf } from '../src/engine/rules';
 
 const AVATAR_START_0 = cell(2, 3);
 const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c) => [c.id, c]));
@@ -6787,5 +6787,33 @@ describe('AI: Duel pairs each target with an adjacent ally; healing and digging 
     const offered = (k: string) => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
     expect(offered(k1)).toBe(false); expect(offered(k2)).toBe(false);
     s.players[0].life = 12; expect(offered(k1)).toBe(true);
+  });
+});
+
+describe('AI: Raise Dead and Assorted Animals with nothing to find', () => {
+  const Z = { air: 0, earth: 0, fire: 0, water: 0 };
+  const mk = async (name: string, txt: string) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, name) }); };
+  it('are not offered until there is a dead minion / a Beast in the spellbook', async () => {
+    const rd = await mk('Test Raise', 'Summon a random dead minion.');
+    const aa = await mk('Test Assort', 'Search your spellbook for different Beasts with a combined mana cost of X or less, reveal them, and put them in your hand. Its cost is X.');
+    const s = start(0); site(s, 0, cell(2, 3)); s.players[0].mana = 5; s.players[0].cemetery = []; s.players[1].cemetery = [];
+    s.players[0].spellbook = s.players[0].spellbook.filter((k) => !(cardOf(s, k).type === 'Minion' && cardOf(s, k).subtypes.some((y) => /^beast$/i.test(y))));
+    const k1 = give(s, 0, rd); const k2 = give(s, 0, aa);
+    const offered = (k: string) => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    expect(offered(k1)).toBe(false); expect(offered(k2)).toBe(false);
+    const dead = '1dead'; s.inst[dead] = T('Test Corpse', 'Minion', { attack: 1, defense: 1 }); s.players[1].cemetery.push(dead); expect(offered(k1)).toBe(true);
+    const bst = '0beast'; s.inst[bst] = T('Test Wolf', 'Minion', { attack: 2, defense: 2, cost: 2, subtypes: ['Beast'] }); s.players[0].spellbook.push(bst); expect(offered(k2)).toBe(true);
+  });
+});
+
+describe('AI: aimed area grids (Burning Hands)', () => {
+  it('turns the arms toward enemies, and is not cast with none in reach', () => {
+    const bh = T('Test Hands', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'grid', who: 'controller', gridOf: 'Burning Hands' }] });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); const k = give(s, 0, bh);
+    const offered = () => legalActions(s).filter((a) => a.t === 'cast' && a.inst === k);
+    expect(offered().length).toBe(0);
+    const foe = unit(s, 1, cell(1, 3), T('Test Raider', 'Minion', { attack: 1, defense: 2 })); // beside the Avatar, to its left
+    const act = offered()[0]; expect(act).toBeDefined();
+    const g = apply(s, act); expect(g.units[foe]).toBeUndefined();
   });
 });
