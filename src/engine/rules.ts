@@ -419,7 +419,7 @@ export function objectsFor(s: GameState, p: PlayerId, d: CardDef, i: number, ori
   const asTarget = { ...d, effects: d.effects.map((x, j) => (j === i ? { ...x, who: 'target' as const, only: (e.mine ? 'allyMinion' : 'minion') as Effect['only'] } : x)) };
   const units = kinds.includes('minion') && e.op !== 'ram' ? targetsFor(s, p, asTarget, i, origins, self) : [];
   const perms = e.op === 'ram' ? s.perms.filter((m) => origins.some((o) => (m.wall !== undefined ? [m.c, m.wall].includes(o.c) : m.kind === 'artifact' && cardOf(s, m.inst).subtypes.includes('Monument') && [o.c, ...orthAdjacent(o.c)].includes(m.c)))).map((m) => m.id)
-    : s.perms.filter((m) => kinds.includes(m.kind) && (!e.mine || m.owner === p || Number(m.inst[0]) === p) && !(e.op === 'snatch' && !!m.carrier && origins.some((o) => s.units[m.carrier!]?.c === o.c && s.units[m.carrier!]?.owner === p && (m.carrier === self || s.units[m.carrier!]?.avatar))) && origins.some((o) => permCells(s, m).some((c) => squareInRange(o.c, c, e.range)))).map((m) => m.id); // the caster does not snatch what it already holds
+    : s.perms.filter((m) => kinds.includes(m.kind) && (!e.mine || m.owner === p || Number(m.inst[0]) === p) && !(e.op === 'snatch' && cardOf(s, m.inst).subtypes.includes('Monument')) && !(e.op === 'snatch' && !!m.carrier && origins.some((o) => s.units[m.carrier!]?.c === o.c && s.units[m.carrier!]?.owner === p && (m.carrier === self || s.units[m.carrier!]?.avatar))) && origins.some((o) => permCells(s, m).some((c) => squareInRange(o.c, c, e.range)))).map((m) => m.id); // the caster does not snatch what it already holds
   const foeFirst = <X,>(xs: X[], mine: (x: X) => boolean) => [...xs.filter((x) => !mine(x)), ...xs.filter(mine)];
   return { units: e.mine ? units : foeFirst(units, (id) => s.units[id].owner === p), perms: e.mine ? perms : foeFirst(perms, (id) => s.perms.find((m) => m.id === id)!.owner === p) };
 }
@@ -4557,6 +4557,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       || (e.op === 'raise' && ![0, 1].some((q) => s.players[q].cemetery.some((k) => cardOf(s, k).type === 'Minion'))) // Raise Dead with no dead minion
       || (e.op === 'pick' && e.pick?.to === 'hand' && e.pick.zones?.length === 1 && e.pick.zones[0] === 'cemetery' && e.pick.filter?.type?.length === 1 && !s.players[p].cemetery.some((k) => cardOf(s, k).type === e.pick!.filter!.type![0])) // Rescue with no minion in the cemetery
       || (e.op === 'damage' && e.who === 'enemyMinions' && !Object.values(s.units).some((u) => u.owner !== p && !u.avatar && (!e.surface || u.r === 'surface'))) // Murder of Crows with no enemy minion
+      || (e.op === 'teleport' && e.who === 'allyMinions' && e.dest === 'caster' && !Object.values(s.units).some((u) => u.owner === p && !u.avatar && !origins.some((o) => o.c === u.c))) // Recall with every ally already here
       || (e.op === 'grasp' && !Object.values(s.units).some((u) => u.owner === p && u.r === 'under')) // Grasping Ground with no burrowed ally
       || (e.op === 'pick' && e.pick?.to === 'summon' && e.pick.zones?.length === 1 && e.pick.zones[0] === 'anyCemetery' && !!e.pick.filter?.sub?.length && ![0, 1].some((q) => s.players[q].cemetery.some((k) => { const cd = cardOf(s, k); return cd.type === 'Minion' && cd.subtypes.some((x) => e.pick!.filter!.sub!.some((y) => y.toLowerCase() === x.toLowerCase())); }))) // Carrionette with no Undead in a cemetery
       || (e.op === 'rubbleMany' && [...Array(CELLS).keys()].every((c0) => !!s.sites[c0])))) return []; // Star-seeds of Uhr
@@ -4606,6 +4607,9 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       const at = (m: Permanent) => (m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c); const cl = cellsFor(s, d, i, origins, p);
       const best = cl.map((c) => ({ c, v: s.perms.filter((m) => (m.kind === 'aura' ? auraArea(m.c, m.one).includes(c) : at(m) === c)).reduce((n, m) => n + (m.owner === p ? -1 : 1), 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v)[0];
       if (!best) return []; base[i] = { ...(base[i] ?? {}), cell: best.c }; }
+    else if (e.who === 'atTarget' && !e.refCell && e.op === 'grant' && e.only === 'allyMinion') { // Baptize: the square with the most allied minions it helps
+      const gain = (c0: number) => Object.values(s.units).filter((u) => u.owner === p && !u.avatar && u.c === c0 && !(e.keyword === 'Ward' ? u.ward || isEvil(s, u) : has(s, u, e.keyword ?? ''))).length;
+      const cl = cellsFor(s, d, i, origins, p).map((c0) => ({ c0, n: gain(c0) })).sort((a2, b2) => b2.n - a2.n); if (!cl.length || !cl[0].n) return []; base[i] = { ...(base[i] ?? {}), cell: cl[0].c0 }; }
     else if (e.who === 'atTarget' && !e.refCell && !['damage', 'destroy', 'banish', 'strike', 'tap', 'sink', 'choose'].includes(e.op)) { const cl = cellsFor(s, d, i, origins, p); if (!cl.length) return []; if (base[i]?.cell === undefined || !cl.includes(base[i]!.cell!)) base[i] = { ...(base[i] ?? {}), cell: cl[0] }; } // keep a square an op above already chose (Led Astray)
     else if (e.who === 'atTarget' && !e.refCell) {
       // the AI aims area effects at squares with more enemies than allies

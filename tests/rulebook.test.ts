@@ -6846,3 +6846,24 @@ describe('AI: Deliverance needs an Evil foe nearby', () => {
     expect(offered()).toBe(true);
   });
 });
+
+describe('Nightly 12-22: Telekinesis, Baptize, Recall', () => {
+  const Z = { air: 0, earth: 0, fire: 0, water: 0 };
+  const mk = async (name: string, txt: string) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, name) }); };
+  it("Telekinesis can't target a Monument", async () => {
+    const tk = await mk('Test Telekinesis', 'Caster snatches and picks up target nearby artifact they can carry.');
+    const s = start(0); site(s, 0, cell(2, 3)); const mon = T('Test Obelisk', 'Artifact', { subtypes: ['Monument'] });
+    s.inst['1mon'] = mon; s.perms.push({ id: 'pm', inst: '1mon', owner: 1, c: cell(2, 3), kind: 'artifact' });
+    const k = give(s, 0, tk); expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+  });
+  it('Baptize wards the water site with unwarded allies, and Recall needs an ally elsewhere', async () => {
+    const bp = await mk('Test Baptize', 'Ward each allied minion at target water site.');
+    const rc = await mk('Test Recall', "Teleport any number of allied minions to the caster's location.");
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(3, 3), 'Mill Pond'); const k1 = give(s, 0, bp); const k2 = give(s, 0, rc);
+    const offered = (k: string) => legalActions(s).filter((a) => a.t === 'cast' && a.inst === k);
+    expect(offered(k1).length).toBe(0); expect(offered(k2).length).toBe(0);
+    const ally = unit(s, 0, cell(3, 3), T('Test Squire', 'Minion', { attack: 1, defense: 1 }));
+    expect(offered(k2).length).toBeGreaterThan(0);
+    const act = offered(k1)[0]; expect(act).toBeDefined(); expect(apply(s, act).units[ally].ward).toBe(true);
+  });
+});
