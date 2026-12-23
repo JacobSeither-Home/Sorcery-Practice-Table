@@ -6805,3 +6805,15 @@ describe('AI: Raise Dead and Assorted Animals with nothing to find', () => {
     const bst = '0beast'; s.inst[bst] = T('Test Wolf', 'Minion', { attack: 2, defense: 2, cost: 2, subtypes: ['Beast'] }); s.players[0].spellbook.push(bst); expect(offered(k2)).toBe(true);
   });
 });
+
+describe('AI: aimed area grids (Burning Hands)', () => {
+  it('turns the arms toward enemies, and is not cast with none in reach', () => {
+    const bh = T('Test Hands', 'Magic', { cost: 0, effects: [{ on: 'cast', op: 'grid', who: 'controller', gridOf: 'Burning Hands' }] });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); const k = give(s, 0, bh);
+    const offered = () => legalActions(s).filter((a) => a.t === 'cast' && a.inst === k);
+    expect(offered().length).toBe(0);
+    const foe = unit(s, 1, cell(1, 3), T('Test Raider', 'Minion', { attack: 1, defense: 2 })); // beside the Avatar, to its left
+    const act = offered()[0]; expect(act).toBeDefined();
+    const g = apply(s, act); expect(g.units[foe]).toBeUndefined();
+  });
+});

@@ -4584,7 +4584,15 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'transform' && !e.fromHand && !e.intoName) { const card = s.players[p].hand.find((x) => transformCardOk(s, d, e, x)); if (!card) return []; base[i] = { ...(base[i] ?? {}), card }; }
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }
-    if (e.op === 'grid') { const g = GRIDS[e.gridOf ?? d.name]; if (g?.arms) base[i] = { dirs: [[0, p === 0 ? -1 : 1], [1, 0]] }; else if (g && g.turn !== 'fixed') base[i] = { dir: [0, p === 0 ? -1 : 1] }; }
+    if (e.op === 'grid') { const g = GRIDS[e.gridOf ?? d.name]; if (g?.arms) base[i] = { dirs: [[0, p === 0 ? -1 : 1], [1, 0]] }; else if (g && g.turn !== 'fixed') base[i] = { dir: [0, p === 0 ? -1 : 1] };
+      if (g && (g.anchor === 'caster' || !g.anchor) && origins.length && g.turn !== 'fixed' && (g.arms ?? 1) <= 2) { // the AI aims the area where it hurts enemies most
+        const o = origins[0]; const [ax, ay] = xy(o.c); const C: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+        const opts: Choice[] = g.arms === 2 ? C.flatMap((a2, k) => C.slice(k + 1).map((b2) => ({ dirs: [a2, b2] as [number, number][] }))) : C.map((dv) => ({ dir: dv }));
+        const score = (ch: Choice) => { const hits = new Map<number, number>(); for (const dv of ch.dirs ?? [ch.dir!]) for (const q of gridSquares(g, { x: ax, y: ay }, dv, false, COLS, ROWS)) { const k = cell(q.x, q.y); hits.set(k, Math.max(hits.get(k) ?? 0, q.n)); }
+          let v = 0; for (const [sq, dmg] of hits) for (const u of Object.values(s.units)) { if (u.c !== sq || u.id === self || (u.r !== o.r && g.layers !== 'sitesBoth') || (g.only === 'minion' && u.avatar) || (g.only === 'enemy' && u.owner === p)) continue; const w = Math.max(dmg, g.disable ? 1 : 0); v += u.owner === p ? -w * 1.5 : w; } return v; };
+        const best = opts.map((ch) => ({ ch, v: score(ch) })).sort((a2, b2) => b2.v - a2.v)[0];
+        if (best.v <= 0 && d.effects.filter((x) => x.on === 'cast' && x.op !== 'castRule').length === 1) return [];
+        if (best.v > 0) base[i] = best.ch; } }
     if (e.op === 'moveSite') { const cl = origins[0] ? siteMoveCells(s, origins[0].c) : []; if (!cl.length) return []; base[i] = { cell: cl[0] }; }
     if (e.op === 'moveAura') base[i] = e.optional ? { skip: true } : { cell: origins[0] ? auraSteps(origins[0].c)[0] : undefined }; // the AI leaves its auras where they are
     if (e.op === 'playSiteHand') { // the AI plays its first site where it can, or else draws one
