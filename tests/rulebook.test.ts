@@ -6921,3 +6921,17 @@ describe('AI: Into the Abyss pulls a land minion into an adjacent void', () => {
     const g = apply(s, pull!); expect(g.units[foe]?.c === cell(2, 2) && g.units[foe]?.r === 'surface').toBe(false);
   });
 });
+
+describe('AI: Swap pairs each first target with one elsewhere', () => {
+  it('never pairs two units on the same square', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Swap the location of target minion or artifact with another target minion or artifact.';
+    const sw = T('Test Swap2', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Swap2') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 1));
+    const M = T('Test Pawn', 'Minion', { attack: 1, defense: 1 });
+    unit(s, 0, cell(2, 3), M); unit(s, 0, cell(2, 3), M); unit(s, 1, cell(2, 1), M);
+    const k = give(s, 0, sw); const acts = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k) as { choices?: { target?: string; chain?: string[] }[] }[];
+    expect(acts.length).toBeGreaterThan(0);
+    for (const a of acts) { const c = a.choices!.find((x) => x?.target)!; expect(s.units[c.target!].c).not.toBe(s.units[c.chain![0]].c); }
+  });
+});

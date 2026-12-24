@@ -4649,6 +4649,8 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     const c = base.slice(); c[spread] = { ...(c[spread] ?? {}), target };
     const e = d.effects[spread];
     if (e.op === 'teleport' && chosenDest(e)) { const cl = teleportCells(s, e, s.units[target], origins[0]); if (!cl.length) return null; c[spread] = { ...c[spread]!, cell: cl[0] }; } // the destination depends on which unit moves
+    if (e.op === 'swap') { const t0 = s.units[target]; if (!t0) return null; const others = targetsFor(s, p, d, spread, origins, self).filter((x) => x !== t0.id && s.units[x] && s.units[x].c !== t0.c); // the second target, for this first one
+      if (!others.length) return null; c[spread] = { ...c[spread]!, chain: [others.find((x) => (s.units[x].owner === p) !== (t0.owner === p)) ?? others[0]] }; }
     if (e.op === 'glory' && e.on === 'cast') { const v = s.units[target]; if (!v || !Object.values(s.units).some((x) => x.owner !== v.owner && sameRegion(s, x, v) && nearby(v.c).includes(x.c))) return null; } // the AI: Blaze of Glory on an ally with enemies near it
     if (['urge', 'tempt', 'joust', 'shatter', 'backstab', 'duel'].includes(e.op)) { // the AI: the second unit of a pair spell, as its resolution requires
       const v = s.units[target]; if (!v) return null; const mine = Object.values(s.units).filter((u) => u.owner === p && u.id !== v.id);
