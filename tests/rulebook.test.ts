@@ -6908,3 +6908,16 @@ describe('AI: Twist of Fate only when behind; Unlikely Alliance needs allies', (
     expect(offered(k1)).toBe(true); expect(offered(k2)).toBe(true);
   });
 });
+
+describe('AI: Into the Abyss pulls a land minion into an adjacent void', () => {
+  it('offers the pull option with a target', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = "Submerge target minion, or pull it into a void it's adjacent to.";
+    const ia = T('Test Abyss', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Abyss') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Cinder Field');
+    const foe = unit(s, 1, cell(2, 2), T('Test Raider', 'Minion', { attack: 2, defense: 2 }));
+    const k = give(s, 0, ia); const acts = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k);
+    const pull = acts.find((a) => JSON.stringify(a).includes(foe)); expect(pull).toBeDefined();
+    const g = apply(s, pull!); expect(g.units[foe]?.c === cell(2, 2) && g.units[foe]?.r === 'surface').toBe(false);
+  });
+});

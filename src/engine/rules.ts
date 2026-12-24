@@ -4408,7 +4408,12 @@ function choiceSets(s: GameState, p: PlayerId, d: CardDef, idx: number[], origin
   const alt = idx.map((i) => d.effects[i].alt).find((a) => !!a);
   if (alt && !d.effects.some((e) => e.op === 'playSiteHand')) {
     const opt0 = choiceSets0(s, p, d, idx.filter((i) => d.effects[i].alt?.opt !== 1), origins, self);
-    const opt1 = choiceSets0(s, p, d, idx.filter((i) => d.effects[i].alt?.opt !== 0), origins, self).map((c) => { const k = c.slice(); k[alt.at] = { ...(k[alt.at] ?? {}), alt: 1 }; return k; });
+    let opt1 = choiceSets0(s, p, d, idx.filter((i) => d.effects[i].alt?.opt !== 0), origins, self).map((c) => { const k = c.slice(); k[alt.at] = { ...(k[alt.at] ?? {}), alt: 1 }; return k; });
+    // the second option acts on the first option's target ("Submerge target minion, or pull it into a void"): pick that target for it here
+    const ri = idx.find((i) => d.effects[i].alt?.opt === 1 && d.effects[i].who === 'target' && d.effects[i].ref); const t0 = idx.find((i) => d.effects[i].alt?.opt === 0 && d.effects[i].who === 'target' && !d.effects[i].ref);
+    if (ri !== undefined && t0 !== undefined && opt1.length) { const e1 = d.effects[ri], e0 = d.effects[t0];
+      const cands = Object.values(s.units).filter((u) => u.owner !== p && !(e0.only === 'minion' && u.avatar) && (e1.op !== 'teleport' || !chosenDest(e1) || teleportCells(s, e1, u, origins[0]).length));
+      opt1 = cands.flatMap((u) => opt1.slice(0, 1).map((c) => { const k = c.slice(); k[t0] = { ...(k[t0] ?? {}), target: u.id, alt: 1 }; if (e1.op === 'teleport' && chosenDest(e1)) k[ri] = { ...(k[ri] ?? {}), cell: teleportCells(s, e1, u, origins[0])[0] }; return k; })); }
     return [...opt0, ...opt1];
   }
   // Dozmary Pool: every artifact in hand is its own choice, so the player picks which one sinks
@@ -4595,14 +4600,14 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }
     if (e.op === 'grid') { const g = GRIDS[e.gridOf ?? d.name]; if (g?.arms) base[i] = { dirs: [[0, p === 0 ? -1 : 1], [1, 0]] }; else if (g && g.turn !== 'fixed') base[i] = { dir: [0, p === 0 ? -1 : 1] };
-      if (g && (g.anchor === 'caster' || !g.anchor) && origins.length && g.turn !== 'fixed' && (g.arms ?? 1) <= 2) { // the AI aims the area where it hurts enemies most
+      if (g && (g.anchor === 'caster' || !g.anchor) && origins.length && (g.arms ?? 1) <= 2) { const fixedG = g.turn === 'fixed'; // the AI aims the area where it hurts enemies most
         const o = origins[0]; const [ax, ay] = xy(o.c); const C: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-        const opts: Choice[] = g.arms === 2 ? C.flatMap((a2, k) => C.slice(k + 1).map((b2) => ({ dirs: [a2, b2] as [number, number][] }))) : C.map((dv) => ({ dir: dv }));
+        const opts: Choice[] = fixedG ? [{ dir: [0, -1] }] : g.arms === 2 ? C.flatMap((a2, k) => C.slice(k + 1).map((b2) => ({ dirs: [a2, b2] as [number, number][] }))) : C.map((dv) => ({ dir: dv }));
         const score = (ch: Choice) => { const hits = new Map<number, number>(); for (const dv of ch.dirs ?? [ch.dir!]) for (const q of gridSquares(g, { x: ax, y: ay }, dv, false, COLS, ROWS)) { const k = cell(q.x, q.y); hits.set(k, Math.max(hits.get(k) ?? 0, q.n)); }
           let v = 0; for (const [sq, dmg] of hits) for (const u of Object.values(s.units)) { if (u.c !== sq || u.id === self || (u.r !== o.r && g.layers !== 'sitesBoth') || (g.only === 'minion' && u.avatar) || (g.only === 'enemy' && u.owner === p)) continue; const w = Math.max(dmg, g.disable ? 1 : 0); v += u.owner === p ? -w * 1.5 : w; } return v; };
         const best = opts.map((ch) => ({ ch, v: score(ch) })).sort((a2, b2) => b2.v - a2.v)[0];
         if (best.v <= 0 && d.effects.filter((x) => x.on === 'cast' && x.op !== 'castRule').length === 1) return [];
-        if (best.v > 0) base[i] = best.ch; } }
+        if (best.v > 0 && !fixedG) base[i] = best.ch; } }
     if (e.op === 'moveSite') { const cl = origins[0] ? siteMoveCells(s, origins[0].c) : []; if (!cl.length) return []; base[i] = { cell: cl[0] }; }
     if (e.op === 'moveAura') base[i] = e.optional ? { skip: true } : { cell: origins[0] ? auraSteps(origins[0].c)[0] : undefined }; // the AI leaves its auras where they are
     if (e.op === 'playSiteHand') { // the AI plays its first site where it can, or else draws one
