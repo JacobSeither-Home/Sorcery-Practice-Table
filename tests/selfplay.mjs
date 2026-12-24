@@ -68,7 +68,7 @@ for (let g = 0; g < games && Date.now() < until; g++) {
       // a site is used when played; an Avatar when its "Tap → Play or draw a site" is
       if (a.t === 'playSite') L(s.inst[a.inst]).used++;
       if (a.t === 'playSite' || a.t === 'drawSite') { const av = s.units[s.players[E.actor(s)].avatar]; if (av) L(s.inst[av.inst]).used++; }
-      const before = s; s = E.apply(s, a); invariants(s, a, g);
+      const before = s; try { s = E.apply(s, a); } catch (err) { if (process.env.DUMP) fs.writeFileSync('/tmp/err-' + seedArg + '-' + g + '.json', JSON.stringify({ s: before, a, stack: String(err.stack).split('\n').slice(0, 8) })); throw err; } invariants(s, a, g);
       for (const k of [...Object.values(s.units).map((u) => u.inst), ...s.perms.map((m) => m.inst)]) { const cid = s.inst[k]; if (pool[cid]?.category === 'Token' && !inDeck.has(cid)) { inDeck.add(cid); L(cid).games++; L(cid).used++; } } // a token is dealt, and used, when it appears
       if (a.t === 'cast') effectSeen(before, s, a, g);
     }
