@@ -4452,6 +4452,10 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'swapTwo') { base[i] = { skip: true }; continue; }
     if (e.op === 'slideUnit') { base[i] = { ...(base[i] ?? {}), dir: [0, p === 0 ? -1 : 1] }; continue; }
     if (e.op === 'pact') { base[i] = { alt: 1 }; continue; }
+    if (e.op === 'link' && e.linkOf !== 'pair') { // Marine Voyage / Minecart Madness: the biggest body of water or span of land that holds one of its own units
+      const span = (c0: number) => (e.linkOf === 'water' ? (s.sites[c0]?.inst && isWater(s, c0) ? bodyOf(s, c0) : []) : (s.sites[c0]?.inst && !isWater(s, c0) ? landSpan(s, c0) : []));
+      const best = cellsFor(s, d, i, origins, p).map((c0) => ({ c0, n: span(c0).length, mine: Object.values(s.units).some((u) => u.owner === p && span(c0).includes(u.c)) })).filter((x) => x.n >= 2 && x.mine).sort((a2, b2) => b2.n - a2.n)[0];
+      if (!best) return []; base[i] = { ...(base[i] ?? {}), cell: best.c0 }; continue; }
     if (e.op === 'link' && e.linkOf === 'pair') { const mine = sitesOf(s, p); if (mine.length < 2) return []; base[i] = { cells: [mine[0], mine[mine.length - 1]] }; continue; }
     if (e.op === 'nameSpell') { // the AI names the spell it has seen most in the opponent's cemetery (open knowledge only)
       const seenN = new Map<string, number>(); for (const k of s.players[other(p)].cemetery) { const cd = cardOf(s, k); if (cd.type !== 'Site') seenN.set(cd.id, (seenN.get(cd.id) ?? 0) + 1); }

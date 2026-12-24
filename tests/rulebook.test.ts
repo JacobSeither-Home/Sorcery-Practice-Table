@@ -6935,3 +6935,16 @@ describe('AI: Swap pairs each first target with one elsewhere', () => {
     for (const a of acts) { const c = a.choices!.find((x) => x?.target)!; expect(s.units[c.target!].c).not.toBe(s.units[c.chain![0]].c); }
   });
 });
+
+describe('AI: Marine Voyage joins a body of water holding its unit', () => {
+  it('is offered with a joinable body and joins it', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'This turn, your units can move between any sites in a chosen body of water as if they were adjacent.';
+    const mv = T('Test Voyage', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Voyage') });
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, mv);
+    const offered = () => legalActions(s).filter((a) => a.t === 'cast' && a.inst === k);
+    expect(offered().length).toBe(0);
+    site(s, 0, cell(3, 3), 'Mill Pond'); site(s, 0, cell(4, 3), 'Mill Pond'); unit(s, 0, cell(3, 3), T('Test Sailor', 'Minion', { attack: 1, defense: 1 }));
+    const act = offered()[0]; expect(act).toBeDefined(); const g = apply(s, act); expect(g.log.some((l) => /sites are joined/.test(l.text))).toBe(true);
+  });
+});
