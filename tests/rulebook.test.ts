@@ -6960,3 +6960,16 @@ describe('AI: Necronomiconcert needs an Undead or Instrument nearby', () => {
     unit(s, 0, cell(2, 3), T('Test Skeleton Bard', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] })); expect(offered()).toBe(true);
   });
 });
+
+describe('AI: Spin Attack is cast only with an ally that has enemies on its square', () => {
+  it('offers only that ally', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'An ally strikes each enemy at its location.';
+    const sa = T('Test Spin', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Spin') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 0, cell(1, 3));
+    const M = T('Test Fighter', 'Minion', { attack: 2, defense: 2 });
+    const lone = unit(s, 0, cell(1, 3), M); const busy = unit(s, 0, cell(2, 2), M); unit(s, 1, cell(2, 2), M);
+    const k = give(s, 0, sa); const acts = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k).map((a) => JSON.stringify(a));
+    expect(acts.length).toBeGreaterThan(0); expect(acts.every((a) => a.includes(busy) && !a.includes(lone))).toBe(true);
+  });
+});
