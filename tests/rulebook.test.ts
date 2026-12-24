@@ -6948,3 +6948,15 @@ describe('AI: Marine Voyage joins a body of water holding its unit', () => {
     const act = offered()[0]; expect(act).toBeDefined(); const g = apply(s, act); expect(g.log.some((l) => /sites are joined/.test(l.text))).toBe(true);
   });
 });
+
+describe('AI: Necronomiconcert needs an Undead or Instrument nearby', () => {
+  it('is offered once an Undead is near', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Each differently named Undead and Instrument nearby joins the band to play.';
+    const nc = T('Test Concert', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Concert') });
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, nc);
+    const offered = () => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    expect(offered()).toBe(false);
+    unit(s, 0, cell(2, 3), T('Test Skeleton Bard', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] })); expect(offered()).toBe(true);
+  });
+});
