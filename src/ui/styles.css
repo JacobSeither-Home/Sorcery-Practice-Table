@@ -1370,3 +1370,8 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .set-body button.link { box-shadow: none; min-height: 0; vertical-align: baseline; }
 .gstep .or { margin: 4px 0 8px; font-size: 12.5px; color: var(--muted); }
 .pasterow { flex-wrap: nowrap; } .pasterow input.grow { flex: 1; min-width: 0; } .pasterow button { flex: none; }
+
+/* A site on the realm is itself a card: 88 x 63, centred in its square, whatever shape the square is (tall on upright phones).
+   The square around it stays the full grid space, so its neighbours and the grid lines don't move. */
+.cell.site, .cell.rubble { justify-self: center; align-self: center;
+  width: min(100%, (var(--cellh) - var(--gap) * 1.25) * 88 / 63); height: min(100%, (var(--cellw) - var(--gap) * 1.2) * 63 / 88); }
