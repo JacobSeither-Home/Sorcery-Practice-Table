@@ -19,6 +19,7 @@ import { Preview, TableOptions } from './Table';
 import { DeckInsights, DeckVisual } from './DeckInsights';
 import { StoryEntry } from './Story';
 import { AppPanel } from '../app/AppPanel';
+import { useApp } from '../app/pwa';
 
 declare const __APP_VERSION__: string;
 const DIFF: { id: Difficulty; name: string; note: string }[] = [
@@ -48,7 +49,7 @@ export function Setup() {
         <p className="status">
           {apiCount ? <>Card pool: {apiCount} cards, synced {new Date(syncedAt!).toLocaleDateString()}.</> : <>No Sorcery cards synced yet.</>}{' '}
           {Object.keys(art).length ? `Art cached for ${Object.keys(art).length} cards.` : 'No art loaded.'}{' '}
-          <button className="link" onClick={() => setView('settings')}>Card Sync and Art Sync are in Settings</button>
+          <button className="link" onClick={() => openSettings(apiCount ? 'art' : 'cards')}>{apiCount ? 'Card art is in Settings' : 'Card Sync is in Settings'}</button>
         </p>
       </section>
       <StoryEntry />
@@ -56,7 +57,7 @@ export function Setup() {
         <section className="panel newgame">
           <h2>No decks to play with yet</h2>
           <p>{apiCount ? 'Your cards are synced. A game needs a deck for each side: an Avatar, at least 10 spells and 6 sites.' : 'A game needs cards and a deck for each side. Card Sync brings in the cards; decks are built or imported after that.'}</p>
-          <div className="row">{!apiCount && <button className="primary big" onClick={() => setView('settings')}>Open Card Sync</button>}<button className={apiCount ? 'primary big' : 'big'} onClick={() => setView('decks')}>Open Decks</button></div>
+          <div className="row">{!apiCount && <button className="primary big" onClick={() => openSettings('cards')}>Open Card Sync</button>}<button className={apiCount ? 'primary big' : 'big'} onClick={() => setView('decks')}>Open Decks</button></div>
         </section>
       ) : (
       <section className="panel newgame">
@@ -365,6 +366,14 @@ function ArtChooser({ card }: { card: CardDef }) {
 }
 
 // ---------------------------------------------------------------- settings
+const SETTINGS_TABS = [['table', 'Table', '⚙'], ['art', 'Card art', '▣'], ['cards', 'Cards', '▤'], ['app', 'App', '⌂'], ['account', 'Account', '☺'], ['feedback', 'Feedback', '✎'], ['about', 'About', 'ⓘ']] as const;
+export type SettingsTab = typeof SETTINGS_TABS[number][0];
+const TAB_KEY = 'settings:tab';
+const readTab = (): SettingsTab | null => { try { const t = sessionStorage.getItem(TAB_KEY); return SETTINGS_TABS.some(([id]) => id === t) ? t as SettingsTab : null; } catch { return null; } };
+const saveTab = (t: SettingsTab) => { try { sessionStorage.setItem(TAB_KEY, t); } catch { /* private mode */ } };
+/** Open Settings on one of its sections. */
+export const openSettings = (tab: SettingsTab) => { saveTab(tab); window.dispatchEvent(new Event('settings:tab')); useStore.getState().setView('settings'); };
+
 export function Settings() {
   const st = useStore();
   const { pool, apiRaw, syncedAt, settings, setSettings, toast } = st;
@@ -448,18 +457,38 @@ export function Settings() {
     catch (e) { setItems(await loadLocal()); setFbNote(`Saved on this device. Sending failed: ${(e as Error).message}`); }
   };
   const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportJson(items)], { type: 'application/json' })); a.download = `sorcery-table-feedback-${new Date().toISOString().slice(0, 10)}.json`; a.click(); };
+  // sections: one at a time, remembered for this visit
+  const platform = useApp((a) => a.platform);
+  const [tab, setTabState] = useState<SettingsTab>(() => readTab() ?? (apiCards.length ? 'table' : 'cards'));
+  useEffect(() => { const on = () => { const t = readTab(); if (t) setTabState(t); }; window.addEventListener('settings:tab', on); return () => window.removeEventListener('settings:tab', on); }, []);
+  const setTab = (t: SettingsTab) => { saveTab(t); setTabState(t); setErr(''); };
+  type Method = 'drive' | 'zip' | 'folder';
+  const [method, setMethodState] = useState<Method>(() => { try { const m = sessionStorage.getItem('settings:method'); if (m === 'drive' || m === 'zip' || m === 'folder') return m; } catch { /* private mode */ } return platform !== 'desktop' || st.driveFolder ? 'drive' : 'zip'; });
+  const setMethod = (m: Method) => { try { sessionStorage.setItem('settings:method', m); } catch { /* private mode */ } setMethodState(m); };
+  const pct = apiCards.length ? Math.round((artStats.withArt / apiCards.length) * 100) : 0;
 
   return (
     <div className="page settings">
-      <h1>Settings</h1>
+      <div className="set-shell">
+      <nav className="set-nav" role="tablist" aria-label="Settings sections">
+        <h1>Settings</h1>
+        {SETTINGS_TABS.map(([id, label, icon]) => (
+          <button key={id} role="tab" aria-selected={tab === id} className={`settab ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)}>
+            <i aria-hidden>{icon}</i>{label}
+            {id === 'art' && apiCards.length > 0 && <small className="tabnote">{pct}%</small>}
+            {id === 'cards' && !apiCards.length && <small className="tabnote warn">!</small>}
+          </button>))}
+      </nav>
+      <div className="set-body" role="tabpanel">
       {err && <p className="banner error" role="alert">{err}</p>}
+      {prog && tab !== 'art' && <button className="banner jobline" role="status" onClick={() => setTab('art')}>Loading art. {prog}</button>}
 
-      <section className="panel">
+      {tab === 'table' && <section className="panel">
         <h2>Table</h2>
         <TableOptions />
-      </section>
-      <AppPanel />
-      <section className="panel">
+      </section>}
+      {tab === 'app' && <AppPanel />}
+      {tab === 'cards' && <section className="panel">
         <h2>Card Sync</h2>
         <div className="statrow" role="status">
           <div><span className="big">{apiCards.length.toLocaleString()}</span><small>Sorcery cards on this device</small></div>
@@ -494,21 +523,31 @@ export function Settings() {
             {diff.d.skipped.length > 0 && <p className="note warn">{diff.d.skipped.length} entries could not be read and were skipped: {diff.d.skipped.slice(0, 12).join(', ')}{diff.d.skipped.length > 12 ? '…' : ''}</p>}
           </div>
         )}
-      </section>
+      </section>}
 
-      <section className="panel">
-        <h2>Art Sync</h2>
-        <div className="statrow" role="status">
-          <div><span className="big">{artStats.withArt.toLocaleString()} of {apiCards.length.toLocaleString()}</span><small>synced cards have art</small></div>
-          <div><span className="big">{artStats.images.toLocaleString()}</span><small>images available</small></div>
-          <div><span className="big">{artStats.alts.toLocaleString()}</span><small>cards with alternate art</small></div>
-          <div data-tip={artStats.tokensMissing.length ? `Without art: ${artStats.tokensMissing.join(', ')}` : 'Every token has art'}><span className="big">{artStats.tokensWithArt} of {artStats.tokens}</span><small>tokens have art (Rubble, Foot Soldier…)</small></div>
-          <div><span className="big">{st.artSyncedAt ? ago(st.artSyncedAt) : 'never'}</span><small>{st.artSyncedAt ? `last art load, ${new Date(st.artSyncedAt).toLocaleString()}` : 'last art load'}</small></div>
+      {tab === 'art' && <>
+      <section className="panel artstatus">
+        <h2>Card art</h2>
+        <div className="artmeter" role="status" aria-label={`${artStats.withArt} of ${apiCards.length} cards have art`}>
+          <div className="artmeter-num"><span className="big">{artStats.withArt.toLocaleString()}</span><small>of {apiCards.length.toLocaleString()} cards have art</small></div>
+          <div className="artmeter-bar"><i style={{ width: `${pct}%` }} /></div>
+          <p className="artmeter-more">
+            <span data-tip="Every image found, alternate printings included">{artStats.images.toLocaleString()} images</span>
+            <span data-tip="Choose between them in the Card library: select a card, then Art">{artStats.alts.toLocaleString()} with alternate art</span>
+            <span data-tip={artStats.tokensMissing.length ? `Without art: ${artStats.tokensMissing.join(', ')}` : 'Every token has art'}>{artStats.tokensWithArt} of {artStats.tokens} tokens</span>
+            <span data-tip={st.artSyncedAt ? new Date(st.artSyncedAt).toLocaleString() : undefined}>last load {st.artSyncedAt ? ago(st.artSyncedAt) : 'never'}</span>
+          </p>
         </div>
-        <DriveFolderArt cards={cardList} />
-        <h3>From a zip or a folder on this device</h3>
-        <p>Art is read from zips or a folder on your own disk and kept in this browser. It is never uploaded. Large zips take several minutes; the load keeps running if you go to another screen, and art appears as it is read.</p>
-        {!apiCards.length && <p className="note warn">Card Sync comes first: images are matched to synced cards by name.</p>}
+        {prog && <p className="banner" role="status">Loading art. {prog}</p>}
+        <h3 className="getart">Get the art</h3>
+        <div className="seg methods" role="radiogroup" aria-label="Where the art comes from">
+          {([['drive', 'Google Drive folder', 'Phone or tablet'], ['zip', 'Zip file', 'Computer'], ['folder', 'Unzipped folder', 'Computer']] as const).map(([v, l, sub]) => (
+            <button key={v} role="radio" aria-checked={method === v} className={method === v ? 'on' : ''} onClick={() => setMethod(v)}><b>{l}</b><small>{sub}</small></button>))}
+        </div>
+        {method === 'drive' && <DriveFolderArt cards={cardList} syncCards={sync} syncing={busy === 'cards'} openApp={() => setTab('app')} />}
+        {method === 'zip' && <>
+        <p className="lede-sm">Download the official art as a zip once, then point the table at it. A large zip takes several minutes; it keeps loading on other screens, and art appears as it is read.</p>
+        {!apiCards.length && <p className="note warn">Card Sync comes first: images are matched to synced cards by name. <button className="link" onClick={() => setTab('cards')}>Open Cards</button></p>}
         <ol className="steps">
           <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Download the art zip</a> This opens the official image folder in a new tab. In Google Drive, choose "Download all"; Drive builds a zip (sometimes several) and your browser saves it, normally to Downloads.</li>
           <li>{supportsFilePicker()
@@ -517,21 +556,20 @@ export function Settings() {
             {' '}{supportsFilePicker() ? 'The file window opens in your Downloads folder. Select one zip or several at once; each load adds to what is already cached, so the zips can also be loaded one after another.' : 'Select one zip or several at once; each load adds to what is already cached.'}
             {zipNames.length > 0 && <> <button disabled={artBusy} onClick={() => runZips(async () => (await rememberedZips())!.read())}>Re-read {zipNames.length === 1 ? `"${zipNames[0]}"` : `${zipNames.length} zips`}</button></>}</li>
         </ol>
-        <p className="note">A web page cannot see where a download was saved, so the zip has to be picked once. After that this browser remembers it. The zip is read on this device only.</p>
+        <p className="note">A web page cannot see where a download was saved, so the zip has to be picked once. After that this browser remembers it.</p>
         <DriveArt busy={artBusy} run={(z) => runZips(async () => z)} />
-        <details><summary>Use an unzipped folder instead</summary><div className="row">
+        </>}
+        {method === 'folder' && <>
+        <p className="lede-sm">A folder of card images on this computer (the official zip, unzipped). The table matches images to cards by file name.</p>
+        <div className="row">
           {supportsFolderPicker() ? <>
             <button disabled={artBusy} onClick={() => runArt(pickFolder)}>Choose art folder</button>
             {folder && <button disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Re-read "{folder}"</button>}
           </> : <><button disabled={artBusy} onClick={() => dirInput.current?.click()}>Choose art folder</button>
             <input ref={dirInput} type="file" multiple hidden {...({ webkitdirectory: '' } as object)} onChange={(e) => { const f = e.target.files; if (f?.length) runArt(async () => fromFileList(f)); }} /></>}
-        </div></details>
-        <div className="row">
-          {artStats.images > 0 && <button disabled={artBusy} onClick={async () => { if (confirm('Remove all cached art from this browser?')) { await artDb.clear(); await st.reloadArt(); useStore.setState({ artReport: null }); } }}>Clear cached art</button>}
         </div>
-        <CardBacks busy={artBusy} />
-        {prog && <p className="banner" role="status">Loading art. {prog}</p>}
-        {rep && (
+        </>}
+        {method !== 'drive' && rep && (
           <div className="report">
             <p><b>{rep.matched}</b> cards matched from {rep.files} image files in this run.{rep.backs ? <> <b>{rep.backs}</b> card back{rep.backs > 1 ? 's' : ''} found.</> : ''} <b>{rep.alts}</b> cards now have more than one image to choose from (Card library, select a card, Art). <b>{rep.missing.length}</b> synced cards have no art; <b>{rep.unmatched.length}</b> files matched no card.</p>
             {rep.missing.length > 0 && <details><summary>Cards without art ({rep.missing.length})</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
@@ -543,6 +581,13 @@ export function Settings() {
       </section>
 
       <section className="panel">
+        <h2>Card backs and cache</h2>
+        <CardBacks busy={artBusy} />
+        {artStats.images > 0 && <div className="row"><button disabled={artBusy} onClick={async () => { if (confirm('Remove all cached art from this browser?')) { await artDb.clear(); await st.reloadArt(); useStore.setState({ artReport: null }); } }}>Clear cached art</button><span className="note">Removes every image this browser holds. Your art source is not touched.</span></div>}
+      </section>
+      </>}
+
+      {tab === 'feedback' && <section className="panel">
         <h2>Wishlist and problem reports</h2>
         <form className="fb" onSubmit={(e) => { e.preventDefault(); if (title.trim()) send(); }}>
           <div className="seg small"><button type="button" className={kind === 'wish' ? 'on' : ''} onClick={() => setKind('wish')}>Wish</button><button type="button" className={kind === 'problem' ? 'on' : ''} onClick={() => setKind('problem')}>Problem</button></div>
@@ -578,9 +623,9 @@ export function Settings() {
           <button disabled={!items.length} onClick={() => navigator.clipboard.writeText(exportJson(items)).then(() => toast('Copied.'))}>Copy</button>
           {!LOCAL_ONLY && <button onClick={async () => { try { const r = await feedbackRemote(); if (r) { setItems(await pushPending(r)); setFbNote('Up to date.'); } } catch (e) { setFbNote((e as Error).message); } }}>Send and refresh</button>}
         </div>
-      </section>
+      </section>}
 
-      <section className="panel">
+      {tab === 'account' && <section className="panel">
         <h2>Account</h2>
         {LOCAL_ONLY ? <p>Local development mode: no sign-in, nothing is saved to an account.</p> : (<>
           <p>Signed in as <b>{auth.email}</b>{auth.admin ? ' (administrator)' : ''}. Your name, decks, custom cards and automated effects are saved to this account and load on any device you sign in on. {auth.sync === 'saving' ? 'Saving…' : auth.sync === 'saved' ? 'Saved.' : auth.sync === 'error' ? 'The last save did not go through; it will be retried on the next change.' : ''}</p>
@@ -599,9 +644,9 @@ export function Settings() {
           </form>
           {accNote && <p className="note warn">{accNote}</p>}
         </>)}
-      </section>
+      </section>}
 
-      <section className="panel">
+      {tab === 'about' && <><section className="panel">
         <h2>Official rules</h2>
         <p className="note">These open Erik's Curiosa's own files and pages; nothing is copied into this app.</p>
         <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
@@ -615,29 +660,34 @@ export function Settings() {
         <h2>About</h2>
         <p>Unofficial fan project, not affiliated with Erik's Curiosa. Free and non-commercial. Sorcery: Contested Realm is a trademark of Erik's Curiosa Limited. Card data comes from the official public API; card art is loaded by each player from their own disk. Version {__APP_VERSION__}.</p>
         <p><a href="https://sorcerytcg.com/community-use" target="_blank" rel="noreferrer">Community Use &amp; Copyright Policy</a> · <a href="https://sorcerytcg.com/codex" target="_blank" rel="noreferrer">Codex</a></p>
-      </section>
+      </section></>}
+      </div>
+      </div>
     </div>
   );
 }
 
-/** Art fetched card by card from a Google Drive folder of loose images (src/data/driveFolder.ts). */
-function DriveFolderArt({ cards }: { cards: () => CardDef[] }) {
-  const st = useStore(); const ix = st.driveFolder;
+/** Art fetched card by card from a Google Drive folder of loose images (src/data/driveFolder.ts), set up as numbered steps:
+ *  the directions for a phone or tablet, with each step's own control beside it and a check once it is done. */
+function DriveFolderArt({ cards, syncCards, syncing, openApp }: { cards: () => CardDef[]; syncCards: () => void; syncing: boolean; openApp: () => void }) {
+  const st = useStore(); const ix = st.driveFolder; const app = useApp();
   const [link, setLink] = useState(ix?.link ?? '');
   const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [rep, setRep] = useState<DriveFolderReport | null>(null);
   const [prefetch, setPrefetch] = useState<{ done: number; of: number } | null>(null);
   const key = st.settings.googleApiKey ?? ''; const signedIn = !!driveToken();
   const haveAccess = signedIn || !!(key.trim() || BUILT_IN_KEY);
+  const synced = Object.values(st.pool).some((c) => c.source === 'api');
+  const official = !ix || parseFolderLink(ix.link)?.id === parseFolderLink(OFFICIAL_ART_FOLDER)?.id;
   const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`);
-  const connect = async () => {
-    const ref = parseFolderLink(link); setErr(''); setRep(null);
+  const connect = async (to: string) => {
+    const ref = parseFolderLink(to); setErr(''); setRep(null);
     if (!ref) { setErr('That is not a Google Drive folder link. In Drive, open the folder, choose Share, then Copy link.'); return; }
-    setBusy('Listing the folder…');
+    setLink(to); setBusy('Listing the folder…');
     try {
       const files = await listFolder(ref, driveAuth(), (n) => setBusy(`Listing the folder… ${n.toLocaleString()} images so far`));
       const { index, keys, report } = indexFolder(files, cards());
       if (!files.length) throw new Error('The folder has no images in it (or it is not shared with anyone who has the link).');
-      await st.setDriveFolder({ folder: ref, link: link.trim(), at: new Date().toISOString(), files: files.length, index, keys });
+      await st.setDriveFolder({ folder: ref, link: to.trim(), at: new Date().toISOString(), files: files.length, index, keys });
       setRep(report);
     } catch (e) { setErr((e as Error).message); } finally { setBusy(''); }
   };
@@ -650,50 +700,81 @@ function DriveFolderArt({ cards }: { cards: () => CardDef[] }) {
       await st.artBlob(id, v); setPrefetch({ done: ++done, of: ids.length }); }));
     await st.reloadArt(); setPrefetch(null);
   };
+  const installed = app.standalone || app.installed;
+  const homeHow = app.platform === 'ios' ? <>In Safari, tap Share <span aria-hidden>(the square with an arrow)</span>, then <b>Add to Home Screen</b>. Open the table from the new icon from then on.</>
+    : app.platform === 'android' ? <>In Chrome, open the <b>⋮</b> menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</>
+    : <>Use the install icon at the right end of the address bar, or the install item in the browser's menu.</>;
+  const Step = ({ n, done, title, children }: { n: number; done?: boolean; title: React.ReactNode; children?: React.ReactNode }) => (
+    <li className={`gstep ${done ? 'done' : ''}`}><span className="gnum" aria-hidden>{done ? '✓' : n}</span><div><h4>{title}{done && <span className="sr-only"> (done)</span>}</h4>{children}</div></li>);
+  let n = 0;
   return (<>
-    <h3>From a Google Drive folder (best for phones)</h3>
-    <p>Each card's art is fetched from the folder the first time the card is shown, shrunk, and kept in this browser up to the size below. The phone never holds the whole set. This browser talks to Google directly; nothing is uploaded.</p>
-    <div className="row">
-      <label className="field grow"><span>Drive folder link</span><input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://drive.google.com/drive/folders/…" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
-    </div>
-    <div className="row">
-      <button className="primary" disabled={!!busy || !link.trim() || !haveAccess} onClick={connect}>{ix ? 'Re-read folder' : 'Connect folder'}</button>
-      <button disabled={!!busy} onClick={() => setLink(OFFICIAL_ART_FOLDER)} data-tip="The official image folder linked from api.sorcerytcg.com, shared with anyone who has the link">Use the official art folder</button>
-      {ix && <button disabled={!!busy} onClick={async () => { await st.setDriveFolder(null); setRep(null); }}>Disconnect</button>}
-    </div>
-    {!BUILT_IN_KEY && <details open={!signedIn && !key}><summary>Google API key {key ? '(set)' : signedIn ? '(not needed while signed in with Google)' : '(needed once)'}</summary>
-      <p className="note">A folder shared as "Anyone with the link" is read with a Google API key, with no sign-in. The key is not a password: it only identifies this app to Google, and it can be limited to this site. To make one: in Google Cloud Console create a project, turn on the Google Drive API (APIs &amp; Services, Library), then APIs &amp; Services, Credentials, Create credentials, API key. Under the key's restrictions, set Websites to <code>{location.origin}/*</code> and limit it to the Google Drive API.</p>
-      <label className="field"><span>Google API key</span><input value={key} onChange={(e) => st.setSettings({ googleApiKey: e.target.value.trim() })} placeholder="AIza…" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
-    </details>}
-    {busy && <p className="banner" role="status">{busy}</p>}
-    {err && <p className="note warn">{err}</p>}
-    {ix && <div className="statrow" role="status">
-      <div><span className="big">{Object.keys(ix.index).length.toLocaleString()}</span><small>card images in the folder ({ix.files.toLocaleString()} files, read {new Date(ix.at).toLocaleDateString()})</small></div>
-      <div><span className="big">{st.driveStats.count.toLocaleString()}</span><small>of them kept on this device</small></div>
-      <div><span className="big">{mb(st.driveStats.bytes)}</span><small>of {(st.settings.driveCapMb ?? DRIVE_CAP_MB) >= 1e5 ? 'no limit' : mb((st.settings.driveCapMb ?? DRIVE_CAP_MB) * 1e6)}</small></div>
-    </div>}
-    {rep && <div className="report">
-      <p><b>{rep.matched.toLocaleString()}</b> cards found in {rep.files.toLocaleString()} images. <b>{rep.missing.length}</b> synced cards have no image there; <b>{rep.unmatched.length}</b> images matched no card.</p>
-      {rep.missing.length > 0 && <details><summary>Cards without an image in the folder ({rep.missing.length})</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
-      {rep.unmatched.length > 0 && <details><summary>Images that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
-    </div>}
-    {ix && <div className="row">
-      <label className="field inline"><span>Keep up to</span><select value={st.settings.driveCapMb ?? DRIVE_CAP_MB} onChange={(e) => st.setSettings({ driveCapMb: Number(e.target.value) })}>
-        {[50, 100, 150, 300, 600, 1e5].map((n) => <option key={n} value={n}>{n >= 1e5 ? 'No limit' : `${n} MB`}</option>)}</select></label>
-      <label className="field inline"><span>Image size</span><select value={st.settings.driveArtPx ?? DRIVE_ART_PX} onChange={(e) => st.setSettings({ driveArtPx: Number(e.target.value) })}>
-        <option value={520}>Small (phone board)</option><option value={760}>Medium</option><option value={1100}>Sharp (large screens)</option></select></label>
-      <button disabled={!!prefetch} onClick={fetchDecks} data-tip="Fetch now the art of every card in your decks, for play without a connection">{prefetch ? `Fetching ${prefetch.done} of ${prefetch.of}…` : 'Fetch art for my decks now'}</button>
-      {st.driveStats.count > 0 && <button onClick={() => st.clearDriveCache()}>Clear Drive art from this device</button>}
-    </div>}
-    <details><summary>Using your own folder, or setting this up for a friend</summary>
-      <ol className="steps">
-        <li>The official art folder works as it is: choose "Use the official art folder", then "Connect folder".</li>
-        <li>For a copy in your own Google Drive: put the card images (PNG, JPG or WebP, loose, not zipped; subfolders are fine) in one folder. Keep the file names as they come, such as <code>008-trappers_rest-pd-s.png</code>, since cards are matched by file name.</li>
-        <li>In Drive, open the folder's Share window. Under General access choose "Anyone with the link" as Viewer, then Copy link.</li>
-        <li>Paste the link above and choose "Connect folder". Each phone or computer connects once; the art it fetches stays on that device.</li>
-      </ol>
-      <p className="note">Anyone who has a folder's link can see the images in it. A private folder can be read instead while signed in with Google (the Google Drive sign-in below), which needs a Google OAuth client ID.</p>
-    </details>
+    <p className="lede-sm">Best for a phone: each card's picture is fetched from the official art folder the first time the card appears, shrunk, and kept on the phone up to a size you choose. The phone never holds the whole set.</p>
+    <ol className="guide">
+      <Step n={++n} done={synced} title="Sync the cards">
+        {synced ? <p className="note">Done. Pictures are matched to these cards by name.</p>
+          : <div className="row"><button className="primary" disabled={syncing} onClick={syncCards}>{syncing ? 'Requesting…' : 'Sync cards'}</button><span className="note">One request to the official card list.</span></div>}
+      </Step>
+      {!BUILT_IN_KEY && <Step n={++n} done={haveAccess} title="Let the table read Google Drive">
+        {haveAccess ? <p className="note">{signedIn ? 'Signed in with Google.' : 'A Google API key is saved.'} <button className="link" onClick={() => st.setSettings({ googleApiKey: '' })} hidden={signedIn}>Remove key</button></p> : <>
+          <p className="note">This copy of the table has no Google API key built in, so it needs one, once. Settings are saved to your account, so a key entered on a computer appears on your phone too.</p>
+          <label className="field"><span>Google API key</span><input value={key} onChange={(e) => st.setSettings({ googleApiKey: e.target.value.trim() })} placeholder="AIza…" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+          <details><summary>How to make a key (easiest on a computer)</summary>
+            <ol className="steps">
+              <li>In Google Cloud Console, create a project.</li>
+              <li>APIs &amp; Services, Library: turn on the <b>Google Drive API</b>.</li>
+              <li>APIs &amp; Services, Credentials: <b>Create credentials</b>, <b>API key</b>.</li>
+              <li>Under the key's restrictions, set Websites to <code>{location.origin}/*</code> and limit it to the Google Drive API. Paste the key above.</li>
+            </ol>
+            <p className="note">The key is not a password: it only identifies this table to Google, and the restriction keeps other sites from using it.</p>
+          </details></>}
+      </Step>}
+      <Step n={++n} done={!!ix} title={ix ? (official ? 'Connected to the official art folder' : 'Connected to your art folder') : 'Connect the art folder'}>
+        {ix ? <p className="note"><b>{Object.keys(ix.index).length.toLocaleString()}</b> card pictures found ({ix.files.toLocaleString()} files, read {new Date(ix.at).toLocaleDateString()}).</p>
+          : <div className="row"><button className="primary" disabled={!!busy || !haveAccess || !synced} onClick={() => connect(OFFICIAL_ART_FOLDER)} data-tip="The official image folder linked from api.sorcerytcg.com">Connect the official art folder</button></div>}
+        {busy && <p className="banner" role="status">{busy}</p>}
+        {err && <p className="note warn">{err}</p>}
+        {rep && <div className="report">
+          <p><b>{rep.matched.toLocaleString()}</b> cards found in {rep.files.toLocaleString()} images. <b>{rep.missing.length}</b> synced cards have no image there; <b>{rep.unmatched.length}</b> images matched no card.</p>
+          {rep.missing.length > 0 && <details><summary>Cards without an image in the folder ({rep.missing.length})</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
+          {rep.unmatched.length > 0 && <details><summary>Images that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
+        </div>}
+        <details><summary>{ix ? 'Re-read, change or disconnect the folder' : 'Use your own copy of the folder instead'}</summary>
+          <div className="row">
+            <label className="field grow"><span>Drive folder link</span><input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://drive.google.com/drive/folders/…" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+          </div>
+          <div className="row">
+            <button disabled={!!busy || !link.trim() || !haveAccess} onClick={() => connect(link)}>{ix && link.trim() === ix.link ? 'Re-read folder' : 'Connect this folder'}</button>
+            {ix && <button disabled={!!busy} onClick={async () => { await st.setDriveFolder(null); setRep(null); }}>Disconnect</button>}
+          </div>
+          <ol className="steps">
+            <li>Put the card images (PNG, JPG or WebP, loose, not zipped; subfolders are fine) in one Google Drive folder. Keep the file names as they come, such as <code>008-trappers_rest-pd-s.png</code>: cards are matched by file name.</li>
+            <li>In Drive, open the folder's Share window. Under General access choose <b>Anyone with the link</b>, Viewer, then <b>Copy link</b>, and paste it above.</li>
+          </ol>
+          <p className="note">Anyone who has a folder's link can see the images in it. A private folder can be read instead while signed in with Google (the Zip file tab, "Read the zip from your Google Drive"), which needs a Google OAuth client ID.</p>
+        </details>
+      </Step>
+      <Step n={++n} done={!!ix && st.driveStats.count > 0} title="Choose how much to keep on this device">
+        {!ix ? <p className="note">After connecting: pictures are fetched as cards appear, so a game can start right away.</p> : <>
+          <div className="row">
+            <label className="field inline"><span>Keep up to</span><select value={st.settings.driveCapMb ?? DRIVE_CAP_MB} onChange={(e) => st.setSettings({ driveCapMb: Number(e.target.value) })}>
+              {[50, 100, 150, 300, 600, 1e5].map((v) => <option key={v} value={v}>{v >= 1e5 ? 'No limit' : `${v} MB`}</option>)}</select></label>
+            <label className="field inline"><span>Picture size</span><select value={st.settings.driveArtPx ?? DRIVE_ART_PX} onChange={(e) => st.setSettings({ driveArtPx: Number(e.target.value) })}>
+              <option value={520}>Small (phone)</option><option value={760}>Medium</option><option value={1100}>Sharp (large screens)</option></select></label>
+          </div>
+          <p className="note">Now holding <b>{st.driveStats.count.toLocaleString()}</b> pictures, {mb(st.driveStats.bytes)}. When the limit is reached, the pictures shown least recently make room.</p>
+          <div className="row">
+            <button disabled={!!prefetch} onClick={fetchDecks}>{prefetch ? `Fetching ${prefetch.done} of ${prefetch.of}…` : 'Fetch art for my decks now'}</button>
+            <span className="note">For play without a connection.</span>
+            {st.driveStats.count > 0 && <button className="ghost" onClick={() => st.clearDriveCache()}>Clear these pictures</button>}
+          </div></>}
+      </Step>
+      {app.platform !== 'desktop' && <Step n={++n} done={installed} title={installed ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
+        {installed ? <p className="note">The art kept on this device stays with the app.</p> : <>
+          <p className="note">{homeHow}</p>
+          {app.platform === 'ios' && <p className="note">Safari can clear what a website keeps on the phone after 7 days without a visit; a table opened from the Home Screen is exempt and keeps its art (<a href="https://webkit.org/tracking-prevention/" target="_blank" rel="noreferrer">WebKit</a>). <button className="link" onClick={openApp}>More in App</button></p>}
+        </>}
+      </Step>}
+    </ol>
   </>);
 }
 
