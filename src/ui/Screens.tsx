@@ -562,7 +562,7 @@ export function Settings() {
           <GStep n={2} done={zipNames.length > 0 || artStats.images > 0} title="Get the official art zips">
             <div className="row"><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official art folder ↗</a></div>
             <p className="note">In Google Drive, choose <b>Download all</b>. Drive splits a folder this large into several zips; keep every part together{phone ? '.' : ' (your browser saves them, normally to Downloads).'}</p>
-            {phone && <p className="note">Download them right here on this {platform === 'ios' ? 'iPhone' : 'phone'}, or on a computer and then move them where this {platform === 'ios' ? 'iPhone' : 'phone'}'s Files app can see them{platform === 'ios' ? ', such as iCloud Drive' : ''}. They stay zipped: no need to unzip them.</p>}
+            {phone && <p className="note"><b>Do this on a computer:</b> the Google Drive app on a phone does not download a whole folder. Then put the zips where this {platform === 'ios' ? 'iPhone' : 'phone'}'s Files app can see them{platform === 'ios' ? ', such as iCloud Drive' : ', such as your Google Drive or the phone\'s Downloads'}, and load them here. They stay zipped: no need to unzip them.</p>}
           </GStep>
           <GStep n={3} title="Choose what to keep on this device">
             <div className="row">
