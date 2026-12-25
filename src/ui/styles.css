@@ -1205,3 +1205,68 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 }
 /* phone landscape: a card picked up from the hand rises toward the buttons; the buttons stay on top, so End turn stays tappable */
 @media (max-height: 500px) and (orientation: landscape) { .actionbar { position: relative; z-index: 7; } }
+
+/* ---- settings: a section rail (a scrolling tab strip on phones), one section at a time ---- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.page.settings { padding-top: 22px; }
+.set-shell { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 28px; max-width: 1220px; align-items: start; }
+.set-nav { position: sticky; top: 0; display: flex; flex-direction: column; gap: 2px; }
+.set-nav h1 { margin: 2px 0 14px 10px; }
+.settab { display: flex; align-items: center; gap: 10px; text-align: left; background: none; border: 0; border-radius: 9px; box-shadow: none; color: var(--muted); padding: 10px 12px; font-size: 14px; }
+.settab i { font-style: normal; width: 20px; text-align: center; opacity: .8; }
+.settab.on { color: var(--parch); background: linear-gradient(90deg, #d6ad5526, #0000 80%), var(--cloth-2); box-shadow: inset 3px 0 var(--brass); }
+.settab .tabnote { margin-left: auto; font-size: 11px; color: var(--muted); }
+.settab .tabnote.warn { color: #1d1608; background: var(--brass); border-radius: 99px; min-width: 18px; text-align: center; font-weight: 700; }
+.set-body { min-width: 0; }
+.set-body .panel { max-width: 860px; }
+.jobline { display: block; width: 100%; max-width: 860px; text-align: left; margin-bottom: 14px; color: var(--text); font-weight: 400; }
+.lede-sm { color: var(--text); max-width: 68ch; line-height: 1.6; margin: 0 0 14px; }
+
+/* table options as rows: name and note on the left, choice on the right */
+.settings .options { gap: 0; }
+.settings .opt { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); grid-template-areas: 'name seg' 'note seg'; column-gap: 24px; row-gap: 2px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line-soft); }
+.settings .opt:first-child { border-top: 0; padding-top: 4px; }
+.settings .opt > span { grid-area: name; align-self: end; } .settings .opt .seg { grid-area: seg; } .settings .opt small { grid-area: note; align-self: start; color: var(--muted); line-height: 1.45; }
+
+/* card art */
+.artmeter { display: grid; gap: 8px; margin: 6px 0 10px; }
+.artmeter-num { display: flex; align-items: baseline; gap: 10px; } .artmeter-num .big { font: 600 34px/1 var(--serif); color: var(--parch); } .artmeter-num small { color: var(--muted); font-size: 14px; }
+.artmeter-bar { height: 8px; border-radius: 99px; background: #ffffff12; overflow: hidden; } .artmeter-bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--brass-2), var(--brass)); transition: width .4s; }
+.artmeter-more { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; font-size: 12.5px; color: var(--muted); }
+.seg.methods button { display: flex; flex-direction: column; gap: 2px; padding: 10px 6px; } .seg.methods b { font-weight: 600; } .seg.methods small { font-size: 11px; opacity: .75; }
+.guide { list-style: none; margin: 0; padding: 0; counter-reset: none; }
+.gstep { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 14px; padding: 14px 0 16px; position: relative; }
+.gstep:not(:last-child)::before { content: ''; position: absolute; left: 16px; top: 46px; bottom: -2px; width: 2px; background: var(--line-soft); }
+.gnum { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 700 15px var(--display); color: var(--brass); border: 2px solid var(--brass-2); background: #0f1522; }
+.gstep.done .gnum { color: #0d1a12; background: var(--go); border-color: var(--go); }
+.gstep h4 { margin: 6px 0 8px; font: 600 16px var(--serif); color: var(--parch); }
+.gstep.done h4 { color: var(--text); }
+.gstep .note { margin: 0 0 8px; }
+.gstep .row { margin-bottom: 8px; }
+.gstep details { margin-top: 4px; }
+
+@media (max-width: 760px) {
+  .page.settings { padding: 0 0 60px; }
+  .set-shell { grid-template-columns: 1fr; gap: 0; }
+  .set-nav { flex-direction: row; overflow-x: auto; gap: 6px; padding: 10px 12px; z-index: 5; background: linear-gradient(#0b0a16f2, #0b0a16d9); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-bottom: 1px solid var(--line-soft); scrollbar-width: none; }
+  .set-nav::-webkit-scrollbar { display: none; }
+  .set-nav h1 { display: none; }
+  .settab { flex: none; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--line); font-size: 14px; gap: 6px; }
+  .settab.on { box-shadow: inset 0 0 0 1px var(--brass); background: linear-gradient(#d6ad5530, #0000), var(--cloth-2); }
+  .settab .tabnote { margin-left: 2px; }
+  .set-body { padding: 14px 12px 0; }
+  .set-body .panel { padding: 16px 14px; border-radius: 12px; }
+  .settings .opt { grid-template-columns: 1fr; grid-template-areas: 'name' 'seg' 'note'; row-gap: 8px; }
+  .settings .opt small { margin-top: -2px; }
+  .settings .opt.wide-only + .opt { border-top: 0; padding-top: 4px; }
+  .gstep { grid-template-columns: 28px minmax(0, 1fr); gap: 12px; }
+  .gnum { width: 28px; height: 28px; font-size: 13px; } .gstep:not(:last-child)::before { left: 13px; top: 40px; }
+  .seg.methods small { display: none; }
+}
+.artstatus h3.getart { margin: 22px 0 10px; padding-top: 16px; border-top: 1px solid var(--line-soft); font-size: 15px; }
+@media (max-width: 760px) {
+  .artmeter { margin: 0 0 4px; gap: 6px; } .artmeter-num .big { font-size: 26px; } .artmeter-num small { font-size: 13px; } .artmeter-more { font-size: 11.5px; gap: 2px 12px; }
+  .artstatus h3.getart { margin-top: 14px; padding-top: 12px; }
+  .settab i { display: none; }
+}
+.set-body button.link { box-shadow: none; min-height: 0; vertical-align: baseline; }

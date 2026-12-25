@@ -7,7 +7,7 @@ import { SignIn } from './Auth';
 import { Inspector, Table } from './Table';
 import { StatusPop, ZoomCard } from './CardFace';
 import { VoidBackdrop } from './VoidBackdrop';
-import { Decks, Library, Settings, Setup } from './Screens';
+import { Decks, Library, Settings, Setup, openSettings } from './Screens';
 import { Tracker } from './Tracker';
 import { StoryLayer } from './Story';
 import { reloadToNewest } from '../app/pwa';
@@ -38,7 +38,7 @@ export function App() {
   const pace = useStore((s) => s.settings.pace ?? 1);
   useEffect(() => { init().then(() => useAuth.getState().init()).then(() => {
     // back from Google's sign-in for art zips (index.html left this mark): open Settings, where the zips are listed
-    try { if (sessionStorage.getItem('drive:return')) { sessionStorage.removeItem('drive:return'); setView('settings'); } } catch { /* private mode */ }
+    try { if (sessionStorage.getItem('drive:return')) { sessionStorage.removeItem('drive:return'); sessionStorage.setItem('settings:method', 'zip'); openSettings('art'); } } catch { /* private mode */ }
   }); }, [init, setView]);
   if (!ready || auth.status === 'loading') return <><VoidBackdrop /><div className="boot">Opening the table…</div></>;
   const bar = newer && !later ? (
@@ -61,7 +61,7 @@ export function App() {
         <header className="topbar">
           <span className="brand"><span className="sigil" aria-hidden>✦</span><span className="full">Sorcery Practice Table</span></span>
           <nav>{NAV.map(([v, n]) => <button key={v} className={view === v ? 'on' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>{n}{v === 'play' && game && game.state.phase !== 'over' ? <i className="live" /> : null}</button>)}</nav>
-          {artJob && <button className="jobchip" onClick={() => setView('settings')} data-tip="Open Settings">Loading art. {artJob}</button>}
+          {artJob && <button className="jobchip" onClick={() => openSettings('art')} data-tip="Open Card art">Loading art. {artJob}</button>}
           <span className="unofficial">Unofficial fan project, not affiliated with Erik's Curiosa</span>
         </header>
         {view === 'play' ? (game ? <Table /> : <Setup />) : view === 'decks' ? <Decks /> : view === 'library' ? <Library /> : view === 'tracker' ? <Tracker /> : <Settings />}
