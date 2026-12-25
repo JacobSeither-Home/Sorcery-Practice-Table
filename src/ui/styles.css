@@ -1235,9 +1235,9 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
    A dark slab under the 5 x 4 squares with very faint grid lines, darkness dripping off its edges into the void. */
 .realm-platform { --ink: #08060f; --ds: 1; position: absolute; inset: 0; z-index: -2; pointer-events: none; border-radius: 14px;
   display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(4, 1fr); gap: var(--gap); padding: var(--gap);
-  background: radial-gradient(80% 70% at 50% 40%, #171127, #0000 75%), var(--ink);
+  background: var(--ink); overflow: visible;
   box-shadow: 0 0 0 1px #8f74ff1c, inset 0 1px 0 #b9a6ff1f, inset 0 0 40px #000, 0 0 70px -12px #7a4fd055, 0 28px 50px -18px #000; }
-.realm-platform > i { border-radius: 3px; outline: 1px solid #c8b8ff14; outline-offset: calc(var(--gap) / 2 - .5px); }
+.realm-platform > i { position: relative; z-index: 1; border-radius: 3px; outline: 1px solid #d8ccff1c; outline-offset: calc(var(--gap) / 2 - .5px); }
 .realm-platform > .drip { position: absolute; width: calc(var(--w) * var(--ds)); height: calc(var(--h) * var(--ds)); background: var(--ink); border-radius: 0 0 999px 999px; box-shadow: inset 1px 0 0 #8f74ff26, inset -1px 0 0 #8f74ff26; transform-origin: 50% 0;
   animation: drip-stretch var(--t) ease-in-out var(--d) infinite; }
 .realm-platform > .drip.b { top: calc(100% - 1px); left: var(--at); }
@@ -1264,3 +1264,43 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .board-roomy .mat { --cellw: clamp(150px, 21vw, 230px); --cellh: calc((var(--cellw) - var(--gap) * 1.2) * 63 / 88 + var(--gap) * 1.25); }
 .board-spacious .mat { --cellw: clamp(200px, 29vw, 320px); --cellh: calc((var(--cellw) - var(--gap) * 1.2) * 63 / 88 + var(--gap) * 1.25); }
 @media (prefers-reduced-motion: reduce) { .realm-platform > .drip, .realm-platform > .drip::after { animation: none; } }
+
+/* warped space inside the platform: nebula and bent starlight, turning very slowly, falling to dark at the edges where it drips */
+.realm-platform > .warp { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+.realm-platform > .warp > svg { position: absolute; inset: 0; width: 100%; height: 100%; animation: warp-breathe calc(40s * var(--pace, 1)) ease-in-out infinite alternate; }
+@keyframes warp-breathe { from { scale: 1; } to { scale: 1.06; rotate: 1.5deg; } }
+.realm-platform > .warp::before { content: ''; position: absolute; inset: -30%; z-index: 1; background: conic-gradient(from 0deg at 50% 50%, #0000, #7a4fd022 12%, #0000 25%, #2fb5d018 40%, #0000 55%, #b96cff1c 70%, #0000 85%);
+  filter: blur(18px); animation: warp-turn calc(90s * var(--pace, 1)) linear infinite reverse; }
+.realm-platform > .warp::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit;
+  background: radial-gradient(72% 78% at 50% 50%, #08060f30 30%, #08060fb8 72%, var(--ink) 98%); }
+@keyframes warp-turn { to { rotate: 1turn; } }
+.warp-stars { animation: warp-twinkle calc(6s * var(--pace, 1)) ease-in-out infinite alternate; }
+@keyframes warp-twinkle { from { opacity: .75; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .realm-platform > .warp > svg, .realm-platform > .warp::before, .warp-stars { animation: none; } }
+
+/* ---- Perspective view: the land physically pushes up through the platform's surface ----
+   The square is a hole in the surface (clipped at its near edge); the block of land comes up out of it with its earthen
+   side showing, overshoots, and settles with a thud while dust and cracks spread across the surface. */
+.view-perspective .cell.rising { clip-path: inset(-400% -30% 0 -30%); animation: land-rumble calc(1.6s * var(--pace, 1)) linear both; }
+.view-perspective .cell.rising > :is(.land-slab, .site-art-box) { animation: push-up calc(1.6s * var(--pace, 1)) cubic-bezier(.3, .55, .35, 1) both; }
+.view-perspective .cell.rising > .land-under { animation: rise-reveal calc(1.6s * var(--pace, 1)) ease-out both; }
+.view-perspective .cell.rising > .land-slab::after { content: ''; position: absolute; left: 0; right: 0; top: calc(100% - 2px); height: 60%; border-radius: 0 0 6px 6px;
+  background: repeating-linear-gradient(180deg, #0000 0 7px, #00000040 7px 9px), linear-gradient(180deg, color-mix(in srgb, var(--el, #77705f) 45%, #2a1d14), #160e09 70%, #050308);
+  box-shadow: inset 2px 0 0 #ffffff14, inset -2px 0 0 #0006; }
+.view-perspective .cell.rising > .land-drain { display: none; }
+.view-perspective .cell.rising > .land-ripple { inset: auto -25% -14% -25%; height: 34%; border: 0; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--rise, #b9a6ff) 35%, #8a7a6a00) , #0000), radial-gradient(closest-side, #6a5a4a66 40%, #0000);
+  box-shadow: none; animation: dust-burst calc(1.6s * var(--pace, 1)) ease-out both; }
+@keyframes push-up {
+  0%, 14% { transform: translateY(105%); filter: brightness(.35); }
+  62% { transform: translateY(-24%); filter: brightness(.9); }
+  78% { transform: translateY(-27%); filter: brightness(1.1) drop-shadow(0 0 10px var(--rise, #e0c080)); }
+  92% { transform: translateY(2%); filter: brightness(1.05); }
+  100% { transform: none; filter: none; }
+}
+@keyframes land-rumble {
+  0%, 100% { translate: 0 0; } 3% { translate: 1px 0; } 6% { translate: -1px 1px; } 9% { translate: 1px -1px; } 12% { translate: -1px 0; } 15% { translate: 0 1px; }
+  40% { translate: 0 0; } 91% { translate: 0 0; } 93% { translate: 0 2px; } 95% { translate: 0 -1px; } 97% { translate: 0 1px; }
+}
+@keyframes dust-burst { 0%, 10% { transform: scale(.3); opacity: 0; } 30% { opacity: 1; } 90% { opacity: .7; transform: scale(1.1); } 100% { transform: scale(1.35); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .view-perspective .cell.rising, .view-perspective .cell.rising > * { animation: none !important; clip-path: none; } }
