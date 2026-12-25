@@ -1202,7 +1202,7 @@ function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: numbe
   if (e.nearAllyOnly && !(viewer !== undefined && Object.values(s.units).some((a) => a.owner === viewer && a.id !== u.id && sameRegion(s, a, u) && nearby(a.c).includes(u.c)))) return false;
   if (e.op === 'sink' && e.under && e.on !== 'static' && (u.r === 'under' || !s.sites[u.c]?.inst || (e.under === 'water') !== isWater(s, u.c))) return false; // only a unit on a water site can be submerged (Trial by Water)
   if (e.op === 'grant' && e.keyword === 'Ward' && e.who === 'target' && (u.ward || isEvil(s, u))) return false; // Codex "Ward": an Evil minion can't be warded (Bless)
-  if (e.op === 'control' && e.who === 'target' && e.on !== 'static' && viewer !== undefined && u.owner === viewer) return false; // gaining control of your own minion does nothing (Mesmerism)
+  if (e.op === 'control' && e.who === 'target' && e.on !== 'static' && viewer !== undefined && u.owner === viewer) return false;
   if (e.op === 'siteRite' && e.on !== 'static' && !s.sites[u.c]?.inst) return false; // Desecrate: the ally must stand on a site to strike it
   if (e.disabledOnly && !isDisabled(s, u)) return false;
   if (e.wardedOnly && !warded(s, u)) return false;
@@ -4656,6 +4656,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'teleport' && chosenDest(e)) { const cl = teleportCells(s, e, s.units[target], origins[0]); if (!cl.length) return null; c[spread] = { ...c[spread]!, cell: cl[0] }; } // the destination depends on which unit moves
     if (e.op === 'swap') { const t0 = s.units[target]; if (!t0) return null; const others = targetsFor(s, p, d, spread, origins, self).filter((x) => x !== t0.id && s.units[x] && s.units[x].c !== t0.c); // the second target, for this first one
       if (!others.length) return null; c[spread] = { ...c[spread]!, chain: [others.find((x) => (s.units[x].owner === p) !== (t0.owner === p)) ?? others[0]] }; }
+    if (e.op === 'control' && e.on === 'cast' && poolHasKw(s, 'No borrowed cards') && Object.values(s.units).some((x) => !isDisabled(s, x) && unitCard(s, x).effects.some((k2) => k2.keyword === 'No borrowed cards'))) return null; // the AI: control would end at once while a card says no one controls cards owned by others
     if (e.op === 'allyStrikes') { const v = s.units[target]; if (!v || !Object.values(s.units).some((x) => x.owner !== p && x.c === v.c && x.r === v.r)) return null; } // the AI: Spin Attack only with an ally that has enemies where it stands
     if (e.op === 'glory' && e.on === 'cast') { const v = s.units[target]; if (!v || !Object.values(s.units).some((x) => x.owner !== v.owner && sameRegion(s, x, v) && nearby(v.c).includes(x.c))) return null; } // the AI: Blaze of Glory on an ally with enemies near it
     if (['urge', 'tempt', 'joust', 'shatter', 'backstab', 'duel'].includes(e.op)) { // the AI: the second unit of a pair spell, as its resolution requires
