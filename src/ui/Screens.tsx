@@ -771,7 +771,7 @@ function DriveFolderArt({ cards, syncCards, syncing, openApp }: { cards: () => C
       {app.platform !== 'desktop' && <Step n={++n} done={installed} title={installed ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
         {installed ? <p className="note">The art kept on this device stays with the app.</p> : <>
           <p className="note">{homeHow}</p>
-          {app.platform === 'ios' && <p className="note">Safari can clear what a website keeps on the phone when the site has not been used for a while; a table opened from the Home Screen keeps its art. <button className="link" onClick={openApp}>More in App</button></p>}
+          {app.platform === 'ios' && <p className="note">Safari can clear what a website keeps on the phone after 7 days without a visit; a table opened from the Home Screen is exempt and keeps its art (<a href="https://webkit.org/tracking-prevention/" target="_blank" rel="noreferrer">WebKit</a>). <button className="link" onClick={openApp}>More in App</button></p>}
         </>}
       </Step>}
     </ol>
