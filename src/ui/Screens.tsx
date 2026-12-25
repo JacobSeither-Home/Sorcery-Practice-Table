@@ -563,16 +563,7 @@ export function Settings() {
             <div className="row"><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official art folder ↗</a></div>
             <p className="note">In Google Drive, choose <b>Download all</b>. Drive splits a folder this large into several zips; keep every part together{phone ? '.' : ' (your browser saves them, normally to Downloads).'}</p>
             {phone && <>
-              <p className="note"><b>On a computer</b> (the sure way): Download all there, then put the zips where this {platform === 'ios' ? 'iPhone' : 'phone'}'s Files app can see them{platform === 'ios' ? ', such as iCloud Drive' : ', such as the phone\'s Downloads'}. The Google Drive app on a phone does not download a whole folder.</p>
-              <details><summary>Or try it on this {platform === 'ios' ? 'iPhone' : 'phone'}, through the desktop website</summary>
-                <ol className="steps">
-                  <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy the folder link</button> Tapping the link itself can open the Drive app instead.</li>
-                  <li>{platform === 'ios' ? <>Open Safari, paste the link into the address bar and go.</> : <>Open Chrome, paste the link into the address bar and go.</>}</li>
-                  <li>{platform === 'ios' ? <>Tap the page menu at the left of the address bar (aA) and choose <b>Request Desktop Website</b>.</> : <>Open the <b>⋮</b> menu and tick <b>Desktop site</b>.</>}</li>
-                  <li>Choose <b>Download all</b>. The zips are saved to {platform === 'ios' ? 'Files, in Downloads' : 'the phone\'s Downloads'}; then load them below.</li>
-                </ol>
-                <p className="note">Untested: Google may still send a phone to the mobile page or the app.</p>
-              </details>
+              <p className="note"><b>Download on a computer</b>: Download all there, then put the zips where this {platform === 'ios' ? 'iPhone' : 'phone'}'s Files app can see them{platform === 'ios' ? ', such as iCloud Drive' : ', such as the phone\'s Downloads'}. A phone can't do the download itself: the Google Drive app has no way to download a whole folder, and on an iPhone the desktop website stalled while zipping.</p>
             </>}
           </GStep>
           <GStep n={3} title="Choose what to keep on this device">
