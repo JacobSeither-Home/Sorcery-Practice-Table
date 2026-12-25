@@ -4665,7 +4665,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
         ? (v.owner === p ? Object.values(s.units).filter((u) => u.owner !== p && !u.avatar && u.tapped && (u.c === v.c || orthAdjacent(v.c).includes(u.c))).sort((a2, b2) => b2.damage - a2.damage)[0] : undefined)
         : v.owner === p ? undefined
         : e.op === 'urge' ? mine.filter((u) => power(s, v) < power(s, u)).sort((a2, b2) => power(s, b2) - power(s, a2))[0]
-        : e.op === 'tempt' ? mine.find((u) => nearby(u.c).includes(v.c) && u.c !== v.c && !!s.sites[v.c]?.inst)
+        : e.op === 'tempt' ? mine.find((u) => { if (!nearby(u.c).includes(v.c) || u.c === v.c || !s.sites[v.c]?.inst) return false; const [ax, ay] = xy(u.c), [vx, vy] = xy(v.c); const to = vx !== ax ? cell(vx + Math.sign(ax - vx), vy) : cell(vx, vy + Math.sign(ay - vy)); return to >= 0 && stepOk(s, v, { c: v.c, r: v.r }, { c: to, r: v.r }); })
         : e.op === 'joust' ? mine.find((u) => orthAdjacent(u.c).includes(v.c) && u.r === v.r)
         : e.op === 'duel' ? mine.filter((u) => sameRegion(s, u, v) && [v.c, ...orthAdjacent(v.c)].includes(u.c) && !isDisabled(s, u)).sort((a2, b2) => power(s, b2) - power(s, a2))[0]
         : mine.find((u) => orthAdjacent(u.c).includes(v.c) || u.c === v.c);
