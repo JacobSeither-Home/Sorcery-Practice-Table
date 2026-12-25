@@ -89,9 +89,9 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 .newgame .big { margin-top: 4px; }
 
 /* cards */
-.card { --w: 120px; width: var(--w); aspect-ratio: 5 / 7; border-radius: calc(var(--w) * .055); position: relative; overflow: hidden; flex: none; box-shadow: 0 2px 6px #0007; }
+.card { --w: 120px; width: var(--w); aspect-ratio: 63 / 88; border-radius: calc(var(--w) * .055); position: relative; overflow: hidden; flex: none; box-shadow: 0 2px 6px #0007; }
 .card::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 1px 0 #ffffff55, inset 0 0 0 1px #ffffff14; pointer-events: none; }
-.card.wide { aspect-ratio: 7 / 5; width: calc(var(--w) * 1.4); }
+.card.wide { aspect-ratio: 88 / 63; width: calc(var(--w) * 88 / 63); }
 .card.xs { --w: 56px; } .card.sm { --w: 104px; } .card.md { --w: 150px; } .card.lg { --w: 236px; }
 .card.lg.wide { width: 236px; }
 .card.art img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -177,8 +177,8 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
   position: relative; isolation: isolate; border-radius: 16px;
   background: radial-gradient(70% 70% at 50% 50%, #0d0a1f88, #0000 75%);
   box-shadow: inset 0 0 0 1px #cfa64e22, 0 0 80px -30px #7a4fd066; }
-.board-roomy .mat { --cellw: clamp(150px, 21vw, 230px); --cellh: calc(var(--cellw) * .8); --umax: 90px; --gap: 12px; }
-.board-spacious .mat { --cellw: clamp(200px, 29vw, 320px); --cellh: calc(var(--cellw) * .8); --umax: 110px; --gap: 14px; }
+.board-roomy .mat { --cellw: clamp(150px, 21vw, 230px); --cellh: calc((var(--cellw) - var(--gap) * 1.2) * 63 / 88 + var(--gap) * 1.25); --umax: 90px; --gap: 12px; }
+.board-spacious .mat { --cellw: clamp(200px, 29vw, 320px); --cellh: calc((var(--cellw) - var(--gap) * 1.2) * 63 / 88 + var(--gap) * 1.25); --umax: 110px; --gap: 14px; }
 .board-roomy .board-scroll, .board-spacious .board-scroll { display: block; overflow: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 4px 0 10px; }
 .board-roomy .mat, .board-spacious .mat { margin: 0 auto; }
 .rune-ring { position: absolute; inset: 0; width: 100%; height: 100%; color: #cfa64e; opacity: .16; z-index: -1; pointer-events: none; animation: spin 300s linear infinite; }
@@ -218,7 +218,7 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 .side.far { top: clamp(12px, calc(var(--cellh) * .14), 22px); align-content: flex-start; } .side.near { bottom: 6px; align-content: flex-start; flex-wrap: wrap-reverse; } /* wrap-reverse: flex-start is the bottom edge */
 .board-roomy .side, .board-spacious .side { gap: 10px 8px; }
 .unit { --pc: var(--p0); --uw: clamp(25px, min(calc(var(--cellw) * .29), calc(var(--cellh) * .31)), var(--umax)); /* 15% larger than the first pass */
-  width: var(--uw); aspect-ratio: 5 / 7; padding: 0; border: 0; border-radius: 5px; background: var(--parch); color: var(--ink); position: relative; overflow: visible; cursor: pointer;
+  width: var(--uw); aspect-ratio: 63 / 88; padding: 0; border: 0; border-radius: 5px; background: var(--parch); color: var(--ink); position: relative; overflow: visible; cursor: pointer;
   box-shadow: 0 0 0 2px var(--pc), 0 7px 10px -3px #000d, 0 2px 3px #0009; transition: translate .15s, box-shadow .15s; -webkit-touch-callout: none; user-select: none; }
 .unit.p1 { --pc: var(--p1); }
 .unit.avatar { --uw: clamp(28px, min(calc(var(--cellw) * .31), calc(var(--cellh) * .335)), calc(var(--umax) * 1.1)); box-shadow: 0 0 0 3px var(--pc), 0 0 16px -2px var(--pc), 0 8px 12px -3px #000d; background: color-mix(in srgb, var(--pc) 35%, var(--parch)); }
@@ -437,7 +437,7 @@ details summary { cursor: pointer; margin: 6px 0; }
 .btnlink:hover { background: #ddb65f; } .filebtn.primary { background: var(--brass); color: #1d1608; border-color: #e6c376; display: inline-block; }
 
 .artpick { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 8px; }
-.artpick button { padding: 0; width: 66px; aspect-ratio: 5 / 7; border: 2px solid var(--line); border-radius: 5px; overflow: visible; background: #0f1522; }
+.artpick button { padding: 0; width: 66px; aspect-ratio: 63 / 88; border: 2px solid var(--line); border-radius: 5px; overflow: visible; background: #0f1522; }
 .artpick button.on { border-color: var(--brass); box-shadow: 0 0 0 2px var(--brass); }
 .artpick img { width: 100%; height: 100%; object-fit: cover; border-radius: 3px; display: block; }
 
@@ -455,9 +455,12 @@ details summary { cursor: pointer; margin: 6px 0; }
 .gridcard .n { z-index: 1; }
 
 /* Site art files are drawn sideways on an upright card: a quarter turn clockwise makes them read level (confirmed against the real art, 2026-11-11). */
-.card.art.wide, .site-art-box { container-type: size; }
-.card.art.wide img, .site-art-box img { position: absolute; left: 50%; top: 50%; width: 100cqh; height: 100cqw; max-width: none; object-fit: cover; transform: translate(-50%, -50%) rotate(90deg); }
-.site-art-box { position: absolute; inset: 0; overflow: hidden; border-radius: 8px; opacity: .9; pointer-events: none; }
+.card.art.wide, .site-art-box, .site-card { container-type: size; }
+.card.art.wide img, .site-card img { position: absolute; left: 50%; top: 50%; width: 100cqh; height: 100cqw; max-width: none; object-fit: cover; transform: translate(-50%, -50%) rotate(90deg); }
+/* The site card keeps a real card's shape (88 x 63 mm) and is fitted whole inside its square, so no art or text is cut off when the square is a different shape (phones). */
+.site-art-box { position: absolute; inset: 0; display: grid; place-items: center; opacity: .9; pointer-events: none; }
+.site-card { position: relative; overflow: hidden; border-radius: 8px; width: min(100cqw, 100cqh * 88 / 63); height: min(100cqh, 100cqw * 63 / 88); box-shadow: 0 0 0 1px #0006; }
+.site-art-box.upright .site-card { width: min(100cqw, 100cqh * 63 / 88); height: min(100cqh, 100cqw * 88 / 63); }
 .artpick button.wide img { transform: rotate(90deg) scale(1.4); }
 /* enlarged card on hover */
 .card.xl { --w: var(--zw, 330px); }
@@ -466,7 +469,7 @@ details summary { cursor: pointer; margin: 6px 0; }
 /* status tokens laid on the enlarged card */
 .zoomtokens { position: absolute; left: 0; right: 0; top: 22%; display: grid; place-items: center; pointer-events: none; }
 .ptoken { grid-area: 1 / 1; width: var(--tw); transform: translate(calc(var(--tx) * var(--tw)), calc(var(--ty) * var(--tw))) rotate(var(--rot)); filter: drop-shadow(0 10px 14px #000b) drop-shadow(0 2px 3px #000a); animation: tokendrop .22s cubic-bezier(.2, 1.4, .5, 1) both; }
-.ptoken.art { aspect-ratio: 5 / 7; border-radius: calc(var(--tw) * .07); overflow: hidden; box-shadow: 0 0 0 1px #fff4; }
+.ptoken.art { aspect-ratio: 63 / 88; border-radius: calc(var(--tw) * .07); overflow: hidden; box-shadow: 0 0 0 1px #fff4; }
 .ptoken.art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ptoken.disc { aspect-ratio: 1; border-radius: 50%; display: grid; place-content: center; text-align: center; gap: 2px; color: #0c0f18; background: radial-gradient(circle at 35% 30%, #fff, #cfd6e6 55%, #8e98b0); border: 3px solid #0c0f18aa; box-shadow: inset 0 2px 0 #fff8, inset 0 -4px 8px #0004; }
 .ptoken.disc b { font: 700 calc(var(--tw) * .3)/1 var(--sans, sans-serif); } .ptoken.disc small { font: 700 calc(var(--tw) * .1)/1.1 var(--sans, sans-serif); padding: 0 8%; }
@@ -643,7 +646,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 }
 .pinned header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .pinned h2 { flex: 1; margin: 0; font: 700 17px/1.2 var(--display); color: var(--parch); }
 @media (max-width: 1100px) { .wide-only { display: none; } }
-.site-art-box.upright img { width: 100%; height: 100%; transform: translate(-50%, -50%); }
+.site-art-box.upright .site-card img { width: 100%; height: 100%; transform: translate(-50%, -50%); }
 
 /* looking at cards from a deck: shown as cards, left end = top of the deck */
 .lookrow { margin: 8px 0 4px; } .lookrow > small { display: block; margin-bottom: 6px; }
@@ -1153,22 +1156,22 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
    Each player's atlas (sideways), spellbook and cemetery stand at that player's right: yours at the lower right, the opponent's at the upper left.
    --bankw is the room kept free on each side of the realm, so the Fit view still never scrolls. */
 .mat { --bankw: clamp(58px, 9.5cqw, 150px); --rim: calc(var(--bankw) + 22px);
-  --cellw: calc(min(100cqw - 2 * var(--rim), 100cqh * 1.9) / 5); --cellh: calc(min(100cqh, (100cqw - 2 * var(--rim)) * 1.4) / 4);
+  --cellw: min((100cqw - 2 * var(--rim)) / 5, (100cqh / 4 - var(--gap) * 1.25) * 88 / 63 + var(--gap) * 1.2); --cellh: calc(min(100cqh, (100cqw - 2 * var(--rim)) * 1.4) / 4);
   --pw: min(calc(var(--bankw) / 1.4), calc(var(--cellh) * .66)); }
 .board-roomy .mat, .board-spacious .mat { --bankw: 120px; }
 .board-roomy .board-scroll, .board-spacious .board-scroll { padding-inline: 136px; }
 .bank { position: absolute; z-index: 3; width: var(--bankw); display: flex; flex-direction: column; align-items: center; gap: calc(var(--pw) * .14); pointer-events: auto; }
 .bank.near { left: calc(100% + 14px); bottom: var(--gap); }
 .bank.far { right: calc(100% + 14px); top: var(--gap); }
-.bank .pile { --dc: var(--brass); --depth: 1; position: relative; width: var(--pw); height: calc(var(--pw) * 1.4); padding: 0; border: 0; border-radius: calc(var(--pw) * .06); background: #120e22;
+.bank .pile { --dc: var(--brass); --depth: 1; position: relative; width: var(--pw); height: calc(var(--pw) * 88 / 63); padding: 0; border: 0; border-radius: calc(var(--pw) * .06); background: #120e22;
   display: grid; place-items: center; overflow: visible; translate: none; animation: none; opacity: 1; font: 700 10px var(--display); color: var(--parch); cursor: default;
   /* a stack of cards: its thickness grows with the number of cards left */
   box-shadow: 0 0 0 1px #0008, calc(var(--depth) * 1px) calc(var(--depth) * 1px) 0 0 #1a1530, calc(var(--depth) * 1px + 1px) calc(var(--depth) * 1px + 1px) 0 0 color-mix(in srgb, var(--dc) 35%, #0000), 0 12px 18px -8px #000d; }
-.bank .pile.atlas { --dc: #8fb3d9; width: calc(var(--pw) * 1.4); height: var(--pw); }
+.bank .pile.atlas { --dc: #8fb3d9; width: calc(var(--pw) * 88 / 63); height: var(--pw); }
 .bank .pile.collection { --dc: #b99cff; }
 .bank .pile > :is(img, .back-drawn, .card) { border-radius: inherit; }
 .bank .pile .back-art { width: 100%; height: 100%; object-fit: cover; display: block; }
-.bank .pile .back-art.turn { width: calc(var(--pw)); height: calc(var(--pw) * 1.4); rotate: -90deg; }
+.bank .pile .back-art.turn { width: calc(var(--pw)); height: calc(var(--pw) * 88 / 63); rotate: -90deg; }
 .bank .back-drawn { width: 100%; height: 100%; display: grid; grid-template-rows: 1fr auto; place-items: center; padding: 6% 4%; box-sizing: border-box;
   border: 1px solid color-mix(in srgb, var(--dc) 70%, #0000); letter-spacing: .06em; text-transform: uppercase; font-size: min(calc(var(--pw) * .115), 11px);
   background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--dc) 30%, #0000), #0000 58%), repeating-linear-gradient(45deg, #ffffff06 0 3px, #0000 3px 7px), linear-gradient(160deg, #2a2148, #120e22); }
@@ -1178,7 +1181,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .bank .pile .pile-tag { position: absolute; left: 0; right: 0; bottom: 6%; text-align: center; font-size: clamp(7px, calc(var(--pw) * .11), 10px); letter-spacing: .06em; text-transform: uppercase; background: #000a; padding: 2px 0; }
 .bank .pile .pile-empty { color: var(--muted); font: 600 clamp(7px, calc(var(--pw) * .11), 10px) var(--sans); text-transform: uppercase; letter-spacing: .05em; }
 .bank .pile.cemetery { --dc: #9d8f86; cursor: help; }
-.bank .pile.cemetery .card { --w: var(--pw); box-shadow: none; } .bank .pile.cemetery .card.wide { --w: calc(var(--pw) / 1.4); }
+.bank .pile.cemetery .card { --w: var(--pw); box-shadow: none; } .bank .pile.cemetery .card.wide { --w: calc(var(--pw) * 63 / 88); }
 .bank .pile.none, .bank .pile:is(.spellbook, .atlas):disabled:has(.pile-empty) { background: none; border: 1px dashed #ffffff24; box-shadow: none; }
 .bank .pile.collection { cursor: help; }
 .bank .pile:disabled { cursor: default; }

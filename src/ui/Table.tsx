@@ -910,7 +910,7 @@ function CardBack({ kind, label }: { kind: 'spellbook' | 'atlas'; label?: string
 }
 function SiteArt({ id, upright }: { id: string; upright?: boolean }) {
   const art = useArt(id);
-  return art ? <div className={`site-art-box ${upright ? 'upright' : ''}`}><img src={art} alt="" draggable={false} /></div> : null;
+  return art ? <div className={`site-art-box ${upright ? 'upright' : ''}`}><div className="site-card"><img src={art} alt="" draggable={false} /></div></div> : null;
 }
 
 /** Moving light on a hand card under the mouse, so it reads as a glossy physical card. */
