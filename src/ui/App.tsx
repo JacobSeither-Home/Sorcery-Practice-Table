@@ -37,8 +37,6 @@ export function App() {
   useGamepad();
   const pace = useStore((s) => s.settings.pace ?? 1);
   useEffect(() => { init().then(() => useAuth.getState().init()).then(() => {
-    // back from Google's sign-in for art zips (index.html left this mark): open Settings, where the zips are listed
-    try { if (sessionStorage.getItem('drive:return')) { sessionStorage.removeItem('drive:return'); sessionStorage.setItem('settings:method', sessionStorage.getItem('drive:from') === 'drive' ? 'drive' : 'zip'); openSettings('art'); } } catch { /* private mode */ }
   }); }, [init, setView]);
   if (!ready || auth.status === 'loading') return <><VoidBackdrop /><div className="boot">Opening the table…</div></>;
   const bar = newer && !later ? (

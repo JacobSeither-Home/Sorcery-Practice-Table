@@ -12,7 +12,7 @@
 // size cap: past it, the ones used longest ago are dropped and fetched again if they are needed again.
 // Images loaded from a zip or a folder on disk are never dropped by the cap.
 import type { CardDef } from '../engine/types';
-import { artKey, fileKey, matcher, splitKey } from './artSync';
+import { artKey, encode, fileKey, matcher, splitKey } from './artSync';
 import { artDb, db } from './db';
 
 export interface DriveFolderRef { id: string; resourceKey?: string }
@@ -124,7 +124,7 @@ export async function shrinkTo(blob: Blob, longSide: number): Promise<Blob> {
     const scale = Math.min(1, longSide / Math.max(bmp.width, bmp.height));
     const cv = new OffscreenCanvas(Math.round(bmp.width * scale), Math.round(bmp.height * scale));
     cv.getContext('2d')!.drawImage(bmp, 0, 0, cv.width, cv.height); bmp.close?.();
-    return await cv.convertToBlob({ type: 'image/webp', quality: 0.85 });
+    return await encode(cv, 0.85);
   } catch { return blob; }
 }
 
