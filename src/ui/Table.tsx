@@ -561,6 +561,7 @@ export function Table() {
 
         <div className="board-scroll" ref={scroller}>
           <div className={`mat ${pickUnits || (responding && pendUnits.length) ? 'pick-units' : ''} ${boardPick ? 'pick-cells' : ''}`} onClick={() => { if (dragged.current) return; setSel(null); setMenu(null); }}>
+            <RealmPlatform />
             <svg className="rune-ring" viewBox="-100 -100 200 200" aria-hidden><RuneRing /></svg>
             {(['tl', 'tr', 'br', 'bl'] as const).map((k) => <i key={k} className={`mat-corner ${k}`} aria-hidden />)}
             {order.map((c, di) => {
@@ -570,7 +571,7 @@ export function Table() {
               return (
                 <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${hi ? 'hi-' + hi : ''} ${boardPick && pickedOnBoard.includes(c) ? 'picked' : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c && menuAttack({ site: true }) ? 'site-tgt' : ''} ${menu?.c === c || (selUnit?.c === c && selUnit.owner === who && !menu) ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
                   onClick={(e) => { e.stopPropagation(); clickCell(c); }} {...hoverProps(d ?? rub)} onPointerDown={(e) => { hoverProps(d ?? rub).onPointerDown(e); siteDown(c, e); }} data-cell={c}>
-                  {d && <span className="land-slab" aria-hidden />}
+                  {d && <><span className="land-slab" aria-hidden /><span className="land-drain" aria-hidden /><span className="land-ripple" aria-hidden /></>}
                   {d && <SiteArt id={d.id} />}
                   {d && <><span className={`land-life lt-${landTheme(d)}`} aria-hidden /><span className={`land-under lt-${landTheme(d)}`} aria-hidden /></>}
                   {rub && <SiteArt id={rub.id} upright={rub.type !== 'Site'} />}
@@ -907,6 +908,19 @@ function CardBack({ kind, label }: { kind: 'spellbook' | 'atlas'; label?: string
   const [tall, setTall] = useState(false); // an atlas back saved upright is turned to lie sideways like the deck
   return art ? <><img className={`back-art ${kind === 'atlas' && tall ? 'turn' : ''}`} src={art} alt="" draggable={false} onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)} />{label && <span className="pile-tag">{label}</span>}</>
     : <span className={`back-drawn ${kind}`} aria-hidden><span className="pile-sigil">{kind === 'spellbook' ? '✦' : '◈'}</span><span className="pile-name">{label ?? (kind === 'spellbook' ? 'Spellbook' : 'Atlas')}</span></span>;
+}
+/** Where darkness runs off the platform's edges: [edge, position along it (%), width (px), length (px), seconds per drip, delay (s)]. Fixed, so it doesn't jump between renders. */
+const DRIPS: [string, number, number, number, number, number][] = [
+  ['b', 5, 10, 26, 7.5, 0], ['b', 13, 7, 44, 9, 2.1], ['b', 22, 13, 20, 6.5, 4.2], ['b', 30, 6, 56, 10, 1.3], ['b', 41, 9, 32, 8, 5.6], ['b', 49, 14, 18, 7, 3.1],
+  ['b', 57, 7, 50, 9.5, 0.7], ['b', 65, 10, 28, 7.8, 6.3], ['b', 73, 6, 60, 11, 2.8], ['b', 82, 12, 22, 6.8, 4.9], ['b', 91, 7, 40, 8.6, 1.8],
+  ['l', 30, 9, 16, 9, 3.5], ['l', 62, 12, 26, 8.2, 0.4], ['l', 88, 8, 34, 10, 5.2], ['r', 24, 10, 20, 8.8, 2.4], ['r', 55, 7, 30, 9.6, 6.8], ['r', 84, 12, 24, 7.4, 1.1],
+  ['t', 18, 9, 10, 9, 2], ['t', 47, 11, 12, 10, 5], ['t', 79, 8, 9, 8.4, 0.9]];
+/** The platform of darkness the realm stands on: faint grid lines over the squares, and darkness dripping off its edges into the void. */
+function RealmPlatform() {
+  return <div className="realm-platform" aria-hidden>
+    {Array.from({ length: 20 }, (_, i) => <i key={i} />)}
+    {DRIPS.map(([e, at, w, h, t, d], i) => <b key={'d' + i} className={`drip ${e}`} style={{ '--at': at + '%', '--w': w + 'px', '--h': h + 'px', '--t': t + 's', '--d': -d + 's' } as React.CSSProperties} />)}
+  </div>;
 }
 function SiteArt({ id, upright }: { id: string; upright?: boolean }) {
   const art = useArt(id);
