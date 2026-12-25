@@ -561,6 +561,7 @@ export function Table() {
 
         <div className="board-scroll" ref={scroller}>
           <div className={`mat ${pickUnits || (responding && pendUnits.length) ? 'pick-units' : ''} ${boardPick ? 'pick-cells' : ''}`} onClick={() => { if (dragged.current) return; setSel(null); setMenu(null); }}>
+            <RealmPlatform />
             <svg className="rune-ring" viewBox="-100 -100 200 200" aria-hidden><RuneRing /></svg>
             {(['tl', 'tr', 'br', 'bl'] as const).map((k) => <i key={k} className={`mat-corner ${k}`} aria-hidden />)}
             {order.map((c, di) => {
@@ -570,7 +571,7 @@ export function Table() {
               return (
                 <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${hi ? 'hi-' + hi : ''} ${boardPick && pickedOnBoard.includes(c) ? 'picked' : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c && menuAttack({ site: true }) ? 'site-tgt' : ''} ${menu?.c === c || (selUnit?.c === c && selUnit.owner === who && !menu) ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
                   onClick={(e) => { e.stopPropagation(); clickCell(c); }} {...hoverProps(d ?? rub)} onPointerDown={(e) => { hoverProps(d ?? rub).onPointerDown(e); siteDown(c, e); }} data-cell={c}>
-                  {d && <span className="land-slab" aria-hidden />}
+                  {d && <><span className="land-slab" aria-hidden /><span className="land-drain" aria-hidden /><span className="land-ripple" aria-hidden /></>}
                   {d && <SiteArt id={d.id} />}
                   {d && <><span className={`land-life lt-${landTheme(d)}`} aria-hidden /><span className={`land-under lt-${landTheme(d)}`} aria-hidden /></>}
                   {rub && <SiteArt id={rub.id} upright={rub.type !== 'Site'} />}
@@ -908,9 +909,53 @@ function CardBack({ kind, label }: { kind: 'spellbook' | 'atlas'; label?: string
   return art ? <><img className={`back-art ${kind === 'atlas' && tall ? 'turn' : ''}`} src={art} alt="" draggable={false} onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)} />{label && <span className="pile-tag">{label}</span>}</>
     : <span className={`back-drawn ${kind}`} aria-hidden><span className="pile-sigil">{kind === 'spellbook' ? '✦' : '◈'}</span><span className="pile-name">{label ?? (kind === 'spellbook' ? 'Spellbook' : 'Atlas')}</span></span>;
 }
+/** Where darkness runs off the platform's edges: [edge, position along it (%), width (px), length (px), seconds per drip, delay (s)]. Fixed, so it doesn't jump between renders. */
+const DRIPS: [string, number, number, number, number, number][] = [
+  ['b', 5, 10, 26, 7.5, 0], ['b', 13, 7, 44, 9, 2.1], ['b', 22, 13, 20, 6.5, 4.2], ['b', 30, 6, 56, 10, 1.3], ['b', 41, 9, 32, 8, 5.6], ['b', 49, 14, 18, 7, 3.1],
+  ['b', 57, 7, 50, 9.5, 0.7], ['b', 65, 10, 28, 7.8, 6.3], ['b', 73, 6, 60, 11, 2.8], ['b', 82, 12, 22, 6.8, 4.9], ['b', 91, 7, 40, 8.6, 1.8],
+  ['l', 30, 9, 16, 9, 3.5], ['l', 62, 12, 26, 8.2, 0.4], ['l', 88, 8, 34, 10, 5.2], ['r', 24, 10, 20, 8.8, 2.4], ['r', 55, 7, 30, 9.6, 6.8], ['r', 84, 12, 24, 7.4, 1.1],
+  ['t', 18, 9, 10, 9, 2], ['t', 47, 11, 12, 10, 5], ['t', 79, 8, 9, 8.4, 0.9]];
+/** Warped space inside the platform: a turbulent nebula and starlight bent into arcs around the realm's heart, as if space were lensed. Drawn once (fixed seed). */
+const WARP = (() => {
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const arcs: React.ReactNode[] = [];
+  for (let i = 0; i < 140; i++) {
+    const r = 18 + Math.pow(rnd(), 0.8) * 230, a0 = rnd() * Math.PI * 2, len = (0.012 + rnd() * 0.045) * (r / 150 + 0.5), tw = 0.15 + (r / 250) * 0.5; // farther out, longer streaks: space is pulled more
+    const pt = (a: number) => [250 + Math.cos(a + tw * Math.sin(a)) * r * 1.55, 160 + Math.sin(a + tw * Math.sin(a)) * r * 0.62];
+    const [x0, y0] = pt(a0), [x1, y1] = pt(a0 + len), [xm, ym] = pt(a0 + len / 2);
+    const w = 0.35 + rnd() * 0.9, o = 0.2 + rnd() * 0.6;
+    arcs.push(<path key={i} d={`M${x0.toFixed(1)} ${y0.toFixed(1)} Q${(2 * xm - (x0 + x1) / 2).toFixed(1)} ${(2 * ym - (y0 + y1) / 2).toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`} stroke={rnd() < 0.25 ? '#9fe8ff' : rnd() < 0.5 ? '#e6d8ff' : '#fff'} strokeWidth={w} strokeOpacity={o} strokeLinecap="round" fill="none" />);
+  }
+  return <>
+    <defs>
+      <filter id="warp-neb" x="0" y="0" width="100%" height="100%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.006 0.014" numOctaves="4" seed="11" result="n" />
+        <feColorMatrix in="n" type="matrix" values="0 0 0 0 .32  0 0 0 0 .16  0 0 0 0 .62  2.6 0 0 0 -1.15" result="violet" />
+        <feTurbulence type="fractalNoise" baseFrequency="0.012 0.03" numOctaves="3" seed="4" result="m" />
+        <feColorMatrix in="m" type="matrix" values="0 0 0 0 .1  0 0 0 0 .55  0 0 0 0 .7  3 0 0 0 -1.7" result="teal" />
+        <feTurbulence type="turbulence" baseFrequency="0.02" numOctaves="2" seed="3" result="d" />
+        <feMerge result="neb"><feMergeNode in="violet" /><feMergeNode in="teal" /></feMerge>
+        <feDisplacementMap in="neb" in2="d" scale="38" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <radialGradient id="warp-core"><stop offset="0" stopColor="#c9b6ff" stopOpacity=".35" /><stop offset=".35" stopColor="#6a4fd0" stopOpacity=".18" /><stop offset="1" stopColor="#000" stopOpacity="0" /></radialGradient>
+    </defs>
+    <rect width="500" height="320" filter="url(#warp-neb)" opacity=".5" />
+    <ellipse cx="250" cy="160" rx="210" ry="110" fill="url(#warp-core)" />
+    {[0.55, 0.85, 1.2].map((k, i) => <ellipse key={'r' + i} cx="250" cy="160" rx={120 * k * 1.55} ry={120 * k * 0.62} fill="none" stroke="#b9a6ff" strokeOpacity={0.09 - i * 0.02} strokeWidth={1.2} strokeDasharray={`${18 + i * 10} ${9 + i * 6}`} />)}
+    <g className="warp-stars">{arcs}</g>
+  </>;
+})();
+/** The platform of darkness the realm stands on: faint grid lines over the squares, and darkness dripping off its edges into the void. */
+function RealmPlatform() {
+  return <div className="realm-platform" aria-hidden>
+    <div className="warp"><svg viewBox="0 0 500 320" preserveAspectRatio="none">{WARP}</svg></div>
+    {Array.from({ length: 20 }, (_, i) => <i key={i} />)}
+    {DRIPS.map(([e, at, w, h, t, d], i) => <b key={'d' + i} className={`drip ${e}`} style={{ '--at': at + '%', '--w': w + 'px', '--h': h + 'px', '--t': t + 's', '--d': -d + 's' } as React.CSSProperties} />)}
+  </div>;
+}
 function SiteArt({ id, upright }: { id: string; upright?: boolean }) {
   const art = useArt(id);
-  return art ? <div className={`site-art-box ${upright ? 'upright' : ''}`}><img src={art} alt="" draggable={false} /></div> : null;
+  return art ? <div className={`site-art-box ${upright ? 'upright' : ''}`}><div className="site-card"><img src={art} alt="" draggable={false} /></div></div> : null;
 }
 
 /** Moving light on a hand card under the mouse, so it reads as a glossy physical card. */

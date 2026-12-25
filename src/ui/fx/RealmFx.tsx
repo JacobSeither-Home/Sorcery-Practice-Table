@@ -217,7 +217,7 @@ function shake(el: HTMLElement, cls = 'shake', ms = 450) { el.classList.remove(c
 function landFx(E: Env, c: number, theme: LandTheme) {
   const r = E.cellR(c); if (!r) return; const P = E.P; const col = LAND_COLORS[theme]; const unit = r.w / 140;
   const cellEl = E.mat.querySelector<HTMLElement>(`[data-cell="${c}"]`);
-  if (cellEl) { cellEl.style.setProperty('--rise', col[1]); cellEl.classList.remove('rising'); void cellEl.offsetWidth; cellEl.classList.add('rising'); setTimeout(() => cellEl.classList.remove('rising'), 1500 * P); }
+  if (cellEl) { cellEl.style.setProperty('--rise', col[1]); cellEl.classList.remove('rising'); void cellEl.offsetWidth; cellEl.classList.add('rising'); setTimeout(() => cellEl.classList.remove('rising'), 2000 * P); }
   // the void tears open where the land will be
   E.add(mk('rift', r.cx, r.cy + r.h * 0.1, { w: r.w * 0.62, h: r.h * 0.22, color: '#9a7cff', life: 0.75 * P, alpha: 0.95 }));
   E.add(mk('flash', r.cx, r.cy, { w: r.w * 0.45, h: r.h * 0.7, color: col[1], life: 0.6 * P, delay: 0.25 * P, alpha: 0.8, grow: 0.3 }));
