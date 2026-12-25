@@ -10,7 +10,7 @@ import { type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, orderVariants, v
 import { artDb } from '../data/db';
 import { BUILT_IN_KEY, type DriveFolderReport, indexFolder, listFolder, parseFolderLink } from '../data/driveFolder';
 import { DRIVE_ART_PX, DRIVE_CAP_MB, driveAuth } from '../store';
-import { type DriveZip, connectDrive, driveRedirectUri, driveSource, driveToken, forgetDrive, listDriveZips, takeDriveAnswer } from '../data/driveArt';
+import { BUILT_IN_CLIENT_ID, type DriveZip, clientIdOf, connectDrive, driveRedirectUri, driveSource, driveToken, driveTokenExpiry, forgetDrive, listDriveZips, takeDriveAnswer, validClientId } from '../data/driveArt';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
 import { CardFace, ElementSign, STATUS_CARDS, hoverProps, useInspect } from './CardFace';
@@ -674,8 +674,25 @@ function DriveFolderArt({ cards, syncCards, syncing, openApp }: { cards: () => C
   const [link, setLink] = useState(ix?.link ?? '');
   const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [rep, setRep] = useState<DriveFolderReport | null>(null);
   const [prefetch, setPrefetch] = useState<{ done: number; of: number } | null>(null);
-  const key = st.settings.googleApiKey ?? ''; const signedIn = !!driveToken();
+  const key = st.settings.googleApiKey ?? ''; const signedIn = !!driveToken(); const until = driveTokenExpiry();
+  const clientId = clientIdOf(st.settings.driveClientId); const canSignIn = validClientId(clientId);
   const haveAccess = signedIn || !!(key.trim() || BUILT_IN_KEY);
+  useEffect(() => { const a = takeDriveAnswer(); if (a && !a.ok) setErr(`Google sign-in did not finish (${a.error}).`); }, []);
+  const signIn = () => connectDrive(clientId, 'drive');
+  const [, bump] = useState(0); const signOut = () => { forgetDrive(); setErr(''); bump((x) => x + 1); };
+  const paste = async () => { try { const t = (await navigator.clipboard.readText()).trim(); if (parseFolderLink(t)) void connect(t); else { setLink(t); setErr('The clipboard does not hold a Google Drive folder link. In Drive, open the folder, choose Share, then Copy link.'); } } catch { setErr('This browser did not allow reading the clipboard. Press and hold in the box, then Paste.'); } };
+  const linkBox = (<>
+    <div className="row pasterow">
+      <input className="grow" value={link} onChange={(e) => setLink(e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData('text').trim(); if (parseFolderLink(t)) { e.preventDefault(); void connect(t); } }}
+        placeholder="Drive folder link" aria-label="Google Drive folder link" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+      {'clipboard' in navigator && 'readText' in navigator.clipboard && <button disabled={!!busy || !haveAccess} onClick={paste}>Paste</button>}
+      <button className={link.trim() ? 'primary' : ''} disabled={!!busy || !link.trim() || !haveAccess} onClick={() => connect(link)}>{ix && link.trim() === ix.link ? 'Re-read' : 'Connect'}</button>
+    </div>
+    <details><summary>Getting the link, and private folders</summary>
+      <p className="note">In Drive, open the folder, choose Share, then Copy link. The images must be loose (not zipped); subfolders are fine, and file names stay as they come, such as <code>008-trappers_rest-pd-s.png</code>. Someone else's folder opens when it is shared with you or with <b>Anyone with the link</b>.</p>
+      <p className="note">While you are signed in with Google, a private folder of your own opens too, with no sharing.</p>
+    </details>
+  </>);
   const synced = Object.values(st.pool).some((c) => c.source === 'api');
   const official = !ix || parseFolderLink(ix.link)?.id === parseFolderLink(OFFICIAL_ART_FOLDER)?.id;
   const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`);
@@ -714,23 +731,34 @@ function DriveFolderArt({ cards, syncCards, syncing, openApp }: { cards: () => C
         {synced ? <p className="note">Done. Pictures are matched to these cards by name.</p>
           : <div className="row"><button className="primary" disabled={syncing} onClick={syncCards}>{syncing ? 'Requesting…' : 'Sync cards'}</button><span className="note">One request to the official card list.</span></div>}
       </Step>
-      {!BUILT_IN_KEY && <Step n={++n} done={haveAccess} title="Let the table read Google Drive">
-        {haveAccess ? <p className="note">{signedIn ? 'Signed in with Google.' : 'A Google API key is saved.'} <button className="link" onClick={() => st.setSettings({ googleApiKey: '' })} hidden={signedIn}>Remove key</button></p> : <>
-          <p className="note">This copy of the table has no Google API key built in, so it needs one, once. Settings are saved to your account, so a key entered on a computer appears on your phone too.</p>
-          <label className="field"><span>Google API key</span><input value={key} onChange={(e) => st.setSettings({ googleApiKey: e.target.value.trim() })} placeholder="AIza…" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
-          <details><summary>How to make a key (easiest on a computer)</summary>
-            <ol className="steps">
-              <li>In Google Cloud Console, create a project.</li>
-              <li>APIs &amp; Services, Library: turn on the <b>Google Drive API</b>.</li>
-              <li>APIs &amp; Services, Credentials: <b>Create credentials</b>, <b>API key</b>.</li>
-              <li>Under the key's restrictions, set Websites to <code>{location.origin}/*</code> and limit it to the Google Drive API. Paste the key above.</li>
-            </ol>
-            <p className="note">The key is not a password: it only identifies this table to Google, and the restriction keeps other sites from using it.</p>
-          </details></>}
+      {!BUILT_IN_KEY && <Step n={++n} done={haveAccess} title={signedIn ? 'Signed in with Google' : 'Sign in with Google'}>
+        {signedIn ? <p className="note">Read-only, until {until ? new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'it runs out'}. Pictures already on this device stay after that; new ones wait for the next sign-in, so "Fetch art for my decks now" below is worth a tap. <button className="link" onClick={signOut}>Sign out of Google</button></p>
+          : canSignIn ? <>
+            <div className="row"><button className="primary" onClick={signIn}>Sign in with Google</button></div>
+            <p className="note">Google asks to let the table see your Drive files, read-only. Google may warn that the app is unverified, since it is a private table for a few friends; Advanced, then Go to the site, continues. A sign-in lasts about an hour.</p>
+          </> : <>
+            <p className="note">Google only opens a Drive folder for an app it knows, so the table's owner sets up a Google sign-in once. After that, everyone just signs in and pastes a link.</p>
+            <details><summary>One-time setup, for the table's owner (on a computer)</summary>
+              <ol className="steps">
+                <li>In Google Cloud Console, create a project, and under APIs &amp; Services, Library, turn on the <b>Google Drive API</b>.</li>
+                <li>Google Auth Platform (OAuth consent screen): audience External, status Testing. Add each player's Google address under Test users (up to 100).</li>
+                <li>Clients: <b>Create client</b>, type Web application. Authorised redirect URI: <code>{driveRedirectUri()}</code></li>
+                <li>Copy the client ID into the box below, or into the repository variable <code>GOOGLE_CLIENT_ID</code> so it is built into the site and no one sees this step.</li>
+              </ol>
+              <label className="field"><span>Google OAuth client ID</span><input value={st.settings.driveClientId ?? ''} onChange={(e) => st.setSettings({ driveClientId: e.target.value.trim() })} placeholder="…apps.googleusercontent.com" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+            </details>
+          </>}
+        {!signedIn && <details><summary>{key ? 'A Google API key is saved instead' : 'Use a Google API key instead'}</summary>
+          <p className="note">A key reads folders shared as "Anyone with the link" without a sign-in. It comes from the same Google Cloud project: Credentials, Create credentials, API key, restricted to <code>{location.origin}/*</code> and the Google Drive API.</p>
+          <div className="row"><label className="field grow"><span>Google API key</span><input value={key} onChange={(e) => st.setSettings({ googleApiKey: e.target.value.trim() })} placeholder="AIza…" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>{key && <button onClick={() => st.setSettings({ googleApiKey: '' })}>Remove</button>}</div>
+        </details>}
       </Step>}
-      <Step n={++n} done={!!ix} title={ix ? (official ? 'Connected to the official art folder' : 'Connected to your art folder') : 'Connect the art folder'}>
-        {ix ? <p className="note"><b>{Object.keys(ix.index).length.toLocaleString()}</b> card pictures found ({ix.files.toLocaleString()} files, read {new Date(ix.at).toLocaleDateString()}).</p>
-          : <div className="row"><button className="primary" disabled={!!busy || !haveAccess || !synced} onClick={() => connect(OFFICIAL_ART_FOLDER)} data-tip="The official image folder linked from api.sorcerytcg.com">Connect the official art folder</button></div>}
+      <Step n={++n} done={!!ix} title={ix ? (official ? 'Connected to the official art folder' : 'Connected to your art folder') : 'Choose the art folder'}>
+        {ix ? <p className="note"><b>{Object.keys(ix.index).length.toLocaleString()}</b> card pictures found ({ix.files.toLocaleString()} files, read {new Date(ix.at).toLocaleDateString()}).</p> : <>
+          <div className="row"><button className="primary" disabled={!!busy || !haveAccess || !synced} onClick={() => connect(OFFICIAL_ART_FOLDER)} data-tip="The official image folder linked from api.sorcerytcg.com">Use the official art folder</button></div>
+          <p className="or">or paste a link to a folder in your own Google Drive</p>
+          {linkBox}
+        </>}
         {busy && <p className="banner" role="status">{busy}</p>}
         {err && <p className="note warn">{err}</p>}
         {rep && <div className="report">
@@ -738,20 +766,13 @@ function DriveFolderArt({ cards, syncCards, syncing, openApp }: { cards: () => C
           {rep.missing.length > 0 && <details><summary>Cards without an image in the folder ({rep.missing.length})</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
           {rep.unmatched.length > 0 && <details><summary>Images that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
         </div>}
-        <details><summary>{ix ? 'Re-read, change or disconnect the folder' : 'Use your own copy of the folder instead'}</summary>
+        {ix && <details><summary>Change, re-read or disconnect the folder</summary>
+          {linkBox}
           <div className="row">
-            <label className="field grow"><span>Drive folder link</span><input value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://drive.google.com/drive/folders/…" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+            {!official && <button disabled={!!busy || !haveAccess} onClick={() => connect(OFFICIAL_ART_FOLDER)}>Use the official art folder</button>}
+            <button disabled={!!busy} onClick={async () => { await st.setDriveFolder(null); setRep(null); setLink(''); }}>Disconnect</button>
           </div>
-          <div className="row">
-            <button disabled={!!busy || !link.trim() || !haveAccess} onClick={() => connect(link)}>{ix && link.trim() === ix.link ? 'Re-read folder' : 'Connect this folder'}</button>
-            {ix && <button disabled={!!busy} onClick={async () => { await st.setDriveFolder(null); setRep(null); }}>Disconnect</button>}
-          </div>
-          <ol className="steps">
-            <li>Put the card images (PNG, JPG or WebP, loose, not zipped; subfolders are fine) in one Google Drive folder. Keep the file names as they come, such as <code>008-trappers_rest-pd-s.png</code>: cards are matched by file name.</li>
-            <li>In Drive, open the folder's Share window. Under General access choose <b>Anyone with the link</b>, Viewer, then <b>Copy link</b>, and paste it above.</li>
-          </ol>
-          <p className="note">Anyone who has a folder's link can see the images in it. A private folder can be read instead while signed in with Google (the Zip file tab, "Read the zip from your Google Drive"), which needs a Google OAuth client ID.</p>
-        </details>
+        </details>}
       </Step>
       <Step n={++n} done={!!ix && st.driveStats.count > 0} title="Choose how much to keep on this device">
         {!ix ? <p className="note">After connecting: pictures are fetched as cards appear, so a game can start right away.</p> : <>
@@ -785,7 +806,7 @@ function DriveArt({ busy, run }: { busy: boolean; run: (zips: ZipSource[]) => vo
   const [zips, setZips] = useState<DriveZip[] | null>(null);
   const [err, setErr] = useState('');
   const [open, setOpen] = useState(false);
-  const id = st.settings.driveClientId ?? '';
+  const id = clientIdOf(st.settings.driveClientId);
   const list = (tk: string) => { setErr(''); listDriveZips(tk).then(setZips).catch((e) => { setErr((e as Error).message); setToken(driveToken()); }); };
   useEffect(() => {
     const a = takeDriveAnswer(); if (a) { setOpen(true); if (!a.ok) setErr(`Google sign-in did not finish (${a.error}).`); }
@@ -796,9 +817,9 @@ function DriveArt({ busy, run }: { busy: boolean; run: (zips: ZipSource[]) => vo
     <details open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}><summary>Read the zip from your Google Drive (for a phone)</summary>
       <p className="note">The zip is read from your own Drive a piece at a time, so it does not have to be downloaded to this device first. This browser talks to Google directly, read-only; nothing is uploaded. It needs a Google OAuth client ID (Web application) that lists <code>{driveRedirectUri()}</code> as an authorised redirect URI, with the Drive API enabled for its project.</p>
       <div className="row">
-        <label>Google OAuth client ID <input value={id} onChange={(e) => st.setSettings({ driveClientId: e.target.value.trim() })} placeholder="…apps.googleusercontent.com" size={38} autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+        {!BUILT_IN_CLIENT_ID && <label>Google OAuth client ID <input value={st.settings.driveClientId ?? ''} onChange={(e) => st.setSettings({ driveClientId: e.target.value.trim() })} placeholder="…apps.googleusercontent.com" size={38} autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>}
         {token ? <button onClick={() => { forgetDrive(); setToken(null); setZips(null); }}>Disconnect</button>
-          : <button className="primary" disabled={!/\.apps\.googleusercontent\.com$/.test(id)} onClick={() => connectDrive(id)}>Connect Google Drive</button>}
+          : <button className="primary" disabled={!validClientId(id)} onClick={() => connectDrive(id, 'zip')}>Connect Google Drive</button>}
         {token && <button onClick={() => list(token)}>Refresh list</button>}
       </div>
       {err && <p className="note warn">{err}</p>}

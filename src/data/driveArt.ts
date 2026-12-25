@@ -19,8 +19,20 @@ const store = { get: (k: string) => { try { return sessionStorage.getItem(k); } 
 /** The address Google sends the browser back to: this page, without query or fragment. It must be listed on the OAuth client. */
 export const driveRedirectUri = () => location.origin + location.pathname;
 
-/** Leave for Google's sign-in page. The page comes back to `driveRedirectUri()` with a short-lived, read-only token. */
-export function connectDrive(clientId: string) {
+/** The OAuth client ID built into this copy of the app (GitHub repository variable GOOGLE_CLIENT_ID), if any. */
+export const BUILT_IN_CLIENT_ID: string = (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '';
+/** The client ID in use: the one saved in Settings, else the built-in one. */
+export const clientIdOf = (saved?: string) => (saved?.trim() || BUILT_IN_CLIENT_ID).trim();
+export const validClientId = (id: string) => /\.apps\.googleusercontent\.com$/.test(id.trim());
+/** When the sign-in token runs out (ms since epoch), or null when there is none. */
+export function driveTokenExpiry(): number | null {
+  try { const v = JSON.parse(store.get(TOKEN) ?? 'null') as { exp: number } | null; return v && v.exp > Date.now() ? v.exp : null; } catch { return null; }
+}
+
+/** Leave for Google's sign-in page. The page comes back to `driveRedirectUri()` with a short-lived, read-only token.
+ *  `from` says which art source asked, so Settings reopens on it. */
+export function connectDrive(clientId: string, from: 'drive' | 'zip' = 'zip') {
+  store.set('drive:from', from);
   const q = new URLSearchParams({ client_id: clientId.trim(), redirect_uri: driveRedirectUri(), response_type: 'token', scope: SCOPE, state: 'drive-art', include_granted_scopes: 'true' });
   location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q.toString());
 }

@@ -25,6 +25,8 @@ jobs:
         env:
           # optional: a Google API key (restricted to this site and the Drive API) for art from a shared Drive folder
           VITE_GOOGLE_API_KEY: ${{ vars.GOOGLE_API_KEY }}
+          # optional: a Google OAuth client ID (Web application) for reading private Drive folders and zips after a Google sign-in
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist
