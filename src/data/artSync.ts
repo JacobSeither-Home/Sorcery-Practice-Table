@@ -9,7 +9,9 @@ import { artDb, db } from './db';
 
 export interface ArtReport { /** card back images found in this run */ backs?: number; matched: number; missing: string[]; unmatched: string[]; files: number; images: number; alts: number; samples: string[] }
 const IMG = /\.(png|jpe?g|webp|avif)$/i;
-type Entry = { name: string; blob: () => Promise<Blob> };
+const ZIP = /\.zip$/i;
+/** One file to read: an image, or (zip: true) a zip of images found in a chosen folder. */
+type Entry = { name: string; blob: () => Promise<Blob>; zip?: boolean };
 
 /** A zip that can be read a piece at a time: a file on disk, or a file in the user's own Google Drive (src/data/driveArt.ts). */
 export interface ZipSource { name: string; size: number; read: (from: number, to: number) => Promise<ArrayBuffer> }
@@ -21,6 +23,7 @@ async function walk(dir: any, out: Entry[], prefix = '') {
   for await (const [name, h] of dir.entries()) {
     if (h.kind === 'directory') await walk(h, out, prefix + name + '/');
     else if (IMG.test(name)) out.push({ name: prefix + name, blob: () => h.getFile() });
+    else if (ZIP.test(name)) out.push({ name: prefix + name, blob: () => h.getFile(), zip: true });
   }
 }
 export async function pickFolder(): Promise<Entry[]> {
@@ -37,7 +40,7 @@ export async function rememberedFolder(): Promise<{ name: string; read: () => Pr
   } };
 }
 export function fromFileList(files: FileList): Entry[] {
-  return [...files].filter((f) => IMG.test(f.name)).map((f) => ({ name: (f as any).webkitRelativePath || f.name, blob: async () => f }));
+  return [...files].filter((f) => IMG.test(f.name) || ZIP.test(f.name)).map((f) => ({ name: (f as any).webkitRelativePath || f.name, blob: async () => f, zip: ZIP.test(f.name) }));
 }
 
 // ---- zips, read as a stream so a multi-gigabyte download never has to fit in memory ----
@@ -167,24 +170,31 @@ export function matcher(cards: CardDef[]): (key: string) => Match | null {
 }
 
 export const ART_LONG_SIDE = 1100;
-async function shrink(blob: Blob): Promise<Blob> {
+/** WebP where the browser can write it; elsewhere (Safari writes PNG when asked for WebP) JPEG, which is far smaller than PNG. */
+export async function encode(cv: OffscreenCanvas, quality: number): Promise<Blob> {
+  const webp = await cv.convertToBlob({ type: 'image/webp', quality });
+  return webp.type === 'image/webp' ? webp : cv.convertToBlob({ type: 'image/jpeg', quality: Math.min(quality, 0.86) });
+}
+async function shrink(blob: Blob, longSide = ART_LONG_SIDE): Promise<Blob> {
   try {
     const bmp = await createImageBitmap(blob);
     // 1100 px on the long side keeps the enlarged hover card sharp on high-density screens (it is shown about 460 CSS px tall)
-    const scale = Math.min(1, ART_LONG_SIDE / Math.max(bmp.width, bmp.height));
+    const scale = Math.min(1, longSide / Math.max(bmp.width, bmp.height));
     const cv = new OffscreenCanvas(Math.round(bmp.width * scale), Math.round(bmp.height * scale));
     cv.getContext('2d')!.drawImage(bmp, 0, 0, cv.width, cv.height);
-    return await cv.convertToBlob({ type: 'image/webp', quality: 0.88 });
+    return await encode(cv, 0.88);
   } catch { return blob; }
 }
 
-async function ingest(source: AsyncIterable<Entry>, cards: CardDef[], onProgress: (text: string) => void, label: () => string): Promise<ArtReport> {
+/** How an art load stores what it reads: the long side, in pixels, each picture is shrunk to. */
+export interface IngestOptions { longSide?: number }
+async function ingest(source: AsyncIterable<Entry>, cards: CardDef[], onProgress: (text: string) => void, label: () => string, opts: IngestOptions = {}): Promise<ArtReport> {
   const m = matcher(cards); const unmatched: string[] = []; const samples: string[] = []; const touched = new Set<string>(); let files = 0, stored = 0;
   for await (const e of source) {
     files++; if (samples.length < 6 && files % 37 === 1) samples.push(e.name);
     const hit = m(fileKey(e.name));
     if (!hit) { if (unmatched.length < 500) unmatched.push(e.name); continue; }
-    await artDb.set(artKey(hit.id, hit.variant), await shrink(await e.blob())); stored++; touched.add(hit.id);
+    await artDb.set(artKey(hit.id, hit.variant), await shrink(await e.blob(), opts.longSide)); stored++; touched.add(hit.id);
     if (files % 5 === 0) onProgress(`${label()}${files} images read, ${touched.size} cards matched…`);
   }
   const v = await listVariants(); const backs = [...touched].filter(isBackId).length; touched.forEach((id) => { if (isBackId(id)) touched.delete(id); });
@@ -192,14 +202,19 @@ async function ingest(source: AsyncIterable<Entry>, cards: CardDef[], onProgress
     missing: cards.filter((c) => c.source === 'api' && !v[c.id]).map((c) => c.name) };
 }
 /** Import one or more zips image by image: match, shrink, cache, move on. Each run adds to what is already cached. */
-export async function importZips(zips: (File | ZipSource)[], cards: CardDef[], onProgress: (text: string) => void): Promise<ArtReport> {
+export async function importZips(zips: (File | ZipSource)[], cards: CardDef[], onProgress: (text: string) => void, opts: IngestOptions = {}): Promise<ArtReport> {
   let cur = '';
   async function* all() { for (const z of zips) { cur = z.name + ': '; yield* zipEntries(z); } }
-  return ingest(all(), cards, onProgress, () => cur);
+  return ingest(all(), cards, onProgress, () => cur, opts);
 }
-export async function importArt(entries: Entry[], cards: CardDef[], onProgress: (text: string) => void): Promise<ArtReport> {
-  async function* all() { yield* entries; }
-  return ingest(all(), cards, onProgress, () => '');
+/** Import the files of a folder: loose images, and the images inside any zips there (Drive's "Download all" parts). */
+export async function importArt(entries: Entry[], cards: CardDef[], onProgress: (text: string) => void, opts: IngestOptions = {}): Promise<ArtReport> {
+  let cur = '';
+  async function* all() {
+    for (const e of entries.filter((x) => !x.zip)) yield e;
+    for (const e of entries.filter((x) => x.zip)) { cur = e.name.split('/').pop() + ': '; yield* zipEntries((await e.blob()) as File); }
+  }
+  return ingest(all(), cards, onProgress, () => cur, opts);
 }
 
 /** A card back chosen by hand (Settings > Art Sync > Card backs), for an art source that has none or names it differently. */

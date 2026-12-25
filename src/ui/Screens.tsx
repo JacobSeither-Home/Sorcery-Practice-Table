@@ -6,11 +6,8 @@ import type { Difficulty } from '../ai/ai';
 import { type Mode, allDecks, isBuiltIn, useStore } from '../store';
 import { resolveOfficial } from '../data/officialDecks';
 import { CARDS_URL, type SyncDiff, diffCards, fetchCards } from '../data/cardSync';
-import { type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker } from '../data/artSync';
+import { ART_LONG_SIDE, type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker } from '../data/artSync';
 import { artDb } from '../data/db';
-import { BUILT_IN_KEY, type DriveFolderReport, indexFolder, listFolder, parseFolderLink } from '../data/driveFolder';
-import { DRIVE_ART_PX, DRIVE_CAP_MB, driveAuth } from '../store';
-import { BUILT_IN_CLIENT_ID, type DriveZip, clientIdOf, connectDrive, driveRedirectUri, driveSource, driveToken, driveTokenExpiry, forgetDrive, listDriveZips, takeDriveAnswer, validClientId } from '../data/driveArt';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
 import { CardFace, ElementSign, STATUS_CARDS, hoverProps, useInspect } from './CardFace';
@@ -430,8 +427,21 @@ export function Settings() {
   useEffect(() => { rememberedFolder().then((f) => setFolder(f?.name ?? null)); rememberedZips().then((z) => setZipNames(z?.names ?? [])); }, [rep, artBusy]);
   const dirInput = useRef<HTMLInputElement>(null);
   const cardList = () => [...Object.values(useStore.getState().pool), ...STATUS_CARDS]; // status images in the zips are cached too
-  const runZips = (get: () => Promise<(File | ZipSource)[]>) => { setErr(''); get().then((zips) => { if (zips.length) st.runArtJob((p) => importZips(zips, cardList(), p)); }).catch((e) => { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); }); };
-  const runArt = (get: () => Promise<Parameters<typeof importArt>[0]>) => { setErr(''); st.runArtJob(async (p) => importArt(await get(), cardList(), p)); };
+  const phone = useApp((a) => a.platform) !== 'desktop';
+  const zipPx = settings.zipArtPx ?? (phone ? 760 : ART_LONG_SIDE);
+  // what a zip or folder load keeps: every card, or only those in this player's decks (a phone's storage is smaller)
+  const loadList = () => {
+    if (!useStore.getState().settings.zipDecksOnly) return cardList();
+    const s = useStore.getState(); const want = new Set<string>();
+    for (const d of allDecks(s.decks, s.pool)) for (const id of [d.avatar, ...d.spellbook, ...d.atlas, ...(d.collection ?? [])]) if (id) want.add(id);
+    return [...Object.values(s.pool).filter((c) => want.has(c.id) || c.category === 'Token'), ...STATUS_CARDS];
+  };
+  const loadOpts = () => ({ longSide: useStore.getState().settings.zipArtPx ?? (phone ? 760 : ART_LONG_SIDE) });
+  // the zip parts read on this device (Drive's "Download all" splits a large folder into several zips)
+  const [partsRead, setPartsRead] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('art:zipsRead') ?? '[]') as string[]; } catch { return []; } });
+  const markRead = (names: string[]) => setPartsRead((had) => { const next = [...new Set([...had, ...names])].sort(); try { localStorage.setItem('art:zipsRead', JSON.stringify(next)); } catch { /* private mode */ } return next; });
+  const runZips = (get: () => Promise<(File | ZipSource)[]>) => { setErr(''); get().then((zips) => { if (zips.length) st.runArtJob(async (p) => { const r = await importZips(zips, loadList(), p, loadOpts()); markRead(zips.map((z) => z.name)); return r; }); }).catch((e) => { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); }); };
+  const runArt = (get: () => Promise<Parameters<typeof importArt>[0]>) => { setErr(''); st.runArtJob(async (p) => importArt(await get(), loadList(), p, loadOpts())); };
   const artStats = useMemo(() => {
     const v = st.artVariants; const ids = Object.keys(v);
     const tokens = apiCards.filter((c) => c.category === 'Token');
@@ -458,12 +468,12 @@ export function Settings() {
   };
   const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportJson(items)], { type: 'application/json' })); a.download = `sorcery-table-feedback-${new Date().toISOString().slice(0, 10)}.json`; a.click(); };
   // sections: one at a time, remembered for this visit
-  const platform = useApp((a) => a.platform);
+  const platform = useApp((a) => a.platform); const installedApp = useApp((a) => a.standalone || a.installed);
   const [tab, setTabState] = useState<SettingsTab>(() => readTab() ?? (apiCards.length ? 'table' : 'cards'));
   useEffect(() => { const on = () => { const t = readTab(); if (t) setTabState(t); }; window.addEventListener('settings:tab', on); return () => window.removeEventListener('settings:tab', on); }, []);
   const setTab = (t: SettingsTab) => { saveTab(t); setTabState(t); setErr(''); };
-  type Method = 'drive' | 'zip' | 'folder';
-  const [method, setMethodState] = useState<Method>(() => { try { const m = sessionStorage.getItem('settings:method'); if (m === 'drive' || m === 'zip' || m === 'folder') return m; } catch { /* private mode */ } return platform !== 'desktop' || st.driveFolder ? 'drive' : 'zip'; });
+  type Method = 'zip' | 'folder';
+  const [method, setMethodState] = useState<Method>(() => { try { const m = sessionStorage.getItem('settings:method'); if (m === 'zip' || m === 'folder') return m; } catch { /* private mode */ } return 'zip'; });
   const setMethod = (m: Method) => { try { sessionStorage.setItem('settings:method', m); } catch { /* private mode */ } setMethodState(m); };
   const pct = apiCards.length ? Math.round((artStats.withArt / apiCards.length) * 100) : 0;
 
@@ -541,26 +551,51 @@ export function Settings() {
         {prog && <p className="banner" role="status">Loading art. {prog}</p>}
         <h3 className="getart">Get the art</h3>
         <div className="seg methods" role="radiogroup" aria-label="Where the art comes from">
-          {([['drive', 'Google Drive folder', 'Phone or tablet'], ['zip', 'Zip file', 'Computer'], ['folder', 'Unzipped folder', 'Computer']] as const).map(([v, l, sub]) => (
+          {([['zip', 'Zip files', 'Phone or computer'], ['folder', 'A folder', 'Zips or images']] as const).map(([v, l, sub]) => (
             <button key={v} role="radio" aria-checked={method === v} className={method === v ? 'on' : ''} onClick={() => setMethod(v)}><b>{l}</b><small>{sub}</small></button>))}
         </div>
-        {method === 'drive' && <DriveFolderArt cards={cardList} syncCards={sync} syncing={busy === 'cards'} openApp={() => setTab('app')} />}
-        {method === 'zip' && <>
-        <p className="lede-sm">Download the official art as a zip once, then point the table at it. A large zip takes several minutes; it keeps loading on other screens, and art appears as it is read.</p>
-        {!apiCards.length && <p className="note warn">Card Sync comes first: images are matched to synced cards by name. <button className="link" onClick={() => setTab('cards')}>Open Cards</button></p>}
-        <ol className="steps">
-          <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Download the art zip</a> This opens the official image folder in a new tab. In Google Drive, choose "Download all"; Drive builds a zip (sometimes several) and your browser saves it, normally to Downloads.</li>
-          <li>{supportsFilePicker()
-            ? <button className="primary" disabled={artBusy} onClick={() => runZips(pickZips)}>Load the downloaded zip</button>
-            : <label className="filebtn primary">Load the downloaded zip<input type="file" accept=".zip,application/zip,application/x-zip-compressed" multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) runZips(async () => f); }} /></label>}
-            {' '}{supportsFilePicker() ? 'The file window opens in your Downloads folder. Select one zip or several at once; each load adds to what is already cached, so the zips can also be loaded one after another.' : 'Select one zip or several at once; each load adds to what is already cached.'}
-            {zipNames.length > 0 && <> <button disabled={artBusy} onClick={() => runZips(async () => (await rememberedZips())!.read())}>Re-read {zipNames.length === 1 ? `"${zipNames[0]}"` : `${zipNames.length} zips`}</button></>}</li>
-        </ol>
-        <p className="note">A web page cannot see where a download was saved, so the zip has to be picked once. After that this browser remembers it.</p>
-        <DriveArt busy={artBusy} run={(z) => runZips(async () => z)} />
-        </>}
+        {method === 'zip' && <ol className="guide">
+          <GStep n={1} done={apiCards.length > 0} title="Sync the cards">
+            {apiCards.length ? <p className="note">Done. Pictures are matched to these cards by file name.</p>
+              : <div className="row"><button className="primary" disabled={!!busy} onClick={sync}>{busy === 'cards' ? 'Requesting…' : 'Sync cards'}</button><span className="note">One request to the official card list.</span></div>}
+          </GStep>
+          <GStep n={2} done={zipNames.length > 0 || artStats.images > 0} title="Get the official art zips">
+            <div className="row"><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official art folder ↗</a></div>
+            <p className="note">In Google Drive, choose <b>Download all</b>. Drive splits a folder this large into several zips; keep every part together{phone ? '.' : ' (your browser saves them, normally to Downloads).'}</p>
+            {phone && <p className="note">Download them right here on this {platform === 'ios' ? 'iPhone' : 'phone'}, or on a computer and then move them where this {platform === 'ios' ? 'iPhone' : 'phone'}'s Files app can see them{platform === 'ios' ? ', such as iCloud Drive' : ''}. They stay zipped: no need to unzip them.</p>}
+          </GStep>
+          <GStep n={3} title="Choose what to keep on this device">
+            <div className="row">
+              <label className="field inline"><span>Picture size</span><select value={zipPx} onChange={(e) => setSettings({ zipArtPx: Number(e.target.value) })}>
+                <option value={520}>Small (phone)</option><option value={760}>Medium</option><option value={ART_LONG_SIDE}>Sharp (large screens)</option></select></label>
+              <label className="field inline"><span>Cards</span><select value={settings.zipDecksOnly ? 'decks' : 'all'} onChange={(e) => setSettings({ zipDecksOnly: e.target.value === 'decks' })}>
+                <option value="all">Every card</option><option value="decks">Only cards in my decks</option></select></label>
+            </div>
+            <p className="note">Each picture is shrunk as it is read, so the zip itself is never copied in. {settings.zipDecksOnly ? 'Load again after building a new deck to add its cards.' : 'Smaller pictures, or only your decks, take less room on a phone.'}</p>
+          </GStep>
+          <GStep n={4} done={!!st.artSyncedAt} title="Load the zips">
+            <div className="row">
+              {supportsFilePicker()
+                ? <button className="primary" disabled={artBusy} onClick={() => runZips(pickZips)}>Load zips</button>
+                : <label className={`filebtn primary ${artBusy ? 'disabled' : ''}`}>Load zips<input type="file" accept=".zip,application/zip,application/x-zip-compressed" multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) runZips(async () => f); }} /></label>}
+              {zipNames.length > 0 && <button disabled={artBusy} onClick={() => runZips(async () => (await rememberedZips())!.read())}>Re-read {zipNames.length === 1 ? `"${zipNames[0]}"` : `${zipNames.length} zips`}</button>}
+            </div>
+            <p className="note">{phone ? 'In the file picker, choose every zip part at once, or load them one at a time: each part adds to the art already kept. Loading takes several minutes; keep the table open until it finishes. Art appears as it is read.'
+              : 'Select every zip part at once, or load them one at a time: each part adds to the art already kept. A large zip takes several minutes; it keeps loading on other screens, and art appears as it is read.'}</p>
+            {partsRead.length > 0 && <p className="note">Parts loaded on this device: {partsRead.join(', ')}. <button className="link" onClick={() => { try { localStorage.removeItem('art:zipsRead'); } catch { /* private mode */ } setPartsRead([]); }}>Clear list</button></p>}
+            {st.artSyncedAt && artStats.withArt < apiCards.length && <p className="note">{(apiCards.length - artStats.withArt).toLocaleString()} cards still have no art{settings.zipDecksOnly ? ' (only your decks are being kept)' : ''}. {rep?.missing.length ? 'The list is under the load report below.' : ''}</p>}
+            {prog && <p className="banner" role="status">Loading art. {prog}</p>}
+          </GStep>
+          {phone && <GStep n={5} done={installedApp} title={installedApp ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
+            {installedApp ? <p className="note">The art kept on this device stays with the app.</p> : <>
+              <p className="note">{platform === 'ios' ? <>In Safari, tap Share, then <b>Add to Home Screen</b>, and open the table from the new icon.</> : <>In Chrome, open the <b>⋮</b> menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</>}</p>
+              {platform === 'ios' && <p className="note">Safari can clear what a website keeps on the phone after 7 days without a visit; a table opened from the Home Screen is exempt and keeps its art (<a href="https://webkit.org/tracking-prevention/" target="_blank" rel="noreferrer">WebKit</a>).</p>}
+            </>}
+          </GStep>}
+        </ol>}
         {method === 'folder' && <>
-        <p className="lede-sm">A folder of card images on this computer (the official zip, unzipped). The table matches images to cards by file name.</p>
+        <p className="lede-sm">Download the official zips into one folder, then choose that folder: every zip and picture in it is read, and anything that is not a card is skipped. Loose (unzipped) images work too.</p>
+        {phone && <p className="note">Phone browsers may not offer to choose a whole folder. If yours does not, the Zip file tab takes every zip part at once.</p>}
         <div className="row">
           {supportsFolderPicker() ? <>
             <button disabled={artBusy} onClick={() => runArt(pickFolder)}>Choose art folder</button>
@@ -569,7 +604,7 @@ export function Settings() {
             <input ref={dirInput} type="file" multiple hidden {...({ webkitdirectory: '' } as object)} onChange={(e) => { const f = e.target.files; if (f?.length) runArt(async () => fromFileList(f)); }} /></>}
         </div>
         </>}
-        {method !== 'drive' && rep && (
+        {rep && (
           <div className="report">
             <p><b>{rep.matched}</b> cards matched from {rep.files} image files in this run.{rep.backs ? <> <b>{rep.backs}</b> card back{rep.backs > 1 ? 's' : ''} found.</> : ''} <b>{rep.alts}</b> cards now have more than one image to choose from (Card library, select a card, Art). <b>{rep.missing.length}</b> synced cards have no art; <b>{rep.unmatched.length}</b> files matched no card.</p>
             {rep.missing.length > 0 && <details><summary>Cards without art ({rep.missing.length})</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
@@ -667,167 +702,9 @@ export function Settings() {
   );
 }
 
-/** Art fetched card by card from a Google Drive folder of loose images (src/data/driveFolder.ts), set up as numbered steps:
- *  the directions for a phone or tablet, with each step's own control beside it and a check once it is done. */
-function DriveFolderArt({ cards, syncCards, syncing, openApp }: { cards: () => CardDef[]; syncCards: () => void; syncing: boolean; openApp: () => void }) {
-  const st = useStore(); const ix = st.driveFolder; const app = useApp();
-  const [link, setLink] = useState(ix?.link ?? '');
-  const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [rep, setRep] = useState<DriveFolderReport | null>(null);
-  const [prefetch, setPrefetch] = useState<{ done: number; of: number } | null>(null);
-  const key = st.settings.googleApiKey ?? ''; const signedIn = !!driveToken(); const until = driveTokenExpiry();
-  const clientId = clientIdOf(st.settings.driveClientId); const canSignIn = validClientId(clientId);
-  const haveAccess = signedIn || !!(key.trim() || BUILT_IN_KEY);
-  useEffect(() => { const a = takeDriveAnswer(); if (a && !a.ok) setErr(`Google sign-in did not finish (${a.error}).`); }, []);
-  const signIn = () => connectDrive(clientId, 'drive');
-  const [, bump] = useState(0); const signOut = () => { forgetDrive(); setErr(''); bump((x) => x + 1); };
-  const paste = async () => { try { const t = (await navigator.clipboard.readText()).trim(); if (parseFolderLink(t)) void connect(t); else { setLink(t); setErr('The clipboard does not hold a Google Drive folder link. In Drive, open the folder, choose Share, then Copy link.'); } } catch { setErr('This browser did not allow reading the clipboard. Press and hold in the box, then Paste.'); } };
-  const linkBox = (<>
-    <div className="row pasterow">
-      <input className="grow" value={link} onChange={(e) => setLink(e.target.value)} onPaste={(e) => { const t = e.clipboardData.getData('text').trim(); if (parseFolderLink(t)) { e.preventDefault(); void connect(t); } }}
-        placeholder="Drive folder link" aria-label="Google Drive folder link" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
-      {'clipboard' in navigator && 'readText' in navigator.clipboard && <button disabled={!!busy || !haveAccess} onClick={paste}>Paste</button>}
-      <button className={link.trim() ? 'primary' : ''} disabled={!!busy || !link.trim() || !haveAccess} onClick={() => connect(link)}>{ix && link.trim() === ix.link ? 'Re-read' : 'Connect'}</button>
-    </div>
-    <details><summary>Getting the link, and private folders</summary>
-      <p className="note">In Drive, open the folder, choose Share, then Copy link. The images must be loose (not zipped); subfolders are fine, and file names stay as they come, such as <code>008-trappers_rest-pd-s.png</code>. Someone else's folder opens when it is shared with you or with <b>Anyone with the link</b>.</p>
-      <p className="note">While you are signed in with Google, a private folder of your own opens too, with no sharing.</p>
-    </details>
-  </>);
-  const synced = Object.values(st.pool).some((c) => c.source === 'api');
-  const official = !ix || parseFolderLink(ix.link)?.id === parseFolderLink(OFFICIAL_ART_FOLDER)?.id;
-  const mb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB`);
-  const connect = async (to: string) => {
-    const ref = parseFolderLink(to); setErr(''); setRep(null);
-    if (!ref) { setErr('That is not a Google Drive folder link. In Drive, open the folder, choose Share, then Copy link.'); return; }
-    setLink(to); setBusy('Listing the folder…');
-    try {
-      const files = await listFolder(ref, driveAuth(), (n) => setBusy(`Listing the folder… ${n.toLocaleString()} images so far`));
-      const { index, keys, report } = indexFolder(files, cards());
-      if (!files.length) throw new Error('The folder has no images in it (or it is not shared with anyone who has the link).');
-      await st.setDriveFolder({ folder: ref, link: to.trim(), at: new Date().toISOString(), files: files.length, index, keys });
-      setRep(report);
-    } catch (e) { setErr((e as Error).message); } finally { setBusy(''); }
-  };
-  const fetchDecks = async () => {
-    const want = new Set<string>(); for (const d of allDecks(st.decks, st.pool)) for (const id of [d.avatar, ...d.spellbook, ...d.atlas, ...(d.collection ?? [])]) if (id) want.add(id);
-    const ids = [...want].filter((id) => !useStore.getState().art[id] && useStore.getState().artVariants[id]?.length);
-    setPrefetch({ done: 0, of: ids.length }); let done = 0;
-    await Promise.all(ids.map(async (id) => { const vs = useStore.getState().artVariants[id]; const choice = useStore.getState().settings.artChoice?.[id];
-      const v = choice && vs.includes(choice) ? choice : orderVariants(useStore.getState().pool[id], vs)[0];
-      await st.artBlob(id, v); setPrefetch({ done: ++done, of: ids.length }); }));
-    await st.reloadArt(); setPrefetch(null);
-  };
-  const installed = app.standalone || app.installed;
-  const homeHow = app.platform === 'ios' ? <>In Safari, tap Share <span aria-hidden>(the square with an arrow)</span>, then <b>Add to Home Screen</b>. Open the table from the new icon from then on.</>
-    : app.platform === 'android' ? <>In Chrome, open the <b>⋮</b> menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</>
-    : <>Use the install icon at the right end of the address bar, or the install item in the browser's menu.</>;
-  const Step = ({ n, done, title, children }: { n: number; done?: boolean; title: React.ReactNode; children?: React.ReactNode }) => (
-    <li className={`gstep ${done ? 'done' : ''}`}><span className="gnum" aria-hidden>{done ? '✓' : n}</span><div><h4>{title}{done && <span className="sr-only"> (done)</span>}</h4>{children}</div></li>);
-  let n = 0;
-  return (<>
-    <p className="lede-sm">Best for a phone: each card's picture is fetched from the official art folder the first time the card appears, shrunk, and kept on the phone up to a size you choose. The phone never holds the whole set.</p>
-    <ol className="guide">
-      <Step n={++n} done={synced} title="Sync the cards">
-        {synced ? <p className="note">Done. Pictures are matched to these cards by name.</p>
-          : <div className="row"><button className="primary" disabled={syncing} onClick={syncCards}>{syncing ? 'Requesting…' : 'Sync cards'}</button><span className="note">One request to the official card list.</span></div>}
-      </Step>
-      {!BUILT_IN_KEY && <Step n={++n} done={haveAccess} title={signedIn ? 'Signed in with Google' : 'Sign in with Google'}>
-        {signedIn ? <p className="note">Read-only, until {until ? new Date(until).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : 'it runs out'}. Pictures already on this device stay after that; new ones wait for the next sign-in, so "Fetch art for my decks now" below is worth a tap. <button className="link" onClick={signOut}>Sign out of Google</button></p>
-          : canSignIn ? <>
-            <div className="row"><button className="primary" onClick={signIn}>Sign in with Google</button></div>
-            <p className="note">Google asks to let the table see your Drive files, read-only. Google may warn that the app is unverified, since it is a private table for a few friends; Advanced, then Go to the site, continues. A sign-in lasts about an hour.</p>
-          </> : <>
-            <p className="note">Google only opens a Drive folder for an app it knows, so the table's owner sets up a Google sign-in once. After that, everyone just signs in and pastes a link.</p>
-            <details><summary>One-time setup, for the table's owner (on a computer)</summary>
-              <ol className="steps">
-                <li>In Google Cloud Console, create a project, and under APIs &amp; Services, Library, turn on the <b>Google Drive API</b>.</li>
-                <li>Google Auth Platform (OAuth consent screen): audience External, status Testing. Add each player's Google address under Test users (up to 100).</li>
-                <li>Clients: <b>Create client</b>, type Web application. Authorised redirect URI: <code>{driveRedirectUri()}</code></li>
-                <li>Copy the client ID into the box below, or into the repository variable <code>GOOGLE_CLIENT_ID</code> so it is built into the site and no one sees this step.</li>
-              </ol>
-              <label className="field"><span>Google OAuth client ID</span><input value={st.settings.driveClientId ?? ''} onChange={(e) => st.setSettings({ driveClientId: e.target.value.trim() })} placeholder="…apps.googleusercontent.com" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
-            </details>
-          </>}
-        {!signedIn && <details><summary>{key ? 'A Google API key is saved instead' : 'Use a Google API key instead'}</summary>
-          <p className="note">A key reads folders shared as "Anyone with the link" without a sign-in. It comes from the same Google Cloud project: Credentials, Create credentials, API key, restricted to <code>{location.origin}/*</code> and the Google Drive API.</p>
-          <div className="row"><label className="field grow"><span>Google API key</span><input value={key} onChange={(e) => st.setSettings({ googleApiKey: e.target.value.trim() })} placeholder="AIza…" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>{key && <button onClick={() => st.setSettings({ googleApiKey: '' })}>Remove</button>}</div>
-        </details>}
-      </Step>}
-      <Step n={++n} done={!!ix} title={ix ? (official ? 'Connected to the official art folder' : 'Connected to your art folder') : 'Choose the art folder'}>
-        {ix ? <p className="note"><b>{Object.keys(ix.index).length.toLocaleString()}</b> card pictures found ({ix.files.toLocaleString()} files, read {new Date(ix.at).toLocaleDateString()}).</p> : <>
-          <div className="row"><button className="primary" disabled={!!busy || !haveAccess || !synced} onClick={() => connect(OFFICIAL_ART_FOLDER)} data-tip="The official image folder linked from api.sorcerytcg.com">Use the official art folder</button></div>
-          <p className="or">or paste a link to a folder in your own Google Drive</p>
-          {linkBox}
-        </>}
-        {busy && <p className="banner" role="status">{busy}</p>}
-        {err && <p className="note warn">{err}</p>}
-        {rep && <div className="report">
-          <p><b>{rep.matched.toLocaleString()}</b> cards found in {rep.files.toLocaleString()} images. <b>{rep.missing.length}</b> synced cards have no image there; <b>{rep.unmatched.length}</b> images matched no card.</p>
-          {rep.missing.length > 0 && <details><summary>Cards without an image in the folder ({rep.missing.length})</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
-          {rep.unmatched.length > 0 && <details><summary>Images that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
-        </div>}
-        {ix && <details><summary>Change, re-read or disconnect the folder</summary>
-          {linkBox}
-          <div className="row">
-            {!official && <button disabled={!!busy || !haveAccess} onClick={() => connect(OFFICIAL_ART_FOLDER)}>Use the official art folder</button>}
-            <button disabled={!!busy} onClick={async () => { await st.setDriveFolder(null); setRep(null); setLink(''); }}>Disconnect</button>
-          </div>
-        </details>}
-      </Step>
-      <Step n={++n} done={!!ix && st.driveStats.count > 0} title="Choose how much to keep on this device">
-        {!ix ? <p className="note">After connecting: pictures are fetched as cards appear, so a game can start right away.</p> : <>
-          <div className="row">
-            <label className="field inline"><span>Keep up to</span><select value={st.settings.driveCapMb ?? DRIVE_CAP_MB} onChange={(e) => st.setSettings({ driveCapMb: Number(e.target.value) })}>
-              {[50, 100, 150, 300, 600, 1e5].map((v) => <option key={v} value={v}>{v >= 1e5 ? 'No limit' : `${v} MB`}</option>)}</select></label>
-            <label className="field inline"><span>Picture size</span><select value={st.settings.driveArtPx ?? DRIVE_ART_PX} onChange={(e) => st.setSettings({ driveArtPx: Number(e.target.value) })}>
-              <option value={520}>Small (phone)</option><option value={760}>Medium</option><option value={1100}>Sharp (large screens)</option></select></label>
-          </div>
-          <p className="note">Now holding <b>{st.driveStats.count.toLocaleString()}</b> pictures, {mb(st.driveStats.bytes)}. When the limit is reached, the pictures shown least recently make room.</p>
-          <div className="row">
-            <button disabled={!!prefetch} onClick={fetchDecks}>{prefetch ? `Fetching ${prefetch.done} of ${prefetch.of}…` : 'Fetch art for my decks now'}</button>
-            <span className="note">For play without a connection.</span>
-            {st.driveStats.count > 0 && <button className="ghost" onClick={() => st.clearDriveCache()}>Clear these pictures</button>}
-          </div></>}
-      </Step>
-      {app.platform !== 'desktop' && <Step n={++n} done={installed} title={installed ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
-        {installed ? <p className="note">The art kept on this device stays with the app.</p> : <>
-          <p className="note">{homeHow}</p>
-          {app.platform === 'ios' && <p className="note">Safari can clear what a website keeps on the phone after 7 days without a visit; a table opened from the Home Screen is exempt and keeps its art (<a href="https://webkit.org/tracking-prevention/" target="_blank" rel="noreferrer">WebKit</a>). <button className="link" onClick={openApp}>More in App</button></p>}
-        </>}
-      </Step>}
-    </ol>
-  </>);
-}
-
-/** Art zips read straight from the user's own Google Drive (src/data/driveArt.ts). */
-function DriveArt({ busy, run }: { busy: boolean; run: (zips: ZipSource[]) => void }) {
-  const st = useStore();
-  const [token, setToken] = useState<string | null>(null);
-  const [zips, setZips] = useState<DriveZip[] | null>(null);
-  const [err, setErr] = useState('');
-  const [open, setOpen] = useState(false);
-  const id = clientIdOf(st.settings.driveClientId);
-  const list = (tk: string) => { setErr(''); listDriveZips(tk).then(setZips).catch((e) => { setErr((e as Error).message); setToken(driveToken()); }); };
-  useEffect(() => {
-    const a = takeDriveAnswer(); if (a) { setOpen(true); if (!a.ok) setErr(`Google sign-in did not finish (${a.error}).`); }
-    const tk = driveToken(); setToken(tk); if (tk) { setOpen((o) => o || !!a); list(tk); }
-  }, []);
-  const gb = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 1e6))} MB`);
-  return (
-    <details open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)}><summary>Read the zip from your Google Drive (for a phone)</summary>
-      <p className="note">The zip is read from your own Drive a piece at a time, so it does not have to be downloaded to this device first. This browser talks to Google directly, read-only; nothing is uploaded. It needs a Google OAuth client ID (Web application) that lists <code>{driveRedirectUri()}</code> as an authorised redirect URI, with the Drive API enabled for its project.</p>
-      <div className="row">
-        {!BUILT_IN_CLIENT_ID && <label>Google OAuth client ID <input value={st.settings.driveClientId ?? ''} onChange={(e) => st.setSettings({ driveClientId: e.target.value.trim() })} placeholder="…apps.googleusercontent.com" size={38} autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>}
-        {token ? <button onClick={() => { forgetDrive(); setToken(null); setZips(null); }}>Disconnect</button>
-          : <button className="primary" disabled={!validClientId(id)} onClick={() => connectDrive(id, 'zip')}>Connect Google Drive</button>}
-        {token && <button onClick={() => list(token)}>Refresh list</button>}
-      </div>
-      {err && <p className="note warn">{err}</p>}
-      {token && zips && (zips.length ? <ul className="drive-zips">{zips.map((z) => <li key={z.id}><button className="primary" disabled={busy} onClick={() => run([driveSource(token, z)])}>Load</button> <b>{z.name}</b> <small>{gb(z.size)} · {new Date(z.modifiedTime).toLocaleDateString()}</small></li>)}</ul>
-        : <p className="note">No zip files were found in this Drive.</p>)}
-      {token && !zips && !err && <p className="note">Looking for zip files…</p>}
-    </details>
-  );
+/** One numbered step of a setup guide, checked once done. */
+function GStep({ n, done, title, children }: { n: number; done?: boolean; title: React.ReactNode; children?: React.ReactNode }) {
+  return <li className={`gstep ${done ? 'done' : ''}`}><span className="gnum" aria-hidden>{done ? '✓' : n}</span><div><h4>{title}{done && <span className="sr-only"> (done)</span>}</h4>{children}</div></li>;
 }
 
 /** The card backs shown on the decks beside the realm. Art Sync picks them up from files named like "cardback" or "atlas_back";
