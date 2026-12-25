@@ -32,7 +32,7 @@ function invariants(s, a, g) {
   for (const u of Object.values(s.units)) {
     if (!s.inst[u.inst]) throw new Error('unit without a card');
     const d = E.unitCard(s, u);
-    if (!u.avatar && d.type === 'Minion' && E.defenseOf(s, u) > 0 && u.damage >= E.defenseOf(s, u) && !u.keeper && !E.has(s, u, "Can't be destroyed")) note('lethal damage left on board', d.name, `damage ${u.damage} vs defense ${E.defenseOf(s, u)} after ${a.t}`, g);
+    if (!s.pending && !u.avatar && d.type === 'Minion' && E.defenseOf(s, u) > 0 && u.damage >= E.defenseOf(s, u) && !u.keeper && !E.has(s, u, "Can't be destroyed")) note('lethal damage left on board', d.name, `damage ${u.damage} vs defense ${E.defenseOf(s, u)} after ${a.t}`, g);
   }
   const seen = new Map();
   for (const u of Object.values(s.units)) { if (seen.has(u.inst) && !dupSeen.has(`${g}:${u.inst}`)) { dupSeen.add(`${g}:${u.inst}`); note('card in two zones', E.cardOf(s, u.inst).name, `two units on the board after ${JSON.stringify(a).slice(0, 200)} :: ${s.log.slice(-8).map((l) => l.text).join(' | ')} :: units ${JSON.stringify(Object.values(s.units).filter((x) => x.inst === u.inst))}`, g); } seen.set(u.inst, 'board'); }
@@ -46,7 +46,7 @@ function invariants(s, a, g) {
 const sig = (s) => JSON.stringify([Object.values(s.units).map((u) => [u.id, u.c, u.r, u.damage, u.tapped, u.mods?.length ?? 0, u.owner, u.inst, !!u.ward, u.follow ? 1 : 0, u.acted ?? 0]), s.sites.map((x) => x && [x.inst, x.owner, JSON.stringify({ ...x, inst: 0, owner: 0 })]), s.perms.map((m) => [m.id, m.c, m.carrier, m.owner, m.inst]), s.offers?.length ?? 0, s.players.map((p) => JSON.stringify({ ...p, hand: 0, spellbook: 0, atlas: 0, cemetery: 0, mana: 0, cast: 0, spent: 0 })), (s.effects ?? s.lasting ?? []).length, Object.keys(s).filter((k) => !['log', 'units', 'sites', 'perms', 'players', 'turn', 'nextId', 'inst', 'cards', 'rng', 'seed', 'hist'].includes(k)).map((k) => [k, JSON.stringify(s[k])?.length]),
   s.players.map((p) => [p.life, p.hand.length, p.spellbook.length, p.atlas.length, p.cemetery.length]), s.ongoing?.length ?? 0, s.queue?.length ?? 0, !!s.pending]);
 const effectSeen = (a0, a1, act, g) => {
-  const d = E.cardOf(a0, act.inst); if (d.type !== 'Magic' || !d.effects.some((e) => e.on === 'cast' && e.op !== 'manual')) return;
+  const d = E.cardOf(a0, act.inst); if (d.type !== 'Magic' || !d.effects.some((e) => e.on === 'cast' && e.op !== 'manual') || d.effects.some((e) => e.on === 'cast' && e.op === 'mana')) return; // mana gained isn't in the signature (paying changes it too)
   const p = E.actor(a0); const b = structuredClone({ ...a0, log: [] }); // what paying alone would do: the card from hand to cemetery
   b.players[p].hand = b.players[p].hand.filter((i) => i !== act.inst); b.players[p].cemetery = [...b.players[p].cemetery, act.inst];
   if (sig(b) === sig(a1)) note('spell changed nothing', d.name, `turn ${a0.turn}: ${a1.log.slice(-2).map((l) => l.text).join(' | ')}`, g);
@@ -68,7 +68,7 @@ for (let g = 0; g < games && Date.now() < until; g++) {
       // a site is used when played; an Avatar when its "Tap → Play or draw a site" is
       if (a.t === 'playSite') L(s.inst[a.inst]).used++;
       if (a.t === 'playSite' || a.t === 'drawSite') { const av = s.units[s.players[E.actor(s)].avatar]; if (av) L(s.inst[av.inst]).used++; }
-      const before = s; s = E.apply(s, a); invariants(s, a, g);
+      const before = s; try { s = E.apply(s, a); } catch (err) { if (process.env.DUMP) fs.writeFileSync('/tmp/err-' + seedArg + '-' + g + '.json', JSON.stringify({ s: before, a, stack: String(err.stack).split('\n').slice(0, 8) })); throw err; } invariants(s, a, g);
       for (const k of [...Object.values(s.units).map((u) => u.inst), ...s.perms.map((m) => m.inst)]) { const cid = s.inst[k]; if (pool[cid]?.category === 'Token' && !inDeck.has(cid)) { inDeck.add(cid); L(cid).games++; L(cid).used++; } } // a token is dealt, and used, when it appears
       if (a.t === 'cast') effectSeen(before, s, a, g);
     }

@@ -419,7 +419,7 @@ export function objectsFor(s: GameState, p: PlayerId, d: CardDef, i: number, ori
   const asTarget = { ...d, effects: d.effects.map((x, j) => (j === i ? { ...x, who: 'target' as const, only: (e.mine ? 'allyMinion' : 'minion') as Effect['only'] } : x)) };
   const units = kinds.includes('minion') && e.op !== 'ram' ? targetsFor(s, p, asTarget, i, origins, self) : [];
   const perms = e.op === 'ram' ? s.perms.filter((m) => origins.some((o) => (m.wall !== undefined ? [m.c, m.wall].includes(o.c) : m.kind === 'artifact' && cardOf(s, m.inst).subtypes.includes('Monument') && [o.c, ...orthAdjacent(o.c)].includes(m.c)))).map((m) => m.id)
-    : s.perms.filter((m) => kinds.includes(m.kind) && (!e.mine || m.owner === p || Number(m.inst[0]) === p) && !(e.op === 'snatch' && !!m.carrier && origins.some((o) => s.units[m.carrier!]?.c === o.c && s.units[m.carrier!]?.owner === p && (m.carrier === self || s.units[m.carrier!]?.avatar))) && origins.some((o) => permCells(s, m).some((c) => squareInRange(o.c, c, e.range)))).map((m) => m.id); // the caster does not snatch what it already holds
+    : s.perms.filter((m) => kinds.includes(m.kind) && (!e.mine || m.owner === p || Number(m.inst[0]) === p) && !(e.op === 'snatch' && cardOf(s, m.inst).subtypes.includes('Monument')) && !(e.op === 'snatch' && !!m.carrier && origins.some((o) => s.units[m.carrier!]?.c === o.c && s.units[m.carrier!]?.owner === p && (m.carrier === self || s.units[m.carrier!]?.avatar))) && origins.some((o) => permCells(s, m).some((c) => squareInRange(o.c, c, e.range)))).map((m) => m.id); // the caster does not snatch what it already holds
   const foeFirst = <X,>(xs: X[], mine: (x: X) => boolean) => [...xs.filter((x) => !mine(x)), ...xs.filter(mine)];
   return { units: e.mine ? units : foeFirst(units, (id) => s.units[id].owner === p), perms: e.mine ? perms : foeFirst(perms, (id) => s.perms.find((m) => m.id === id)!.owner === p) };
 }
@@ -1202,6 +1202,8 @@ function fits(s: GameState, e: Effect, u: Unit, self?: string, selfPower?: numbe
   if (e.nearAllyOnly && !(viewer !== undefined && Object.values(s.units).some((a) => a.owner === viewer && a.id !== u.id && sameRegion(s, a, u) && nearby(a.c).includes(u.c)))) return false;
   if (e.op === 'sink' && e.under && e.on !== 'static' && (u.r === 'under' || !s.sites[u.c]?.inst || (e.under === 'water') !== isWater(s, u.c))) return false; // only a unit on a water site can be submerged (Trial by Water)
   if (e.op === 'grant' && e.keyword === 'Ward' && e.who === 'target' && (u.ward || isEvil(s, u))) return false; // Codex "Ward": an Evil minion can't be warded (Bless)
+  if (e.op === 'control' && e.who === 'target' && e.on !== 'static' && viewer !== undefined && u.owner === viewer) return false;
+  if (e.op === 'siteRite' && e.on !== 'static' && !s.sites[u.c]?.inst) return false; // Desecrate: the ally must stand on a site to strike it
   if (e.disabledOnly && !isDisabled(s, u)) return false;
   if (e.wardedOnly && !warded(s, u)) return false;
   if (e.below && u.r === 'surface') return false;
@@ -4406,7 +4408,12 @@ function choiceSets(s: GameState, p: PlayerId, d: CardDef, idx: number[], origin
   const alt = idx.map((i) => d.effects[i].alt).find((a) => !!a);
   if (alt && !d.effects.some((e) => e.op === 'playSiteHand')) {
     const opt0 = choiceSets0(s, p, d, idx.filter((i) => d.effects[i].alt?.opt !== 1), origins, self);
-    const opt1 = choiceSets0(s, p, d, idx.filter((i) => d.effects[i].alt?.opt !== 0), origins, self).map((c) => { const k = c.slice(); k[alt.at] = { ...(k[alt.at] ?? {}), alt: 1 }; return k; });
+    let opt1 = choiceSets0(s, p, d, idx.filter((i) => d.effects[i].alt?.opt !== 0), origins, self).map((c) => { const k = c.slice(); k[alt.at] = { ...(k[alt.at] ?? {}), alt: 1 }; return k; });
+    // the second option acts on the first option's target ("Submerge target minion, or pull it into a void"): pick that target for it here
+    const ri = idx.find((i) => d.effects[i].alt?.opt === 1 && d.effects[i].who === 'target' && d.effects[i].ref); const t0 = idx.find((i) => d.effects[i].alt?.opt === 0 && d.effects[i].who === 'target' && !d.effects[i].ref);
+    if (ri !== undefined && t0 !== undefined && opt1.length) { const e1 = d.effects[ri], e0 = d.effects[t0];
+      const cands = Object.values(s.units).filter((u) => u.owner !== p && !(e0.only === 'minion' && u.avatar) && (e1.op !== 'teleport' || !chosenDest(e1) || teleportCells(s, e1, u, origins[0]).length));
+      opt1 = cands.flatMap((u) => opt1.slice(0, 1).map((c) => { const k = c.slice(); k[t0] = { ...(k[t0] ?? {}), target: u.id, alt: 1 }; if (e1.op === 'teleport' && chosenDest(e1)) k[ri] = { ...(k[ri] ?? {}), cell: teleportCells(s, e1, u, origins[0])[0] }; return k; })); }
     return [...opt0, ...opt1];
   }
   // Dozmary Pool: every artifact in hand is its own choice, so the player picks which one sinks
@@ -4445,6 +4452,10 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'swapTwo') { base[i] = { skip: true }; continue; }
     if (e.op === 'slideUnit') { base[i] = { ...(base[i] ?? {}), dir: [0, p === 0 ? -1 : 1] }; continue; }
     if (e.op === 'pact') { base[i] = { alt: 1 }; continue; }
+    if (e.op === 'link' && e.linkOf !== 'pair') { // Marine Voyage / Minecart Madness: the biggest body of water or span of land that holds one of its own units
+      const span = (c0: number) => (e.linkOf === 'water' ? (s.sites[c0]?.inst && isWater(s, c0) ? bodyOf(s, c0) : []) : (s.sites[c0]?.inst && !isWater(s, c0) ? landSpan(s, c0) : []));
+      const best = cellsFor(s, d, i, origins, p).map((c0) => ({ c0, n: span(c0).length, mine: Object.values(s.units).some((u) => u.owner === p && span(c0).includes(u.c)) })).filter((x) => x.n >= 2 && x.mine).sort((a2, b2) => b2.n - a2.n)[0];
+      if (!best) return []; base[i] = { ...(base[i] ?? {}), cell: best.c0 }; continue; }
     if (e.op === 'link' && e.linkOf === 'pair') { const mine = sitesOf(s, p); if (mine.length < 2) return []; base[i] = { cells: [mine[0], mine[mine.length - 1]] }; continue; }
     if (e.op === 'nameSpell') { // the AI names the spell it has seen most in the opponent's cemetery (open knowledge only)
       const seenN = new Map<string, number>(); for (const k of s.players[other(p)].cemetery) { const cd = cardOf(s, k); if (cd.type !== 'Site') seenN.set(cd.id, (seenN.get(cd.id) ?? 0) + 1); }
@@ -4455,7 +4466,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       if ((!k || at === undefined) && e.on === 'cast' && d.effects.filter((x) => x.on === 'cast').length === 1) return []; // nothing to knight: not worth a card
       base[i] = k && at !== undefined ? { cards: [k], cell: at } : { skip: true }; continue; }
     if (e.op === 'scorch') { // Scorched Earth: its own sites where enemies stand and no ally does
-      const cells = sitesOf(s, p).filter((c0) => Object.values(s.units).some((u) => u.c === c0 && u.owner !== p) && !Object.values(s.units).some((u) => u.c === c0 && u.owner === p)); base[i] = cells.length ? { cells } : {}; continue; }
+      const cells = sitesOf(s, p).filter((c0) => Object.values(s.units).some((u) => u.c === c0 && u.owner !== p) && !Object.values(s.units).some((u) => u.c === c0 && u.owner === p)); if (!cells.length && d.effects.filter((x) => x.on === 'cast').length === 1) return []; base[i] = cells.length ? { cells } : {}; continue; }
     if (e.op === 'legacy') { base[i] = { cards: s.players[p].cemetery.filter((k) => cardOf(s, k).rarity === 'Unique') }; continue; } // the AI shuffles back every Unique it lost
     if (e.op === 'replicate') { const m = s.perms.filter((x) => x.kind === 'artifact' && x.carrier && s.units[x.carrier]?.owner === p && (s.units[x.carrier].avatar || has(s, s.units[x.carrier], 'Spellcaster')) && (!origins.length || origins.some((o) => o.c === s.units[x.carrier!].c))).sort((a2, b2) => cardOf(s, b2.inst).cost - cardOf(s, a2.inst).cost)[0]; if (!m) return []; base[i] = { ...(base[i] ?? {}), perm: m.id }; continue; } // the AI: copy the costliest artifact the caster carries
     if (e.op === 'accuse') { base[i] = {}; continue; }
@@ -4550,15 +4561,24 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       base[i] = { dir: dirs[0] ?? shotDirs(s, p, { c: me.c, r: me.r })[0] ?? [1, 0] }; continue; }
     if (e.on === 'cast' && e.who === 'enemiesNearby' && d.effects.filter((x) => x.on === 'cast').length === 1 && origins.length && !origins.some((o) => Object.values(s.units).some((u) => u.owner !== p && (e.only !== 'minion' || !u.avatar) && nearby(o.c).includes(u.c) && fits(s, e, u, self, undefined, p)))) return []; // the AI: Frost Nova with no enemy nearby does nothing
     if (e.on === 'cast' && e.op === 'draw' && e.amount === 'uniqueAllies' && d.effects.filter((x) => x.on === 'cast').length === 1 && !Object.values(s.units).some((u) => u.owner === p && cardOf(s, u.inst).rarity === 'Unique')) return []; // the AI: King's Council with no Unique ally draws nothing
-    if (e.on === 'cast' && d.effects.filter((x) => x.on === 'cast').length === 1 && ( // the AI: nothing for the spell to do
+    if (e.on === 'cast' && d.effects.filter((x) => x.on === 'cast' && x.op !== 'castRule').length === 1 && ( // the AI: nothing for the spell to do
       (e.op === 'summon' && e.places === 'bordersEnemy' && !sitesOf(s, p).some((c) => orthAdjacent(c).some((n) => s.sites[n]?.owner === other(p)))) // Border Militia
       || (e.op === 'heal' && e.who === 'allyUnits' && !Object.values(s.units).some((u) => u.owner === p && u.damage > 0)) // Font of Life
       || (e.op === 'heal' && e.who === 'controller' && (s.players[p].deathsDoor || s.players[p].life >= maxLife(s, p))) // Divine Healing at full life
       || (e.op === 'raise' && ![0, 1].some((q) => s.players[q].cemetery.some((k) => cardOf(s, k).type === 'Minion'))) // Raise Dead with no dead minion
       || (e.op === 'pick' && e.pick?.to === 'hand' && e.pick.zones?.length === 1 && e.pick.zones[0] === 'cemetery' && e.pick.filter?.type?.length === 1 && !s.players[p].cemetery.some((k) => cardOf(s, k).type === e.pick!.filter!.type![0])) // Rescue with no minion in the cemetery
+      || (e.op === 'damage' && e.who === 'enemyMinions' && !Object.values(s.units).some((u) => u.owner !== p && !u.avatar && (!e.surface || u.r === 'surface'))) // Murder of Crows with no enemy minion
+      || (e.op === 'teleport' && e.who === 'allyMinions' && e.dest === 'caster' && !Object.values(s.units).some((u) => u.owner === p && !u.avatar && !origins.some((o) => o.c === u.c))) // Recall with every ally already here
+      || (e.op === 'draw' && e.amount === 'allyRarities' && !Object.values(s.units).some((u) => u.owner === p && !u.avatar)) // Unlikely Alliance with no allied minion
+      || (e.op === 'band' && !origins.some((o) => Object.values(s.units).some((u) => !u.avatar && nearby(o.c).includes(u.c) && unitCard(s, u).subtypes.includes('Undead')) || s.perms.some((m) => m.kind === 'artifact' && nearby(o.c).includes(m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c) && cardOf(s, m.inst).subtypes.includes('Instrument')))) // Necronomiconcert with no Undead or Instrument nearby
       || (e.op === 'grasp' && !Object.values(s.units).some((u) => u.owner === p && u.r === 'under')) // Grasping Ground with no burrowed ally
       || (e.op === 'pick' && e.pick?.to === 'summon' && e.pick.zones?.length === 1 && e.pick.zones[0] === 'anyCemetery' && !!e.pick.filter?.sub?.length && ![0, 1].some((q) => s.players[q].cemetery.some((k) => { const cd = cardOf(s, k); return cd.type === 'Minion' && cd.subtypes.some((x) => e.pick!.filter!.sub!.some((y) => y.toLowerCase() === x.toLowerCase())); }))) // Carrionette with no Undead in a cemetery
       || (e.op === 'rubbleMany' && [...Array(CELLS).keys()].every((c0) => !!s.sites[c0])))) return []; // Star-seeds of Uhr
+    if (e.on === 'cast' && (e.who === 'unitsNearby' || e.who === 'allMinions') && ['banish', 'damage', 'destroy'].includes(e.op) && d.effects.filter((x) => x.on === 'cast' && x.op !== 'castRule').length === 1 && origins.length) { // the AI: Deliverance with no Evil foe nearby, or more allies than enemies caught
+      const hit = Object.values(s.units).filter((u) => !(e.only === 'minion' && u.avatar) && u.id !== self && (e.who === 'allMinions' ? !u.avatar : origins.some((o) => nearby(o.c).includes(u.c))) && fits(s, e, u, self, undefined, p));
+      const foes = hit.filter((u) => u.owner !== p).length, mine = hit.filter((u) => u.owner === p).length; if (!foes || mine > foes) return []; }
+    if (e.on === 'cast' && e.op === 'banish' && e.aurasToo && e.who === 'unitsNearby' && origins.length && !origins.some((o) => Object.values(s.units).some((u) => !u.avatar && nearby(o.c).includes(u.c) && fits(s, e, u, self, undefined, p)) || s.perms.some((m) => m.kind === 'aura' && permCells(s, m).some((c0) => nearby(o.c).includes(c0))))) return []; // the AI: Sjaelström with no Spirit or aura nearby
+    if (e.on === 'cast' && e.op === 'swapLife' && s.players[p].life >= s.players[other(p)].life) return []; // the AI: Twist of Fate only when behind on life
     if (e.on === 'cast' && e.op === 'revive' && !s.players[p].deathsDoor && d.effects.filter((x) => x.on === 'cast').length === 1) return []; // the AI: Divine Intervention does nothing off Death's Door
     if (e.op === 'chant') { const at = origins[0]?.c; const us = at === undefined ? [] : Object.values(s.units).filter((u) => u.owner === p && !u.avatar && !u.tapped && nearby(at).includes(u.c)).slice(0, 3).map((u) => u.id); if (!us.length) return []; base[i] = { units: us }; continue; } // the AI chants with up to three idle minions
     if (e.op === 'shapeshift') { const mine = Object.values(s.units).filter((u) => u.owner === p && !u.avatar).sort((a, b) => power(s, a) - power(s, b))[0]; // the AI turns its weakest minion into the strongest it sees
@@ -4585,14 +4605,14 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     if (e.op === 'slide') { base[i] = { dir: [p === 0 ? 1 : -1, 0] }; continue; }
     if (e.op === 'shiftRealm') { base[i] = { dir: [0, p === 0 ? -1 : 1] }; continue; }
     if (e.op === 'grid') { const g = GRIDS[e.gridOf ?? d.name]; if (g?.arms) base[i] = { dirs: [[0, p === 0 ? -1 : 1], [1, 0]] }; else if (g && g.turn !== 'fixed') base[i] = { dir: [0, p === 0 ? -1 : 1] };
-      if (g && (g.anchor === 'caster' || !g.anchor) && origins.length && g.turn !== 'fixed' && (g.arms ?? 1) <= 2) { // the AI aims the area where it hurts enemies most
+      if (g && (g.anchor === 'caster' || !g.anchor) && origins.length && (g.arms ?? 1) <= 2) { const fixedG = g.turn === 'fixed'; // the AI aims the area where it hurts enemies most
         const o = origins[0]; const [ax, ay] = xy(o.c); const C: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
-        const opts: Choice[] = g.arms === 2 ? C.flatMap((a2, k) => C.slice(k + 1).map((b2) => ({ dirs: [a2, b2] as [number, number][] }))) : C.map((dv) => ({ dir: dv }));
+        const opts: Choice[] = fixedG ? [{ dir: [0, -1] }] : g.arms === 2 ? C.flatMap((a2, k) => C.slice(k + 1).map((b2) => ({ dirs: [a2, b2] as [number, number][] }))) : C.map((dv) => ({ dir: dv }));
         const score = (ch: Choice) => { const hits = new Map<number, number>(); for (const dv of ch.dirs ?? [ch.dir!]) for (const q of gridSquares(g, { x: ax, y: ay }, dv, false, COLS, ROWS)) { const k = cell(q.x, q.y); hits.set(k, Math.max(hits.get(k) ?? 0, q.n)); }
           let v = 0; for (const [sq, dmg] of hits) for (const u of Object.values(s.units)) { if (u.c !== sq || u.id === self || (u.r !== o.r && g.layers !== 'sitesBoth') || (g.only === 'minion' && u.avatar) || (g.only === 'enemy' && u.owner === p)) continue; const w = Math.max(dmg, g.disable ? 1 : 0); v += u.owner === p ? -w * 1.5 : w; } return v; };
         const best = opts.map((ch) => ({ ch, v: score(ch) })).sort((a2, b2) => b2.v - a2.v)[0];
         if (best.v <= 0 && d.effects.filter((x) => x.on === 'cast' && x.op !== 'castRule').length === 1) return [];
-        if (best.v > 0) base[i] = best.ch; } }
+        if (best.v > 0 && !fixedG) base[i] = best.ch; } }
     if (e.op === 'moveSite') { const cl = origins[0] ? siteMoveCells(s, origins[0].c) : []; if (!cl.length) return []; base[i] = { cell: cl[0] }; }
     if (e.op === 'moveAura') base[i] = e.optional ? { skip: true } : { cell: origins[0] ? auraSteps(origins[0].c)[0] : undefined }; // the AI leaves its auras where they are
     if (e.op === 'playSiteHand') { // the AI plays its first site where it can, or else draws one
@@ -4602,6 +4622,9 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
       const at = (m: Permanent) => (m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c); const cl = cellsFor(s, d, i, origins, p);
       const best = cl.map((c) => ({ c, v: s.perms.filter((m) => (m.kind === 'aura' ? auraArea(m.c, m.one).includes(c) : at(m) === c)).reduce((n, m) => n + (m.owner === p ? -1 : 1), 0) })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v)[0];
       if (!best) return []; base[i] = { ...(base[i] ?? {}), cell: best.c }; }
+    else if (e.who === 'atTarget' && !e.refCell && e.op === 'grant' && e.only === 'allyMinion') { // Baptize: the square with the most allied minions it helps
+      const gain = (c0: number) => Object.values(s.units).filter((u) => u.owner === p && !u.avatar && u.c === c0 && !(e.keyword === 'Ward' ? u.ward || isEvil(s, u) : has(s, u, e.keyword ?? ''))).length;
+      const cl = cellsFor(s, d, i, origins, p).map((c0) => ({ c0, n: gain(c0) })).sort((a2, b2) => b2.n - a2.n); if (!cl.length || !cl[0].n) return []; base[i] = { ...(base[i] ?? {}), cell: cl[0].c0 }; }
     else if (e.who === 'atTarget' && !e.refCell && !['damage', 'destroy', 'banish', 'strike', 'tap', 'sink', 'choose'].includes(e.op)) { const cl = cellsFor(s, d, i, origins, p); if (!cl.length) return []; if (base[i]?.cell === undefined || !cl.includes(base[i]!.cell!)) base[i] = { ...(base[i] ?? {}), cell: cl[0] }; } // keep a square an op above already chose (Led Astray)
     else if (e.who === 'atTarget' && !e.refCell) {
       // the AI aims area effects at squares with more enemies than allies
@@ -4631,13 +4654,18 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     const c = base.slice(); c[spread] = { ...(c[spread] ?? {}), target };
     const e = d.effects[spread];
     if (e.op === 'teleport' && chosenDest(e)) { const cl = teleportCells(s, e, s.units[target], origins[0]); if (!cl.length) return null; c[spread] = { ...c[spread]!, cell: cl[0] }; } // the destination depends on which unit moves
+    if (e.op === 'swap') { const t0 = s.units[target]; if (!t0) return null; const others = targetsFor(s, p, d, spread, origins, self).filter((x) => x !== t0.id && s.units[x] && s.units[x].c !== t0.c); // the second target, for this first one
+      if (!others.length) return null; c[spread] = { ...c[spread]!, chain: [others.find((x) => (s.units[x].owner === p) !== (t0.owner === p)) ?? others[0]] }; }
+    if (e.op === 'control' && e.on === 'cast' && poolHasKw(s, 'No borrowed cards') && Object.values(s.units).some((x) => !isDisabled(s, x) && unitCard(s, x).effects.some((k2) => k2.keyword === 'No borrowed cards'))) return null; // the AI: control would end at once while a card says no one controls cards owned by others
+    if (e.op === 'allyStrikes') { const v = s.units[target]; if (!v || !Object.values(s.units).some((x) => x.owner !== p && x.c === v.c && x.r === v.r)) return null; } // the AI: Spin Attack only with an ally that has enemies where it stands
+    if (e.op === 'glory' && e.on === 'cast') { const v = s.units[target]; if (!v || !Object.values(s.units).some((x) => x.owner !== v.owner && sameRegion(s, x, v) && nearby(v.c).includes(x.c))) return null; } // the AI: Blaze of Glory on an ally with enemies near it
     if (['urge', 'tempt', 'joust', 'shatter', 'backstab', 'duel'].includes(e.op)) { // the AI: the second unit of a pair spell, as its resolution requires
       const v = s.units[target]; if (!v) return null; const mine = Object.values(s.units).filter((u) => u.owner === p && u.id !== v.id);
       const two = e.op === 'backstab'
         ? (v.owner === p ? Object.values(s.units).filter((u) => u.owner !== p && !u.avatar && u.tapped && (u.c === v.c || orthAdjacent(v.c).includes(u.c))).sort((a2, b2) => b2.damage - a2.damage)[0] : undefined)
         : v.owner === p ? undefined
         : e.op === 'urge' ? mine.filter((u) => power(s, v) < power(s, u)).sort((a2, b2) => power(s, b2) - power(s, a2))[0]
-        : e.op === 'tempt' ? mine.find((u) => nearby(u.c).includes(v.c) && u.c !== v.c && !!s.sites[v.c]?.inst)
+        : e.op === 'tempt' ? mine.find((u) => { if (!nearby(u.c).includes(v.c) || u.c === v.c || !s.sites[v.c]?.inst) return false; const [ax, ay] = xy(u.c), [vx, vy] = xy(v.c); const to = vx !== ax ? cell(vx + Math.sign(ax - vx), vy) : cell(vx, vy + Math.sign(ay - vy)); return to >= 0 && stepOk(s, v, { c: v.c, r: v.r }, { c: to, r: v.r }); })
         : e.op === 'joust' ? mine.find((u) => orthAdjacent(u.c).includes(v.c) && u.r === v.r)
         : e.op === 'duel' ? mine.filter((u) => sameRegion(s, u, v) && [v.c, ...orthAdjacent(v.c)].includes(u.c) && !isDisabled(s, u)).sort((a2, b2) => power(s, b2) - power(s, a2))[0]
         : mine.find((u) => orthAdjacent(u.c).includes(v.c) || u.c === v.c);

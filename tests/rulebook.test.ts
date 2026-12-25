@@ -6817,3 +6817,159 @@ describe('AI: aimed area grids (Burning Hands)', () => {
     const g = apply(s, act); expect(g.units[foe]).toBeUndefined();
   });
 });
+
+describe('AI: Murder of Crows and Blaze of Glory need enemies', () => {
+  const Z = { air: 0, earth: 0, fire: 0, water: 0 };
+  const mk = async (name: string, txt: string) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, name) }); };
+  it('are offered only once an enemy minion is there', async () => {
+    const mc = await mk('Test Crows', 'Deal 1 damage to all enemy minions on the surface. You may cast this spell from your cemetery, banishing it afterward.');
+    const bg = await mk('Test Glory', 'An ally fights each enemy near it, one at a time.');
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const k1 = give(s, 0, mc); const k2 = give(s, 0, bg);
+    const me = unit(s, 0, cell(2, 3), T('Test Brute', 'Minion', { attack: 4, defense: 4 }));
+    const offered = (k: string) => legalActions(s).filter((a) => a.t === 'cast' && a.inst === k);
+    expect(offered(k1).length).toBe(0); expect(offered(k2).length).toBe(0);
+    unit(s, 1, cell(2, 2), T('Test Raider', 'Minion', { attack: 1, defense: 1 }));
+    expect(offered(k1).length).toBeGreaterThan(0); expect(offered(k2).some((a) => JSON.stringify(a).includes(me))).toBe(true);
+  });
+});
+
+describe('AI: Deliverance needs an Evil foe nearby', () => {
+  it('is offered only once an Evil enemy is near', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Banish all nearby Evil.';
+    const dv = T('Test Deliverance', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Deliverance') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); const k = give(s, 0, dv);
+    const offered = () => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    unit(s, 1, cell(2, 2), T('Test Raider', 'Minion', { attack: 1, defense: 1 }));
+    expect(offered()).toBe(false);
+    unit(s, 1, cell(2, 2), T('Test Ghoul', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] }));
+    expect(offered()).toBe(true);
+  });
+});
+
+describe('Nightly 12-22: Telekinesis, Baptize, Recall', () => {
+  const Z = { air: 0, earth: 0, fire: 0, water: 0 };
+  const mk = async (name: string, txt: string) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, name) }); };
+  it("Telekinesis can't target a Monument", async () => {
+    const tk = await mk('Test Telekinesis', 'Caster snatches and picks up target nearby artifact they can carry.');
+    const s = start(0); site(s, 0, cell(2, 3)); const mon = T('Test Obelisk', 'Artifact', { subtypes: ['Monument'] });
+    s.inst['1mon'] = mon; s.perms.push({ id: 'pm', inst: '1mon', owner: 1, c: cell(2, 3), kind: 'artifact' });
+    const k = give(s, 0, tk); expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+  });
+  it('Baptize wards the water site with unwarded allies, and Recall needs an ally elsewhere', async () => {
+    const bp = await mk('Test Baptize', 'Ward each allied minion at target water site.');
+    const rc = await mk('Test Recall', "Teleport any number of allied minions to the caster's location.");
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(3, 3), 'Mill Pond'); const k1 = give(s, 0, bp); const k2 = give(s, 0, rc);
+    const offered = (k: string) => legalActions(s).filter((a) => a.t === 'cast' && a.inst === k);
+    expect(offered(k1).length).toBe(0); expect(offered(k2).length).toBe(0);
+    const ally = unit(s, 0, cell(3, 3), T('Test Squire', 'Minion', { attack: 1, defense: 1 }));
+    expect(offered(k2).length).toBeGreaterThan(0);
+    const act = offered(k1)[0]; expect(act).toBeDefined(); expect(apply(s, act).units[ally].ward).toBe(true);
+  });
+});
+
+describe('AI: All Mortals Gone needs more enemy Mortals than its own', () => {
+  it('is offered only when it hurts the enemy more', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Kill all Mortals.';
+    const am = T('Test Mortals Gone', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Mortals Gone') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 0)); const k = give(s, 0, am);
+    const offered = () => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    const M = T('Test Peasant', 'Minion', { attack: 1, defense: 1, subtypes: ['Mortal'] });
+    unit(s, 0, cell(2, 3), M); unit(s, 0, cell(2, 3), M); unit(s, 1, cell(2, 0), M);
+    expect(offered()).toBe(false);
+    unit(s, 1, cell(2, 0), M); unit(s, 1, cell(2, 0), M); expect(offered()).toBe(true);
+  });
+});
+
+describe('AI: Sjaelström needs a Spirit or aura nearby', () => {
+  it('is offered once a Spirit is near', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Banish all nearby Spirits and auras. Draw a spell for each.';
+    const sj = T('Test Sjael', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Sjael') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); const k = give(s, 0, sj);
+    const offered = () => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    expect(offered()).toBe(false);
+    unit(s, 1, cell(2, 2), T('Test Wisp', 'Minion', { attack: 1, defense: 1, subtypes: ['Spirit'] })); expect(offered()).toBe(true);
+  });
+});
+
+describe('AI: Twist of Fate only when behind; Unlikely Alliance needs allies', () => {
+  it('follows life totals and allied minions', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const Z = { air: 0, earth: 0, fire: 0, water: 0 };
+    const t1 = 'Draw a card for each rarity among allied minions.';
+    const ua = T('Test Alliance', 'Magic', { rules: t1, cost: 0, thresholds: Z, effects: effectsFromText('Magic', t1, 'Test Alliance') });
+    const tw = T('Test Twist', 'Magic', { cost: 0, thresholds: Z, effects: [{ on: 'cast', op: 'swapLife', who: 'opponent' }] });
+    const s = start(0); site(s, 0, cell(2, 3)); const k1 = give(s, 0, ua); const k2 = give(s, 0, tw);
+    const offered = (k: string) => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    expect(offered(k1)).toBe(false); expect(offered(k2)).toBe(false);
+    unit(s, 0, cell(2, 3), T('Test Squire', 'Minion', { attack: 1, defense: 1 })); s.players[0].life = 8;
+    expect(offered(k1)).toBe(true); expect(offered(k2)).toBe(true);
+  });
+});
+
+describe('AI: Into the Abyss pulls a land minion into an adjacent void', () => {
+  it('offers the pull option with a target', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = "Submerge target minion, or pull it into a void it's adjacent to.";
+    const ia = T('Test Abyss', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Abyss') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Cinder Field');
+    const foe = unit(s, 1, cell(2, 2), T('Test Raider', 'Minion', { attack: 2, defense: 2 }));
+    const k = give(s, 0, ia); const acts = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k);
+    const pull = acts.find((a) => JSON.stringify(a).includes(foe)); expect(pull).toBeDefined();
+    const g = apply(s, pull!); expect(g.units[foe]?.c === cell(2, 2) && g.units[foe]?.r === 'surface').toBe(false);
+  });
+});
+
+describe('AI: Swap pairs each first target with one elsewhere', () => {
+  it('never pairs two units on the same square', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Swap the location of target minion or artifact with another target minion or artifact.';
+    const sw = T('Test Swap2', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Swap2') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 1));
+    const M = T('Test Pawn', 'Minion', { attack: 1, defense: 1 });
+    unit(s, 0, cell(2, 3), M); unit(s, 0, cell(2, 3), M); unit(s, 1, cell(2, 1), M);
+    const k = give(s, 0, sw); const acts = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k) as { choices?: { target?: string; chain?: string[] }[] }[];
+    expect(acts.length).toBeGreaterThan(0);
+    for (const a of acts) { const c = a.choices!.find((x) => x?.target)!; expect(s.units[c.target!].c).not.toBe(s.units[c.chain![0]].c); }
+  });
+});
+
+describe('AI: Marine Voyage joins a body of water holding its unit', () => {
+  it('is offered with a joinable body and joins it', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'This turn, your units can move between any sites in a chosen body of water as if they were adjacent.';
+    const mv = T('Test Voyage', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Voyage') });
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, mv);
+    const offered = () => legalActions(s).filter((a) => a.t === 'cast' && a.inst === k);
+    expect(offered().length).toBe(0);
+    site(s, 0, cell(3, 3), 'Mill Pond'); site(s, 0, cell(4, 3), 'Mill Pond'); unit(s, 0, cell(3, 3), T('Test Sailor', 'Minion', { attack: 1, defense: 1 }));
+    const act = offered()[0]; expect(act).toBeDefined(); const g = apply(s, act); expect(g.log.some((l) => /sites are joined/.test(l.text))).toBe(true);
+  });
+});
+
+describe('AI: Necronomiconcert needs an Undead or Instrument nearby', () => {
+  it('is offered once an Undead is near', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'Each differently named Undead and Instrument nearby joins the band to play.';
+    const nc = T('Test Concert', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Concert') });
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, nc);
+    const offered = () => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    expect(offered()).toBe(false);
+    unit(s, 0, cell(2, 3), T('Test Skeleton Bard', 'Minion', { attack: 1, defense: 1, subtypes: ['Undead'] })); expect(offered()).toBe(true);
+  });
+});
+
+describe('AI: Spin Attack is cast only with an ally that has enemies on its square', () => {
+  it('offers only that ally', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    const txt = 'An ally strikes each enemy at its location.';
+    const sa = T('Test Spin', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Spin') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(2, 2)); site(s, 0, cell(1, 3));
+    const M = T('Test Fighter', 'Minion', { attack: 2, defense: 2 });
+    const lone = unit(s, 0, cell(1, 3), M); const busy = unit(s, 0, cell(2, 2), M); unit(s, 1, cell(2, 2), M);
+    const k = give(s, 0, sa); const acts = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k).map((a) => JSON.stringify(a));
+    expect(acts.length).toBeGreaterThan(0); expect(acts.every((a) => a.includes(busy) && !a.includes(lone))).toBe(true);
+  });
+});
