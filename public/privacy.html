@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Sorcery Practice Table</title>
+<style>body{font:16px/1.55 Georgia,serif;max-width:42rem;margin:2rem auto;padding:0 1.2rem;color:#2b2010;background:#f6efe0}h1{font-size:1.6rem}h2{font-size:1.15rem;margin-top:1.6rem}a{color:#6b3d0a}.note{font-size:.9rem;color:#4a3610}</style>
+</head><body>
+<p class="note"><a href="./">Sorcery Practice Table</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>
+<h1>Privacy</h1>
+<p class="note">Updated 26 December 2026</p>
+<p>Sorcery Practice Table is a free, private practice table for the card game Sorcery: Contested Realm, used by a small group of invited friends.</p>
+<h2>What is stored on our server</h2>
+<p>Accounts are run by Supabase. For each account it keeps:</p>
+<ul>
+<li>your email address and a password (Supabase keeps only a hash of the password);</li>
+<li>whether your address is on the table's access list, and any invite link used to join;</li>
+<li>your settings, display name, decks, custom cards and automated effects, so they load on any device you sign in on. Settings include the Google Drive folder link you paste, if you use one.</li>
+<li>feedback and wish-list notes you send from the app;</li>
+<li>a shared copy of the card text from the official card API, saved when a member runs Card Sync.</li>
+</ul>
+<p>Card pictures are never stored on the server.</p>
+<h2>Google Drive</h2>
+<p>If you choose "Get pictures", you sign in with Google and allow read-only access to Google Drive (<code>drive.readonly</code>). The app uses it only to list the card picture folder you paste and copy those pictures to this device's own browser storage. It does not change, delete, share or upload anything in your Drive, and it does not read your name, contacts or other files.</p>
+<p>The Google sign-in token stays in this browser tab for about an hour and is never sent to our server. Pictures go straight from Google to your device and stay there; nothing from Google Drive is sent to our server or to anyone else. Once copied, pictures are used from the device, not from Drive.</p>
+<h2>On your device</h2>
+<p>Card pictures, the card list (from the official Sorcery card API) and saved games are kept in this browser's storage. Settings, Cards has buttons to shrink or delete the pictures. Clearing the site's data in the browser removes all of it.</p>
+<h2>Removing access</h2>
+<ul>
+<li>Google: remove "Sorcery Practice Table" at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>, or press Sign out under Get pictures.</li>
+<li>Your account: ask the person who invited you to remove your address from the access list or delete your account and its saved data.</li>
+</ul>
+<h2>Other</h2>
+<p>No ads, no analytics, no tracking, and nothing is sold or shared. Card data comes from Erik's Curiosa's public card API; card pictures come from their public image folder on Google Drive.</p>
+<p class="note">Unofficial fan project, not affiliated with Erik's Curiosa. Free and non-commercial.</p>
+</body></html>
