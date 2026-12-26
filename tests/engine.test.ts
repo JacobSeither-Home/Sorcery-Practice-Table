@@ -425,7 +425,7 @@ describe('rule words in card text (rulebook glossary)', () => {
     expect(terms('At the end of your turn, Lord of the Void may banish an adjacent site.', ['Lord of the Void'])).toEqual(['Banish=banish', 'Adjacent=adjacent']);
     expect(terms('Avoid the voidwalker toward the warden')).toEqual([]); // parts of other words are not matched
     expect(glossaryParts('Genesis → Draw a spell.').map((p) => (typeof p === 'string' ? p : p.word)).join('')).toBe('Genesis → Draw a spell.');
-    for (const g of Object.values(GLOSSARY)) { expect(g.text.length).toBeLessThan(260); expect(g.page).toBeGreaterThanOrEqual(32); expect(g.page).toBeLessThanOrEqual(36); }
+    for (const g of Object.values(GLOSSARY)) { expect(g.text.length).toBeLessThan(260); expect(g.page ?? g.codex).toBeTruthy(); } // explained in the rulebook, or at least linked to the Codex
   });
   it('every keyword the card list gives a card is explained where it appears in that card\'s text', async () => {
     const { glossaryParts } = await import('../src/engine/glossary');

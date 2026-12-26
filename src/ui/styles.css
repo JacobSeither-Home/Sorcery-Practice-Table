@@ -1528,3 +1528,6 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .rules .gloss { box-shadow: none; min-width: 0; }
 @media (orientation: portrait) { .cv-side::after { content: ''; display: block; height: calc(70px + env(safe-area-inset-bottom)); } }
 .gloss-box { scroll-margin-bottom: 96px; }
+/* tappable rule words get their own color, so they stand out from the rest of the text */
+.rules .gloss { color: #e9c77b; text-decoration-color: color-mix(in srgb, #e9c77b 70%, transparent); }
+.rules .gloss.on { color: #ffe2a3; }
