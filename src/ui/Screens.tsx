@@ -6,7 +6,7 @@ import type { Difficulty } from '../ai/ai';
 import { type Mode, allDecks, isBuiltIn, useArtScope, useStore } from '../store';
 import { resolveOfficial } from '../data/officialDecks';
 import { CARDS_URL, type SyncDiff, diffCards, fetchCards } from '../data/cardSync';
-import { ART_LONG_SIDE, type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, variantBlob, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker, shrinkSaved, remoteEntries, type Entry } from '../data/artSync';
+import { artCount, ART_LONG_SIDE, type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, variantBlob, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker, shrinkSaved, remoteEntries, type Entry } from '../data/artSync';
 import { artDb } from '../data/db';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
@@ -219,7 +219,7 @@ export function useCompact() {
 const touchFirst = () => matchMedia('(hover: none)').matches;
 /** A small mark on a card that has more than one picture on this device (a long press, or right-click, offers them). */
 function AltBadge({ id }: { id: string }) {
-  const n = useStore((s) => s.artVariants[id]?.length ?? 0);
+  const n = useStore((s) => artCount(s.pool[id], s.artVariants[id]));
   return n > 1 ? <span className="altbadge" data-tip={`${n} pictures: long-press or right-click to choose`} aria-label={`${n} pictures`}>⧉{n}</span> : null;
 }
 
@@ -236,7 +236,7 @@ export function Decks() {
   const scope = useMemo(() => (cur ? [cur] : null), [cur]);
   useArtScope(scope); // cards here show the art this deck picks
   const variants = useStore((s) => s.artVariants);
-  const artBtn = (id: string) => (variants[id]?.length ?? 0) > 1 && pool[id]
+  const artBtn = (id: string) => artCount(pool[id], variants[id]) > 1 && pool[id]
     ? <button className={artFor === id ? 'on' : ''} onClick={() => setArtFor(artFor === id ? null : id)} data-tip="Choose this card's art in this deck" aria-label={`Choose art for ${pool[id].name}`} aria-expanded={artFor === id}>Art</button> : null;
   const artRow = (id: string) => artFor === id && cur && pool[id]
     ? <DeckArtPick card={pool[id]} deck={cur} onPick={(v) => setCur({ ...cur, art: { ...(cur.art ?? {}), [id]: v } })} /> : null;

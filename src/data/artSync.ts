@@ -345,6 +345,20 @@ export function computeArtPick(decks: DeckList[], pool: Record<string, CardDef>,
   }
   return out;
 }
+/** The pictures worth offering in a picker: one per artwork. The card list names each printing's artist; printings by the
+ *  same artist (Alpha and Beta, standard and foil) are taken as the same artwork, and only the first in default order is
+ *  offered. Pictures not tied to a printing, and `keep` (what a deck or the player already uses), are always offered. */
+export function distinctArt(card: CardDef | undefined, ordered: string[], keep: (string | undefined)[] = []): string[] {
+  const seen = new Set<string>();
+  return ordered.filter((v) => {
+    const p = card?.printings.find((x) => slugify(x.slug) === v);
+    if (!p?.artist) return true;
+    if (seen.has(p.artist) && !keep.includes(v)) return false;
+    seen.add(p.artist); return true;
+  });
+}
+/** How many different artworks a card has on this device (for the Art buttons and the mark on cards). */
+export const artCount = (card: CardDef | undefined, variants: string[] | undefined) => (variants?.length ? distinctArt(card, orderVariants(card, variants)).length : 0);
 export function variantLabel(card: CardDef | undefined, v: string): string {
   const p = card?.printings.find((x) => slugify(x.slug) === v);
   if (p) return [p.set, p.finish, p.product].filter(Boolean).join(', ') || p.slug;

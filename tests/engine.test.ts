@@ -403,6 +403,17 @@ describe('art per deck', () => {
     expect(deckVariant(gw, gwAll, { printSet: '002', art: { gw: '999_grandmaster_wizard_wk_f' } })).toBe('999_grandmaster_wizard_wk_f');
     expect(deckVariant(gw, gwAll, { art: { gw: 'not_on_this_device' } })).toBeUndefined();
   });
+  it('the picker offers one picture per artwork, keeping one already in use', async () => {
+    const { distinctArt, orderVariants } = await import('../src/data/artSync');
+    const art = makeCard({ id: 'w', name: 'Wiz', type: 'Minion', printings: [
+      { slug: '999-wiz-wk-s', set: 'Promo', finish: 'Standard', product: 'WelcomeKit', artist: 'Cat Painter' },
+      { slug: '002-wiz-b-s', set: 'Beta', finish: 'Standard', product: 'Booster', artist: 'Ossi' },
+      { slug: '002-wiz-b-f', set: 'Beta', finish: 'Foil', product: 'Booster', artist: 'Ossi' },
+      { slug: '001-wiz-b-s', set: 'Alpha', finish: 'Standard', product: 'Booster', artist: 'Ossi' }] });
+    const all = orderVariants(art, ['999_wiz_wk_s', '002_wiz_b_s', '002_wiz_b_f', '001_wiz_b_s', 'wiz_alt']);
+    expect(distinctArt(art, all)).toEqual(['002_wiz_b_s', '999_wiz_wk_s', 'wiz_alt']);
+    expect(distinctArt(art, all, ['001_wiz_b_s'])).toEqual(['002_wiz_b_s', '001_wiz_b_s', '999_wiz_wk_s', 'wiz_alt']);
+  });
   it('the decks on screen pick pictures, a shared card following the first deck', async () => {
     const { computeArtPick } = await import('../src/data/artSync');
     const pool = { gw, hb: harb };
