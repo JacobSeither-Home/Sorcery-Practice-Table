@@ -1231,7 +1231,7 @@ function RuneRing() {
   );
 }
 
-export function Preview({ card: given }: { card?: CardDef }) {
+export function Preview({ card: given, side }: { card?: CardDef; side?: React.ReactNode }) {
   const hovered = useHover((h) => h.card);
   const card = given ?? hovered;
   if (!card) return <div className="preview empty" aria-hidden />;
@@ -1239,10 +1239,13 @@ export function Preview({ card: given }: { card?: CardDef }) {
   return (
     <div className="preview">
       <CardFace card={card} size="lg" />
+      <div className="pv-side">
       {card.type !== 'Site' && card.type !== 'Avatar' && <p className="meta">Cost {card.cost}{card.type === 'Minion' ? `, power ${card.attack === card.defense ? card.attack : `${card.attack} attack / ${card.defense} defense`}` : ''}</p>}
       {card.rules && <p className="rules"><RulesText text={card.rules} /></p>}
       {card.source === 'custom' && <p className="meta">Custom card</p>}
       <HowItWorks key={card.id} card={card} />
+      {side}
+      </div>
     </div>
   );
 }
@@ -1261,8 +1264,7 @@ export function Inspector() {
         <motion.div className="sheet-veil inspect" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close}>
           <motion.div className="sheet" initial={{ y: 50, scale: 0.97 }} animate={{ y: 0, scale: 1 }} exit={{ y: 30, opacity: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={card.name}>
             <header><h2>{card.name}</h2><button className="iconbtn" onClick={close} aria-label="Close">✕</button></header>
-            <Preview card={card} />
-            <RuleTicket key={card.id} card={card} />
+            <Preview card={card} side={<RuleTicket key={card.id} card={card} />} />
           </motion.div>
         </motion.div>
       )}
