@@ -1450,3 +1450,35 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
   .sheet { max-height: min(88dvh, calc(100dvh - env(safe-area-inset-top) - 12px)); }
 }
 @media (pointer: coarse) and (max-height: 560px) and (orientation: landscape) { .turnbar .iconbtn { order: -1; } .turnbar { grid-template-columns: auto minmax(0, 1fr); } }
+
+/* ---- phones: page tools in a fixed bar of icons at the bottom (Card library, deck builder) ---- */
+.has-dock .builder-main { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+.has-dock.builder { padding-top: 12px; }
+.dock-veil { position: fixed; inset: 0; z-index: 54; background: #0306; }
+.search-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; display: flex; flex-direction: column; pointer-events: none; }
+.search-dock > * { pointer-events: auto; }
+.dock-bar { display: flex; justify-content: space-around; align-items: stretch; gap: 2px; padding: 6px max(8px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-right));
+  background: linear-gradient(#141024f2, #0b0916fa); border-top: 1px solid var(--line); box-shadow: 0 -10px 24px -10px #000c; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.dock-bar > button { position: relative; flex: 1; max-width: 110px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px 4px; min-height: 50px;
+  background: none; border: 0; box-shadow: none; border-radius: 12px; color: var(--muted); font: 600 10.5px var(--sans); }
+.dock-bar > button small { font: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dock-bar > button.set { color: var(--parch); } .dock-bar > button.on { color: var(--ink); background: var(--parch); }
+.dock-bar > button.primary { color: var(--brass, #cfa64e); }
+.dock-bar > button:disabled { opacity: .4; }
+.dock-ico { width: 24px; height: 24px; }
+.dock-n { position: absolute; top: 2px; right: calc(50% - 22px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--brass, #cfa64e); color: var(--ink); font: 700 10px/16px var(--sans); }
+.dock-panel { margin: 0 8px 8px; padding: 12px; max-height: 60dvh; overflow: auto; display: flex; flex-direction: column; gap: 10px;
+  background: var(--glass-strong); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 -6px 30px #000b; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+.dock-search { display: flex; gap: 6px; } .dock-search input { flex: 1; min-width: 0; font-size: 16px; }
+.dock-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .dock-filters select { min-width: 0; font-size: 15px; }
+.dock-filters select:focus { outline: 2px solid var(--brass, #cfa64e); }
+.dock-panel select { color: var(--text); }
+.dock-panel .zoom { display: flex; align-items: center; gap: 10px; } .dock-panel .zoom input { flex: 1; }
+.dock-panel .count { align-self: flex-end; }
+.dock-panel details.coverage, .dock-panel .coverage { margin: 0; }
+.dock-panel.tall { max-height: 72dvh; }
+.dock-lists h3 { margin: 12px 0 4px; font-size: 14px; } .dock-lists .decklines { font-size: 13px; }
+.dock-dest { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; color: var(--muted); }
+.deckdock .row.head { gap: 8px; flex-wrap: nowrap; } .deckdock .row.head .title { flex: 1; min-width: 0; font-size: 20px; }
+.has-dock .builder-main > .row.head:first-child { margin-top: 0; }
+.has-dock .grid { justify-content: center; }

@@ -109,18 +109,62 @@ function useSearch(pool: Record<string, CardDef>, types?: CardType[]) {
     return Object.values(pool).filter((c) => (!types || types.includes(c.type)) && (!type || c.type === type) && (!rarity || c.rarity === rarity) && (!set || (c.printings ?? []).some((p) => p.set === set)) && (!auto || (auto === 'open') === c.effects.some((e) => e.op === 'manual')) && (!k || c.name.toLowerCase().includes(k) || c.rules.toLowerCase().includes(k) || c.subtypes.join(' ').toLowerCase().includes(k)))
       .sort((x, y) => x.name.localeCompare(y.name));
   }, [pool, q, type, rarity, set, auto]);
-  const bar = (
-    <div className="searchbar">
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, rules text or subtype" aria-label="Search cards" />
+  const search = <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, rules text or subtype" aria-label="Search cards" />;
+  const filters = (<>
       <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Card type"><option value="">All types</option>{['Avatar', 'Site', 'Minion', 'Magic', 'Aura', 'Artifact'].map((t) => <option key={t}>{t}</option>)}</select>
       <select value={rarity} onChange={(e) => setRarity(e.target.value)} aria-label="Rarity"><option value="">All rarities</option>{RARITIES.map((r) => <option key={r} value={r}>{r} (up to {RARITY_LIMIT[r]})</option>)}</select>
       {sets.length > 0 && <select value={set} onChange={(e) => setSet(e.target.value)} aria-label="Set" data-tip="Cards printed in this set"><option value="">All sets</option>{sets.map((x) => <option key={x}>{x}</option>)}</select>}
       <select value={auto} onChange={(e) => setAuto(e.target.value as '' | 'auto' | 'open')} aria-label="Rules automation" data-tip="Cards whose text the table carries out by itself, or that still have a part to do by hand"><option value="">Any rules status</option><option value="open">Not fully automated</option><option value="auto">Fully automated</option></select>
-      <label className="zoom" data-tip="Card size"><span aria-hidden>−</span><input type="range" min={0.6} max={3} step={0.1} value={zoom} onChange={(e) => setSettings({ zoom: Number(e.target.value) })} aria-label="Card size" /><span aria-hidden>+</span></label>
-      <span className="count">{list.length.toLocaleString()} cards</span>
-    </div>
-  );
-  return { list, bar, zoom };
+  </>);
+  const sizer = <label className="zoom" data-tip="Card size"><span aria-hidden>−</span><input type="range" min={0.6} max={3} step={0.1} value={zoom} onChange={(e) => setSettings({ zoom: Number(e.target.value) })} aria-label="Card size" /><span aria-hidden>+</span></label>;
+  const count = <span className="count">{list.length.toLocaleString()} cards</span>;
+  const bar = <div className="searchbar">{search}{filters}{sizer}{count}</div>;
+  // Phones: the search, filters and card size live in a fixed bar of icons at the bottom; each opens just above it, so the cards get the page.
+  const [panel, setPanel] = useState<string | null>(null);
+  const nFilters = [type, rarity, set, auto].filter(Boolean).length;
+  const clear = () => { setType(''); setRarity(''); setSet(''); setAuto(''); };
+  const toggle = (k: string) => setPanel((p) => (p === k ? null : k));
+  /** The bar itself: Search, Filters and (unless left out) Size, then the page's own items, which either open a panel or act at once. */
+  const dock = ({ more, items = [], noSearch, noSize }: { more?: React.ReactNode; items?: DockItem[]; noSearch?: boolean; noSize?: boolean } = {}) => {
+    const all: DockItem[] = [
+      ...(noSearch ? [] : [{ k: 'search', icon: <DockIcon k="search" />, label: q ? `“${q.length > 10 ? q.slice(0, 9) + '…' : q}”` : 'Search', set: !!q,
+        content: <><div className="dock-search">{search}{q && <button className="ghost" onClick={() => setQ('')} aria-label="Clear the search">✕</button>}</div>{count}</> }]),
+      ...(noSearch ? [] : [{ k: 'filters', icon: <DockIcon k="filters" />, label: 'Filters', set: nFilters > 0, badge: nFilters || undefined,
+        content: <><div className="dock-filters">{filters}</div>{nFilters > 0 && <button className="ghost" onClick={clear}>Clear filters</button>}{noSize && sizer}{more}{count}</> }]),
+      ...(noSearch || noSize ? [] : [{ k: 'size', icon: <DockIcon k="size" />, label: 'Size', content: sizer }]),
+      ...items,
+    ];
+    const open = all.find((x) => x.k === panel && x.content);
+    return (<>
+      {open && <div className="dock-veil" onClick={() => setPanel(null)} />}
+      <div className="search-dock">
+        {open && <div className={`dock-panel ${open.k} ${open.tall ? 'tall' : ''}`} role="dialog" aria-label={open.label}>{open.content}</div>}
+        <nav className="dock-bar">{all.map((x) => <button key={x.k} className={`${panel === x.k && x.content ? 'on' : ''} ${x.set ? 'set' : ''} ${x.cls ?? ''}`} disabled={x.disabled}
+          onClick={() => { if (x.content) toggle(x.k); else { setPanel(null); x.onClick?.(); } }} aria-expanded={x.content ? panel === x.k : undefined}>
+          {x.icon}{x.badge ? <b className="dock-n">{x.badge}</b> : null}<small>{x.label}</small></button>)}</nav>
+      </div>
+    </>);
+  };
+  return { list, bar, zoom, dock };
+}
+
+type DockItem = { k: string; icon: React.ReactNode; label: string; content?: React.ReactNode; onClick?: () => void; set?: boolean; badge?: number; disabled?: boolean; cls?: string; tall?: boolean };
+/** Small line icons for the phone bar. */
+const DOCK_ICONS = {
+  search: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.3 15.3 20 20', filters: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', size: 'M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6',
+  add: 'M12 5v14M5 12h14', cards: 'M7 4h10v14H7zM4 7v12a1 1 0 0 0 1 1h9', deck: 'M5 6h14M5 10h14M5 14h14M5 18h9', save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',
+  stats: 'M5 20V11M10 20V6M15 20v-9M20 20V8', back: 'M15 5l-7 7 7 7', into: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+} as const;
+function DockIcon({ k }: { k: keyof typeof DOCK_ICONS }) {
+  const d = DOCK_ICONS[k];
+  return <svg className="dock-ico" viewBox="0 0 24 24" aria-hidden><path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+/** A phone-sized or touch tablet-sized screen (upright, sideways and short, or a folding phone opened), where page tools move into a bar at the bottom. */
+export function useCompact() {
+  const q = '(max-width: 760px), (max-height: 560px) and (orientation: landscape), (pointer: coarse) and (max-width: 1100px)';
+  const [on, setOn] = useState(() => matchMedia(q).matches);
+  useEffect(() => { const m = matchMedia(q); const f = () => setOn(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  return on;
 }
 
 // ---------------------------------------------------------------- decks
@@ -128,7 +172,8 @@ export function Decks() {
   const { pool, decks, saveDeck, deleteDeck, toast } = useStore();
   const [cur, setCur] = useState<DeckList | null>(null); const [orig, setOrig] = useState<string | undefined>();
   const [paste, setPaste] = useState('');
-  const { list, bar, zoom } = useSearch(pool);
+  const { list, bar, zoom, dock } = useSearch(pool);
+  const compact = useCompact();
   const count = (id: string) => (cur ? copiesOf(cur, id) : 0);
   const [dest, setDest] = useState<'deck' | 'collection' | 'maybe'>('deck');
   const [mode, setMode] = useState<'add' | 'view'>('add');
@@ -185,34 +230,7 @@ export function Decks() {
       </section>
     </div>
   );
-  return (
-    <div className="page builder">
-      <div className="builder-main">
-        <div className="row head"><input className="title" value={cur.name} onChange={(e) => setCur({ ...cur, name: e.target.value })} aria-label="Deck name" />
-          <button onClick={() => setCur(null)}>Cancel</button>
-          <button className="primary" disabled={!cur.name.trim() || isBuiltIn(cur.name)} onClick={() => { saveDeck(cur, orig); setCur(null); toast('Deck saved.'); }}>Save deck</button></div>
-        {mode === 'add' && <div className="row addto">
-          <span>Clicking a card adds it to</span>
-          <div className="seg small" role="tablist"><button role="tab" aria-selected={dest === 'deck'} className={dest === 'deck' ? 'on' : ''} onClick={() => setDest('deck')}>the deck</button><button role="tab" aria-selected={dest === 'collection'} className={dest === 'collection' ? 'on' : ''} onClick={() => setDest('collection')}>the collection ({cur.collection?.length ?? 0}/{COLLECTION_MAX})</button><button role="tab" aria-selected={dest === 'maybe'} className={dest === 'maybe' ? 'on' : ''} onClick={() => setDest('maybe')} data-tip="Cards you are considering: kept with the deck while building, never used in play">the maybeboard ({cur.maybe?.length ?? 0})</button></div>
-        </div>}
-        {cur.meta && <p className="deck-meta">{[cur.meta.author && `By ${cur.meta.author}`, cur.meta.format, cur.meta.updated && `${cur.meta.updated} (as of ${cur.meta.importedAt ?? 'import'})`, cur.meta.views, cur.meta.likes].filter(Boolean).join(' · ')}</p>}
-        <div className="seg" role="tablist" aria-label="Deck builder view"><button role="tab" aria-selected={mode === 'add'} className={mode === 'add' ? 'on' : ''} onClick={() => setMode('add')}>Add cards</button><button role="tab" aria-selected={mode === 'view'} className={mode === 'view' ? 'on' : ''} onClick={() => setMode('view')}>Deck view</button></div>
-        <DeckInsights deck={cur} pool={pool} />
-        {mode === 'view' ? <DeckVisual deck={cur} pool={pool} remove={drop} /> : <>
-        {bar}
-        <div className="grid" style={{ '--zoom': zoom } as React.CSSProperties}>{list.map((c) => {
-          const n = count(c.id), lim = copyLimit(c), isAvatar = c.type === 'Avatar';
-          return (
-            <button key={c.id} className={`gridcard ${!isAvatar && n >= lim ? 'maxed' : ''}`} onClick={() => add(c)} {...hoverProps(c)} aria-label={`${c.name}, ${c.rarity ?? 'no rarity'}${isAvatar ? '' : `, ${n} of ${lim === Infinity ? 'any number' : lim} in deck`}`}>
-              <CardFace card={c} size="sm" />
-              {!isAvatar && <span className={`rar rar-${c.rarity ?? 'none'}`} data-tip={`${c.rarity ?? 'No rarity'}: up to ${lim} cop${lim === 1 ? 'y' : 'ies'}`}>{(c.rarity ?? '?')[0]}{c.rarity === 'Elite' ? 'l' : c.rarity === 'Exceptional' ? 'x' : ''}</span>}
-              {!isAvatar && n > 0 && <span className="n">{n}/{lim}</span>}{cur.avatar === c.id && <span className="n">✓</span>}
-            </button>
-          );
-        })}</div></>}
-      </div>
-      <aside className="builder-side">
-        <Preview />
+  const lists = (<>
         <h3>Avatar</h3><p>{pool[cur.avatar]?.name ?? <em>Click an Avatar card to choose it</em>}</p>
         {([['spellbook', 'Spellbook'], ['atlas', 'Atlas'], ['collection', 'Collection'], ['maybe', 'Maybeboard']] as const).map(([w, title]) => {
           const ids = cur[w] ?? [];
@@ -232,7 +250,49 @@ export function Decks() {
           <ul>{deckChecks(cur, pool).map((c) => <li key={c.label} className={c.ok ? 'ok' : 'bad'}><b>{c.ok ? '✓' : '✗'} {c.label}</b><small>{c.detail}</small></li>)}</ul>
           <p className="note">These don't block games here. A deck needs an Avatar, 10 spells and 6 sites to be playable on this table; the collection is not used during play yet.</p>
         </div>
-      </aside>
+  </>);
+  const save = () => { saveDeck(cur, orig); setCur(null); toast('Deck saved.'); };
+  const canSave = !!cur.name.trim() && !isBuiltIn(cur.name);
+  const DEST = [['deck', 'Deck'], ['collection', 'Collection'], ['maybe', 'Maybe']] as const;
+  return (
+    <div className={`page builder ${compact ? 'has-dock deckdock' : ''}`}>
+      <div className="builder-main">
+        {compact && <div className="row head"><button className="iconbtn" onClick={() => setCur(null)} aria-label="Close the deck without saving"><DockIcon k="back" /></button><input className="title" value={cur.name} onChange={(e) => setCur({ ...cur, name: e.target.value })} aria-label="Deck name" /></div>}
+        {compact && dock({
+          noSearch: mode === 'view', noSize: true,
+          more: <div className="dock-dest"><span>Tapping a card adds it to</span><div className="seg small">{DEST.map(([k, l]) => <button key={k} className={dest === k ? 'on' : ''} onClick={() => setDest(k as typeof dest)}>{l}</button>)}</div></div>,
+          items: [
+            { k: 'mode', icon: <DockIcon k={mode === 'add' ? 'deck' : 'cards'} />, label: mode === 'add' ? 'See deck' : 'Add cards', onClick: () => setMode(mode === 'add' ? 'view' : 'add') },
+            { k: 'lists', icon: <DockIcon k="stats" />, label: "Deck list", badge: cur.spellbook.length + cur.atlas.length || undefined, tall: true, content: <div className="dock-lists"><DeckInsights deck={cur} pool={pool} />{lists}</div> },
+            { k: 'save', icon: <DockIcon k="save" />, label: 'Save', cls: 'primary', disabled: !canSave, onClick: save },
+          ],
+        })}
+        {!compact && <div className="row head"><input className="title" value={cur.name} onChange={(e) => setCur({ ...cur, name: e.target.value })} aria-label="Deck name" />
+          <button onClick={() => setCur(null)}>Cancel</button>
+          <button className="primary" disabled={!canSave} onClick={save}>Save deck</button></div>}
+        {!compact && mode === 'add' && <div className="row addto">
+          <span>Clicking a card adds it to</span>
+          <div className="seg small" role="tablist"><button role="tab" aria-selected={dest === 'deck'} className={dest === 'deck' ? 'on' : ''} onClick={() => setDest('deck')}>the deck</button><button role="tab" aria-selected={dest === 'collection'} className={dest === 'collection' ? 'on' : ''} onClick={() => setDest('collection')}>the collection ({cur.collection?.length ?? 0}/{COLLECTION_MAX})</button><button role="tab" aria-selected={dest === 'maybe'} className={dest === 'maybe' ? 'on' : ''} onClick={() => setDest('maybe')} data-tip="Cards you are considering: kept with the deck while building, never used in play">the maybeboard ({cur.maybe?.length ?? 0})</button></div>
+        </div>}
+        {cur.meta && <p className="deck-meta">{[cur.meta.author && `By ${cur.meta.author}`, cur.meta.format, cur.meta.updated && `${cur.meta.updated} (as of ${cur.meta.importedAt ?? 'import'})`, cur.meta.views, cur.meta.likes].filter(Boolean).join(' · ')}</p>}
+        {!compact && <div className="seg" role="tablist" aria-label="Deck builder view"><button role="tab" aria-selected={mode === 'add'} className={mode === 'add' ? 'on' : ''} onClick={() => setMode('add')}>Add cards</button><button role="tab" aria-selected={mode === 'view'} className={mode === 'view' ? 'on' : ''} onClick={() => setMode('view')}>Deck view</button></div>}
+        {!compact && <DeckInsights deck={cur} pool={pool} />}
+        {mode === 'view' ? <DeckVisual deck={cur} pool={pool} remove={drop} /> : <>
+        {!compact && bar}
+        <div className="grid" style={{ '--zoom': zoom } as React.CSSProperties}>{list.map((c) => {
+          const n = count(c.id), lim = copyLimit(c), isAvatar = c.type === 'Avatar';
+          return (
+            <button key={c.id} className={`gridcard ${!isAvatar && n >= lim ? 'maxed' : ''}`} onClick={() => add(c)} {...hoverProps(c)} aria-label={`${c.name}, ${c.rarity ?? 'no rarity'}${isAvatar ? '' : `, ${n} of ${lim === Infinity ? 'any number' : lim} in deck`}`}>
+              <CardFace card={c} size="sm" />
+              {!isAvatar && <span className={`rar rar-${c.rarity ?? 'none'}`} data-tip={`${c.rarity ?? 'No rarity'}: up to ${lim} cop${lim === 1 ? 'y' : 'ies'}`}>{(c.rarity ?? '?')[0]}{c.rarity === 'Elite' ? 'l' : c.rarity === 'Exceptional' ? 'x' : ''}</span>}
+              {!isAvatar && n > 0 && <span className="n">{n}/{lim}</span>}{cur.avatar === c.id && <span className="n">✓</span>}
+            </button>
+          );
+        })}</div></>}
+      </div>
+      {!compact && <aside className="builder-side">
+        <Preview />
+{lists}      </aside>}
     </div>
   );
 }
@@ -244,19 +304,21 @@ const blank = (): CardDef => makeCard({ name: '', type: 'Minion', cost: 1, attac
 
 export function Library() {
   const { pool, setOverlay, saveCustom, deleteCustom, toast } = useStore();
-  const { list, bar, zoom } = useSearch(pool);
+  const { list, bar, zoom, dock } = useSearch(pool);
+  const compact = useCompact();
   const [id, setId] = useState<string | null>(null);
   const [draft, setDraft] = useState<CardDef | null>(null);
   const card = id ? pool[id] : null;
   const setFx = (fx: Effect[]) => card && setOverlay(card.id, fx);
   const num = (v: string) => Math.max(0, parseInt(v || '0', 10) || 0);
   return (
-    <div className={`page builder ${draft || card ? '' : 'noside'}`}>
+    <div className={`page builder ${draft || card ? '' : 'noside'} ${compact ? 'has-dock' : ''}`}>
       <div className="builder-main">
-        <div className="row head"><h1>Card library</h1><span className="count">{Object.values(pool).filter((c) => c.source === 'api').length.toLocaleString()} synced, {Object.values(pool).filter((c) => c.source === 'custom').length} custom</span><button className="primary" onClick={() => { setDraft(blank()); setId(null); }}>Add a card</button></div>
-        {bar}
+        {!compact && <><div className="row head"><h1>Card library</h1><span className="count">{Object.values(pool).filter((c) => c.source === 'api').length.toLocaleString()} synced, {Object.values(pool).filter((c) => c.source === 'custom').length} custom</span><button className="primary" onClick={() => { setDraft(blank()); setId(null); }}>Add a card</button></div>
+        {bar}</>}
         {!Object.values(pool).some((c) => c.source === 'api') && <p className="banner">No cards yet. Sorcery cards appear after getting the card list in Settings, Cards.</p>}
-        <CoveragePanel pick={(cid) => { setId(cid); setDraft(null); }} />
+        {!compact && <CoveragePanel pick={(cid) => { setId(cid); setDraft(null); }} />}
+        {compact && dock({ more: <CoveragePanel pick={(cid) => { setId(cid); setDraft(null); }} />, items: [{ k: 'add', icon: <DockIcon k="add" />, label: 'New card', onClick: () => { setDraft(blank()); setId(null); } }] })}
         <div className="grid" style={{ '--zoom': zoom } as React.CSSProperties}>{list.map((c) => <button key={c.id} className={`gridcard ${id === c.id ? 'on' : ''}`} onClick={() => { setId(c.id); setDraft(null); }} {...hoverProps(c)}><CardFace card={c} size="sm" />{c.effects.length > 0 && <span className="n" data-tip="Has automated effects">⚙</span>}</button>)}</div>
       </div>
       <aside className="builder-side">
