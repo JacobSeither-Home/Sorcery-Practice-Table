@@ -4,9 +4,9 @@
 //   nearest to them, the right way up.
 // - "Just me": one sheet filling the screen, for a player keeping their own count on their own phone.
 // The sheet is kept in this browser only (src/data/tracker.ts).
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStore } from '../store';
-import { ElementSign } from './CardFace';
+import { CardFace, ElementSign, hoverProps, useInspect } from './CardFace';
 import { TRACK_ELEMENTS, loadTracker, saveTracker, track, type Seat, type TrackOp, type Tracker as Sheets } from '../data/tracker';
 
 const EL_NAME = { air: 'Air', earth: 'Earth', fire: 'Fire', water: 'Water' } as const;
@@ -78,6 +78,7 @@ export function Tracker() {
   const [tr, setTr] = useState<Sheets>(loadTracker);
   const [menu, setMenu] = useState(false);
   const [sure, setSure] = useState(false);
+  const [cards, setCards] = useState(false);
   const go = (op: TrackOp) => setTr((t) => track(t, op));
   useEffect(() => { saveTracker(tr); }, [tr]);
   useAwake();
@@ -87,10 +88,12 @@ export function Tracker() {
       {mode === 'duo' && <div className="trk-half far"><div className="trk-turnbox"><SeatSheet z={seats[1]} i={1} go={go} /></div></div>}
       <div className="trk-bar">
         <button onClick={() => go({ t: 'undo' })} disabled={!tr.past.length} aria-label="Undo the last change">↶ Undo</button>
+        <button onClick={() => setCards(true)} aria-label="Look up a card">⌕ Cards</button>
         <button onClick={() => { setMenu((m) => !m); setSure(false); }} aria-expanded={menu} aria-label="Tracker options">☰ Options</button>
         <button onClick={() => setView('play')} aria-label="Close the tracker">✕ Close</button>
       </div>
       <div className="trk-half near"><div className="trk-turnbox"><SeatSheet z={seats[0]} i={0} go={go} /></div></div>
+      {cards && <CardLookup close={() => setCards(false)} />}
       {menu && (
         <div className="trk-menu" role="dialog" aria-label="Tracker options">
           <h3>Tracker</h3>
@@ -115,6 +118,33 @@ export function Tracker() {
           <button className="primary" onClick={() => setMenu(false)}>Done</button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Look a card up while playing with real cards: type part of its name, tap it to open the card viewer (its text, the Codex). The scores stay as they are. */
+function CardLookup({ close }: { close: () => void }) {
+  const pool = useStore((s) => s.pool);
+  const [q, setQ] = useState(''); const input = useRef<HTMLInputElement>(null);
+  useEffect(() => { input.current?.focus(); }, []);
+  const hits = useMemo(() => {
+    const t = q.trim().toLowerCase(); if (!t) return [];
+    const all = Object.values(pool).filter((c) => c.source !== 'practice' && c.name.toLowerCase().includes(t));
+    return all.sort((a, b) => +!a.name.toLowerCase().startsWith(t) - +!b.name.toLowerCase().startsWith(t) || a.name.localeCompare(b.name)).slice(0, 30);
+  }, [pool, q]);
+  return (
+    <div className="sheet-veil trk-lookup" onClick={close}>
+      <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Look up a card">
+        <header><button className="iconbtn" onClick={close} aria-label="Close">✕</button><h2>Look up a card</h2></header>
+        <input ref={input} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Card name" aria-label="Card name" enterKeyHint="search" />
+        <div className="lookup-hits">{hits.map((c) => (
+          <button key={c.id} className="lookup-hit" onClick={() => useInspect.getState().open(c)} {...hoverProps(c, undefined, () => useInspect.getState().open(c, { details: true }))}>
+            <CardFace card={c} size="xs" /><span><b>{c.name}</b><small>{c.typeline || c.type}</small></span>
+          </button>
+        ))}</div>
+        {q.trim() && !hits.length && <p className="note">No card by that name in the card list.</p>}
+        {!q.trim() && <p className="note">Tap a card to read it full size, with its current text and links to the Codex.</p>}
+      </div>
     </div>
   );
 }
