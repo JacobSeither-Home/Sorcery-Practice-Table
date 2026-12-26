@@ -1382,3 +1382,4 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .route .steps { padding-left: 18px; margin: 6px 0; } .route .steps li { margin-bottom: 8px; line-height: 1.55; font-size: 13.5px; }
 .route .btnlink { margin: 0; }
 @media (max-width: 760px) { .route.here { order: -1; } }
+.route h5.sub { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
