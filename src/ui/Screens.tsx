@@ -6,7 +6,7 @@ import type { Difficulty } from '../ai/ai';
 import { type Mode, allDecks, isBuiltIn, useStore } from '../store';
 import { resolveOfficial } from '../data/officialDecks';
 import { CARDS_URL, type SyncDiff, diffCards, fetchCards } from '../data/cardSync';
-import { ART_LONG_SIDE, type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker } from '../data/artSync';
+import { ART_LONG_SIDE, type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker, shrinkSaved } from '../data/artSync';
 import { artDb } from '../data/db';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
@@ -455,6 +455,15 @@ export function Settings() {
     const tokens = apiCards.filter((c) => c.category === 'Token');
     return { tokens: tokens.length, tokensWithArt: tokens.filter((c) => v[c.id]).length, tokensMissing: tokens.filter((c) => !v[c.id]).map((c) => c.name), withArt: apiCards.filter((c) => v[c.id]).length, images: ids.reduce((n, id) => n + v[id].length, 0), alts: ids.filter((id) => v[id].length > 1).length };
   }, [st.artVariants, apiCards]);
+  const [usedMb, setUsedMb] = useState<number | null>(null);
+  useEffect(() => { navigator.storage?.estimate?.().then((e) => setUsedMb(e.usage != null ? e.usage / 1048576 : null)).catch(() => undefined); }, [st.artVariants, artBusy]);
+  const [tidy, setTidy] = useState('');
+  const shrinkAll = async () => {
+    setTidy('Checking pictures…');
+    const r = await shrinkSaved(zipPx, (t) => setTidy(t)); await st.reloadArt();
+    setTidy(r.shrunk ? `Shrank ${r.shrunk.toLocaleString()} pictures, freeing ${r.saved < 1048576 ? "under 1" : (r.saved / 1048576).toFixed(0)} MB.` : 'No pictures were larger than the chosen size.');
+  };
+  const deleteAll = async () => { if (!confirm('Delete every saved picture on this device? The card list and decks stay.')) return; await artDb.clear(); await st.reloadArt(); useStore.setState({ artReport: null }); setTidy('All pictures deleted.'); };
   // feedback
   const [items, setItems] = useState<FeedbackItem[]>([]); const [showClosed, setShowClosed] = useState(false); const [editing, setEditing] = useState<{ id: string; title: string; details: string; status: FeedbackItem['status'] } | null>(null); const [kind, setKind] = useState<'wish' | 'problem'>('wish');
   const [title, setTitle] = useState(''); const [details, setDetails] = useState(''); const [diag, setDiag] = useState(true); const [fbNote, setFbNote] = useState('');
@@ -509,7 +518,12 @@ export function Settings() {
         <h2>Cards</h2>
         <input ref={dirInput} type="file" multiple hidden {...({ webkitdirectory: '' } as object)} onChange={(e) => { const list = [...(e.target.files ?? [])]; e.target.value = ''; if (!list.length) { toast('No files came back from the picker.', 'error'); return; } toast(`Received ${list.length.toLocaleString()} file${list.length > 1 ? "s" : ""}. Loading them now.`); runArt(async () => fromFileList(list)); }} />
         <ol className="guide">
-          <GStep n={1} done={apiCards.length > 0} title="The card list">
+          {phone && <GStep n={1} done={installedApp} title={installedApp ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
+            {installedApp ? <p className="note">Done.</p> : <>
+              <p className="note">{platform === 'ios' ? <>In Safari: Share, <b>Add to Home Screen</b>. Then open the table from that icon and do the steps below there.</> : <>In Chrome: <b>⋮</b>, <b>Add to Home screen</b>. Then open the table from that icon.</>}</p>
+            </>}
+          </GStep>}
+          <GStep n={phone ? 2 : 1} done={apiCards.length > 0} title="The card list">
             <p className="status">{apiCards.length ? <><b>{apiCards.length.toLocaleString()}</b> cards, updated <span data-tip={syncedAt ? new Date(syncedAt).toLocaleString() : undefined}>{syncedAt ? ago(syncedAt) : 'never'}</span></> : 'Not on this device yet.'}</p>
             <div className="row">
               <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'cards' ? 'Requesting…' : apiCards.length ? 'Update the card list' : 'Get the card list'}</button>
@@ -531,7 +545,7 @@ export function Settings() {
           </div>
         )}
           </GStep>
-          <GStep n={2} done={artStats.withArt > 0} title="The pictures">
+          <GStep n={phone ? 3 : 2} done={artStats.withArt > 0} title="The pictures">
             {apiCards.length > 0 && <div className="artmeter" role="status" aria-label={`${artStats.withArt} of ${apiCards.length} cards have pictures`}>
               <div className="artmeter-num"><span className="big">{artStats.withArt.toLocaleString()}</span><small>of {apiCards.length.toLocaleString()} cards have pictures</small></div>
               <div className="artmeter-bar"><i style={{ width: `${pct}%` }} /></div>
@@ -560,6 +574,12 @@ export function Settings() {
               {rep.unmatched.length > 0 && <details><summary>Files that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
               {!apiCards.length && <p className="banner error">Get the card list first, then add the pictures again.</p>}
             </div>}
+            {artStats.images > 0 && <div className="row tidy">
+              {usedMb != null && <span className="note">This app uses <b>{usedMb < 1024 ? `${usedMb.toFixed(0)} MB` : `${(usedMb / 1024).toFixed(1)} GB`}</b> here.</span>}
+              <button disabled={artBusy || tidy.endsWith('checked')} onClick={shrinkAll}>Shrink large pictures</button>
+              <button disabled={artBusy} onClick={deleteAll}>Delete all pictures</button>
+              {tidy && <span className="note">{tidy}</span>}
+            </div>}
             <details className="quiet otherways"><summary>Other ways</summary>
               <p className="note"><button className="link" onClick={() => setGuideFor(guideFor === 'phone' ? 'computer' : 'phone')}>{guideFor === 'phone' ? 'Steps for a computer' : 'Steps for an iPhone or iPad'}</button></p>
 
@@ -585,11 +605,6 @@ export function Settings() {
               </details>
             </details>
           </GStep>
-          {phone && <GStep n={3} done={installedApp} title={installedApp ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
-            {installedApp ? <p className="note">Done.</p> : <>
-              <p className="note">{platform === 'ios' ? <>In Safari: Share, <b>Add to Home Screen</b>. Then open the table from that icon so the pictures stay.</> : <>In Chrome, open the <b>⋮</b> menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</>}</p>
-            </>}
-          </GStep>}
         </ol>
         <details className="quiet more"><summary>More</summary>
           <div className="row">
@@ -604,7 +619,6 @@ export function Settings() {
             </> : <button disabled={!apiRaw} onClick={downloadAll}>Download card files</button>}
           </div>
           <CardBacks busy={artBusy} />
-          {artStats.images > 0 && <div className="row"><button disabled={artBusy} onClick={async () => { if (confirm('Remove all cached pictures from this browser?')) { await artDb.clear(); await st.reloadArt(); useStore.setState({ artReport: null }); } }}>Clear saved pictures</button><span className="note">Removes every picture this browser holds ({artStats.images.toLocaleString()}).</span></div>}
         </details>
       </section>}
 
