@@ -438,6 +438,17 @@ const TAB_KEY = 'settings:tab';
 const readTab = (): SettingsTab | null => { try { const t = sessionStorage.getItem(TAB_KEY); return SETTINGS_TABS.some(([id]) => id === t) ? t as SettingsTab : null; } catch { return null; } };
 const saveTab = (t: SettingsTab) => { try { sessionStorage.setItem(TAB_KEY, t); } catch { /* private mode */ } };
 /** Open Settings on one of its sections. */
+/** How to add the page to the Home Screen in the browser this is open in. Safari (iOS 26): ⋯, Share, Add to Home Screen
+ *  (MacRumors, iOS 26 how-to); Chrome on iPhone: Share in the address bar (iOS 16.4+); Chrome on Android: ⋮ menu. */
+export function homeScreenHow(platform: string) {
+  const ua = navigator.userAgent;
+  if (platform === 'ios') {
+    if (/CriOS/.test(ua)) return <>In Chrome: tap <b>Share</b> in the address bar, then <b>Add to Home Screen</b>, <b>Add</b>.</>;
+    if (/FxiOS|EdgiOS|OPiOS|GSA\//.test(ua)) return <>Open this page in <b>Safari</b>, then tap <b>Share</b>, <b>Add to Home Screen</b>, <b>Add</b>.</>;
+    return <>In Safari: tap <b>Share</b> (under <b>⋯</b> if you don't see it), then <b>Add to Home Screen</b>, <b>Add</b>.</>;
+  }
+  return <>In Chrome: tap <b>⋮</b>, then <b>Add to Home screen</b> (or <b>Install app</b>).</>;
+}
 export const openSettings = (tab: SettingsTab) => { saveTab(tab); window.dispatchEvent(new Event('settings:tab')); useStore.getState().setView('settings'); };
 
 export function Settings() {
@@ -576,7 +587,7 @@ export function Settings() {
   };
   const download = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportJson(items)], { type: 'application/json' })); a.download = `sorcery-table-feedback-${new Date().toISOString().slice(0, 10)}.json`; a.click(); };
   // sections: one at a time, remembered for this visit
-  const platform = useApp((a) => a.platform); const installedApp = useApp((a) => a.standalone || a.installed);
+  const platform = useApp((a) => a.platform); const installedApp = useApp((a) => a.standalone || a.installed); const [hereSetup, setHereSetup] = useState(false);
   const [tab, setTabState] = useState<SettingsTab>(() => readTab() ?? (apiCards.length ? 'table' : 'cards'));
   useEffect(() => { const on = () => { const t = readTab(); if (t) setTabState(t); }; window.addEventListener('settings:tab', on); return () => window.removeEventListener('settings:tab', on); }, []);
   const setTab = (t: SettingsTab) => { saveTab(t); setTabState(t); setErr(''); };
@@ -611,9 +622,16 @@ export function Settings() {
         <ol className="guide">
           {phone && <GStep n={1} done={installedApp} title={installedApp ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
             {installedApp ? <p className="note">Done.</p> : <>
-              <p className="note">{platform === 'ios' ? <>In Safari: Share, <b>Add to Home Screen</b>. Then open the table from that icon and do the steps below there.</> : <>In Chrome: <b>⋮</b>, <b>Add to Home screen</b>. Then open the table from that icon.</>}</p>
+              <p className="note">{homeScreenHow(platform)}</p>
+              <p className="note">Then open the table from the new icon and sign in again. The next steps happen there.</p>
+              <p className="note">No such option? This page may be open inside another app. <button className="link" onClick={() => navigator.clipboard?.writeText(location.origin + location.pathname).then(() => toast('Link copied.'))}>Copy the link</button> and open it in {platform === 'ios' ? 'Safari' : 'Chrome'}.</p>
             </>}
           </GStep>}
+          {phone && !installedApp && !hereSetup && <GStep n={2} done={false} title="Then, from the new icon">
+            <p className="note">Sign in there, then <b>Get the card list</b> and <b>Get pictures</b>.</p>
+            <p className="note"><button className="link" onClick={() => setHereSetup(true)}>Set up in this browser instead</button></p>
+          </GStep>}
+          {(!phone || installedApp || hereSetup) && <>
           <GStep n={phone ? 2 : 1} done={apiCards.length > 0} title="The card list">
             <p className="status">{apiCards.length ? <><b>{apiCards.length.toLocaleString()}</b> cards, updated <span data-tip={syncedAt ? new Date(syncedAt).toLocaleString() : undefined}>{syncedAt ? ago(syncedAt) : 'never'}</span></> : 'Not on this device yet.'}</p>
             <div className="row">
@@ -721,7 +739,7 @@ export function Settings() {
                 {partsRead.length > 0 && <p className="note">Parts loaded on this device: {partsRead.join(', ')}. <button className="link" onClick={() => { try { localStorage.removeItem('art:zipsRead'); } catch { /* private mode */ } setPartsRead([]); }}>Clear list</button></p>}
               </details>
             </details>
-          </GStep>
+          </GStep></>}
         </ol>
         <details className="quiet more"><summary>More</summary>
           <div className="row">
@@ -876,7 +894,7 @@ function GoogleArt({ busy, run, cards, redo, admin, clientId, onClient }: { busy
   useEffect(() => {
     const a = takeDriveAnswer(); let auto: string | null = null; try { auto = sessionStorage.getItem('drive:autoget'); sessionStorage.removeItem('drive:autoget'); } catch { /* private mode */ }
     if (!a) return;
-    if (!a.ok) { setErr(/access_denied/.test(a.error ?? '') ? 'Google did not allow the sign-in. Ask the table\'s owner to add your Google address.' : `Google sign-in did not finish (${a.error}).`); return; }
+    if (!a.ok) { setErr(/access_denied/.test(a.error ?? '') ? 'Google did not allow the sign-in. Press Get pictures to try again.' : `Google sign-in did not finish (${a.error}).`); return; }
     bump((x) => x + 1);
     if (auto && saved && !busy) start(saved, auto === 'all');
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -900,7 +918,8 @@ function GoogleArt({ busy, run, cards, redo, admin, clientId, onClient }: { busy
           <input className="grow" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste the folder link" aria-label="Google Drive folder link" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
           {'clipboard' in navigator && 'readText' in navigator.clipboard && <button onClick={paste}>Paste</button>}
         </div></li>
-        <li><button className="primary big" disabled={busy || !link.trim()} onClick={() => start(link)}>Get pictures</button> {token ? null : 'Signs in with Google first.'}</li>
+        <li><button className="primary big" disabled={busy || !link.trim()} onClick={() => start(link)}>Get pictures</button> {token ? null : 'Signs in with Google first.'}
+          {!token && <p className="note">If Google says it hasn't verified this app: tap <b>Advanced</b>, then the <b>Go to</b> link.</p>}</li>
       </ol> : <div className="row">
         <button className="primary big" disabled={busy} onClick={() => start(saved)}>{cutShort && !busy ? 'Continue' : 'Get pictures'}</button>
         <span className="note">{token ? 'Only pictures not on this device yet.' : 'Signs in with Google, then gets only pictures not on this device yet.'} <button className="link" onClick={() => setEditing(true)}>Change link</button> · <button className="link" disabled={busy} onClick={() => { if (confirm('Download every picture in the folder again? Each one replaces its saved copy as it arrives.')) start(saved, true); }}>Download all again</button>{token && <> · <button className="link" onClick={() => { forgetDrive(); bump((x) => x + 1); }}>Sign out</button></>}</span>
