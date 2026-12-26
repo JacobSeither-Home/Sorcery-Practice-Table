@@ -476,6 +476,7 @@ export function Settings() {
   const [items, setItems] = useState<FeedbackItem[]>([]); const [showClosed, setShowClosed] = useState(false); const [editing, setEditing] = useState<{ id: string; title: string; details: string; status: FeedbackItem['status'] } | null>(null); const [kind, setKind] = useState<'wish' | 'problem'>('wish');
   const [title, setTitle] = useState(''); const [details, setDetails] = useState(''); const [diag, setDiag] = useState(true); const [fbNote, setFbNote] = useState('');
   const auth = useAuth();
+  const googleOn = auth.member && validClientId(clientIdOf(settings.driveClientId));
   const [access, setAccess] = useState<AccessRow[]>([]); const [newEmail, setNewEmail] = useState(''); const [newNote, setNewNote] = useState(''); const [accNote, setAccNote] = useState('');
   useEffect(() => { if (auth.admin) listAccess().then(setAccess); }, [auth.admin]);
   useEffect(() => { feedbackRemote().then((r) => r && pushPending(r).then(setItems).catch(() => undefined)); }, []);
@@ -558,6 +559,13 @@ export function Settings() {
               <div className="artmeter-num"><span className="big">{artStats.withArt.toLocaleString()}</span><small>of {apiCards.length.toLocaleString()} cards have pictures</small></div>
               <div className="artmeter-bar"><i style={{ width: `${pct}%` }} /></div>
             </div>}
+            {googleOn ? <>
+            <GoogleArt busy={artBusy} run={(get) => runArt(get)} cards={loadList} redo={redo} admin={auth.admin} />
+            <div className="addbtns">
+              <div><button className="primary" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Add folder<small>Computer</small></button>
+                <p className="note">Google Drive, My Drive, <b>Card Images (API)</b>.{folder && supportsFolderPicker() && <> <button className="link" disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button></>}</p></div>
+            </div>
+            </> : <>
             {guideFor === 'phone' ? <ol className="steps">
               <li>Install the <b>Google Drive</b> app. In Files, turn on Drive (Browse, <b>⋯</b>, Edit).</li>
               <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy folder link</button> Open it in Drive, then <b>⋯</b>, Organize, <b>Add shortcut</b>.</li>
@@ -572,13 +580,14 @@ export function Settings() {
                 <p className="note">Google Drive, My Drive, <b>Card Images (API)</b>.{folder && supportsFolderPicker() && <> <button className="link" disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button></>}</p></div>
             </div>
             {auth.member && <GoogleArt busy={artBusy} run={(get) => runArt(get)} cards={loadList} redo={redo} admin={auth.admin} />}
-            <p className="note">New set? Add them again; only new pictures are kept.</p>
+            </>}
+            <p className="note">{googleOn ? 'New set? Tap Get pictures again.' : 'New set? Add them again; only new pictures are kept.'}</p>
             {prog && <div className="banner loadbar" role="status">
               <span>{prog}</span>
               {st.artDone != null && <div className="artmeter-bar" aria-label={`${Math.round(st.artDone * 100)}% loaded`}><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}
             </div>}
             {rep && <div className="report">
-              <p>{!rep.images && !rep.skipped ? 'Nothing new to add. ' : null}Added <b>{rep.images.toLocaleString()}</b> picture{rep.images === 1 ? '' : 's'}{rep.skipped ? `, ${rep.skipped.toLocaleString()} already saved` : ''}. <b>{rep.missing.length.toLocaleString()}</b> cards still have none.</p>
+              <p>{!rep.images && !rep.skipped ? 'Nothing new to add. ' : <>Added <b>{rep.images.toLocaleString()}</b> picture{rep.images === 1 ? '' : 's'}</>}{rep.skipped ? `, ${rep.skipped.toLocaleString()} already saved` : ''}{rep.images || rep.skipped ? '. ' : ''}<b>{rep.missing.length.toLocaleString()}</b> cards still have none.</p>
               {lastPicked > 0 && lastPicked % 500 === 0 && rep.missing.length > 0 && <p className="note warn">Files handed over exactly {lastPicked.toLocaleString()}, so it likely stopped at a limit. Add files again, searching for one set at a time: {missingBySet.slice(0, 6).map(([code, e]) => `${code} (${e.name})`).join(', ')}.</p>}
               {rep.missing.length > 0 && <details><summary>Cards without pictures</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
               {rep.unmatched.length > 0 && <details><summary>Files that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
@@ -591,6 +600,19 @@ export function Settings() {
               {tidy && <span className="note">{tidy}</span>}
             </div>}
             <details className="quiet otherways"><summary>Other ways</summary>
+              {googleOn && <details className="quiet"><summary>From the Files app (no Google sign-in)</summary>
+                {guideFor === 'phone' ? <ol className="steps">
+                  <li>Install the <b>Google Drive</b> app. In Files, turn on Drive (Browse, <b>⋯</b>, Edit).</li>
+                  <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy folder link</button> Open it in Drive, then <b>⋯</b>, Organize, <b>Add shortcut</b>.</li>
+                </ol> : <ol className="steps">
+                  <li>Install <a href="https://www.google.com/drive/download/" target="_blank" rel="noreferrer">Google Drive for desktop</a>.</li>
+                  <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official folder ↗</a> Right-click it, then Organize, <b>Add shortcut</b>.</li>
+                </ol>}
+                <div className="addbtns">
+              <div><label className={`filebtn ${artBusy ? 'disabled' : ''}`}>Add files<small>iPhone or iPad</small><input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label>
+                <p className="note">Search for <b>Card Images (API)</b>, open it, then Select, <b>Select All</b>, Open. Keep that screen open until it returns here.</p></div>
+                </div>
+              </details>}
               <p className="note"><button className="link" onClick={() => setGuideFor(guideFor === 'phone' ? 'computer' : 'phone')}>{guideFor === 'phone' ? 'Steps for a computer' : 'Steps for an iPhone or iPad'}</button></p>
 
               <details className="quiet"><summary>Picture size and which cards</summary>
@@ -735,42 +757,52 @@ function CardBacks({ busy }: { busy: boolean }) {
     </details>);
 }
 
-/** Pictures straight from a Google Drive folder, with each person's own Google sign-in (read-only). */
+/** Pictures straight from a Google Drive folder, with each person's own Google sign-in (read-only).
+ *  Downloaded once and kept on the device; nothing is loaded from Drive during play. */
 function GoogleArt({ busy, run, cards, redo, admin }: { busy: boolean; run: (get: () => Promise<Entry[]>) => void; cards: () => CardDef[]; redo: boolean; admin: boolean }) {
   const st = useStore(); const toast = st.toast;
   const clientId = clientIdOf(st.settings.driveClientId); const canSignIn = validClientId(clientId);
+  const saved = st.settings.driveFolderLink ?? '';
+  const [link, setLink] = useState(saved); const [editing, setEditing] = useState(!saved);
   const [, bump] = useState(0); const [err, setErr] = useState('');
-  useEffect(() => { const a = takeDriveAnswer(); if (a) { if (!a.ok) setErr(`Google sign-in did not finish (${a.error}).`); bump((x) => x + 1); } }, []);
   const token = driveToken();
-  const [link, setLink] = useState(st.settings.driveFolderLink ?? '');
-  const go = () => {
-    const ref = parseFolderLink(link); setErr('');
-    if (!ref) { setErr('That is not a Google Drive folder link.'); return; }
-    st.setSettings({ driveFolderLink: link.trim() });
+  const start = (to: string) => {
+    const ref = parseFolderLink(to); setErr('');
+    if (!ref) { setErr('That is not a Google Drive folder link.'); setEditing(true); return; }
+    st.setSettings({ driveFolderLink: to.trim() }); setEditing(false);
+    if (!driveToken()) { try { sessionStorage.setItem('drive:autoget', '1'); } catch { /* private mode */ } connectDrive(clientId, 'drive'); return; }
     run(async () => {
       const files = await listFolder(ref, { token: driveToken() });
       if (!files.length) throw new Error('No pictures in that folder.');
       return remoteEntries(files.map((f) => ({ name: f.name, size: f.size, fetch: () => fetchDriveImage(f.id, { token: driveToken() }, f.resourceKey) })), cards(), redo, 3);
     });
   };
+  // back from Google's sign-in: finish what "Get pictures" started
+  useEffect(() => {
+    const a = takeDriveAnswer(); let auto = false; try { auto = sessionStorage.getItem('drive:autoget') === '1'; sessionStorage.removeItem('drive:autoget'); } catch { /* private mode */ }
+    if (!a) return;
+    if (!a.ok) { setErr(/access_denied/.test(a.error ?? '') ? 'Google did not allow the sign-in. Ask the table\'s owner to add your Google address.' : `Google sign-in did not finish (${a.error}).`); return; }
+    bump((x) => x + 1);
+    if (auto && saved && !busy) start(saved);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const paste = async () => { try { setLink((await navigator.clipboard.readText()).trim()); } catch { toast('Press and hold in the box, then Paste.'); } };
+  if (!canSignIn) return admin ? <div className="gdrive"><details className="quiet"><summary>Google sign-in: not set up</summary>
+    <label className="field"><span>Google OAuth client ID</span><input value={st.settings.driveClientId ?? ''} onChange={(e) => st.setSettings({ driveClientId: e.target.value.trim() })} placeholder="…apps.googleusercontent.com" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+    <p className="note">Redirect URI: <code>{driveRedirectUri()}</code></p></details></div> : null;
   return (
     <div className="gdrive">
-      <h5 className="sub">Or sign in with Google</h5>
-      {!canSignIn ? (!admin ? <p className="note">Not set up yet.</p> : <>
-        <p className="note">Not set up yet.</p>
-        <details className="quiet"><summary>Setup (owner)</summary>
-          <label className="field"><span>Google OAuth client ID</span><input value={st.settings.driveClientId ?? ''} onChange={(e) => st.setSettings({ driveClientId: e.target.value.trim() })} placeholder="…apps.googleusercontent.com" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
-          <p className="note">Redirect URI: <code>{driveRedirectUri()}</code></p>
-        </details>
-      </>) : !token ? <div className="row"><button className="primary" onClick={() => connectDrive(clientId, 'drive')}>Sign in with Google</button></div> : <>
-        <div className="row pasterow">
-          <input className="grow" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Drive folder link" aria-label="Google Drive folder link" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+      {editing ? <ol className="steps">
+        <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy folder link</button></li>
+        <li><div className="row pasterow">
+          <input className="grow" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Paste the folder link" aria-label="Google Drive folder link" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
           {'clipboard' in navigator && 'readText' in navigator.clipboard && <button onClick={paste}>Paste</button>}
-          <button className="primary" disabled={busy || !link.trim()} onClick={go}>Get pictures</button>
-        </div>
-        <p className="note">Paste the folder link from step 2. <button className="link" onClick={() => { forgetDrive(); bump((x) => x + 1); }}>Sign out</button></p>
-      </>}
+        </div></li>
+        <li><button className="primary big" disabled={busy || !link.trim()} onClick={() => start(link)}>Get pictures</button> {token ? null : 'Signs in with Google first.'}</li>
+      </ol> : <div className="row">
+        <button className="primary big" disabled={busy} onClick={() => start(saved)}>Get pictures</button>
+        <span className="note">{token ? 'From your saved folder link.' : 'Signs in with Google, then gets them from your saved folder link.'} <button className="link" onClick={() => setEditing(true)}>Change link</button>{token && <> · <button className="link" onClick={() => { forgetDrive(); bump((x) => x + 1); }}>Sign out</button></>}</span>
+      </div>}
       {err && <p className="note warn">{err}</p>}
     </div>);
 }
