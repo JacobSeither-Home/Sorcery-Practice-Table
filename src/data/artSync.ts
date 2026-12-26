@@ -39,8 +39,8 @@ export async function rememberedFolder(): Promise<{ name: string; read: () => Pr
     const out: Entry[] = []; await walk(dir, out); return out;
   } };
 }
-export function fromFileList(files: FileList): Entry[] {
-  return [...files].filter((f) => IMG.test(f.name) || ZIP.test(f.name)).map((f) => ({ name: (f as any).webkitRelativePath || f.name, blob: async () => f, zip: ZIP.test(f.name) }));
+export function fromFileList(files: Iterable<File> | ArrayLike<File>): Entry[] {
+  return Array.from(files).filter((f) => IMG.test(f.name) || ZIP.test(f.name)).map((f) => ({ name: (f as any).webkitRelativePath || f.name, blob: async () => f, zip: ZIP.test(f.name) }));
 }
 
 // ---- zips, read as a stream so a multi-gigabyte download never has to fit in memory ----

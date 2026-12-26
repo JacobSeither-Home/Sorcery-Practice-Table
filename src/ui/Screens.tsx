@@ -437,6 +437,9 @@ export function Settings() {
     return [...Object.values(s.pool).filter((c) => want.has(c.id) || c.category === 'Token'), ...STATUS_CARDS];
   };
   const [redo, setRedo] = useState(false);
+  // files picked from the phone's or computer's file picker: zips, pictures, or both
+  const onPicked = (f: File[]) => { if (!f.length) return; if (f.every((x) => /\.zip$/i.test(x.name))) runZips(async () => f); else { markRead(f.filter((x) => /\.zip$/i.test(x.name)).map((x) => x.name)); runArt(async () => fromFileList(f)); } };
+  const PICK_ACCEPT = '.zip,application/zip,application/x-zip-compressed,image/png,image/jpeg,image/webp';
   const loadOpts = () => ({ longSide: useStore.getState().settings.zipArtPx ?? (phone ? 760 : ART_LONG_SIDE), replace: redo });
   // the zip parts read on this device (Drive's "Download all" splits a large folder into several zips)
   const [partsRead, setPartsRead] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('art:zipsRead') ?? '[]') as string[]; } catch { return []; } });
@@ -580,17 +583,22 @@ export function Settings() {
                   <li>Install the <b>Google Drive</b> app and sign in. In Files, tap Browse, then <b>⋯</b>, Edit, and turn on Drive.</li>
                   <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy the folder link</button> and open it in the Drive app.</li>
                   <li><b>Add a shortcut to your Drive:</b> on the folder, tap <b>⋯</b>, then Organize, <b>Add shortcut</b>, and choose My Drive. Without it the official folder doesn't show under Drive in the Files app.</li>
-                  <li>In Files, open Drive, select the shortcut's folder, tap <b>Copy</b>; then in On My iPhone, touch and hold an empty spot and tap <b>Paste</b>. Keep Files open while it downloads: a few GB.</li>
-                  <li>Select the copied folder and tap <b>Compress</b>. That makes one zip to load below. The folder and zip can be deleted once the art is in.</li>
+                  <li><label className={`filebtn primary ${artBusy ? 'disabled' : ''}`}>Choose pictures from Files<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label> If a menu appears, choose <b>Choose File</b>. Go to Drive, open the shortcut's folder, tap <b>Select</b>, <b>Select All</b>, then Open.</li>
                 </ol>
-                <h5 className="sub">If the zips are already in your Google Drive</h5>
-                <ol className="steps">
-                  <li>On a computer, Download all, then upload the zips to your own Google Drive. In December 2026 the set was two zips, about 1.8 GB each.</li>
-                  <li>On Wi-Fi, in Files, open Drive, touch and hold one zip, tap <b>Copy</b>, then paste it in On My iPhone. Wait until it has fully downloaded.</li>
-                  <li>Load that zip below from On My iPhone, then do the same with the next.</li>
-                </ol>
-                <p className="note">Picking a zip straight from Drive works too, but the file picker shows only a spinner where its Open button goes while the phone downloads the whole zip, which can take many minutes on a mobile connection.</p>
-                <p className="note">Not yet tried on this table. The Google Drive app alone has no way to download a whole folder, and the Drive website stalled while zipping on an iPhone.</p>
+                <p className="note">Only pictures not already saved are kept, so after a new set the last step alone adds the new cards. A web page can't open a particular folder, so the picker starts wherever Files was last. Not yet tried on an iPhone: the phone will likely fetch every selected picture from Drive (a few GB) before handing them over, with only a spinner meanwhile; Wi-Fi helps.</p>
+                <details><summary>Other ways on an iPhone (zips)</summary>
+                  <h5 className="sub">Zips already in your Google Drive</h5>
+                  <ol className="steps">
+                    <li>On a computer, Download all, then upload the zips to your own Google Drive. In December 2026 the set was two zips, about 1.8 GB each.</li>
+                    <li>On Wi-Fi, in Files, open Drive, touch and hold one zip, tap <b>Copy</b>, then paste it in On My iPhone. Wait until it has fully downloaded.</li>
+                    <li>Load that zip below from On My iPhone, then do the same with the next.</li>
+                  </ol>
+                  <h5 className="sub">One zip made on the phone</h5>
+                  <ol className="steps">
+                    <li>After the shortcut step, in Files, select the shortcut's folder, tap <b>Copy</b>, and paste it in On My iPhone.</li>
+                    <li>Select the copied folder and tap <b>Compress</b>, then load that zip below. The folder and zip can be deleted once the art is in.</li>
+                  </ol>
+                </details>
               </section>
             </div>
           </GStep>
@@ -604,11 +612,11 @@ export function Settings() {
             </div>
             <p className="note">Each picture is shrunk to this size as it loads, and only the small copy is kept, so afterwards the zips (and any copied folder) can be deleted from the device. {settings.zipDecksOnly ? 'Load again after building a new deck to add its cards.' : 'Smaller pictures, or only your decks, take less room on a phone.'}</p>
           </GStep>
-          <GStep n={4} done={!!st.artSyncedAt} title="Load the zips">
+          <GStep n={4} done={!!st.artSyncedAt} title="Load the art">
             <div className="row">
               {supportsFilePicker()
                 ? <button className="primary" disabled={artBusy} onClick={() => runZips(pickZips)}>Load zips</button>
-                : <label className={`filebtn primary ${artBusy ? 'disabled' : ''}`}>Load zips<input type="file" accept=".zip,application/zip,application/x-zip-compressed" multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) runZips(async () => f); }} /></label>}
+                : <label className={`filebtn primary ${artBusy ? 'disabled' : ''}`}>Load zips or pictures<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label>}
               {zipNames.length > 0 && <button disabled={artBusy} onClick={() => runZips(async () => (await rememberedZips())!.read())}>Re-read {zipNames.length === 1 ? `"${zipNames[0]}"` : `${zipNames.length} zips`}</button>}
             </div>
             <p className="note">{phone ? 'In the file picker, choose every zip part at once, or load them one at a time: each part adds to the art already kept. Loading takes several minutes; keep the table open until it finishes. Art appears as it is read.'
