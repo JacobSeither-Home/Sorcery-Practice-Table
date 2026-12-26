@@ -438,7 +438,11 @@ export function Settings() {
   };
   const [redo, setRedo] = useState(false);
   // files picked from the phone's or computer's file picker: zips, pictures, or both
-  const onPicked = (f: File[]) => { if (!f.length) return; if (f.every((x) => /\.zip$/i.test(x.name))) runZips(async () => f); else { markRead(f.filter((x) => /\.zip$/i.test(x.name)).map((x) => x.name)); runArt(async () => fromFileList(f)); } };
+  const onPicked = (f: File[]) => { if (!f.length) { toast('No files came back from the picker.', 'error'); return; } toast(`Received ${f.length.toLocaleString()} file${f.length > 1 ? 's' : ''}. Loading them now.`); if (f.every((x) => /\.zip$/i.test(x.name))) runZips(async () => f); else { markRead(f.filter((x) => /\.zip$/i.test(x.name)).map((x) => x.name)); runArt(async () => fromFileList(f)); } };
+  useEffect(() => { // a file picker closed without choosing anything
+    const on = (e: Event) => { if ((e.target as Element | null)?.closest?.('.cardsflow')) toast('Nothing was chosen.'); };
+    document.addEventListener('cancel', on, true); return () => document.removeEventListener('cancel', on, true);
+  }, [toast]);
   const PICK_ACCEPT = '.zip,application/zip,application/x-zip-compressed,image/png,image/jpeg,image/webp';
   const loadOpts = () => ({ longSide: useStore.getState().settings.zipArtPx ?? (phone ? 760 : ART_LONG_SIDE), replace: redo });
   // the zip parts read on this device (Drive's "Download all" splits a large folder into several zips)
@@ -503,7 +507,7 @@ export function Settings() {
       {tab === 'app' && <AppPanel />}
       {tab === 'cards' && <section className="panel cardsflow">
         <h2>Cards</h2>
-        <input ref={dirInput} type="file" multiple hidden {...({ webkitdirectory: '' } as object)} onChange={(e) => { const f = e.target.files; if (f?.length) { const list = [...f]; e.target.value = ''; runArt(async () => fromFileList(list)); } }} />
+        <input ref={dirInput} type="file" multiple hidden {...({ webkitdirectory: '' } as object)} onChange={(e) => { const list = [...(e.target.files ?? [])]; e.target.value = ''; if (!list.length) { toast('No files came back from the picker.', 'error'); return; } toast(`Received ${list.length.toLocaleString()} file${list.length > 1 ? "s" : ""}. Loading them now.`); runArt(async () => fromFileList(list)); }} />
         <ol className="guide">
           <GStep n={1} done={apiCards.length > 0} title="The card list">
             <p className="status">{apiCards.length ? <><b>{apiCards.length.toLocaleString()}</b> cards, updated <span data-tip={syncedAt ? new Date(syncedAt).toLocaleString() : undefined}>{syncedAt ? ago(syncedAt) : 'never'}</span></> : 'Not on this device yet.'}</p>
@@ -552,12 +556,13 @@ export function Settings() {
             <h5 className="sub">Then, and after each new set: load the pictures</h5>
             <div className="row">
               {guideFor === 'phone'
-                ? <label className={`filebtn primary ${artBusy ? 'disabled' : ''}`}>Choose pictures<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label>
+                ? <><button className="primary" disabled={artBusy} onClick={() => dirInput.current?.click()}>Choose the folder</button>
+                  <label className={`filebtn ${artBusy ? 'disabled' : ''}`}>Or choose pictures<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label></>
                 : <button className="primary" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Choose the folder</button>}
               {guideFor === 'computer' && folder && supportsFolderPicker() && <button disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button>}
             </div>
             <p className="note">{guideFor === 'phone'
-              ? <>In Files, go to Drive, open the official folder, tap <b>Select</b>, <b>Select All</b>, then Open. Then stay on that screen with the phone unlocked: Files fetches every picture from Drive before handing them over, with only a spinner meanwhile, and leaving it can pause that. Selecting fewer pictures at a time brings you back here sooner; each load adds to the last.</>
+              ? <>In the picker, search for <b>Card Images (API)</b> (Drive may not be listed there, but search finds the shortcut) and choose that folder. If only pictures can be chosen, open the folder, tap <b>Select</b>, <b>Select All</b>, then Open. Then stay on that screen with the phone unlocked: Files fetches every picture from Drive before handing them over, with only a spinner meanwhile, and leaving it can pause that. Selecting fewer pictures at a time brings you back here sooner; each load adds to the last.</>
               : <>Under Google Drive, open My Drive, then the official folder.</>}
               {' '}Pictures already on this device are passed over, so only a new set's cards are added. Each picture is saved as soon as it is shrunk, so an interrupted load picks up where it stopped when you load again.</p>
             {prog && <div className="banner loadbar" role="status">
