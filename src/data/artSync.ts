@@ -11,7 +11,8 @@ export interface ArtReport { /** card back images found in this run */ backs?: n
 const IMG = /\.(png|jpe?g|webp|avif)$/i;
 const ZIP = /\.zip$/i;
 /** One file to read: an image, or (zip: true) a zip of images found in a chosen folder. */
-type Entry = { name: string; blob: () => Promise<Blob>; zip?: boolean };
+/** size: the source file's size in bytes (uncompressed), read without reading the picture itself */
+type Entry = { name: string; blob: () => Promise<Blob>; zip?: boolean; size?: number | (() => Promise<number>) };
 
 /** A zip that can be read a piece at a time: a file on disk, or a file in the user's own Google Drive (src/data/driveArt.ts). */
 export interface ZipSource { name: string; size: number; read: (from: number, to: number) => Promise<ArrayBuffer> }
@@ -22,7 +23,7 @@ export const supportsFolderPicker = () => 'showDirectoryPicker' in window;
 async function walk(dir: any, out: Entry[], prefix = '') {
   for await (const [name, h] of dir.entries()) {
     if (h.kind === 'directory') await walk(h, out, prefix + name + '/');
-    else if (IMG.test(name)) out.push({ name: prefix + name, blob: () => h.getFile() });
+    else if (IMG.test(name)) out.push({ name: prefix + name, blob: () => h.getFile(), size: () => h.getFile().then((f: File) => f.size) });
     else if (ZIP.test(name)) out.push({ name: prefix + name, blob: () => h.getFile(), zip: true });
   }
 }
@@ -40,7 +41,7 @@ export async function rememberedFolder(): Promise<{ name: string; read: () => Pr
   } };
 }
 export function fromFileList(files: Iterable<File> | ArrayLike<File>): Entry[] {
-  return Array.from(files).filter((f) => IMG.test(f.name) || ZIP.test(f.name)).map((f) => ({ name: (f as any).webkitRelativePath || f.name, blob: async () => f, zip: ZIP.test(f.name) }));
+  return Array.from(files).filter((f) => IMG.test(f.name) || ZIP.test(f.name)).map((f) => ({ name: (f as any).webkitRelativePath || f.name, blob: async () => f, zip: ZIP.test(f.name), size: f.size }));
 }
 
 // ---- zips, read as a stream so a multi-gigabyte download never has to fit in memory ----
@@ -91,7 +92,7 @@ export async function zipEntriesIndexed(zip0: File | ZipSource): Promise<Entry[]
     p += 46 + nlen + xlen + clen;
     if (!IMG.test(name) || name.includes('__MACOSX') || (method !== 0 && method !== 8)) continue;
     const at = lho, cs = csize, m = method;
-    out.push({ name, blob: async () => {
+    out.push({ name, size: usize, blob: async () => {
       // one read for the local header and the data (the header's own name and extra field are usually short); a second only if they are not
       const guess = 30 + nlen + 256; const buf = await zip.slice(at, at + guess + cs).arrayBuffer();
       const lh = new DataView(buf); const start = 30 + lh.getUint16(26, true) + lh.getUint16(28, true);
@@ -133,6 +134,9 @@ async function* zipEntries(zip: File | ZipSource): AsyncGenerator<Entry> {
 export const fileKey = (path: string) => slugify(path.split('/').pop()!.replace(IMG, ''));
 const SEP = '|';
 export const artKey = (cardId: string, variant: string) => cardId + SEP + variant;
+/** For each saved picture: the file name it came from and that file's size, to notice a changed source. */
+type ArtSources = Record<string, { n: string; s?: number }>;
+export const SRC_KEY = 'art:sources';
 export function splitKey(k: string): [string, string] { const i = k.lastIndexOf(SEP); return i < 0 ? [k, 'base'] : [k.slice(0, i), k.slice(i + 1)]; }
 
 export interface Match { id: string; variant: string; exact: boolean }
@@ -193,15 +197,28 @@ export type ArtProgress = (text: string, done?: number) => void;
 async function ingest(source: AsyncIterable<Entry>, cards: CardDef[], onProgress: ArtProgress, label: () => string, opts: IngestOptions = {}, total = 0): Promise<ArtReport> {
   const m = matcher(cards); const unmatched: string[] = []; const samples: string[] = []; const touched = new Set<string>(); let files = 0, stored = 0, skipped = 0;
   // a new set comes as the whole folder again: pictures already saved are passed over without being read or decoded
-  const have = new Set(opts.replace ? [] : await artDb.keys());
+  // One saved copy per picture: each card and printing has one key, and saving a key replaces what it held.
+  // What each key was made from (file name and size) is kept, so a changed source picture replaces the old copy,
+  // and a picture that an older version saved under another key (or under the bare card id) is removed.
+  const all = await artDb.keys(); const have = new Set(opts.replace ? [] : all); const legacy = new Set(all.filter((k) => !String(k).includes(SEP)));
+  const src: ArtSources = (await db.get<ArtSources>(SRC_KEY)) ?? {}; const byName = new Map(Object.entries(src).map(([k, v]) => [v.n, k]));
+  let dirty = 0; const save = () => db.set(SRC_KEY, src);
   for await (const e of source) {
     files++; if (samples.length < 6 && files % 37 === 1) samples.push(e.name);
-    const hit = m(fileKey(e.name));
+    const n = fileKey(e.name); const hit = m(n);
     if (!hit) { if (unmatched.length < 500) unmatched.push(e.name); continue; }
     const key = artKey(hit.id, hit.variant);
-    if (have.has(key)) { skipped++; touched.add(hit.id); } else { await artDb.set(key, await shrink(await e.blob(), opts.longSide)); stored++; touched.add(hit.id); }
+    let size: number | undefined; try { size = typeof e.size === 'function' ? await e.size() : e.size; } catch { size = undefined; }
+    const was = src[key]; const changed = !!was && size != null && was.s != null && was.s !== size;
+    if (have.has(key) && !changed) { skipped++; if (!was || was.s == null) { src[key] = { n, s: size }; dirty++; } }
+    else { await artDb.set(key, await shrink(await e.blob(), opts.longSide)); stored++; src[key] = { n, s: size }; dirty++; }
+    touched.add(hit.id);
+    const old = byName.get(n); if (old && old !== key) { await artDb.del(old); delete src[old]; dirty++; } byName.set(n, key);
+    if (legacy.has(hit.id)) { await artDb.del(hit.id); legacy.delete(hit.id); }
+    if (dirty >= 40) { dirty = 0; await save(); }
     if (files === 1 || files % 5 === 0) onProgress(total ? `${label()}${files.toLocaleString()} of ${total.toLocaleString()} pictures, ${touched.size} cards matched…` : `${label()}${files} images read, ${touched.size} cards matched…`, total ? Math.min(1, files / total) : undefined);
   }
+  if (dirty) await save();
   const v = await listVariants(); const backs = [...touched].filter(isBackId).length; touched.forEach((id) => { if (isBackId(id)) touched.delete(id); });
   return { backs, skipped, matched: touched.size, files, images: stored, alts: Object.values(v).filter((x) => x.length > 1).length, unmatched, samples,
     missing: cards.filter((c) => c.source === 'api' && !v[c.id]).map((c) => c.name) };
