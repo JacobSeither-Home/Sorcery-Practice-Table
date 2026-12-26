@@ -416,6 +416,33 @@ describe('art per deck', () => {
   });
 });
 
+describe('rule words in card text (rulebook glossary)', () => {
+  it('finds glossary words in any text, longest phrase first, never in the card\'s own name', async () => {
+    const { glossaryParts, GLOSSARY } = await import('../src/engine/glossary');
+    const terms = (t: string, names: string[] = []) => glossaryParts(t, names).flatMap((p) => (typeof p === 'string' ? [] : [`${p.term}=${p.word}`]));
+    expect(terms('Lance. Whenever it strikes first, banish target enemy.')).toEqual(['Lance=Lance', 'Strike first=strikes first', 'Banish=banish', 'Target=target', 'Enemy=enemy']);
+    expect(terms('Movement +2, Waterbound')).toEqual(['Movement=Movement +2', 'Bound=Waterbound']);
+    expect(terms('At the end of your turn, Lord of the Void may banish an adjacent site.', ['Lord of the Void'])).toEqual(['Banish=banish', 'Adjacent=adjacent']);
+    expect(terms('Avoid the voidwalker toward the warden')).toEqual([]); // parts of other words are not matched
+    expect(glossaryParts('Genesis → Draw a spell.').map((p) => (typeof p === 'string' ? p : p.word)).join('')).toBe('Genesis → Draw a spell.');
+    for (const g of Object.values(GLOSSARY)) { expect(g.text.length).toBeLessThan(260); expect(g.page).toBeGreaterThanOrEqual(32); expect(g.page).toBeLessThanOrEqual(36); }
+  });
+  it('every keyword the card list gives a card is explained where it appears in that card\'s text', async () => {
+    const { glossaryParts } = await import('../src/engine/glossary');
+    const fs = (await import(/* @vite-ignore */ 'fs' as string)) as { existsSync: (p: string) => boolean; readFileSync: (p: string, e: string) => string };
+    const file = '/mnt/project-files/card-data/cards-2026-12-17.json';
+    if (!fs.existsSync(file)) return; // the synced card list lives outside the repo
+    const cards = JSON.parse(fs.readFileSync(file, 'utf8')) as { name: string; engine: { rules: string | null; keywords: string[] } }[];
+    const missing: string[] = [];
+    const alias: Record<string, string> = { Flood: 'Flooded', Waterbound: 'Bound', Landbound: 'Bound' };
+    for (const c of cards) {
+      const t = (c.engine.rules ?? '').replace(/\r/g, ''); const found = new Set(glossaryParts(t, [c.name]).flatMap((p) => (typeof p === 'string' ? [] : [p.term])));
+      for (const k of c.engine.keywords) if (new RegExp(`\\b${k}`).test(t) && !found.has(alias[k] ?? k)) missing.push(`${c.name}: ${k}`);
+    }
+    expect(missing).toEqual([]);
+  });
+});
+
 describe('official precon lists', () => {
   it('every bundled deck has its product deck size (precons 36 + 16, Frost Mage vs Lavamancer 60 + 30) and resolves against a pool that has its cards', async () => {
     const { OFFICIAL_DECKS, resolveOfficial } = await import('../src/data/officialDecks');

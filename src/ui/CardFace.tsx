@@ -1,6 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
-import { type CardDef, type DeckList, ELEMENTS } from '../engine';
+import { type CardDef, type DeckList, ELEMENTS, GLOSSARY, GLOSSARY_SOURCE, glossaryParts } from '../engine';
 import { useArt, useStore } from '../store';
 
 /** Which card the pointer is over; the right rail shows it large. */
@@ -88,6 +88,24 @@ export function RulesText({ text }: { text: string }) {
     if (/^[\u2460-\u2473]$/.test(p)) return <span key={i} className="manasym">{p.charCodeAt(0) - 0x245f}</span>;
     return <span key={i}>{p}</span>;
   })}</>;
+}
+
+/** A card's rules text with its rule words (from the rulebook glossary) tappable: a tap shows a short explanation
+ *  under the text, a second tap on the same word closes it, a tap on another word switches to it. */
+export function GlossaryRules({ card }: { card: CardDef }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const text = card.rules.replace(/\r/g, '');
+  const g = open ? GLOSSARY[open] : null;
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (open) box.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [open]);
+  return (<>
+    <p className="rules">{glossaryParts(text, [card.name]).map((p, i) => typeof p === 'string' ? <RulesText key={i} text={p} />
+      : <button key={i} type="button" className={`gloss ${open === p.term ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); setOpen(open === p.term ? null : p.term); }} aria-expanded={open === p.term} aria-label={`${p.word}: what it means`}>{p.word}</button>)}</p>
+    {g && open && <div ref={box} className="gloss-box" role="note" aria-live="polite">
+      <b>{open}</b> {g.text}
+      <small>{GLOSSARY_SOURCE}, p. {g.page}{g.codex ? <> · <a href={g.codex} target="_blank" rel="noreferrer">Codex ↗</a></> : null}</small>
+    </div>}
+  </>);
 }
 
 /** A card. Shows the user's locally synced art when there is some; otherwise a drawn stand-in laid out like a printed card:
