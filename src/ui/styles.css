@@ -1382,6 +1382,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .cardsflow .addbtns .primary, .cardsflow .addbtns .filebtn { display: inline-flex; flex-direction: column; align-items: center; min-width: 150px; }
 .cardsflow .addbtns small { font-size: 11px; font-weight: 600; color: #4a3610; opacity: 1; }
 .cardsflow .addbtns .note { margin: 6px 0 0; }
+.cardsflow .addbtns .filebtn:not(.primary) small { color: inherit; opacity: .75; }
 
 /* ---- pinch zoom on the realm (touch screens) ---- */
 .realm-zoom { width: 100%; height: 100%; display: grid; place-items: center; transform-origin: 0 0; }
