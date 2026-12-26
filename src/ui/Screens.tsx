@@ -590,7 +590,7 @@ export function Settings() {
               <p className="note">Each picture is shrunk to this size as it loads and only the small copy is kept. {settings.zipDecksOnly ? 'Load again after building a new deck to add its cards.' : 'Smaller pictures, or only your decks, take less room on a phone.'}</p>
             </details>
             <details className="quiet"><summary>From downloaded zips instead</summary>
-              <p className="note">In the official folder, <b>Download all</b> gives several zip parts. Load every part, together or one at a time{guideFor === 'phone' ? <>; on an iPhone they load best from On My iPhone. A folder copied there can also be selected and <b>Compress</b>ed into one zip</> : ''}.</p>
+              <p className="note">In the official folder, <b>Download all</b> gives several zip parts. Load every part, together or one at a time.</p>
               <div className="row">
                 {supportsFilePicker()
                   ? <button disabled={artBusy} onClick={() => runZips(pickZips)}>Load zips</button>
