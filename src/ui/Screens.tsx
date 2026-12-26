@@ -11,7 +11,7 @@ import { artDb } from '../data/db';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
 import { CardFace, ElementSign, STATUS_CARDS, hoverProps, useInspect } from './CardFace';
-import { type AccessRow, LOCAL_ONLY, addAccess, feedbackRemote, getConfig, setConfig, listAccess, removeAccess, uploadCatalog, useAuth } from '../cloud/cloud';
+import { type AccessRow, LOCAL_ONLY, addAccess, cancelInvite, createInvite, type InviteRow, listInvites, feedbackRemote, getConfig, setConfig, listAccess, removeAccess, uploadCatalog, useAuth } from '../cloud/cloud';
 import { Preview, TableOptions } from './Table';
 import { DeckInsights, DeckVisual } from './DeckInsights';
 import { StoryEntry } from './Story';
@@ -553,6 +553,14 @@ export function Settings() {
   const googleOn = auth.member && validClientId(clientIdNow);
   const [access, setAccess] = useState<AccessRow[]>([]); const [newEmail, setNewEmail] = useState(''); const [newNote, setNewNote] = useState(''); const [accNote, setAccNote] = useState('');
   useEffect(() => { if (auth.admin) listAccess().then(setAccess); }, [auth.admin]);
+  const [invites, setInvites] = useState<InviteRow[]>([]); const [inviteLink, setInviteLink] = useState('');
+  useEffect(() => { if (auth.admin) listInvites().then(setInvites); }, [auth.admin]);
+  const newInvite = async () => {
+    const link = await createInvite(); if (!link) { setAccNote('Could not make an invite link.'); return; }
+    setInviteLink(link); setInvites(await listInvites());
+    try { if (navigator.share) { await navigator.share({ title: 'Sorcery Practice Table', text: 'Join my Sorcery practice table:', url: link }); return; } } catch { /* closed the share sheet */ return; }
+    try { await navigator.clipboard.writeText(link); setAccNote('Invite link copied.'); } catch { /* shown below to copy by hand */ }
+  };
   useEffect(() => { feedbackRemote().then((r) => r && pushPending(r).then(setItems).catch(() => undefined)); }, []);
   useEffect(() => { loadLocal().then(setItems); }, []);
   const context = () => {
@@ -635,10 +643,6 @@ export function Settings() {
             </div>}
             {googleOn ? <>
             <GoogleArt busy={artBusy} run={(get, all) => runArt(get, all)} cards={loadList} redo={redo} admin={auth.admin} clientId={clientIdNow} onClient={setRemoteClient} />
-            <div className="addbtns">
-              <div><button className="primary" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Add folder<small>Computer</small></button>
-                <p className="note">Google Drive, My Drive, <b>Card Images (API)</b>.{folder && supportsFolderPicker() && <> <button className="link" disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button></>}</p></div>
-            </div>
             </> : <>
             {guideFor === 'phone' ? <ol className="steps">
               <li>Install the <b>Google Drive</b> app. In Files, turn on Drive (Browse, <b>⋯</b>, Edit).</li>
@@ -674,7 +678,10 @@ export function Settings() {
               {tidy && <span className="note">{tidy}</span>}
             </div>}
             <details className="quiet otherways"><summary>Other ways</summary>
-              {googleOn && <details className="quiet"><summary>From the Files app (no Google sign-in)</summary>
+              {!googleOn && <p className="note"><button className="link" onClick={() => setGuideFor(guideFor === 'phone' ? 'computer' : 'phone')}>{guideFor === 'phone' ? 'Showing iPhone steps. Computer instead' : 'Showing computer steps. iPhone instead'}</button></p>}
+              {googleOn && <details className="quiet"><summary>Without Google sign-in</summary>
+                <p className="note"><button className="link" onClick={() => setGuideFor(guideFor === 'phone' ? 'computer' : 'phone')}>{guideFor === 'phone' ? 'Showing iPhone steps. Computer instead' : 'Showing computer steps. iPhone instead'}</button></p>
+
                 {guideFor === 'phone' ? <ol className="steps">
                   <li>Install the <b>Google Drive</b> app. In Files, turn on Drive (Browse, <b>⋯</b>, Edit).</li>
                   <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy folder link</button> Open it in Drive, then <b>⋯</b>, Organize, <b>Add shortcut</b>.</li>
@@ -683,11 +690,15 @@ export function Settings() {
                   <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official folder ↗</a> Right-click it, then Organize, <b>Add shortcut</b>.</li>
                 </ol>}
                 <div className="addbtns">
+                {guideFor === 'phone' ? <>
               <div><label className={`filebtn ${artBusy ? 'disabled' : ''}`}>Add files<small>iPhone or iPad</small><input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label>
                 <p className="note">Search for <b>Card Images (API)</b>, open it, then Select, <b>Select All</b>, Open. Keep that screen open until it returns here.</p></div>
+                </> : <>
+              <div><button className="primary" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Add folder<small>Computer</small></button>
+                <p className="note">Google Drive, My Drive, <b>Card Images (API)</b>.{folder && supportsFolderPicker() && <> <button className="link" disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button></>}</p></div>
+                </>}
                 </div>
               </details>}
-              <p className="note"><button className="link" onClick={() => setGuideFor(guideFor === 'phone' ? 'computer' : 'phone')}>{guideFor === 'phone' ? 'Steps for a computer' : 'Steps for an iPhone or iPad'}</button></p>
 
               <details className="quiet"><summary>Picture size and which cards</summary>
                 <div className="row">
@@ -774,6 +785,11 @@ export function Settings() {
           <div className="row"><label className="field inline"><span>Display name</span><input value={settings.name} onChange={(e) => setSettings({ name: e.target.value })} /></label><button onClick={auth.signOut}>Sign out</button></div>
         </>)}
         {auth.admin && (<>
+          <h3>Invite a friend</h3>
+          <p className="note">One link per friend. It works once, for 7 days.</p>
+          <div className="row"><button className="primary" onClick={newInvite}>Create invite link</button></div>
+          {inviteLink && <p className="note"><input readOnly value={inviteLink} onFocus={(e) => e.target.select()} style={{ width: '100%' }} aria-label="Invite link" /></p>}
+          {invites.some((i) => !i.used_at && new Date(i.expires_at) > new Date()) && <ul className="decklines">{invites.filter((i) => !i.used_at && new Date(i.expires_at) > new Date()).map((i) => <li key={i.code_hash}><span>Unused, made {new Date(i.created_at).toLocaleDateString()}, ends {new Date(i.expires_at).toLocaleDateString()}</span><button onClick={async () => { await cancelInvite(i.code_hash); setInvites(await listInvites()); }}>Cancel</button></li>)}</ul>}
           <h3>Who can use this table</h3>
           <p className="note">People on this list can create an account with that email address and get in. Removing an address locks that account out; their saved data is kept.</p>
           <ul className="decklines">{access.map((r) => <li key={r.email}><span>{r.email}{r.note ? ` (${r.note})` : ''}</span><button onClick={async () => { await removeAccess(r.email); setAccess(await listAccess()); }} aria-label={`Remove ${r.email}`}>Remove</button></li>)}</ul>
