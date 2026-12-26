@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   type Action, hasStealth, type GameState, type Loc, type PlayerId, type Unit, CELLS, COLS, ELEMENTS, KEYWORD_HELP,
@@ -103,7 +103,8 @@ export function Table() {
   useEffect(() => () => useInspect.getState().open(null), []);
   useEffect(() => { if (railFits && pinned && !railCovered() && useStore.getState().settings.infoPanel !== true) useStore.getState().setSettings({ infoPanel: true }); }, [railFits, pinned]);
   const scroller = useRef<HTMLDivElement>(null);
-  const [pz, setPz] = usePinchZoom(scroller, `${tilt}|${boardSize}`);
+  const zoomLayer = useRef<HTMLDivElement>(null);
+  const [zoomed, unzoom] = usePinchZoom(scroller, zoomLayer, `${tilt}|${boardSize}`);
   const [playUpright, setPlayUpright] = useState(false);
   const upright = useUprightPhone() && !playUpright;
   // The table is landscape only. Where the browser lets a page lock the screen (Android, installed apps) it does;
@@ -595,8 +596,8 @@ export function Table() {
           <button className="iconbtn" onClick={openMenu} aria-label="Table menu">☰</button>
         </div>
 
-        <div className={`board-scroll ${pz.z > 1.01 ? 'zoomed' : ''}`} ref={scroller}>
-          <div className="realm-zoom" style={{ transform: pz.z > 1.01 ? `translate(${pz.x}px, ${pz.y}px) scale(${pz.z})` : undefined }}>
+        <div className={`board-scroll ${zoomed ? 'zoomed' : ''}`} ref={scroller}>
+          <div className="realm-zoom" ref={zoomLayer}>
           <div className={`mat ${pickUnits || (responding && pendUnits.length) ? 'pick-units' : ''} ${boardPick ? 'pick-cells' : ''}`} onClick={() => { if (dragged.current) return; setSel(null); setMenu(null); }}>
             <RealmPlatform />
             <svg className="rune-ring" viewBox="-100 -100 200 200" aria-hidden><RuneRing /></svg>
@@ -670,7 +671,7 @@ export function Table() {
             {!hot && <Reveal s={s} viewer={viewer} near={bottomPlayer} at={(c) => { const [x, y] = cellPos(c); return [x / COLS, y / 4]; }} />}
           </div>
           </div>
-          {pz.z > 1.01 && <button className="zoom-fit" onClick={(e) => { e.stopPropagation(); setPz({ z: 1, x: 0, y: 0 }); }} aria-label="Zoom back out to the whole realm">⤢</button>}
+          {zoomed && <button className="zoom-fit" onClick={(e) => { e.stopPropagation(); unzoom(); }} aria-label="Zoom back out to the whole realm">⤢</button>}
         </div>
 
         <div className="actionbar">
@@ -968,10 +969,20 @@ function useUprightPhone() {
 
 /** Two fingers pinch to zoom the realm and drag to pan it (touch screens). Only the realm moves; the panels around it stay.
  *  The zoom is a transform on the realm, so taps, drags and board picks still land on what is under the finger. It resets when the view changes. */
-function usePinchZoom(ref: React.RefObject<HTMLDivElement | null>, resetKey: string) {
-  const [pz, setPz] = useState({ z: 1, x: 0, y: 0 });
-  const cur = useRef(pz); cur.current = pz;
-  useEffect(() => { setPz({ z: 1, x: 0, y: 0 }); }, [resetKey]);
+/** Two-finger pinch zoom and pan of the realm on touch screens.
+ *  The zoom is written straight onto the zoom layer's style, never through React state: a re-render on every finger
+ *  move made the cards' layout animations (framer-motion `layout`) read the new zoom as the cards having moved, so
+ *  they chased their squares and flew off them. React only hears when zoom turns on or off. */
+function usePinchZoom(ref: React.RefObject<HTMLDivElement | null>, layer: React.RefObject<HTMLDivElement | null>, resetKey: string) {
+  const [zoomed, setZoomed] = useState(false);
+  const cur = useRef({ z: 1, x: 0, y: 0 });
+  const apply = useCallback((p: { z: number; x: number; y: number }) => {
+    cur.current = p; const el = layer.current;
+    if (el) el.style.transform = p.z > 1.01 ? `translate(${p.x}px, ${p.y}px) scale(${p.z})` : '';
+    setZoomed(p.z > 1.01);
+  }, [layer]);
+  const reset = useCallback(() => apply({ z: 1, x: 0, y: 0 }), [apply]);
+  useEffect(() => { reset(); }, [resetKey, reset]);
   useEffect(() => {
     const el = ref.current; if (!el) return;
     let g: { d: number; mx: number; my: number; z: number; x: number; y: number } | null = null;
@@ -981,18 +992,19 @@ function usePinchZoom(ref: React.RefObject<HTMLDivElement | null>, resetKey: str
     const move = (e: TouchEvent) => {
       if (!g || e.touches.length !== 2) return; e.preventDefault();
       const t = two(e); const z = Math.max(1, Math.min(3.5, g.z * (t.d / Math.max(1, g.d))));
-      // the point of the realm that was under the fingers' midpoint stays under it, and follows it as the fingers move
+      // the point of the realm that was under the fingers' midpoint stays under it, and follows it as the fingers move;
+      // the zoomed realm always covers the play area, so it can't be pushed out of view
       let x = t.mx - (g.mx - g.x) * (z / g.z), y = t.my - (g.my - g.y) * (z / g.z);
       x = Math.min(0, Math.max(t.w * (1 - z), x)); y = Math.min(0, Math.max(t.h * (1 - z), y));
-      setPz(z <= 1.01 ? { z: 1, x: 0, y: 0 } : { z, x, y });
+      apply(z <= 1.01 ? { z: 1, x: 0, y: 0 } : { z, x, y });
     };
     const end = (e: TouchEvent) => { if (e.touches.length < 2) g = null; };
     const noGesture = (e: Event) => e.preventDefault(); // Safari's own page pinch would zoom the whole app instead
     el.addEventListener('touchstart', start, { passive: false }); el.addEventListener('touchmove', move, { passive: false });
     el.addEventListener('touchend', end); el.addEventListener('touchcancel', end); el.addEventListener('gesturestart', noGesture as EventListener);
     return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); el.removeEventListener('gesturestart', noGesture as EventListener); };
-  }, [ref]);
-  return [pz, setPz] as const;
+  }, [ref, apply]);
+  return [zoomed, reset] as const;
 }
 
 /** Warped space inside the platform: a turbulent nebula and starlight bent into arcs around the realm's heart, as if space were lensed. Drawn once (fixed seed). */
