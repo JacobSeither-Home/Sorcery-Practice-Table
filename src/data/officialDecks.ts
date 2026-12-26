@@ -105,6 +105,16 @@ const FVL_DECKS: OfficialDeck[] = [
 ];
 
 export const OFFICIAL_DECKS: OfficialDeck[] = [...BETA_DECKS, ...GOTHIC_DECKS, ...FVL_DECKS];
+/** Card API set code each product's cards were printed in (the start of a printing slug: 002 Beta, 006 Gothic,
+ *  008 Frost Mage Vs. Lavamancer). A precon shows that set's printing: its precon printing where the API lists one
+ *  (Gothic avatars, the four basic Gothic sites), else its standard booster printing. Checked against the API pool
+ *  of 2026-12-17: every card in every list has a printing in its product's set. */
+export const PRODUCT_SET: Record<string, string> = { [BETA]: '002', [GOTHIC]: '006', [FVL]: '008' };
+/** The printing set of an official deck, or of a deck copied from one ("… (copy)"). */
+export function officialPrintSet(name: string): string | undefined {
+  const base = name.replace(/( \(copy\))+$/, '');
+  const o = OFFICIAL_DECKS.find((d) => d.name === base); return o && PRODUCT_SET[o.product];
+}
 
 export interface ResolvedDeck { deck: DeckList; product: string; missing: string[] }
 const norm = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -116,7 +126,8 @@ export function resolveOfficial(pool: Record<string, CardDef>, list: OfficialDec
     const id = (n: string) => { const v = byName.get(norm(n)); if (!v) missing.push(n); return v; };
     const expand = (rows: [number, string][]) => rows.flatMap(([k, n]) => { const v = id(n); return v ? Array(k).fill(v) : []; });
     const collection = o.collection ? expand(o.collection) : [];
-    return { deck: { name: o.name, avatar: id(o.avatar) ?? '', spellbook: expand(o.spellbook), atlas: expand(o.atlas), ...(collection.length ? { collection } : {}) }, product: o.product, missing };
+    const printSet = PRODUCT_SET[o.product];
+    return { deck: { name: o.name, avatar: id(o.avatar) ?? '', spellbook: expand(o.spellbook), atlas: expand(o.atlas), ...(collection.length ? { collection } : {}), ...(printSet ? { printSet } : {}) }, product: o.product, missing };
   });
 }
 export const isOfficialDeck = (name: string) => OFFICIAL_DECKS.some((d) => d.name === name);

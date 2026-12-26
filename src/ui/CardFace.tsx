@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
-import { type CardDef, ELEMENTS } from '../engine';
+import { type CardDef, type DeckList, ELEMENTS } from '../engine';
 import { useArt, useStore } from '../store';
 
 /** Which card the pointer is over; the right rail shows it large. */
@@ -23,7 +23,9 @@ function startZoom(card: CardDef, el: Element, tokens?: ZoomToken[]) {
   zoomTimer = window.setTimeout(() => { if (el.isConnected) useZoom.setState({ card, rect: el.getBoundingClientRect(), el, tokens }); }, wait * 1000);
 }
 /** The card opened large in the inspector sheet (long-press on touch, right-click with a mouse). */
-export const useInspect = create<{ card: CardDef | null; open: (c: CardDef | null) => void }>((set) => ({ card: null, open: (card) => set({ card }) }));
+export interface InspectOpts { /** open on its rules, art and Codex part (a long press) rather than on the card itself (a tap) */ details?: boolean;
+  /** which picture choice it offers: the card's default ('card', the Library) or a deck's own (the deck builder); none on the table */ art?: 'card' | { deck: DeckList; pick: (variant: string) => void } }
+export const useInspect = create<{ card: CardDef | null; opts: InspectOpts; open: (c: CardDef | null, opts?: InspectOpts) => void }>((set) => ({ card: null, opts: {}, open: (card, opts = {}) => set({ card, opts }) }));
 /** true while the table's right-hand card viewer is on screen: the card a right-click opens is shown there instead of in a sheet */
 export const useRailHost = create<{ on: boolean }>(() => ({ on: false }));
 
@@ -38,7 +40,8 @@ function swallowNextClick() {
 }
 type Claimed = Event & { __lp?: boolean };
 
-export const hoverProps = (card: CardDef | undefined, tokens?: ZoomToken[]) => ({
+/** Mouse hover and touch long-press for a card. onLong replaces what a long press (and a right-click) opens: by default the card viewer. */
+export const hoverProps = (card: CardDef | undefined, tokens?: ZoomToken[], onLong?: () => void) => ({
   onMouseEnter: (e: React.MouseEvent) => { if (card) { useHover.getState().set(card); startZoom(card, e.currentTarget, tokens); } },
   onMouseLeave: clearZoom,
   onFocus: () => card && useHover.getState().set(card),
@@ -49,11 +52,11 @@ export const hoverProps = (card: CardDef | undefined, tokens?: ZoomToken[]) => (
     (e.nativeEvent as Claimed).__lp = true;
     useHover.getState().set(card); // a tap also updates the side preview on tablets
     cancelLp();
-    lp = { x: e.clientX, y: e.clientY, timer: window.setTimeout(() => { lp = null; swallowNextClick(); navigator.vibrate?.(12); useInspect.getState().open(card); }, 480) };
+    lp = { x: e.clientX, y: e.clientY, timer: window.setTimeout(() => { lp = null; swallowNextClick(); navigator.vibrate?.(12); if (onLong) onLong(); else useInspect.getState().open(card); }, 480) };
   },
   onPointerMove: (e: React.PointerEvent) => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) cancelLp(); },
   onPointerUp: cancelLp, onPointerCancel: cancelLp,
-  onContextMenu: (e: React.MouseEvent) => { if (!card || e.defaultPrevented) return; e.preventDefault(); if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') useInspect.getState().open(card); },
+  onContextMenu: (e: React.MouseEvent) => { if (!card || e.defaultPrevented) return; e.preventDefault(); if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') { if (onLong) onLong(); else useInspect.getState().open(card); } },
 });
 
 export function mainElement(c: CardDef): string {
