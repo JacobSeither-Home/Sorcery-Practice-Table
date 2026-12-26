@@ -140,6 +140,18 @@ export async function addAccess(email: string, note: string): Promise<string | n
   const { error } = await supabase.from('app_access').insert({ email: email.trim().toLowerCase(), note: note.trim() || null });
   return error ? (error.code === '23505' ? 'That address is already on the list.' : error.message) : null;
 }
+/** Makes the account from an invite (supabase/functions/redeem-invite), already confirmed, then signs in. */
+export async function joinWithInvite(email: string, password: string): Promise<string | null> {
+  const code = inviteCode(); if (!code) return 'This invite link is missing its code. Open the link again.';
+  try {
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/redeem-invite`, { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: SUPABASE_KEY }, body: JSON.stringify({ code, email: email.trim(), password }) });
+    const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!r.ok || !j.ok) return j.error ?? 'Could not make the account. Try again.';
+  } catch { return 'Could not reach the table. Check the connection and try again.'; }
+  try { localStorage.removeItem('invite:code'); } catch { /* private mode */ }
+  await useAuth.getState().signIn(email, password);
+  return null;
+}
 // ---- invite links (admin makes them; supabase/migrations/0004_invites.sql) ----
 export function inviteCode(): string | null { try { return localStorage.getItem('invite:code'); } catch { return null; } }
 export interface InviteRow { code_hash: string; created_at: string; expires_at: string; used_by: string | null; used_at: string | null }

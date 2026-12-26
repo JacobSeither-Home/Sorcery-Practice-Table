@@ -373,7 +373,8 @@ export function Table() {
       play(sel.inst, u.c, u.id); return; // hand the artifact to this unit
     }
     if (sel?.k === 'hand') { clickCell(u.c); return; }
-    if (u.owner === who && !(selUnit && selUnit.id !== u.id && hiCells.get(u.c) === 'hit')) {
+    // with a unit chosen, a tap on another of yours that stands on a glowing square goes to that square (moving onto a crowded square by touch); Cancel first to choose the other unit
+    if (u.owner === who && !(selUnit && selUnit.id !== u.id && hiCells.has(u.c))) {
       if (selUnit?.id === u.id) { clickCell(u.c); return; }
       setMenu(null); setSel({ k: 'unit', id: u.id, ...(pathMatters(s, u) && !u.tapped && moveOf(s, u) > 0 ? { route: [] } : {}) });
       if (pathMatters(s, u) && !u.tapped && moveOf(s, u) > 0) toast(`The way ${unitCard(s, u).name} goes matters: choose its route one glowing square at a time, then click the last square again to move or attack.`);
