@@ -11,7 +11,7 @@ import { artDb } from '../data/db';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
 import { CardFace, ElementSign, STATUS_CARDS, hoverProps, useInspect } from './CardFace';
-import { type AccessRow, LOCAL_ONLY, addAccess, cancelInvite, createInvite, type InviteRow, listInvites, feedbackRemote, getConfig, setConfig, listAccess, removeAccess, uploadCatalog, useAuth } from '../cloud/cloud';
+import { type AccessRow, LOCAL_ONLY, cancelInvite, createInvite, type InviteRow, listInvites, feedbackRemote, getConfig, setConfig, listAccess, removeAccess, uploadCatalog, useAuth } from '../cloud/cloud';
 import { Preview, TableOptions } from './Table';
 import { DeckInsights, DeckVisual } from './DeckInsights';
 import { StoryEntry } from './Story';
@@ -608,7 +608,7 @@ export function Settings() {
   }).catch(() => undefined); }, [auth.member, auth.admin]);
   const clientIdNow = clientIdOf(settings.driveClientId || remoteClient || undefined);
   const googleOn = auth.member && validClientId(clientIdNow);
-  const [access, setAccess] = useState<AccessRow[]>([]); const [newEmail, setNewEmail] = useState(''); const [newNote, setNewNote] = useState(''); const [accNote, setAccNote] = useState('');
+  const [access, setAccess] = useState<AccessRow[]>([]); const [accNote, setAccNote] = useState('');
   useEffect(() => { if (auth.admin) listAccess().then(setAccess); }, [auth.admin]);
   const [invites, setInvites] = useState<InviteRow[]>([]); const [inviteLink, setInviteLink] = useState('');
   useEffect(() => { if (auth.admin) listInvites().then(setInvites); }, [auth.admin]);
@@ -854,15 +854,10 @@ export function Settings() {
           <div className="row"><button className="primary" onClick={newInvite}>Create invite link</button></div>
           {inviteLink && <p className="note"><input readOnly value={inviteLink} onFocus={(e) => e.target.select()} style={{ width: '100%' }} aria-label="Invite link" /></p>}
           {invites.some((i) => !i.used_at && new Date(i.expires_at) > new Date()) && <ul className="decklines">{invites.filter((i) => !i.used_at && new Date(i.expires_at) > new Date()).map((i) => <li key={i.code_hash}><span>Unused, made {new Date(i.created_at).toLocaleDateString()}, ends {new Date(i.expires_at).toLocaleDateString()}</span><button onClick={async () => { await cancelInvite(i.code_hash); setInvites(await listInvites()); }}>Cancel</button></li>)}</ul>}
-          <h3>Who can use this table</h3>
-          <p className="note">People on this list can create an account with that email address and get in. Removing an address locks that account out; their saved data is kept.</p>
+          <h3>People at this table</h3>
+          <p className="note">Everyone who joined. Remove locks that person out; their saved data is kept.</p>
           <ul className="decklines">{access.map((r) => <li key={r.email}><span>{r.email}{r.note ? ` (${r.note})` : ''}</span><button onClick={async () => { await removeAccess(r.email); setAccess(await listAccess()); }} aria-label={`Remove ${r.email}`}>Remove</button></li>)}</ul>
           {!access.length && <p className="note">Only you so far.</p>}
-          <form className="row" onSubmit={async (e) => { e.preventDefault(); const err = await addAccess(newEmail, newNote); setAccNote(err ?? ''); if (!err) { setNewEmail(''); setNewNote(''); setAccess(await listAccess()); } }}>
-            <label className="field inline"><span>Email</span><input type="email" value={newEmail} onChange={(e) => setNewEmail(e.target.value)} required /></label>
-            <label className="field inline"><span>Note</span><input value={newNote} onChange={(e) => setNewNote(e.target.value)} placeholder="optional" /></label>
-            <button className="primary" type="submit">Add</button>
-          </form>
           {accNote && <p className="note warn">{accNote}</p>}
         </>)}
       </section>}
