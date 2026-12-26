@@ -1437,3 +1437,16 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
     background: var(--glass-strong); border: 1px solid var(--line); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
   .inspect .pv-side > :first-child { margin-top: 0; }
 }
+
+/* ---- touch screens: keep the top-right corner free ----
+   On some phones the clock and battery float over the top-right corner of the screen without the page being told (a folding
+   phone's outer screen does this), so on touch screens nothing anyone needs to tap lives there: close buttons move to the left
+   of their titles, the table menu button goes to the left of its row, and the top strip and update notice keep clear of the corner. */
+@media (pointer: coarse) {
+  .sheet > header, .pinned header { flex-direction: row-reverse; justify-content: flex-end; gap: 10px; }
+  .sheet > header .iconbtn, .pinned header .iconbtn { flex: none; }
+  .topbar { padding-right: max(10px, 17vw); }
+  .updatebar { padding-right: max(12px, 17vw); }
+  .sheet { max-height: min(88dvh, calc(100dvh - env(safe-area-inset-top) - 12px)); }
+}
+@media (pointer: coarse) and (max-height: 560px) and (orientation: landscape) { .turnbar .iconbtn { order: -1; } .turnbar { grid-template-columns: auto minmax(0, 1fr); } }
