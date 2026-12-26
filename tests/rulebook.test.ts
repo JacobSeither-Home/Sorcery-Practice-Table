@@ -6645,6 +6645,13 @@ describe('AI choices that used to be left empty (found by self-play: the spell d
     const k = give(s, 0, fc); const act = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!; expect(JSON.stringify(act)).toContain(`card:${bolt}`);
     const g = apply(s, act); expect(g.players[1].spellbook).not.toContain('1kb2');
   });
+  it("Feast for Crows: with no spell in the opponent's cemetery the AI names one they have in play, and with none it holds the card", async () => {
+    const fc = await rd('Magic', 'Test Feast2', "Name a spell. Search an opponent's hand, spellbook and cemetery for cards with that name, and banish them. They shuffle.", { cost: 0, thresholds: free });
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, fc);
+    expect(legalActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+    const brute = id('Kiln Brute'); unit(s, 1, cell(2, 1), brute);
+    const act = legalActions(s).find((a) => a.t === 'cast' && a.inst === k)!; expect(JSON.stringify(act)).toContain(`card:${brute}`);
+  });
   it("Knighthood: the AI summons a Knight from hand onto its Ordinary Mortal", async () => {
     const kh = await rd('Magic', 'Test Knighthood', 'If you control an Ordinary Mortal, you may summon a Knight, Sir, or Dame from your hand to their location.', { cost: 0, thresholds: free });
     const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); unit(s, 0, cell(1, 3), T('Test Squire', 'Minion', { attack: 1, defense: 1, rarity: 'Ordinary', subtypes: ['Mortal'] }));
