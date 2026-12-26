@@ -373,6 +373,49 @@ describe('art matching', () => {
   });
 });
 
+describe('art per deck', () => {
+  // printings as the card API lists them (2026-12-17): the promo first, then Beta, then Alpha
+  const gw = makeCard({ id: 'gw', name: 'Grandmaster Wizard', type: 'Minion', printings: [
+    { slug: '999-grandmaster_wizard-wk-s', set: 'Promo', finish: 'Standard', product: 'WelcomeKit' },
+    { slug: '999-grandmaster_wizard-wk-f', set: 'Promo', finish: 'Foil', product: 'WelcomeKit' },
+    { slug: '002-grandmaster_wizard-b-s', set: 'Beta', finish: 'Standard', product: 'Booster' },
+    { slug: '002-grandmaster_wizard-b-f', set: 'Beta', finish: 'Foil', product: 'Booster' },
+    { slug: '001-grandmaster_wizard-b-s', set: 'Alpha', finish: 'Standard', product: 'Booster' }] });
+  const harb = makeCard({ id: 'hb', name: 'Harbinger', type: 'Avatar', printings: [
+    { slug: '999-harbinger-d-f', set: 'Promo', finish: 'Foil', product: 'Dust' },
+    { slug: '006-harbinger-b-s', set: 'Gothic', finish: 'Standard', product: 'Booster' },
+    { slug: '006-harbinger-pd-s', set: 'Gothic', finish: 'Standard', product: 'PreconstructedDeck' }] });
+  const gwAll = ['999_grandmaster_wizard_wk_s', '999_grandmaster_wizard_wk_f', '002_grandmaster_wizard_b_s', '002_grandmaster_wizard_b_f', '001_grandmaster_wizard_b_s'];
+  it('a card defaults to a standard set printing, not a promo or foil', async () => {
+    const { defaultVariant, orderVariants } = await import('../src/data/artSync');
+    expect(defaultVariant(gw, gwAll)).toBe('002_grandmaster_wizard_b_s');
+    expect(orderVariants(gw, gwAll).slice(0, 3)).toEqual(['002_grandmaster_wizard_b_s', '001_grandmaster_wizard_b_s', '999_grandmaster_wizard_wk_s']);
+    expect(defaultVariant(gw, ['999_grandmaster_wizard_wk_s', '002_grandmaster_wizard_b_f'])).toBe('999_grandmaster_wizard_wk_s'); // only a promo and a foil: the standard one
+    expect(defaultVariant(gw, gwAll, '999_grandmaster_wizard_wk_s')).toBe('999_grandmaster_wizard_wk_s'); // the player's own pick
+  });
+  it('a precon shows its product printing, a deck pick wins, and a missing picture falls back', async () => {
+    const { deckVariant } = await import('../src/data/artSync');
+    expect(deckVariant(gw, gwAll, { printSet: '002' })).toBe('002_grandmaster_wizard_b_s');
+    expect(deckVariant(gw, gwAll, { printSet: '001' })).toBe('001_grandmaster_wizard_b_s');
+    expect(deckVariant(harb, ['999_harbinger_d_f', '006_harbinger_b_s', '006_harbinger_pd_s'], { printSet: '006' })).toBe('006_harbinger_pd_s');
+    expect(deckVariant(harb, ['999_harbinger_d_f', '006_harbinger_b_s'], { printSet: '006' })).toBe('006_harbinger_b_s');
+    expect(deckVariant(gw, ['999_grandmaster_wizard_wk_s'], { printSet: '002' })).toBeUndefined();
+    expect(deckVariant(gw, gwAll, { printSet: '002', art: { gw: '999_grandmaster_wizard_wk_f' } })).toBe('999_grandmaster_wizard_wk_f');
+    expect(deckVariant(gw, gwAll, { art: { gw: 'not_on_this_device' } })).toBeUndefined();
+  });
+  it('the decks on screen pick pictures, a shared card following the first deck', async () => {
+    const { computeArtPick } = await import('../src/data/artSync');
+    const pool = { gw, hb: harb };
+    const variants = { gw: gwAll, hb: ['006_harbinger_b_s', '006_harbinger_pd_s'] };
+    const precon = { name: 'Beta Precon: Air (Sparkmage)', avatar: '', spellbook: ['gw'], atlas: [] };
+    const mine = { name: 'Mine', avatar: 'hb', spellbook: ['gw'], atlas: [], art: { gw: '999_grandmaster_wizard_wk_s' } };
+    expect(computeArtPick([precon], pool, variants, {})).toEqual({}); // Beta standard is already the default
+    expect(computeArtPick([precon], pool, variants, { gw: '999_grandmaster_wizard_wk_s' })).toEqual({ gw: '002_grandmaster_wizard_b_s' }); // precon beats the Library pick
+    expect(computeArtPick([mine, precon], pool, variants, {})).toEqual({ gw: '999_grandmaster_wizard_wk_s' });
+    expect(computeArtPick([{ name: 'Gothic Precon: Harbinger (copy)', avatar: 'hb', spellbook: [], atlas: [] }], pool, variants, {})).toEqual({ hb: '006_harbinger_pd_s' });
+  });
+});
+
 describe('official precon lists', () => {
   it('every bundled deck has its product deck size (precons 36 + 16, Frost Mage vs Lavamancer 60 + 30) and resolves against a pool that has its cards', async () => {
     const { OFFICIAL_DECKS, resolveOfficial } = await import('../src/data/officialDecks');

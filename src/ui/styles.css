@@ -1421,3 +1421,10 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
   .table > :not(.turn-sideways) { visibility: hidden; }
 }
 @keyframes turn-phone { 0%, 25% { rotate: 0deg; } 55%, 85% { rotate: -90deg; } 100% { rotate: 0deg; } }
+
+/* deck builder: choosing a card's art for this deck */
+.row.between { justify-content: space-between; align-items: center; margin: 0 0 4px; }
+.decklines button.on, .builder-side .row.between button.on { border-color: var(--brass); color: var(--brass); }
+.deckart { padding: 6px 0 8px; border-bottom: 1px solid var(--line-soft); }
+.deckart .artpick button { width: 58px; }
+.deckart .note { margin: 0; font-size: 12px; }

@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { type Action, type CardDef, type DeckList, type Effect, type GameState, type PlayerId, actor, decider, apply, check, createGame, normalizeApiCards } from './engine';
 import { isOfficialDeck, resolveOfficial } from './data/officialDecks';
 import { db } from './data/db';
-import { type ArtReport, artKey, loadArtUrls, orderVariants, variantBlob } from './data/artSync';
+import { type ArtReport, artKey, computeArtPick, defaultVariant, loadArtUrls, variantBlob } from './data/artSync';
 import { BUILT_IN_KEY, DRIVE_INDEX, type DriveFolderIndex, driveCache, folderVariants } from './data/driveFolder';
 import { driveToken } from './data/driveArt';
 import { restoredCards } from './data/restoreCards';
@@ -33,7 +33,8 @@ export interface Settings { artChoice: Record<string, string>; zoom: number; nam
 export interface Toast { id: number; text: string; keyword?: string; tone: 'info' | 'error' }
 /** The story tutorial's place: the lesson open now, whether its scene is showing, and the one-time asides. */
 export interface Tutorial { lesson: number; scene: boolean; asides: string[]; seen: string[] }
-export interface Game { state: GameState; mode: Mode; difficulty: Difficulty; local: PlayerId; names: [string, string]; n: number; tutorial?: Tutorial }
+export interface Game { state: GameState; mode: Mode; difficulty: Difficulty; local: PlayerId; names: [string, string]; n: number; tutorial?: Tutorial;
+  /** each player's deck, for the pictures it shows (deck builder art picks, a precon's own printings) */ decks?: [DeckList, DeckList] }
 /** A game as saved after every move: the state with only the cards it uses. */
 export interface SavedGame { v: 1; savedAt: string; game: Omit<Game, 'state'> & { state: Omit<GameState, 'cards'> & { cards: Record<string, CardDef> } } }
 export interface Online { role: 'host' | 'guest'; code: string; status: 'waiting' | 'connected' | 'closed'; note: string }
@@ -51,6 +52,14 @@ interface Store {
   /** cardId -> names of the images cached for it on this device (printings / alternate art) */
   artVariants: Record<string, string[]>;
   chooseArt: (cardId: string, variant: string) => Promise<void>;
+  /** decks whose art picks the cards on screen follow (the deck being built, else the game's decks with this player's first); null: none */
+  artScope: DeckList[] | null | undefined;
+  setArtScope: (decks: DeckList[] | null | undefined) => void;
+  /** cardId -> picture the scope's decks show for it, where that differs from the card's default */
+  artPick: Record<string, string>;
+  /** artKey -> object URL of a picture picked by a deck (the default pictures are in art) */
+  variantArt: Record<string, string>;
+  wantVariant: (cardId: string, variant: string) => void;
   /** the connected Drive folder of loose images (src/data/driveFolder.ts), if any */
   driveFolder: DriveFolderIndex | null;
   setDriveFolder: (ix: DriveFolderIndex | null) => Promise<void>;
@@ -123,17 +132,36 @@ const drive = driveCache({
 const driveStatsNow = () => ({ count: drive.count(), bytes: drive.bytes() });
 /** The art of a card, fetched from the connected Drive folder the first time it is shown. */
 export function useArt(cardId: string | undefined): string | undefined {
+  const pick = useStore((s) => (cardId ? s.artPick[cardId] : undefined));
+  const picked = useStore((s) => (cardId && pick ? s.variantArt[artKey(cardId, pick)] : undefined));
   const url = useStore((s) => (cardId ? s.art[cardId] : undefined));
   const has = useStore((s) => !!s.driveFolder);
-  useEffect(() => { if (cardId && has) useStore.getState().wantArt(cardId); }, [cardId, has, !url]);
-  return url;
+  useEffect(() => { if (cardId && pick) useStore.getState().wantVariant(cardId, pick); }, [cardId, pick]);
+  useEffect(() => { if (cardId && has && !pick) useStore.getState().wantArt(cardId); }, [cardId, has, !url, pick]);
+  return picked ?? url; // the default picture stands in while a deck's own pick loads
+}
+/** While a screen is open, cards on it show the art of these decks (the deck builder: the deck being built; the Library: none). */
+export function useArtScope(decks: DeckList[] | null) {
+  const setScope = useStore((s) => s.setArtScope);
+  useEffect(() => { setScope(decks); }, [decks, setScope]);
+  useEffect(() => () => setScope(undefined), [setScope]);
+}
+const variantLoading = new Set<string>();
+function scopeDecks(s: { artScope: DeckList[] | null | undefined; game: Game | null }): DeckList[] {
+  if (s.artScope !== undefined) return s.artScope ?? [];
+  const d = s.game?.decks; if (!d) return [];
+  return s.game!.local === 1 ? [d[1], d[0]] : [d[0], d[1]];
+}
+function refreshPick() {
+  const s = useStore.getState();
+  useStore.setState({ artPick: computeArtPick(scopeDecks(s), s.pool, s.artVariants, s.settings.artChoice ?? {}) });
 }
 
 const DEFAULTS: Settings = { artChoice: {}, zoom: 1, name: 'Player', supabaseUrl: '', supabaseKey: '', reduceMotion: false, showLegal: true, pace: 1, boardSize: 'fit', stepOpponent: false };
 export const PACES = [{ v: 2.5, label: 'Very slow' }, { v: 1.6, label: 'Slow' }, { v: 1, label: 'Normal' }, { v: 0.6, label: 'Fast' }] as const;
 
 export const useStore = create<Store>((set, get) => ({
-  ready: false, view: 'play', apiRaw: null, syncedAt: null, overlays: {}, custom: [], pool: buildPool(null, {}, []), decks: [], art: {}, artVariants: {}, driveFolder: null, driveStats: { count: 0, bytes: 0 }, artJob: null, artDone: null, artReport: null, artSyncedAt: null,
+  ready: false, view: 'play', apiRaw: null, syncedAt: null, overlays: {}, custom: [], pool: buildPool(null, {}, []), decks: [], art: {}, artVariants: {}, artScope: undefined, artPick: {}, variantArt: {}, driveFolder: null, driveStats: { count: 0, bytes: 0 }, artJob: null, artDone: null, artReport: null, artSyncedAt: null,
   settings: DEFAULTS, game: null, online: null, savedAt: null, aiThinking: false, aiSettling: false, aiWaiting: false, canUndo: false, toasts: [],
   aiNext: () => { const r = aiGate; aiGate = null; useStore.setState({ aiWaiting: false }); r?.(); },
 
@@ -182,13 +210,15 @@ export const useStore = create<Store>((set, get) => ({
   reloadArt: async () => {
     const old = get().art; const { urls, variants } = await loadArtUrls(get().pool, get().settings.artChoice ?? {});
     for (const [id, vs] of Object.entries(folderVariants(get().driveFolder))) variants[id] = [...new Set([...(variants[id] ?? []), ...vs])];
-    set({ art: urls, artVariants: variants, driveStats: driveStatsNow() }); Object.values(old).forEach((u) => URL.revokeObjectURL(u));
+    const oldV = get().variantArt;
+    set({ art: urls, artVariants: variants, variantArt: {}, driveStats: driveStatsNow() }); Object.values(old).forEach((u) => URL.revokeObjectURL(u)); Object.values(oldV).forEach((u) => URL.revokeObjectURL(u));
+    refreshPick();
   },
   setDriveFolder: async (ix) => { await db.set(DRIVE_INDEX, ix); failedArt.clear(); artErrorShown = ''; set({ driveFolder: ix }); await get().reloadArt(); },
   wantArt: (id) => {
     const s = get(); const ix = s.driveFolder; if (!ix) return;
     const vs = s.artVariants[id]; if (!vs?.length) return;
-    const choice = s.settings.artChoice?.[id]; const v = choice && vs.includes(choice) ? choice : orderVariants(s.pool[id], vs)[0];
+    const v = defaultVariant(s.pool[id], vs, s.settings.artChoice?.[id])!;
     const key = artKey(id, v);
     if (s.art[id]) { drive.touch(key); return; }
     if (!ix.index[key] || failedArt.has(key)) return;
@@ -227,24 +257,33 @@ export const useStore = create<Store>((set, get) => ({
       if ((e as Error).name !== 'AbortError') get().toast(`Art load stopped: ${(e as Error).message}`, 'error');
     } finally { document.removeEventListener('visibilitychange', grab); (lock as Lock | null)?.release().catch(() => undefined); set({ artJob: null, artDone: null }); }
   },
+  setArtScope: (artScope) => { set({ artScope }); refreshPick(); },
+  wantVariant: (cardId, variant) => {
+    const key = artKey(cardId, variant); if (get().variantArt[key] || variantLoading.has(key)) return;
+    variantLoading.add(key);
+    get().artBlob(cardId, variant).then((b) => { if (b && !get().variantArt[key]) set({ variantArt: { ...get().variantArt, [key]: URL.createObjectURL(b) } }); }).finally(() => variantLoading.delete(key));
+  },
   chooseArt: async (cardId, variant) => {
     const b = await get().artBlob(cardId, variant); if (!b) return;
     const old = get().art[cardId];
     get().setSettings({ artChoice: { ...(get().settings.artChoice ?? {}), [cardId]: variant } });
     set({ art: { ...get().art, [cardId]: URL.createObjectURL(b) } });
     if (old) URL.revokeObjectURL(old);
+    refreshPick();
   },
 
   newGame: (mode, decks, difficulty) => {
     get().aiNext();
     const state = createGame(get().pool, decks, (Math.random() * 2 ** 31) | 0);
-    set({ game: { state, mode, difficulty, local: 0, names: mode === 'ai' ? [get().settings.name, `AI (${difficulty})`] : ['Player 1', 'Player 2'], n: 0 }, view: 'play' });
+    set({ game: { state, mode, difficulty, local: 0, names: mode === 'ai' ? [get().settings.name, `AI (${difficulty})`] : ['Player 1', 'Player 2'], n: 0, decks }, view: 'play' });
+    refreshPick();
     driveAi();
   },
   startTutorial: () => {
     get().aiNext();
     const state = startDojo(get().pool, (Math.random() * 2 ** 31) | 0);
     set({ game: { state, mode: 'ai', difficulty: 'easy', local: 0, names: [get().settings.name && get().settings.name !== 'Player' ? get().settings.name : 'Apprentice', RIVAL_NAME], n: 0, tutorial: { lesson: 0, scene: true, asides: [], seen: [] } }, view: 'play', canUndo: false });
+    refreshPick();
   },
   tutorialRead: () => {
     const g = get().game; const t = g?.tutorial; if (!g || !t) return;
@@ -271,7 +310,8 @@ export const useStore = create<Store>((set, get) => ({
           const seed = (Math.random() * 2 ** 31) | 0; const first: PlayerId = Math.random() < 0.5 ? 0 : 1;
           const names: [string, string] = [get().settings.name, m.name];
           link?.send({ t: 'start', seed, first, decks, hash, names });
-          set({ game: { state: createGame(pool, decks, seed, first), mode: 'online', difficulty: 'easy', local: 0, names, n: 0 }, view: 'play' });
+          set({ game: { state: createGame(pool, decks, seed, first), mode: 'online', difficulty: 'easy', local: 0, names, n: 0, decks }, view: 'play' });
+          refreshPick();
         } else onWire(m);
       },
     });
@@ -291,7 +331,8 @@ export const useStore = create<Store>((set, get) => ({
         if (m.t === 'start') {
           const pool = get().pool;
           if (deckHash(pool, m.decks) !== m.hash) { closeOnline('Card pools differ between the two players. Both of you need the same Card Sync before playing online.'); return; }
-          set({ game: { state: createGame(pool, m.decks, m.seed, m.first), mode: 'online', difficulty: 'easy', local: 1, names: m.names, n: 0 }, view: 'play' });
+          set({ game: { state: createGame(pool, m.decks, m.seed, m.first), mode: 'online', difficulty: 'easy', local: 1, names: m.names, n: 0, decks: m.decks }, view: 'play' });
+          refreshPick();
         } else onWire(m);
       },
     });
@@ -328,6 +369,7 @@ export const useStore = create<Store>((set, get) => ({
     restoring = true;
     set({ game: { ...saved.game, state }, savedAt: saved.savedAt, view: 'play', canUndo: false });
     restoring = false;
+    refreshPick();
     driveAi();
   },
   undo: () => {

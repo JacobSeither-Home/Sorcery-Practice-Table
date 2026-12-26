@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { type CardDef, type CardType, type Coverage, type DeckList, type Effect, ELEMENTS, KEYWORD_HELP, CODEX_INDEX, HOW_TO_PLAY, RULEBOOK, codexUrl, KEYWORDS as KW_ALL, TRIGGERS, effectsFromText, makeCard } from '../engine';
 import { OP_LABEL, TRIGGER_LABEL, WHO_LABEL, whoFor } from './abilityText';
 import { claudePrompt, coverage, download as downloadFile, cardsCsv, coverageMarkdown, pickCardFolder, rememberedCardFolder, reportGaps, saveToCardFolder, supportsSaveFolder } from '../data/coverage';
 import type { Difficulty } from '../ai/ai';
-import { type Mode, allDecks, isBuiltIn, useStore } from '../store';
-import { resolveOfficial } from '../data/officialDecks';
+import { type Mode, allDecks, isBuiltIn, useArtScope, useStore } from '../store';
+import { officialPrintSet, resolveOfficial } from '../data/officialDecks';
 import { CARDS_URL, type SyncDiff, diffCards, fetchCards } from '../data/cardSync';
-import { ART_LONG_SIDE, type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker, shrinkSaved, remoteEntries, type Entry } from '../data/artSync';
+import { ART_LONG_SIDE, type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, deckVariant, defaultVariant, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker, shrinkSaved, remoteEntries, type Entry } from '../data/artSync';
 import { artDb } from '../data/db';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
@@ -132,6 +132,14 @@ export function Decks() {
   const count = (id: string) => (cur ? copiesOf(cur, id) : 0);
   const [dest, setDest] = useState<'deck' | 'collection' | 'maybe'>('deck');
   const [mode, setMode] = useState<'add' | 'view'>('add');
+  const [artFor, setArtFor] = useState<string | null>(null);
+  const scope = useMemo(() => (cur ? [cur] : null), [cur]);
+  useArtScope(scope); // cards here show the art this deck picks
+  const variants = useStore((s) => s.artVariants);
+  const artBtn = (id: string) => (variants[id]?.length ?? 0) > 1 && pool[id]
+    ? <button className={artFor === id ? 'on' : ''} onClick={() => setArtFor(artFor === id ? null : id)} data-tip="Choose this card's art in this deck" aria-label={`Choose art for ${pool[id].name}`} aria-expanded={artFor === id}>Art</button> : null;
+  const artRow = (id: string) => artFor === id && cur && pool[id]
+    ? <DeckArtPick card={pool[id]} deck={cur} onPick={(v) => setCur({ ...cur, art: { ...(cur.art ?? {}), [id]: v } })} /> : null;
   /** Adding respects the copy limit for the card's rarity, counted across spellbook, atlas and collection. */
   const add = (c: CardDef) => {
     if (!cur) return;
@@ -213,18 +221,19 @@ export function Decks() {
       </div>
       <aside className="builder-side">
         <Preview />
-        <h3>Avatar</h3><p>{pool[cur.avatar]?.name ?? <em>Click an Avatar card to choose it</em>}</p>
+        <h3>Avatar</h3><p className="row tight between">{pool[cur.avatar]?.name ?? <em>Click an Avatar card to choose it</em>}{cur.avatar && artBtn(cur.avatar)}</p>
+        {cur.avatar && artRow(cur.avatar)}
         {([['spellbook', 'Spellbook'], ['atlas', 'Atlas'], ['collection', 'Collection'], ['maybe', 'Maybeboard']] as const).map(([w, title]) => {
           const ids = cur[w] ?? [];
           return (<div key={w}>
             <h3>{title} ({ids.length}{w === 'spellbook' ? ' of 60 or more' : w === 'atlas' ? ' of 30 or more' : w === 'maybe' ? '' : ` of up to ${COLLECTION_MAX}`})</h3>
             {w === 'maybe' && <p className="note">Cards you are considering. They stay with the deck while you build it but are not played, drawn, or counted by the checks below. ↑ moves one into the deck.</p>}
             {w === 'collection' && <p className="note">Cards outside your decks that some cards fetch ("… from your collection"). They count toward each card's copy limit here. <a href={codexUrl('Collection')} target="_blank" rel="noreferrer">Collection in the Codex ↗</a></p>}
-            <ul className="decklines">{group(ids).map((x) => { const all = count(x.id), lim = copyLimit(x.c); return (
-              <li key={x.id} {...hoverProps(x.c)} className={all > lim ? 'over' : ''}>
+            <ul className="decklines">{group(ids).map((x) => { const all = count(x.id), lim = copyLimit(x.c); return (<Fragment key={x.id}>
+              <li {...hoverProps(x.c)} className={all > lim ? 'over' : ''}>
                 <span><i className={`rar rar-${x.c?.rarity ?? 'none'}`} data-tip={lim === Infinity ? 'Its text allows any number of copies' : `${x.c?.rarity ?? 'No rarity'}: up to ${lim}`}>{(x.c?.rarity ?? '?')[0]}</i> {x.n}× {x.c?.name ?? x.id}{all > lim ? ` (${all}/${lim})` : ''}</span>
-                <span className="row tight"><button onClick={() => move(x.id, w)} data-tip={w === 'collection' || w === 'maybe' ? 'Move one into the deck' : 'Move one to the collection'} aria-label={w === 'collection' || w === 'maybe' ? 'Move one into the deck' : 'Move one to the collection'}>{w === 'collection' || w === 'maybe' ? '↑' : '↓'}</button><button onClick={() => drop(x.id, w)} aria-label="Remove one">−</button></span>
-              </li>); })}</ul>
+                <span className="row tight">{artBtn(x.id)}<button onClick={() => move(x.id, w)} data-tip={w === 'collection' || w === 'maybe' ? 'Move one into the deck' : 'Move one to the collection'} aria-label={w === 'collection' || w === 'maybe' ? 'Move one into the deck' : 'Move one to the collection'}>{w === 'collection' || w === 'maybe' ? '↑' : '↓'}</button><button onClick={() => drop(x.id, w)} aria-label="Remove one">−</button></span>
+              </li>{artRow(x.id)}</Fragment>); })}</ul>
             {!ids.length && <p className="note">{w === 'collection' ? 'Empty. Switch "adds it to" above to the collection, or use ↓ on a card in the deck.' : w === 'maybe' ? 'Empty. Switch "adds it to" above to the maybeboard.' : 'Empty.'}</p>}
           </div>);
         })}
@@ -244,6 +253,7 @@ const blank = (): CardDef => makeCard({ name: '', type: 'Minion', cost: 1, attac
 
 export function Library() {
   const { pool, setOverlay, saveCustom, deleteCustom, toast } = useStore();
+  useArtScope(null); // the Library shows each card's own art choice, not a deck's
   const { list, bar, zoom } = useSearch(pool);
   const [id, setId] = useState<string | null>(null);
   const [draft, setDraft] = useState<CardDef | null>(null);
@@ -341,8 +351,9 @@ function CoveragePanel({ pick }: { pick: (id: string) => void }) {
   );
 }
 
-function ArtChooser({ card }: { card: CardDef }) {
-  const variants = useStore((s) => s.artVariants[card.id]); const choice = useStore((s) => s.settings.artChoice?.[card.id]); const chooseArt = useStore((s) => s.chooseArt);
+/** Every picture of a card on this device, in default order, with a thumbnail URL for each. */
+function useVariantThumbs(card: CardDef) {
+  const variants = useStore((s) => s.artVariants[card.id]);
   const [urls, setUrls] = useState<Record<string, string>>({});
   const ordered = useMemo(() => orderVariants(card, variants ?? []), [card, variants]);
   useEffect(() => {
@@ -350,6 +361,32 @@ function ArtChooser({ card }: { card: CardDef }) {
     (async () => { const out: Record<string, string> = {}; for (const v of ordered) { const b = await useStore.getState().artBlob(card.id, v); if (b) { out[v] = URL.createObjectURL(b); made.push(out[v]); } } if (live) setUrls(out); })();
     return () => { live = false; made.forEach((u) => URL.revokeObjectURL(u)); };
   }, [card.id, ordered]);
+  return { variants, ordered, urls };
+}
+
+/** The deck builder's art choice for one card: which of its pictures on this device this deck shows. */
+function DeckArtPick({ card, deck, onPick }: { card: CardDef; deck: DeckList; onPick: (variant: string) => void }) {
+  const { ordered, urls } = useVariantThumbs(card); const choice = useStore((s) => s.settings.artChoice?.[card.id]);
+  const printSet = deck.printSet ?? officialPrintSet(deck.name);
+  const fallback = defaultVariant(card, ordered, choice);
+  const precon = printSet ? deckVariant(card, ordered, { printSet }) : undefined;
+  const current = deckVariant(card, ordered, { art: deck.art, printSet }) ?? fallback;
+  const note = (v: string) => (v === precon ? ' (this precon\'s printing)' : v === fallback ? ' (default)' : '');
+  return (
+    <div className="deckart">
+      <div className="artpick">{ordered.map((v) => (
+        <button key={v} className={`${v === current ? 'on' : ''} ${card.type === 'Site' ? 'wide' : ''}`} onClick={() => onPick(v)} data-tip={variantLabel(card, v) + note(v)} aria-pressed={v === current} aria-label={variantLabel(card, v) + note(v)}>
+          {urls[v] ? <img src={urls[v]} alt="" /> : <span>…</span>}
+        </button>
+      ))}</div>
+      <p className="note">{current ? `${variantLabel(card, current)}${note(current)}. ` : ""}Used for this card in this deck, in the builder and in games. Only the choice is saved with the deck; the pictures stay on each device.</p>
+    </div>
+  );
+}
+
+function ArtChooser({ card }: { card: CardDef }) {
+  const choice = useStore((s) => s.settings.artChoice?.[card.id]); const chooseArt = useStore((s) => s.chooseArt);
+  const { variants, ordered, urls } = useVariantThumbs(card);
   if (!variants?.length) return <p className="note">No art cached for this card on this device.</p>;
   if (variants.length === 1) return null;
   const current = ordered.includes(choice ?? '') ? choice : ordered[0];
@@ -360,7 +397,7 @@ function ArtChooser({ card }: { card: CardDef }) {
         {urls[v] ? <img src={urls[v]} alt={variantLabel(card, v)} /> : <span>…</span>}
       </button>
     ))}</div>
-    <p className="note">The chosen image is used for this card everywhere on the table. The choice is saved to your account; the images themselves stay on each device.</p>
+    <p className="note">The chosen image is this card's default on the table. A deck can pick its own in the deck builder (Art beside the card), and a precon shows its own printing. The choice is saved to your account; the images themselves stay on each device.</p>
   </>);
 }
 
