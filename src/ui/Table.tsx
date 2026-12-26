@@ -7,10 +7,10 @@ import {
 } from '../engine';
 import { type Game, useArt, useStore } from '../store';
 import { BACK_ID } from '../data/artSync';
-import { type CardDef, CODEX_INDEX } from '../engine';
+import { type CardDef } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
-import { CardFace, ElementSign, type InspectOpts, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost } from './CardFace';
+import { CardFace, ElementSign, GlossaryRules, type InspectOpts, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost } from './CardFace';
 import { ArtChooser, DeckArtPick } from './ArtPick';
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
@@ -1302,7 +1302,7 @@ export function Preview({ card: given, side }: { card?: CardDef; side?: React.Re
       <CardFace card={card} size="lg" />
       <div className="pv-side">
       {card.type !== 'Site' && card.type !== 'Avatar' && <p className="meta">Cost {card.cost}{card.type === 'Minion' ? `, power ${card.attack === card.defense ? card.attack : `${card.attack} attack / ${card.defense} defense`}` : ''}</p>}
-      {card.rules && <p className="rules"><RulesText text={card.rules} /></p>}
+      {card.rules && <GlossaryRules key={card.id} card={card} />}
       {card.source === 'custom' && <p className="meta">Custom card</p>}
       <HowItWorks key={card.id} card={card} />
       {side}
@@ -1318,45 +1318,45 @@ export function Inspector() {
   const card = useInspect((x) => x.card); const opts = useInspect((x) => x.opts); const close = () => useInspect.getState().open(null);
   const inRail = useRailHost((x) => x.on); // the table's card viewer shows it instead
   const sheet = useRef<HTMLDivElement>(null); const swipe = useRef<{ y: number; top: boolean } | null>(null);
+  const [more, setMore] = useState(false); const [artOpen, setArtOpen] = useState(false);
+  const variants = useStore((s) => (card ? s.artVariants[card.id]?.length ?? 0 : 0));
+  // a tap opens just the card; a long press opens it with its details, and its art choices where it offers them
+  useEffect(() => { setMore(!!opts.details); setArtOpen(!!opts.details && !!opts.art); }, [card, opts]);
   useEffect(() => { if (!card) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [card]);
-  // a long press opens it on the rules, art and Codex part: below the card when upright, beside it when sideways
-  useEffect(() => { if (card && opts.details) requestAnimationFrame(() => sheet.current?.querySelector('.pv-extras')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }, [card, opts]);
+  useEffect(() => { if (more) requestAnimationFrame(() => sheet.current?.querySelector('.cv-side')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }, [more, artOpen]);
   if (inRail && !(card && railCovered())) return null;
+  const canArt = !!opts.art && variants > 1;
+  const hasText = !!card?.rules.trim();
   // swipe down from the top of what is showing closes it
-  const scrolledTop = (t: EventTarget) => { const side = (t as Element).closest?.('.pv-side'); return (sheet.current?.scrollTop ?? 0) <= 0 && (!side || side.scrollTop <= 0 || side.scrollHeight <= side.clientHeight); };
+  const scrolledTop = (t: EventTarget) => { const side = (t as Element).closest?.('.cv-side'); return (sheet.current?.scrollTop ?? 0) <= 0 && (!side || side.scrollTop <= 0); };
   return (
     <AnimatePresence>
       {card && (
-        <motion.div className="sheet-veil inspect" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close}>
-          <motion.div ref={sheet} className="sheet" initial={{ y: 50, scale: 0.97 }} animate={{ y: 0, scale: 1 }} exit={{ y: 30, opacity: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={card.name}
+        <motion.div className={`sheet-veil cardview ${more ? 'more' : ''}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close}>
+          <motion.div ref={sheet} className="cv-sheet" initial={{ y: 40, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 30, opacity: 0 }} role="dialog" aria-label={card.name}
+            onClick={(e) => { if (e.target === e.currentTarget) close(); }}
             onTouchStart={(e) => { swipe.current = { y: e.touches[0].clientY, top: scrolledTop(e.target) }; }}
             onTouchEnd={(e) => { const s0 = swipe.current; swipe.current = null; if (s0?.top && e.changedTouches[0].clientY - s0.y > 90) close(); }}>
-            <header><h2>{card.name}</h2><button className="iconbtn" onClick={close} aria-label="Close">✕</button></header>
-            <Preview card={card} side={<><CardExtras key={card.id} card={card} art={opts.art} /><RuleTicket key={'t' + card.id} card={card} /></>} />
-            <nav className="inspect-bar" aria-label="Card viewer">
-              <button onClick={() => sheet.current?.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="The card"><span aria-hidden>▣</span><small>Card</small></button>
-              <button onClick={() => sheet.current?.querySelector('.pv-side')?.scrollIntoView({ block: 'start', behavior: 'smooth' })} aria-label="Rules"><span aria-hidden>§</span><small>Rules</small></button>
-              {opts.art && <button onClick={() => sheet.current?.querySelector('.pv-extras')?.scrollIntoView({ block: 'start', behavior: 'smooth' })} aria-label="Art"><span aria-hidden>⧉</span><small>Art</small></button>}
-              <button className="close" onClick={close} aria-label="Close"><span aria-hidden>✕</span><small>Close</small></button>
-            </nav>
+            <div className="cv-card" onClick={(e) => e.stopPropagation()}><CardFace card={card} size="lg" /></div>
+            {more && (
+              <div className="cv-side" onClick={(e) => e.stopPropagation()}>
+                <h2>{card.name}</h2>
+                {card.type !== 'Site' && card.type !== 'Avatar' && <p className="meta">Cost {card.cost}{card.type === 'Minion' ? `, power ${card.attack === card.defense ? card.attack : `${card.attack} attack / ${card.defense} defense`}` : ''}</p>}
+                {hasText && <GlossaryRules key={card.id} card={card} />}
+                {artOpen && canArt && <div className="cv-art">{opts.art === 'card' ? <ArtChooser card={card} compact /> : opts.art ? <DeckArtPick card={card} deck={opts.art.deck} onPick={opts.art.pick} compact /> : null}</div>}
+                <HowItWorks key={'h' + card.id} card={card} />
+                <RuleTicket key={'t' + card.id} card={card} />
+              </div>
+            )}
           </motion.div>
+          <nav className="cv-bar" aria-label="Card viewer" onClick={(e) => e.stopPropagation()}>
+            {hasText && <button className={more ? 'on' : ''} onClick={() => { setMore(!more); if (more) setArtOpen(false); }} aria-expanded={more}><span aria-hidden>ⓘ</span><small>{more ? 'Card only' : 'Details'}</small></button>}
+            {canArt && <button className={artOpen ? 'on' : ''} onClick={() => { const v = !artOpen; setArtOpen(v); if (v) setMore(true); }} aria-expanded={artOpen}><span aria-hidden>⧉</span><small>Art</small></button>}
+            <button className="close" onClick={close}><span aria-hidden>✕</span><small>Close</small></button>
+          </nav>
         </motion.div>
       )}
     </AnimatePresence>
-  );
-}
-/** The viewer's reference part: the card's picture choices, where its text comes from, and the Codex. */
-function CardExtras({ card, art }: { card: CardDef; art?: InspectOpts['art'] }) {
-  const syncedAt = useStore((s) => s.syncedAt);
-  return (
-    <div className="pv-extras">
-      {art === 'card' ? <ArtChooser card={card} compact /> : art ? <><h3>Art in this deck</h3><DeckArtPick card={card} deck={art.deck} onPick={art.pick} compact /></> : null}
-      {card.source === 'api' && <>
-        <h3>Errata and rulings</h3>
-        <p className="note">The text above is the current official text{syncedAt ? ` (card list of ${new Date(syncedAt).toLocaleDateString()})` : ''}. If the picture's printed words differ, this text is newer. Rulings are in the Codex.</p>
-        <p><a className="btnlink quiet" href={CODEX_INDEX} target="_blank" rel="noreferrer" data-tip="Opens the official Codex on sorcerytcg.com">Look up {card.name} in the Codex ↗</a></p>
-      </>}
-    </div>
   );
 }
 /** A rule ticket: say what a card did wrong and why, straight from the card. It lands in the problem reports (Settings → Wishlist and problems)
