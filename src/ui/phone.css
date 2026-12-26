@@ -1,0 +1,36 @@
+/* Phones and small tablets (nightly phone pass, 2026-12-25). Kept apart from styles.css so other work on the table can change that file freely. */
+
+/* Short landscape screens (phones sideways, ~390-500 px tall) */
+@media (orientation: landscape) and (max-height: 520px) {
+  .topbar { height: 40px; }
+  .topbar .brand, .topbar h1 { font-size: 13px; }
+  .page { padding: 12px 16px 28px; }
+  .page h1 { font-size: 22px; margin: 0; }
+  /* Setup: the title is a line, not a poster, so the game options sit beside it without scrolling */
+  .setup { grid-template-columns: minmax(200px, 2fr) minmax(360px, 5fr); gap: 20px; padding-top: 0; }
+  .hero h1 { font-size: 24px; }
+  .lede { display: none; }
+  .setup > .hero { grid-column: 1; grid-row: 1 / span 2; }
+  .setup > .newgame { grid-column: 2; grid-row: 1; }
+  .setup > :not(.hero):not(.newgame) { grid-column: 2; grid-row: 2; }
+  .hero .status { font-size: 13px; }
+  /* Card library: one scrolling row of filters, no coverage report, so cards fill the screen */
+  .builder-main .row.head { margin-bottom: 6px; }
+  .searchbar { display: flex; overflow-x: auto; scrollbar-width: none; gap: 6px; margin-bottom: 8px; padding-bottom: 2px; }
+  .searchbar > * { flex: none; }
+  .searchbar select { width: auto; max-width: 200px; }
+  .searchbar input:not([type=range]) { width: 180px; }
+  .builder-main .coverage { display: none; }
+}
+
+/* Any phone-sized screen, either way up */
+@media (max-height: 520px), (max-width: 600px) {
+  .searchbar input, .searchbar select { min-height: 40px; }
+  .zoom input { height: 40px; width: 140px; }          /* the size slider was an 18 px strip */
+  .count { font-size: 13px; }
+}
+
+/* Tracker: every control at least 44 px, labels readable at arm's length across a table */
+.trk-bar button { min-height: 44px; min-width: 44px; }
+.trk-el-less { min-width: 44px; }
+.trk-val small, .trk-el small, .trk-el-add small { font-size: 12px; }
