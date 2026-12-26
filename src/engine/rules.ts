@@ -3110,7 +3110,7 @@ function stepWhyNot(s: GameState, u: Unit, from: Loc, to: Loc): Check {
 export function followUps(s: GameState, u: Unit): Action[] {
   const f = u.follow; if (!f || f.turn !== s.turn) return [];
   const out: Action[] = [];
-  if (f.kind === 'step') { const at: Loc = { c: u.c, r: u.r }; for (const c of nearby(u.c)) for (const r of ['surface', 'under'] as const) { const to = { c, r }; if ((c !== u.c || r !== u.r) && stepOk(s, u, at, to)) out.push({ t: 'step', unit: u.id, to }); } }
+  if (f.kind === 'step' && !isDisabled(s, u) && !has(s, u, 'Immobile')) { const at: Loc = { c: u.c, r: u.r }; for (const c of nearby(u.c)) for (const r of ['surface', 'under'] as const) { const to = { c, r }; if ((c !== u.c || r !== u.r) && stepOk(s, u, at, to)) out.push({ t: 'step', unit: u.id, to }); } }
   if (f.kind === 'attack') for (const attack of attackTargets(s, u, { c: u.c, r: u.r })) { const a: Action = { t: 'move', unit: u.id, path: [], attack }; if (attack.unit && check(s, a).ok) out.push(a); }
   if (f.kind === 'shot') (f.from ?? []).forEach((at, i) => { for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const th = projectileCandidates(s, u.owner, at, dx, dy, rangedOf(s, u), u.id); for (const h of th) out.push({ t: 'shoot', unit: u.id, dx, dy, from: i, hit: h.id }); } });
   return out;

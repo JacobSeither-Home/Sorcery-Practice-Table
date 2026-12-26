@@ -75,7 +75,7 @@ for (let g = 0; g < games && Date.now() < until; g++) {
     console.error(`game ${g}: ${s.phase === 'over' ? 'over' : 'unfinished'} turn ${s.turn} actions ${n} ${Math.round((Date.now() - gEnd + 120000) / 1000)}s`);
     if (s.phase === 'over') finished++; else { stuck++; note('unfinished game', null, `turn ${s.turn}, phase ${s.phase}, last ${s.log.slice(-2).map((l) => l.text).join(' | ')}`, g); }
   } catch (e) {
-    errors++; let nm = '';
+    errors++; let nm = ''; if (process.env.DUMP && !fs.existsSync('/tmp/err-' + seedArg + '-' + g + '.json')) fs.writeFileSync('/tmp/err-' + seedArg + '-' + g + '.json', JSON.stringify({ s, a: last, outside: true, stack: String(e.stack).split('\n').slice(0, 12) }));
     try { nm = last?.t === 'cast' ? E.cardOf(s, last.inst).name : last?.t === 'ability' ? E.cardOf(s, E.sourceOf(s, last.src).inst).name : last?.t === 'trigger' ? E.cardOf(s, s.queue[0].inst).name : ''; } catch {}
     console.error(`game ${g}: ERROR ${nm} ${e.message.slice(0, 120)}`);
     note('engine error', nm || null, `${e.message} :: ${(JSON.stringify(last) ?? "").slice(0, 200)} :: ${s.log.slice(-2).map((l) => l.text).join(' | ')}`, g);

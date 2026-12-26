@@ -448,6 +448,16 @@ describe('Beta Air minions and spells', () => {
     expect(check(s2, { t: 'step', unit: k, to: { c: cell(1, 3), r: 'surface' } }).ok).toBe(false);         // one step only
     const s3 = apply(s, { t: 'manual', op: 'note', text: 'x' }); void s3;
   });
+  it('a granted follow-up step is not offered to a unit that is Immobile (rulebook p28)', async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    let s = start(0); for (const c of [cell(1, 3), cell(1, 2), cell(0, 3)]) site(s, 0, c);
+    const kite = T('Test Kite2', 'Minion', { attack: 1, keywords: ['Ranged'], ranged: 1, rules: 'Ranged\n\nImmediately after performing a ranged strike, Test Kite2 may take a step.', effects: effectsFromText('Minion', 'Ranged\n\nImmediately after performing a ranged strike, Test Kite2 may take a step.', 'Test Kite2') });
+    const k = unit(s, 0, cell(1, 3), kite); unit(s, 1, cell(1, 2), id('Kiln Brute'));
+    s = apply(s, { t: 'shoot', unit: k, dx: 0, dy: -1 });
+    expect(legalActions(s).some((a) => a.t === 'step')).toBe(true);
+    (s.units[k].mods ??= []).push({ atk: 0, def: 0, kw: 'Immobile', from: 'manual' });
+    expect(legalActions(s).some((a) => a.t === 'step')).toBe(false);
+  });
   it('Skirmishers of Mu: after moving, a ranged strike from a square on the path', async () => {
     const { effectsFromText } = await import('../src/engine/cards');
     let s = start(0); for (const c of [cell(0, 3), cell(1, 3), cell(1, 2)]) site(s, 0, c);
