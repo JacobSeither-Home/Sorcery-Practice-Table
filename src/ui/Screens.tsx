@@ -571,11 +571,21 @@ export function Settings() {
               <section className={`route ${phone ? '' : 'here'}`}>
                 <h5>On a computer</h5>
                 <ol className="steps">
-                  <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official art folder ↗</a></li>
-                  <li>Choose <b>Download all</b>. Drive splits a folder this large into several zips; keep every part.</li>
-                  <li>To play on a phone, put the zips where its Files app can see them, such as iCloud Drive.</li>
-                  <li>New set out? Download the whole folder again and load it all: only the new pictures are added.</li>
+                  <li>Install <a href="https://www.google.com/drive/download/" target="_blank" rel="noreferrer">Google Drive for desktop</a> and sign in. Your Drive then shows as a folder on the computer.</li>
+                  <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official art folder ↗</a> <b>Add a shortcut to your Drive:</b> right-click the folder's name, then Organize, <b>Add shortcut</b>, My Drive.</li>
+                  <li>{supportsFolderPicker()
+                    ? <button className="primary" disabled={artBusy} onClick={() => runArt(pickFolder)}>Choose the art folder</button>
+                    : <button className="primary" disabled={artBusy} onClick={() => dirInput.current?.click()}>Choose the art folder</button>}
+                    {' '}In My Drive, choose the shortcut's folder.
+                    {folder && supportsFolderPicker() && <> <button disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Re-read "{folder}"</button></>}</li>
                 </ol>
+                <p className="note">Pictures already saved are passed over without being opened, so after a new set {folder && supportsFolderPicker() ? <>"Re-read" alone adds the new cards</> : 'choosing the folder again adds just the new cards'}. Not yet tried with a shortcut to the official folder.</p>
+                <details><summary>Without Google Drive for desktop</summary>
+                  <ol className="steps">
+                    <li>In the official folder, choose <b>Download all</b>. Drive splits it into several zips; keep every part.</li>
+                    <li>Load every part in step 4 below. For a phone, put the zips where its Files app can see them, such as iCloud Drive.</li>
+                  </ol>
+                </details>
               </section>
               <section className={`route ${platform === 'ios' ? 'here' : ''}`}>
                 <h5>On an iPhone or iPad</h5>
@@ -586,14 +596,7 @@ export function Settings() {
                   <li><label className={`filebtn primary ${artBusy ? 'disabled' : ''}`}>Choose pictures from Files<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label> If a menu appears, choose <b>Choose File</b>. Go to Drive, open the shortcut's folder, tap <b>Select</b>, <b>Select All</b>, then Open.</li>
                 </ol>
                 <p className="note">Only pictures not already saved are kept, so after a new set the last step alone adds the new cards. A web page can't open a particular folder, so the picker starts wherever Files was last. Not yet tried on an iPhone: the phone will likely fetch every selected picture from Drive (a few GB) before handing them over, with only a spinner meanwhile; Wi-Fi helps.</p>
-                <details><summary>Other ways on an iPhone (zips)</summary>
-                  <h5 className="sub">Zips already in your Google Drive</h5>
-                  <ol className="steps">
-                    <li>On a computer, Download all, then upload the zips to your own Google Drive. In December 2026 the set was two zips, about 1.8 GB each.</li>
-                    <li>On Wi-Fi, in Files, open Drive, touch and hold one zip, tap <b>Copy</b>, then paste it in On My iPhone. Wait until it has fully downloaded.</li>
-                    <li>Load that zip below from On My iPhone, then do the same with the next.</li>
-                  </ol>
-                  <h5 className="sub">One zip made on the phone</h5>
+                <details><summary>Another way on an iPhone (one zip)</summary>
                   <ol className="steps">
                     <li>After the shortcut step, in Files, select the shortcut's folder, tap <b>Copy</b>, and paste it in On My iPhone.</li>
                     <li>Select the copied folder and tap <b>Compress</b>, then load that zip below. The folder and zip can be deleted once the art is in.</li>
