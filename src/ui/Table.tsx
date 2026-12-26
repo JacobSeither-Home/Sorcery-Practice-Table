@@ -102,6 +102,10 @@ export function Table() {
   useEffect(() => () => useInspect.getState().open(null), []);
   useEffect(() => { if (railFits && pinned && !railCovered() && useStore.getState().settings.infoPanel !== true) useStore.getState().setSettings({ infoPanel: true }); }, [railFits, pinned]);
   const scroller = useRef<HTMLDivElement>(null);
+  const [pz, setPz] = usePinchZoom(scroller, `${tilt}|${boardSize}`);
+  // The table is landscape only. Where the browser lets a page lock the screen (Android, installed apps) it does;
+  // Safari on iPhone and iPad doesn't (WebKit bug 257695), so there an upright phone shows a "turn sideways" screen instead.
+  useEffect(() => { const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; o?.lock?.('landscape').catch(() => {}); return () => { try { o?.unlock?.(); } catch { /* not supported */ } }; }, []);
   // roomy views start centred; the fit view never scrolls (a scroll left over from roomy would push the board under the turn bar)
   useEffect(() => { const el = scroller.current; if (!el) return; if (boardSize === 'fit') { el.scrollLeft = 0; el.scrollTop = 0; return; } el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; }, [boardSize]);
   // Fit view: centre the board on the screen rather than on the column between the side panels, as far as the spare room allows.
@@ -532,6 +536,7 @@ export function Table() {
         if (sel || menu) { setSel(null); setMenu(null); }
       }}>
       <ElementAura s={s} />
+      <div className="turn-sideways" role="alert"><span className="turn-phone" aria-hidden /><p>Turn your phone sideways to play.</p></div>
 
       <main className="mat-wrap">
         <PlayerStrip g={g} p={opp} manual={manual} onLog={() => setLogOpen(true)} />
@@ -559,7 +564,8 @@ export function Table() {
           <button className="iconbtn" onClick={openMenu} aria-label="Table menu">☰</button>
         </div>
 
-        <div className="board-scroll" ref={scroller}>
+        <div className={`board-scroll ${pz.z > 1.01 ? 'zoomed' : ''}`} ref={scroller}>
+          <div className="realm-zoom" style={{ transform: pz.z > 1.01 ? `translate(${pz.x}px, ${pz.y}px) scale(${pz.z})` : undefined }}>
           <div className={`mat ${pickUnits || (responding && pendUnits.length) ? 'pick-units' : ''} ${boardPick ? 'pick-cells' : ''}`} onClick={() => { if (dragged.current) return; setSel(null); setMenu(null); }}>
             <RealmPlatform />
             <svg className="rune-ring" viewBox="-100 -100 200 200" aria-hidden><RuneRing /></svg>
@@ -632,6 +638,8 @@ export function Table() {
             <RealmFx s={s} viewer={seat} near={bottomPlayer} />
             {!hot && <Reveal s={s} viewer={viewer} near={bottomPlayer} at={(c) => { const [x, y] = cellPos(c); return [x / COLS, y / 4]; }} />}
           </div>
+          </div>
+          {pz.z > 1.01 && <button className="zoom-fit" onClick={(e) => { e.stopPropagation(); setPz({ z: 1, x: 0, y: 0 }); }} aria-label="Zoom back out to the whole realm">⤢</button>}
         </div>
 
         <div className="actionbar">
@@ -909,12 +917,35 @@ function CardBack({ kind, label }: { kind: 'spellbook' | 'atlas'; label?: string
   return art ? <><img className={`back-art ${kind === 'atlas' && tall ? 'turn' : ''}`} src={art} alt="" draggable={false} onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)} />{label && <span className="pile-tag">{label}</span>}</>
     : <span className={`back-drawn ${kind}`} aria-hidden><span className="pile-sigil">{kind === 'spellbook' ? '✦' : '◈'}</span><span className="pile-name">{label ?? (kind === 'spellbook' ? 'Spellbook' : 'Atlas')}</span></span>;
 }
-/** Where darkness runs off the platform's edges: [edge, position along it (%), width (px), length (px), seconds per drip, delay (s)]. Fixed, so it doesn't jump between renders. */
-const DRIPS: [string, number, number, number, number, number][] = [
-  ['b', 5, 10, 26, 7.5, 0], ['b', 13, 7, 44, 9, 2.1], ['b', 22, 13, 20, 6.5, 4.2], ['b', 30, 6, 56, 10, 1.3], ['b', 41, 9, 32, 8, 5.6], ['b', 49, 14, 18, 7, 3.1],
-  ['b', 57, 7, 50, 9.5, 0.7], ['b', 65, 10, 28, 7.8, 6.3], ['b', 73, 6, 60, 11, 2.8], ['b', 82, 12, 22, 6.8, 4.9], ['b', 91, 7, 40, 8.6, 1.8],
-  ['l', 30, 9, 16, 9, 3.5], ['l', 62, 12, 26, 8.2, 0.4], ['l', 88, 8, 34, 10, 5.2], ['r', 24, 10, 20, 8.8, 2.4], ['r', 55, 7, 30, 9.6, 6.8], ['r', 84, 12, 24, 7.4, 1.1],
-  ['t', 18, 9, 10, 9, 2], ['t', 47, 11, 12, 10, 5], ['t', 79, 8, 9, 8.4, 0.9]];
+/** Two fingers pinch to zoom the realm and drag to pan it (touch screens). Only the realm moves; the panels around it stay.
+ *  The zoom is a transform on the realm, so taps, drags and board picks still land on what is under the finger. It resets when the view changes. */
+function usePinchZoom(ref: React.RefObject<HTMLDivElement | null>, resetKey: string) {
+  const [pz, setPz] = useState({ z: 1, x: 0, y: 0 });
+  const cur = useRef(pz); cur.current = pz;
+  useEffect(() => { setPz({ z: 1, x: 0, y: 0 }); }, [resetKey]);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    let g: { d: number; mx: number; my: number; z: number; x: number; y: number } | null = null;
+    const two = (e: TouchEvent) => { const r = el.getBoundingClientRect(); const [a, b] = [e.touches[0], e.touches[1]];
+      return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mx: (a.clientX + b.clientX) / 2 - r.left, my: (a.clientY + b.clientY) / 2 - r.top, w: r.width, h: r.height }; };
+    const start = (e: TouchEvent) => { if (e.touches.length !== 2) return; const t = two(e); g = { d: t.d, mx: t.mx, my: t.my, ...cur.current }; e.preventDefault(); };
+    const move = (e: TouchEvent) => {
+      if (!g || e.touches.length !== 2) return; e.preventDefault();
+      const t = two(e); const z = Math.max(1, Math.min(3.5, g.z * (t.d / Math.max(1, g.d))));
+      // the point of the realm that was under the fingers' midpoint stays under it, and follows it as the fingers move
+      let x = t.mx - (g.mx - g.x) * (z / g.z), y = t.my - (g.my - g.y) * (z / g.z);
+      x = Math.min(0, Math.max(t.w * (1 - z), x)); y = Math.min(0, Math.max(t.h * (1 - z), y));
+      setPz(z <= 1.01 ? { z: 1, x: 0, y: 0 } : { z, x, y });
+    };
+    const end = (e: TouchEvent) => { if (e.touches.length < 2) g = null; };
+    const noGesture = (e: Event) => e.preventDefault(); // Safari's own page pinch would zoom the whole app instead
+    el.addEventListener('touchstart', start, { passive: false }); el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end); el.addEventListener('touchcancel', end); el.addEventListener('gesturestart', noGesture as EventListener);
+    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); el.removeEventListener('gesturestart', noGesture as EventListener); };
+  }, [ref]);
+  return [pz, setPz] as const;
+}
+
 /** Warped space inside the platform: a turbulent nebula and starlight bent into arcs around the realm's heart, as if space were lensed. Drawn once (fixed seed). */
 const WARP = (() => {
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -945,12 +976,11 @@ const WARP = (() => {
     <g className="warp-stars">{arcs}</g>
   </>;
 })();
-/** The platform of darkness the realm stands on: faint grid lines over the squares, and darkness dripping off its edges into the void. */
+/** The plane the realm stands on: warped space with faint grid lines over the squares. */
 function RealmPlatform() {
   return <div className="realm-platform" aria-hidden>
     <div className="warp"><svg viewBox="0 0 500 320" preserveAspectRatio="none">{WARP}</svg></div>
     {Array.from({ length: 20 }, (_, i) => <i key={i} />)}
-    {DRIPS.map(([e, at, w, h, t, d], i) => <b key={'d' + i} className={`drip ${e}`} style={{ '--at': at + '%', '--w': w + 'px', '--h': h + 'px', '--t': t + 's', '--d': -d + 's' } as React.CSSProperties} />)}
   </div>;
 }
 function SiteArt({ id, upright }: { id: string; upright?: boolean }) {

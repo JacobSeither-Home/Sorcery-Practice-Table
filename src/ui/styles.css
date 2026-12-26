@@ -59,6 +59,14 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 
 /* shell */
 .app { height: 100%; display: flex; flex-direction: column; position: relative; z-index: 1; padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+/* Fill the whole screen, edge to edge: the app is pinned to the screen itself rather than to a page height, which on some iPhones
+   (Home Screen apps with a see-through status bar) stopped short of the bottom. Side insets: an ordinary phone has the camera on one
+   side and reports the same inset on both, so both stay padded; a screen with the inset on one side only (the system strip of some
+   devices) is filled, and only the right column's top keeps clear of the clock there. */
+#root { position: fixed; inset: 0; height: auto; }
+.app { padding: env(safe-area-inset-top) min(env(safe-area-inset-right), env(safe-area-inset-left)) 0 min(env(safe-area-inset-right), env(safe-area-inset-left)); }
+.app.ingame .rail.right { padding-top: max(10px, calc((env(safe-area-inset-right) - env(safe-area-inset-left)) * 1.3)); }
+.mat-wrap, .rail.right { padding-bottom: env(safe-area-inset-bottom); }
 .boot { position: relative; z-index: 1; height: 100%; display: grid; place-items: center; color: var(--muted); font-family: var(--serif); font-size: 18px; }
 .topbar { display: flex; align-items: center; gap: 18px; padding: 0 16px; height: 48px; border-bottom: 1px solid transparent; border-image: linear-gradient(90deg, #0000, #d6ad5555, #0000) 1; background: rgba(6, 5, 14, .62); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); flex: none; }
 .brand { font: 700 16px var(--display); letter-spacing: .06em; color: var(--parch); display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; } .brand .sigil { color: var(--brass); text-shadow: 0 0 12px var(--brass); }
@@ -1231,39 +1239,18 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 /* phone landscape: a card picked up from the hand rises toward the buttons; the buttons stay on top, so End turn stays tappable */
 @media (max-height: 500px) and (orientation: landscape) { .actionbar { position: relative; z-index: 7; } }
 
-/* ---- the platform of darkness the realm stands on ----
-   A dark slab under the 5 x 4 squares with very faint grid lines, darkness dripping off its edges into the void. */
+/* ---- the plane the realm stands on: warped space under the 5 x 4 squares, with very faint grid lines ---- */
 .realm-platform { --ink: #08060f; --ds: 1; position: absolute; inset: 0; z-index: -2; pointer-events: none; border-radius: 14px;
   display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(4, 1fr); gap: var(--gap); padding: var(--gap);
   background: var(--ink); overflow: visible;
   box-shadow: 0 0 0 1px #8f74ff1c, inset 0 1px 0 #b9a6ff1f, inset 0 0 40px #000, 0 0 70px -12px #7a4fd055, 0 28px 50px -18px #000; }
 .realm-platform > i { position: relative; z-index: 1; border-radius: 3px; outline: 1px solid #d8ccff1c; outline-offset: calc(var(--gap) / 2 - .5px); }
-.realm-platform > .drip { position: absolute; width: calc(var(--w) * var(--ds)); height: calc(var(--h) * var(--ds)); background: var(--ink); border-radius: 0 0 999px 999px; box-shadow: inset 1px 0 0 #8f74ff26, inset -1px 0 0 #8f74ff26; transform-origin: 50% 0;
-  animation: drip-stretch var(--t) ease-in-out var(--d) infinite; }
-.realm-platform > .drip.b { top: calc(100% - 1px); left: var(--at); }
-.realm-platform > .drip.l { left: 0; top: var(--at); translate: calc(-100% + 2px) 0; border-radius: 999px 0 0 999px; width: calc(var(--h) * var(--ds)); height: calc(var(--w) * var(--ds)); transform-origin: 100% 50%; animation-name: drip-ooze; }
-.realm-platform > .drip.r { right: 0; top: var(--at); translate: calc(100% - 2px) 0; border-radius: 0 999px 999px 0; width: calc(var(--h) * var(--ds)); height: calc(var(--w) * var(--ds)); transform-origin: 0 50%; animation-name: drip-ooze; }
-.realm-platform > .drip.t { bottom: calc(100% - 1px); left: var(--at); border-radius: 999px 999px 0 0; transform-origin: 50% 100%; animation-name: drip-ooze; }
-/* the neck where a drip leaves the edge, so it reads as liquid, not a peg */
-.realm-platform > .drip.b::before { --fw: calc(var(--w) * var(--ds)); content: ''; position: absolute; top: 0; left: calc(var(--fw) * -1); width: calc(var(--fw) * 3); height: var(--fw);
-  background: radial-gradient(circle at 0 100%, #0000 calc(var(--fw) - .5px), var(--ink) var(--fw)) left / 50% 100% no-repeat, radial-gradient(circle at 100% 100%, #0000 calc(var(--fw) - .5px), var(--ink) var(--fw)) right / 50% 100% no-repeat; }
-/* a drop that swells at the tip and falls away into the void */
-.realm-platform > .drip.b::after { content: ''; position: absolute; left: 50%; top: 100%; width: calc(var(--w) * var(--ds) * 1.3); aspect-ratio: 1; translate: -50% -60%; border-radius: 50%; background: var(--ink);
-  box-shadow: inset 0 -1px 2px #8f74ff40; animation: drip-fall var(--t) ease-in var(--d) infinite; }
-@keyframes drip-stretch { 0%, 100% { transform: scaleY(.55); } 70% { transform: scaleY(1.15); } 76% { transform: scaleY(.8); } }
-@keyframes drip-ooze { 0%, 100% { transform: scale(.7); } 60% { transform: scale(1.1); } }
-@keyframes drip-fall { 0%, 68% { transform: translateY(0) scale(.7); opacity: 1; } 74% { transform: translateY(6px) scale(1); opacity: 1; } 100% { transform: translateY(calc(60px * var(--ds))) scale(.6); opacity: 0; } }
 .mat { background: none; }
-@media (max-width: 820px), (max-height: 560px) { .realm-platform { --ds: .6; } }
-.board-fit .board-scroll { overflow: visible; } /* Fit view never scrolls; let the drips fall past the realm's edge */
-.realm-platform > .drip { filter: drop-shadow(0 0 2px #8f74ff55); }
-.realm-platform::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 -2px 0 #8f74ff22, 0 3px 6px -2px #8f74ff33; }
-/* Fit view keeps a little room under the realm so the drips have somewhere to fall */
-.mat { --dripr: clamp(10px, 4cqh, 36px); --cellh: calc(min(100cqh - var(--dripr), (100cqw - 2 * var(--rim)) * 1.4) / 4);
+.realm-platform::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 0 1px #b9a6ff26, inset 0 1px 0 #d8ccff2a; }
+.mat { --dripr: 0px; --cellh: calc(min(100cqh - var(--dripr), (100cqw - 2 * var(--rim)) * 1.4) / 4);
   --cellw: min((100cqw - 2 * var(--rim)) / 5, ((100cqh - var(--dripr)) / 4 - var(--gap) * 1.25) * 88 / 63 + var(--gap) * 1.2); }
 .board-roomy .mat { --cellw: clamp(150px, 21vw, 230px); --cellh: calc((var(--cellw) - var(--gap) * 1.2) * 63 / 88 + var(--gap) * 1.25); }
 .board-spacious .mat { --cellw: clamp(200px, 29vw, 320px); --cellh: calc((var(--cellw) - var(--gap) * 1.2) * 63 / 88 + var(--gap) * 1.25); }
-@media (prefers-reduced-motion: reduce) { .realm-platform > .drip, .realm-platform > .drip::after { animation: none; } }
 
 /* warped space inside the platform: nebula and bent starlight, turning very slowly, falling to dark at the edges where it drips */
 .realm-platform > .warp { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
@@ -1272,7 +1259,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .realm-platform > .warp::before { content: ''; position: absolute; inset: -30%; z-index: 1; background: conic-gradient(from 0deg at 50% 50%, #0000, #7a4fd022 12%, #0000 25%, #2fb5d018 40%, #0000 55%, #b96cff1c 70%, #0000 85%);
   filter: blur(18px); animation: warp-turn calc(90s * var(--pace, 1)) linear infinite reverse; }
 .realm-platform > .warp::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit;
-  background: radial-gradient(72% 78% at 50% 50%, #08060f30 30%, #08060fb8 72%, var(--ink) 98%); }
+  background: radial-gradient(80% 85% at 50% 50%, #08060f20 40%, #08060f88 85%, #08060fcc 100%); }
 @keyframes warp-turn { to { rotate: 1turn; } }
 .warp-stars { animation: warp-twinkle calc(6s * var(--pace, 1)) ease-in-out infinite alternate; }
 @keyframes warp-twinkle { from { opacity: .75; } to { opacity: 1; } }
@@ -1395,3 +1382,42 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .cardsflow .addbtns .primary, .cardsflow .addbtns .filebtn { display: inline-flex; flex-direction: column; align-items: center; min-width: 150px; }
 .cardsflow .addbtns small { font-size: 11px; font-weight: 600; color: #4a3610; opacity: 1; }
 .cardsflow .addbtns .note { margin: 6px 0 0; }
+
+/* ---- pinch zoom on the realm (touch screens) ---- */
+.realm-zoom { width: 100%; height: 100%; display: grid; place-items: center; transform-origin: 0 0; }
+.board-scroll { touch-action: pan-x pan-y; } /* the browser keeps one-finger scrolling where there is any, but leaves the pinch to us */
+.board-scroll.zoomed { overflow: hidden; }
+.zoom-fit { position: absolute; right: 8px; bottom: 8px; z-index: 40; width: 40px; height: 40px; padding: 0; border-radius: 50%; font-size: 20px; line-height: 1;
+  background: var(--glass-strong, #12101ee6); border: 1px solid var(--line); box-shadow: 0 4px 12px #000a; }
+
+/* ---- the right column slims to two small plates when the log and the card viewer are both away ---- */
+@media (min-width: 1101px) { .table.no-info:is(:has(.raillog.shut), .log-hidden) { --rw: 150px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right { padding-left: 6px; padding-right: 6px; gap: 8px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player { padding: 7px 8px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player header { margin-bottom: 3px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player header b { font-size: 12.5px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player header .tag { font-size: 9.5px; padding: 1px 6px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats { gap: 2px 6px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .stat small { display: none; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .big { font-size: 26px; margin-right: 0; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .sym { font-size: 13px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .thr { font-size: 13px; gap: 1px; padding-top: 4px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .thr .elsign { margin-right: 1px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer { margin-top: 4px; gap: 2px 7px; font-size: 11px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer .zicon { width: 12px; height: 12px; }
+  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .raillog-head { font-size: 11px; padding: 6px 8px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .raillog-last { display: none; } }
+@media (min-width: 821px) and (max-width: 1100px) and (min-height: 561px) { .table:is(:has(.raillog.shut), .log-hidden) { --rw: 150px; }
+  .table:is(:has(.raillog.shut), .log-hidden) .rail.right { padding-left: 6px; padding-right: 6px; gap: 8px; }
+  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player { padding: 7px 8px; }
+  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player header { margin-bottom: 3px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player header b { font-size: 12.5px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player header .tag { font-size: 9.5px; padding: 1px 6px; }
+  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .stats { gap: 2px 6px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .stat small { display: none; }
+  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .big { font-size: 26px; margin-right: 0; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .sym { font-size: 13px; }
+  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .thr { font-size: 13px; gap: 1px; padding-top: 4px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .thr .elsign { margin-right: 1px; }
+  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer { margin-top: 4px; gap: 2px 7px; font-size: 11px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer .zicon { width: 12px; height: 12px; }
+  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .raillog-head { font-size: 11px; padding: 6px 8px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .raillog-last { display: none; } }
+/* sideways phones: the plates column on the left is narrower too */
+@media (max-height: 560px) and (orientation: landscape) { .table { grid-template-columns: 136px minmax(0, 1fr); } .rail { padding: 6px; } .player { padding: 5px 7px; } .player header b { font-size: 12px; } .stats { gap: 2px 6px; } .stats .big { font-size: 22px; } .stats .sym { font-size: 12px; } .thr { font-size: 12.5px; } }
+
+/* ---- the table is landscape only: an upright phone is asked to turn sideways ---- */
+.turn-sideways { display: none; }
+@media (orientation: portrait) and (pointer: coarse) and (max-width: 820px) {
+  .turn-sideways { display: grid; place-content: center; justify-items: center; gap: 18px; position: fixed; inset: 0; z-index: 200; padding: 24px; text-align: center;
+    background: radial-gradient(60% 50% at 50% 45%, #1c1430, #07050d); color: var(--parch); font: 600 18px/1.3 var(--display); letter-spacing: .03em; }
+  .turn-phone { width: 46px; height: 80px; border: 3px solid var(--brass, #cfa64e); border-radius: 10px; box-shadow: 0 0 24px #cfa64e55; animation: turn-phone 2.4s ease-in-out infinite; }
+  .table > :not(.turn-sideways) { visibility: hidden; }
+}
+@keyframes turn-phone { 0%, 25% { rotate: 0deg; } 55%, 85% { rotate: -90deg; } 100% { rotate: 0deg; } }
