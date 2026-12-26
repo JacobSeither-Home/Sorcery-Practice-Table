@@ -382,6 +382,29 @@ export function Table() {
     }
     clickCell(u.c);
   }
+  // Touch: hand cards overlap, so a first tap (or a slide along the hand) lifts one card clear of the rest, and a tap on the lifted card picks it.
+  const [peek, setPeek] = useState<string | null>(null);
+  const touchUI = useMemo(() => matchMedia('(pointer: coarse)').matches, []);
+  const handTouch = useRef<{ touch: boolean; slid: boolean }>({ touch: false, slid: false });
+  useEffect(() => { if (peek && !me.hand.includes(peek)) setPeek(null); }, [me.hand, peek]);
+  function tapHand(inst: string) {
+    const h = handTouch.current;
+    if (h.touch) {
+      if (h.slid) { h.slid = false; return; } // the finger slid along the hand to lift a card: lifting was the whole gesture
+      if (peek !== inst && !(sel?.k === 'hand' && sel.inst === inst)) { setPeek(inst); return; }
+    }
+    setPeek(null); clickHand(inst);
+  }
+  function slideHand(e: React.PointerEvent) {
+    if (e.pointerType === 'mouse' || !e.buttons || drag) return;
+    // which card's strip the finger is over, by where the cards sit in the row (not what is drawn on top: the lifted card is enlarged over its neighbours)
+    const hand = (e.currentTarget as HTMLElement).closest<HTMLElement>('.hand'); if (!hand) return;
+    const cards = [...hand.querySelectorAll<HTMLElement>('.handcard')]; const hr = hand.getBoundingClientRect(); const x = e.clientX - hr.left;
+    const left = (el: HTMLElement) => el.offsetLeft - (el.offsetParent === hand ? 0 : hand.offsetLeft);
+    let at: string | undefined; for (const el of cards) if (x >= left(el)) at = el.dataset.inst;
+    if (cards.length && x < left(cards[0])) at = cards[0].dataset.inst;
+    if (at && at !== peek) { setPeek(at); handTouch.current.slid = true; }
+  }
   function clickHand(inst: string) {
     if (dragged.current) return; // the click that ends a drag
     if (!myInput || s.pending || s.phase !== 'main') { if (s.phase === 'draw' && myInput) toast('Draw a card first: choose your spellbook or atlas.'); return; }
@@ -535,6 +558,7 @@ export function Table() {
   return (
     <div className={`table board-${boardSize} view-${tilt ? 'perspective' : 'overhead'} ${settings.infoPanel !== true ? 'no-info' : ''} ${settings.logHidden ? 'log-hidden' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
       onClick={(e) => { // a click on empty table puts down what was picked up
+        if (peek && !(e.target as HTMLElement).closest('.handcard')) setPeek(null);
         if (dragged.current || (e.target as HTMLElement).closest('button, a, input, select, textarea, label, summary, [role=dialog], [data-cell], [data-unit], .cellmenu, .handcard, .spell-veil, .sheet-veil, .cardlink')) return;
         if (sel || menu) { setSel(null); setMenu(null); }
       }}>
@@ -691,12 +715,14 @@ export function Table() {
           <AnimatePresence>
             {(curtainFor === null ? shownHand : []).map((inst, i) => {
               const d = cardOf(s, inst); const on = sel?.k === 'hand' && sel.inst === inst;
-              const mid = (me.hand.length - 1) / 2; const hp = hoverProps(d);
+              const mid = (me.hand.length - 1) / 2; const hp = hoverProps(d); const lifted = touchUI && peek === inst && !on;
               return (
-                <motion.button key={inst} layout layoutId={inst} className={`handcard ${on ? 'on' : ''}`} initial={{ y: 60, opacity: 0 }} animate={{ y: on ? -22 : Math.abs(i - mid) * 3, opacity: 1, rotate: on ? 0 : (i - mid) * 1.6 }} exit={{ y: -40, opacity: 0 }}
-                  whileHover={{ y: -18, rotate: 0, zIndex: 5 }} transition={spring(pace, 420, 30)} onClick={() => clickHand(inst)} {...hp}
-                  onPointerMove={(e) => { hp.onPointerMove(e); if (e.pointerType === 'mouse') sheen(e); }}
-                  data-inst={inst} drag dragSnapToOrigin dragMomentum={false} dragElastic={0} whileDrag={{ scale: 0.9, rotate: 0, zIndex: 60, opacity: 0.95, filter: 'drop-shadow(0 28px 22px rgba(0,0,0,.75))' }}
+                <motion.button key={inst} layout layoutId={inst} className={`handcard ${on ? 'on' : ''} ${lifted ? 'lifted' : ''}`} initial={{ y: 60, opacity: 0 }}
+                  animate={{ y: lifted ? '-42%' : on ? -22 : Math.abs(i - mid) * 3, opacity: 1, rotate: on || lifted ? 0 : (i - mid) * 1.6, scale: lifted ? 1.28 : 1, zIndex: lifted ? 30 : on ? 6 : 0 }} exit={{ y: -40, opacity: 0 }}
+                  whileHover={{ y: lifted ? '-42%' : -18, rotate: 0, zIndex: lifted ? 30 : 5 }} transition={spring(pace, 420, 30)} onClick={() => tapHand(inst)} {...hp}
+                  onPointerDown={(e) => { handTouch.current = { touch: e.pointerType !== 'mouse', slid: false }; hp.onPointerDown(e); }}
+                  onPointerMove={(e) => { hp.onPointerMove(e); if (e.pointerType === 'mouse') sheen(e); else slideHand(e); }}
+                  data-inst={inst} drag={!touchUI || lifted || on} dragSnapToOrigin dragMomentum={false} dragElastic={0} whileDrag={{ scale: 0.9, rotate: 0, zIndex: 60, opacity: 0.95, filter: 'drop-shadow(0 28px 22px rgba(0,0,0,.75))' }}
                   style={drag?.inst === inst ? { pointerEvents: 'none', zIndex: 60 } : undefined}
                   onDragStart={() => startDrag(inst)} onDrag={(_e, info) => moveDrag(inst, info.point.x - window.scrollX, info.point.y - window.scrollY)} onDragEnd={(_e, info) => dropHand(inst, info.point.x - window.scrollX, info.point.y - window.scrollY)}
                   onContextMenu={(e) => { if (manual) { e.preventDefault(); act({ t: 'manual', op: 'discard', p: viewer, inst }); } else hp.onContextMenu(e); }}>
