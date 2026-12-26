@@ -1384,3 +1384,10 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 @media (max-width: 760px) { .route.here { order: -1; } }
 .route h5.sub { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
 .loadbar { display: grid; gap: 8px; } .loadbar .artmeter-bar { height: 6px; }
+/* Cards section: one flow for the card list and the pictures */
+.cardsflow .status { margin: 0 0 8px; color: var(--text); }
+.cardsflow .devpick { margin: 4px 0 10px; }
+.cardsflow h5.sub { margin: 12px 0 6px; font: 600 13px var(--sans); color: var(--parch); }
+.cardsflow details.quiet { margin-top: 10px; }
+.cardsflow details.quiet > summary { cursor: pointer; color: var(--muted, #9aa); font-size: 13px; }
+.cardsflow details.more { margin-top: 18px; border-top: 1px solid var(--line-soft); padding-top: 10px; }

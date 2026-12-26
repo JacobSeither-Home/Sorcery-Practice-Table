@@ -109,7 +109,7 @@ export function StoryEntry() {
       <div>
         <h2>The Sparring Circle</h2>
         <p>Two apprentices of the mage school, Air against Fire, duel in the dojo while their Magister teaches the game one rule at a time.</p>
-        {missing.length ? <p className="note">Needs the Beta Sparkmage and Flamecaller cards. <button className="link" onClick={() => setView('settings')}>Run Card Sync in Settings</button></p> : null}
+        {missing.length ? <p className="note">Needs the Beta Sparkmage and Flamecaller cards. <button className="link" onClick={() => { try { sessionStorage.setItem('settings:tab', 'cards'); } catch { /* private mode */ } setView('settings'); }}>Get the card list in Settings</button></p> : null}
       </div>
       <button className="primary big" disabled={!!missing.length} onClick={startTutorial}>Enter the circle</button>
     </section>
