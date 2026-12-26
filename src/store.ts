@@ -61,8 +61,8 @@ interface Store {
   driveStats: { count: number; bytes: number };
   clearDriveCache: () => Promise<void>;
   /** a running art load: visible from every screen, survives leaving Settings */
-  artJob: string | null; artReport: ArtReport | null; artSyncedAt: string | null;
-  runArtJob: (work: (progress: (text: string) => void) => Promise<ArtReport>) => Promise<void>;
+  artJob: string | null; /** share of the art load done, when known */ artDone: number | null; artReport: ArtReport | null; artSyncedAt: string | null;
+  runArtJob: (work: (progress: (text: string, done?: number) => void) => Promise<ArtReport>) => Promise<void>;
   settings: Settings;
   /** step-through: the AI has moved and waits for Continue */
   aiWaiting: boolean;
@@ -132,7 +132,7 @@ const DEFAULTS: Settings = { artChoice: {}, zoom: 1, name: 'Player', supabaseUrl
 export const PACES = [{ v: 2.5, label: 'Very slow' }, { v: 1.6, label: 'Slow' }, { v: 1, label: 'Normal' }, { v: 0.6, label: 'Fast' }] as const;
 
 export const useStore = create<Store>((set, get) => ({
-  ready: false, view: 'play', apiRaw: null, syncedAt: null, overlays: {}, custom: [], pool: buildPool(null, {}, []), decks: [], art: {}, artVariants: {}, driveFolder: null, driveStats: { count: 0, bytes: 0 }, artJob: null, artReport: null, artSyncedAt: null,
+  ready: false, view: 'play', apiRaw: null, syncedAt: null, overlays: {}, custom: [], pool: buildPool(null, {}, []), decks: [], art: {}, artVariants: {}, driveFolder: null, driveStats: { count: 0, bytes: 0 }, artJob: null, artDone: null, artReport: null, artSyncedAt: null,
   settings: DEFAULTS, game: null, online: null, savedAt: null, aiThinking: false, aiSettling: false, aiWaiting: false, canUndo: false, toasts: [],
   aiNext: () => { const r = aiGate; aiGate = null; useStore.setState({ aiWaiting: false }); r?.(); },
 
@@ -201,11 +201,11 @@ export const useStore = create<Store>((set, get) => ({
   clearDriveCache: async () => { await drive.clear(); failedArt.clear(); await get().reloadArt(); },
   runArtJob: async (work) => {
     if (get().artJob) return;
-    set({ artJob: 'Reading files…', artReport: null });
+    set({ artJob: 'Reading files…', artDone: null, artReport: null });
     let last = Date.now();
     try {
-      const report = await work((text) => {
-        set({ artJob: text });
+      const report = await work((text, done) => {
+        set({ artJob: text, artDone: done ?? null });
         if (Date.now() - last > 8000) { last = Date.now(); get().reloadArt(); } // let art appear while the load is still running
       });
       const artSyncedAt = new Date().toISOString(); await db.set('art:syncedAt', artSyncedAt);
@@ -215,7 +215,7 @@ export const useStore = create<Store>((set, get) => ({
     } catch (e) {
       await get().reloadArt();
       if ((e as Error).name !== 'AbortError') get().toast(`Art load stopped: ${(e as Error).message}`, 'error');
-    } finally { set({ artJob: null }); }
+    } finally { set({ artJob: null, artDone: null }); }
   },
   chooseArt: async (cardId, variant) => {
     const b = await get().artBlob(cardId, variant); if (!b) return;

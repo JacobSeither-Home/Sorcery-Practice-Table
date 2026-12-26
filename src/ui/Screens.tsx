@@ -436,7 +436,8 @@ export function Settings() {
     for (const d of allDecks(s.decks, s.pool)) for (const id of [d.avatar, ...d.spellbook, ...d.atlas, ...(d.collection ?? [])]) if (id) want.add(id);
     return [...Object.values(s.pool).filter((c) => want.has(c.id) || c.category === 'Token'), ...STATUS_CARDS];
   };
-  const loadOpts = () => ({ longSide: useStore.getState().settings.zipArtPx ?? (phone ? 760 : ART_LONG_SIDE) });
+  const [redo, setRedo] = useState(false);
+  const loadOpts = () => ({ longSide: useStore.getState().settings.zipArtPx ?? (phone ? 760 : ART_LONG_SIDE), replace: redo });
   // the zip parts read on this device (Drive's "Download all" splits a large folder into several zips)
   const [partsRead, setPartsRead] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('art:zipsRead') ?? '[]') as string[]; } catch { return []; } });
   const markRead = (names: string[]) => setPartsRead((had) => { const next = [...new Set([...had, ...names])].sort(); try { localStorage.setItem('art:zipsRead', JSON.stringify(next)); } catch { /* private mode */ } return next; });
@@ -517,6 +518,9 @@ export function Settings() {
             {cardFolder && apiRaw ? <button onClick={() => saveFolderNow(false)}>Save to folder now</button> : null}
           </> : <button disabled={!apiRaw} onClick={downloadAll} data-tip="This browser cannot write to a folder, so the files are downloaded instead">Download card files</button>}
         </div>
+        {diff && apiCards.length > artStats.withArt && (
+          <div className="row"><span className="note">{(apiCards.length - artStats.withArt).toLocaleString()} cards have no art yet{diff.d.added.length ? `, including the ${diff.d.added.length} new ones` : ''}.</span><button onClick={() => setTab('art')}>Open Card art</button></div>
+        )}
         {post && (
           <p className={`note ${post.open ? 'warn' : ''}`}>
             {post.open ? `${post.open} cards are not fully automated yet (their unread sentences are resolved by hand in the cast pop-up). ` : 'Every card is automated. '}
@@ -548,7 +552,7 @@ export function Settings() {
             <span data-tip={st.artSyncedAt ? new Date(st.artSyncedAt).toLocaleString() : undefined}>last load {st.artSyncedAt ? ago(st.artSyncedAt) : 'never'}</span>
           </p>
         </div>
-        {prog && <p className="banner" role="status">Loading art. {prog}</p>}
+        {prog && <div className="banner loadbar" role="status"><span>Loading art. {prog}</span>{st.artDone != null && <div className="artmeter-bar"><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}</div>}
         <h3 className="getart">Get the art</h3>
         <div className="seg methods" role="radiogroup" aria-label="Where the art comes from">
           {([['zip', 'Zip files', 'Phone or computer'], ['folder', 'A folder', 'Zips or images']] as const).map(([v, l, sub]) => (
@@ -567,6 +571,7 @@ export function Settings() {
                   <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official art folder ↗</a></li>
                   <li>Choose <b>Download all</b>. Drive splits a folder this large into several zips; keep every part.</li>
                   <li>To play on a phone, put the zips where its Files app can see them, such as iCloud Drive.</li>
+                  <li>New set out? Download the whole folder again and load it all: only the new pictures are added.</li>
                 </ol>
               </section>
               <section className={`route ${platform === 'ios' ? 'here' : ''}`}>
@@ -594,8 +599,9 @@ export function Settings() {
                 <option value={520}>Small (phone)</option><option value={760}>Medium</option><option value={ART_LONG_SIDE}>Sharp (large screens)</option></select></label>
               <label className="field inline"><span>Cards</span><select value={settings.zipDecksOnly ? 'decks' : 'all'} onChange={(e) => setSettings({ zipDecksOnly: e.target.value === 'decks' })}>
                 <option value="all">Every card</option><option value="decks">Only cards in my decks</option></select></label>
+              {artStats.images > 0 && <label className="switch" data-tip="Normally pictures already saved are passed over, so loading the whole set again after a new release only adds what is new"><input type="checkbox" checked={redo} onChange={(e) => setRedo(e.target.checked)} /> Redo pictures already saved</label>}
             </div>
-            <p className="note">Each picture is shrunk as it is read, so the zip itself is never copied in. {settings.zipDecksOnly ? 'Load again after building a new deck to add its cards.' : 'Smaller pictures, or only your decks, take less room on a phone.'}</p>
+            <p className="note">Each picture is shrunk to this size as it loads, and only the small copy is kept, so afterwards the zips (and any copied folder) can be deleted from the device. {settings.zipDecksOnly ? 'Load again after building a new deck to add its cards.' : 'Smaller pictures, or only your decks, take less room on a phone.'}</p>
           </GStep>
           <GStep n={4} done={!!st.artSyncedAt} title="Load the zips">
             <div className="row">
@@ -608,7 +614,10 @@ export function Settings() {
               : 'Select every zip part at once, or load them one at a time: each part adds to the art already kept. A large zip takes several minutes; it keeps loading on other screens, and art appears as it is read.'}</p>
             {partsRead.length > 0 && <p className="note">Parts loaded on this device: {partsRead.join(', ')}. <button className="link" onClick={() => { try { localStorage.removeItem('art:zipsRead'); } catch { /* private mode */ } setPartsRead([]); }}>Clear list</button></p>}
             {st.artSyncedAt && artStats.withArt < apiCards.length && <p className="note">{(apiCards.length - artStats.withArt).toLocaleString()} cards still have no art{settings.zipDecksOnly ? ' (only your decks are being kept)' : ''}. {rep?.missing.length ? 'The list is under the load report below.' : ''}</p>}
-            {prog && <p className="banner" role="status">Loading art. {prog}</p>}
+            {prog && <div className="banner loadbar" role="status">
+              <span>{prog}</span>
+              {st.artDone != null && <div className="artmeter-bar" aria-label={`${Math.round(st.artDone * 100)}% loaded`}><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}
+            </div>}
           </GStep>
           {phone && <GStep n={5} done={installedApp} title={installedApp ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
             {installedApp ? <p className="note">The art kept on this device stays with the app.</p> : <>
@@ -630,7 +639,7 @@ export function Settings() {
         </>}
         {rep && (
           <div className="report">
-            <p><b>{rep.matched}</b> cards matched from {rep.files} image files in this run.{rep.backs ? <> <b>{rep.backs}</b> card back{rep.backs > 1 ? 's' : ''} found.</> : ''} <b>{rep.alts}</b> cards now have more than one image to choose from (Card library, select a card, Art). <b>{rep.missing.length}</b> synced cards have no art; <b>{rep.unmatched.length}</b> files matched no card.</p>
+            <p>{rep.skipped ? <><b>{rep.images.toLocaleString()}</b> new pictures added; {rep.skipped.toLocaleString()} already saved were passed over. </> : null}<b>{rep.matched}</b> cards matched from {rep.files} image files in this run.{rep.backs ? <> <b>{rep.backs}</b> card back{rep.backs > 1 ? 's' : ''} found.</> : ''} <b>{rep.alts}</b> cards now have more than one image to choose from (Card library, select a card, Art). <b>{rep.missing.length}</b> synced cards have no art; <b>{rep.unmatched.length}</b> files matched no card.</p>
             {rep.missing.length > 0 && <details><summary>Cards without art ({rep.missing.length})</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
             {rep.unmatched.length > 0 && <details><summary>Files that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
             {rep.samples.length > 0 && <details><summary>Examples of file names read</summary><p className="names">{rep.samples.join(', ')}</p></details>}
