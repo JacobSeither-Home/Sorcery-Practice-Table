@@ -110,7 +110,8 @@ function useSearch(pool: Record<string, CardDef>, types?: CardType[]) {
     return Object.values(pool).filter((c) => (!types || types.includes(c.type)) && (!type || c.type === type) && (!rarity || c.rarity === rarity) && (!set || (c.printings ?? []).some((p) => p.set === set)) && (!auto || (auto === 'open') === c.effects.some((e) => e.op === 'manual')) && (!k || c.name.toLowerCase().includes(k) || c.rules.toLowerCase().includes(k) || c.subtypes.join(' ').toLowerCase().includes(k)))
       .sort((x, y) => x.name.localeCompare(y.name));
   }, [pool, q, type, rarity, set, auto]);
-  const search = <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, rules text or subtype" aria-label="Search cards" />;
+  // Enter (the keyboard's Search key) puts the keyboard away so the results get the screen; the words stay.
+  const search = <input enterKeyHint="search" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} placeholder="Search name, rules text or subtype" aria-label="Search cards" />;
   const filters = (<>
       <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Card type"><option value="">All types</option>{['Avatar', 'Site', 'Minion', 'Magic', 'Aura', 'Artifact'].map((t) => <option key={t}>{t}</option>)}</select>
       <select value={rarity} onChange={(e) => setRarity(e.target.value)} aria-label="Rarity"><option value="">All rarities</option>{RARITIES.map((r) => <option key={r} value={r}>{r} (up to {RARITY_LIMIT[r]})</option>)}</select>
@@ -125,6 +126,14 @@ function useSearch(pool: Record<string, CardDef>, types?: CardType[]) {
   const nFilters = [type, rarity, set, auto].filter(Boolean).length;
   const clear = () => { setType(''); setRarity(''); setSet(''); setAuto(''); };
   const toggle = (k: string) => setPanel((p) => (p === k ? null : k));
+  // The bar's height (with any open panel) pads the bottom of the page, so the last cards can scroll up above it.
+  const dockRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = dockRef.current; if (!el) return;
+    const root = document.documentElement; const set = () => root.style.setProperty('--dock-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    set(); const ro = new ResizeObserver(set); ro.observe(el);
+    return () => { ro.disconnect(); root.style.removeProperty('--dock-h'); };
+  });
   /** The bar itself: Search, Filters and (unless left out) Size, then the page's own items, which either open a panel or act at once. */
   const dock = ({ more, items = [], noSearch, noSize }: { more?: React.ReactNode; items?: DockItem[]; noSearch?: boolean; noSize?: boolean } = {}) => {
     const all: DockItem[] = [
@@ -136,9 +145,11 @@ function useSearch(pool: Record<string, CardDef>, types?: CardType[]) {
       ...items,
     ];
     const open = all.find((x) => x.k === panel && x.content);
+    // Search, Filters and Size leave the cards uncovered: they scroll and open with a tap while the panel (and the keyboard) stays up.
+    const live = open && ['search', 'filters', 'size'].includes(open.k);
     return (<>
-      {open && <div className="dock-veil" onClick={() => setPanel(null)} />}
-      <div className="search-dock">
+      {open && !live && <div className="dock-veil" onClick={() => setPanel(null)} />}
+      <div className="search-dock" ref={dockRef}>
         {open && <div className={`dock-panel ${open.k} ${open.tall ? 'tall' : ''}`} role="dialog" aria-label={open.label}>{open.content}</div>}
         <nav className="dock-bar">{all.map((x) => <button key={x.k} className={`${panel === x.k && x.content ? 'on' : ''} ${x.set ? 'set' : ''} ${x.cls ?? ''}`} disabled={x.disabled}
           onClick={() => { if (x.content) toggle(x.k); else { setPanel(null); x.onClick?.(); } }} aria-expanded={x.content ? panel === x.k : undefined}>

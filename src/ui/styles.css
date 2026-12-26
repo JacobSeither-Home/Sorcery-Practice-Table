@@ -1445,7 +1445,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 @media (pointer: coarse) and (max-height: 560px) and (orientation: landscape) { .turnbar .iconbtn { order: -1; } .turnbar { grid-template-columns: auto minmax(0, 1fr); } }
 
 /* ---- phones: page tools in a fixed bar of icons at the bottom (Card library, deck builder) ---- */
-.has-dock .builder-main { padding-bottom: calc(86px + env(safe-area-inset-bottom)); }
+.has-dock .builder-main { padding-bottom: calc(var(--dock-h, calc(86px + env(safe-area-inset-bottom))) + 12px); }
 .has-dock.builder { padding-top: 12px; }
 .dock-veil { position: fixed; inset: 0; z-index: 54; background: #0306; }
 .search-dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 55; display: flex; flex-direction: column; pointer-events: none; }
