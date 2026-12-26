@@ -578,8 +578,9 @@ export function Settings() {
                 <h5>On an iPhone or iPad</h5>
                 <ol className="steps">
                   <li>Install the <b>Google Drive</b> app and sign in. In Files, tap Browse, then <b>⋯</b>, Edit, and turn on Drive.</li>
-                  <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy the folder link</button>, open it in the Drive app, and add the folder to your Drive (<b>⋯</b>, Organize, Add shortcut).</li>
-                  <li>In Files, open Drive, select the folder, tap <b>Copy</b>; then in On My iPhone, touch and hold an empty spot and tap <b>Paste</b>. Keep Files open while it downloads: a few GB.</li>
+                  <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy the folder link</button> and open it in the Drive app.</li>
+                  <li><b>Add a shortcut to your Drive:</b> on the folder, tap <b>⋯</b>, then Organize, <b>Add shortcut</b>, and choose My Drive. Without it the official folder doesn't show under Drive in the Files app.</li>
+                  <li>In Files, open Drive, select the shortcut's folder, tap <b>Copy</b>; then in On My iPhone, touch and hold an empty spot and tap <b>Paste</b>. Keep Files open while it downloads: a few GB.</li>
                   <li>Select the copied folder and tap <b>Compress</b>. That makes one zip to load below. The folder and zip can be deleted once the art is in.</li>
                 </ol>
                 <h5 className="sub">If the zips are already in your Google Drive</h5>
