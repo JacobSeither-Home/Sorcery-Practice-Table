@@ -19,6 +19,8 @@ declare const __BUILD_ID__: string;
 /** True once a newer build than this page's has been deployed (version.json beside the app carries the newest build's id). */
 function useNewerBuild(): boolean {
   const [newer, setNewer] = useState(false);
+  // back from Google's sign-in page: reopen Settings, Cards
+  useEffect(() => { try { if (sessionStorage.getItem('drive:return')) { sessionStorage.removeItem('drive:return'); openSettings('cards'); } } catch { /* private mode */ } }, []);
   useEffect(() => {
     if (__BUILD_ID__ === 'dev') return;
     let gone = false;

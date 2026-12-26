@@ -26,6 +26,7 @@ export interface Settings { artChoice: Record<string, string>; zoom: number; nam
   /** long side, in pixels, that art fetched from a Drive folder is shrunk to */ driveArtPx?: number;
   /** long side, in pixels, that art loaded from a zip or folder is shrunk to (unset: by device) */ zipArtPx?: number;
   /** a zip or folder load keeps only the cards in this player's decks */ zipDecksOnly?: boolean;
+  /** the Google Drive folder link last used with Google sign-in */ driveFolderLink?: string;
   /** loudness of the realm's sound effects, 0 (off) to 1 */ sound?: number;
   /** the quiet wind of the void under the game (on unless set false) */ ambient?: boolean;
   /** how the realm is seen: from straight above, or leaning back in perspective so the near side is larger */ view?: 'overhead' | 'perspective' }

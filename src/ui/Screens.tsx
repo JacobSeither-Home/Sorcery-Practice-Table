@@ -6,7 +6,7 @@ import type { Difficulty } from '../ai/ai';
 import { type Mode, allDecks, isBuiltIn, useStore } from '../store';
 import { resolveOfficial } from '../data/officialDecks';
 import { CARDS_URL, type SyncDiff, diffCards, fetchCards } from '../data/cardSync';
-import { ART_LONG_SIDE, type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker, shrinkSaved } from '../data/artSync';
+import { ART_LONG_SIDE, type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker, shrinkSaved, remoteEntries, type Entry } from '../data/artSync';
 import { artDb } from '../data/db';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
@@ -15,6 +15,8 @@ import { type AccessRow, LOCAL_ONLY, addAccess, feedbackRemote, listAccess, remo
 import { Preview, TableOptions } from './Table';
 import { DeckInsights, DeckVisual } from './DeckInsights';
 import { StoryEntry } from './Story';
+import { clientIdOf, connectDrive, driveRedirectUri, driveToken, forgetDrive, takeDriveAnswer, validClientId } from '../data/driveArt';
+import { fetchDriveImage, listFolder, parseFolderLink } from '../data/driveFolder';
 import { AppPanel } from '../app/AppPanel';
 import { useApp } from '../app/pwa';
 
@@ -569,13 +571,14 @@ export function Settings() {
               <div><button className="primary" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Add folder<small>Computer</small></button>
                 <p className="note">Google Drive, My Drive, <b>Card Images (API)</b>.{folder && supportsFolderPicker() && <> <button className="link" disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button></>}</p></div>
             </div>
-            <p className="note">New set? Add the files or folder again.</p>
+            {auth.member && <GoogleArt busy={artBusy} run={(get) => runArt(get)} cards={loadList} redo={redo} admin={auth.admin} />}
+            <p className="note">New set? Add them again; only new pictures are kept.</p>
             {prog && <div className="banner loadbar" role="status">
               <span>{prog}</span>
               {st.artDone != null && <div className="artmeter-bar" aria-label={`${Math.round(st.artDone * 100)}% loaded`}><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}
             </div>}
             {rep && <div className="report">
-              <p>Added <b>{rep.images.toLocaleString()}</b> picture{rep.images === 1 ? '' : 's'}{rep.skipped ? `, ${rep.skipped.toLocaleString()} already saved` : ''}. <b>{rep.missing.length.toLocaleString()}</b> cards still have none.</p>
+              <p>{!rep.images && !rep.skipped ? 'Nothing new to add. ' : null}Added <b>{rep.images.toLocaleString()}</b> picture{rep.images === 1 ? '' : 's'}{rep.skipped ? `, ${rep.skipped.toLocaleString()} already saved` : ''}. <b>{rep.missing.length.toLocaleString()}</b> cards still have none.</p>
               {lastPicked > 0 && lastPicked % 500 === 0 && rep.missing.length > 0 && <p className="note warn">Files handed over exactly {lastPicked.toLocaleString()}, so it likely stopped at a limit. Add files again, searching for one set at a time: {missingBySet.slice(0, 6).map(([code, e]) => `${code} (${e.name})`).join(', ')}.</p>}
               {rep.missing.length > 0 && <details><summary>Cards without pictures</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
               {rep.unmatched.length > 0 && <details><summary>Files that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
@@ -730,4 +733,44 @@ function CardBacks({ busy }: { busy: boolean }) {
         </span>)}
       </div>
     </details>);
+}
+
+/** Pictures straight from a Google Drive folder, with each person's own Google sign-in (read-only). */
+function GoogleArt({ busy, run, cards, redo, admin }: { busy: boolean; run: (get: () => Promise<Entry[]>) => void; cards: () => CardDef[]; redo: boolean; admin: boolean }) {
+  const st = useStore(); const toast = st.toast;
+  const clientId = clientIdOf(st.settings.driveClientId); const canSignIn = validClientId(clientId);
+  const [, bump] = useState(0); const [err, setErr] = useState('');
+  useEffect(() => { const a = takeDriveAnswer(); if (a) { if (!a.ok) setErr(`Google sign-in did not finish (${a.error}).`); bump((x) => x + 1); } }, []);
+  const token = driveToken();
+  const [link, setLink] = useState(st.settings.driveFolderLink ?? '');
+  const go = () => {
+    const ref = parseFolderLink(link); setErr('');
+    if (!ref) { setErr('That is not a Google Drive folder link.'); return; }
+    st.setSettings({ driveFolderLink: link.trim() });
+    run(async () => {
+      const files = await listFolder(ref, { token: driveToken() });
+      if (!files.length) throw new Error('No pictures in that folder.');
+      return remoteEntries(files.map((f) => ({ name: f.name, size: f.size, fetch: () => fetchDriveImage(f.id, { token: driveToken() }, f.resourceKey) })), cards(), redo, 3);
+    });
+  };
+  const paste = async () => { try { setLink((await navigator.clipboard.readText()).trim()); } catch { toast('Press and hold in the box, then Paste.'); } };
+  return (
+    <div className="gdrive">
+      <h5 className="sub">Or sign in with Google</h5>
+      {!canSignIn ? (!admin ? <p className="note">Not set up yet.</p> : <>
+        <p className="note">Not set up yet.</p>
+        <details className="quiet"><summary>Setup (owner)</summary>
+          <label className="field"><span>Google OAuth client ID</span><input value={st.settings.driveClientId ?? ''} onChange={(e) => st.setSettings({ driveClientId: e.target.value.trim() })} placeholder="…apps.googleusercontent.com" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+          <p className="note">Redirect URI: <code>{driveRedirectUri()}</code></p>
+        </details>
+      </>) : !token ? <div className="row"><button className="primary" onClick={() => connectDrive(clientId, 'drive')}>Sign in with Google</button></div> : <>
+        <div className="row pasterow">
+          <input className="grow" value={link} onChange={(e) => setLink(e.target.value)} placeholder="Drive folder link" aria-label="Google Drive folder link" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+          {'clipboard' in navigator && 'readText' in navigator.clipboard && <button onClick={paste}>Paste</button>}
+          <button className="primary" disabled={busy || !link.trim()} onClick={go}>Get pictures</button>
+        </div>
+        <p className="note">Paste the folder link from step 2. <button className="link" onClick={() => { forgetDrive(); bump((x) => x + 1); }}>Sign out</button></p>
+      </>}
+      {err && <p className="note warn">{err}</p>}
+    </div>);
 }
