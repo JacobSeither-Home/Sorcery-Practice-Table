@@ -7,7 +7,7 @@ import { slugify } from '../engine/cards';
 import type { CardDef } from '../engine/types';
 import { artDb, db } from './db';
 
-export interface ArtReport { /** card back images found in this run */ backs?: number; matched: number; missing: string[]; unmatched: string[]; files: number; images: number; alts: number; samples: string[] }
+export interface ArtReport { /** card back images found in this run */ backs?: number; /** pictures already saved, left as they were */ skipped?: number; matched: number; missing: string[]; unmatched: string[]; files: number; images: number; alts: number; samples: string[] }
 const IMG = /\.(png|jpe?g|webp|avif)$/i;
 const ZIP = /\.zip$/i;
 /** One file to read: an image, or (zip: true) a zip of images found in a chosen folder. */
@@ -187,20 +187,23 @@ async function shrink(blob: Blob, longSide = ART_LONG_SIDE): Promise<Blob> {
 }
 
 /** How an art load stores what it reads: the long side, in pixels, each picture is shrunk to. */
-export interface IngestOptions { longSide?: number }
+export interface IngestOptions { longSide?: number; /** redo pictures already saved (after a size change), instead of skipping them */ replace?: boolean }
 /** Progress: a line of text and, when the number of pictures is known up front, the share done (0 to 1). */
 export type ArtProgress = (text: string, done?: number) => void;
 async function ingest(source: AsyncIterable<Entry>, cards: CardDef[], onProgress: ArtProgress, label: () => string, opts: IngestOptions = {}, total = 0): Promise<ArtReport> {
-  const m = matcher(cards); const unmatched: string[] = []; const samples: string[] = []; const touched = new Set<string>(); let files = 0, stored = 0;
+  const m = matcher(cards); const unmatched: string[] = []; const samples: string[] = []; const touched = new Set<string>(); let files = 0, stored = 0, skipped = 0;
+  // a new set comes as the whole folder again: pictures already saved are passed over without being read or decoded
+  const have = new Set(opts.replace ? [] : await artDb.keys());
   for await (const e of source) {
     files++; if (samples.length < 6 && files % 37 === 1) samples.push(e.name);
     const hit = m(fileKey(e.name));
     if (!hit) { if (unmatched.length < 500) unmatched.push(e.name); continue; }
-    await artDb.set(artKey(hit.id, hit.variant), await shrink(await e.blob(), opts.longSide)); stored++; touched.add(hit.id);
+    const key = artKey(hit.id, hit.variant);
+    if (have.has(key)) { skipped++; touched.add(hit.id); } else { await artDb.set(key, await shrink(await e.blob(), opts.longSide)); stored++; touched.add(hit.id); }
     if (files === 1 || files % 5 === 0) onProgress(total ? `${label()}${files.toLocaleString()} of ${total.toLocaleString()} pictures, ${touched.size} cards matched…` : `${label()}${files} images read, ${touched.size} cards matched…`, total ? Math.min(1, files / total) : undefined);
   }
   const v = await listVariants(); const backs = [...touched].filter(isBackId).length; touched.forEach((id) => { if (isBackId(id)) touched.delete(id); });
-  return { backs, matched: touched.size, files, images: stored, alts: Object.values(v).filter((x) => x.length > 1).length, unmatched, samples,
+  return { backs, skipped, matched: touched.size, files, images: stored, alts: Object.values(v).filter((x) => x.length > 1).length, unmatched, samples,
     missing: cards.filter((c) => c.source === 'api' && !v[c.id]).map((c) => c.name) };
 }
 /** Import one or more zips image by image: match, shrink, cache, move on. Each run adds to what is already cached. */
