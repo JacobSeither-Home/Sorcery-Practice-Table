@@ -1456,3 +1456,42 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
   .sheet { max-height: min(88dvh, calc(100dvh - env(safe-area-inset-top) - 12px)); }
 }
 @media (pointer: coarse) and (max-height: 560px) and (orientation: landscape) { .turnbar .iconbtn { order: -1; } .turnbar { grid-template-columns: auto minmax(0, 1fr); } }
+
+/* ---- the card viewer on touch screens: nearly the whole screen, a Close button at the bottom, nothing in the top-right corner ----
+   Upright: the title sits in a band at the top (where some phones float the clock), the card fills the rest down to the Close
+   button, and its text, art choices and Codex links follow below (a long press opens it scrolled to them). */
+.inspect-bar { display: none; }
+.pv-extras h3 { margin: 14px 0 4px; } .pv-extras .note { font-size: 12.5px; }
+@media (pointer: coarse) {
+  .inspect-bar { display: flex; justify-content: center; gap: 4px; width: max-content; max-width: 100%; padding: 4px; border-radius: 16px; background: var(--glass-strong); border: 1px solid var(--line); box-shadow: 0 6px 18px #000a; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+  .inspect-bar button { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 62px; min-height: 48px; padding: 4px 8px; background: none; border: 0; color: var(--parch); }
+  .inspect-bar button span { font-size: 19px; line-height: 1.1; } .inspect-bar button small { font-size: 10.5px; color: var(--muted); }
+  .inspect-bar button.close span { color: var(--brass); }
+}
+@media (pointer: coarse) and (orientation: portrait) {
+  .inspect.sheet-veil { align-items: stretch; padding: 0; }
+  .inspect .sheet { --cw: min(94vw, calc((78dvh - 70px) * 63 / 88)); --chh: calc(var(--cw) * 88 / 63);
+    width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; padding: calc(8px + env(safe-area-inset-top)) 12px 0; overscroll-behavior: contain; }
+  .inspect .sheet > header { align-items: flex-start; margin: 0; min-height: max(52px, calc(100dvh - var(--chh) - 84px - env(safe-area-inset-top) - env(safe-area-inset-bottom))); }
+  .inspect .sheet > header h2 { font-size: 18px; padding-top: 6px; }
+  .inspect .preview { display: block; }
+  .inspect .preview > .card.lg { --w: var(--cw); margin: 0 auto; }
+  .inspect .preview > .card.lg.wide { --w: min(calc(94vw * 63 / 88), calc(var(--chh) * 63 / 88)); width: calc(var(--w) * 88 / 63); }
+  .inspect .pv-side { display: block; padding: 76px 4px 12px; }
+  .inspect-bar { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom)); margin: 0 auto calc(8px + env(safe-area-inset-bottom)); z-index: 3; }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  .inspect .sheet > header { display: none; }
+  .inspect .pv-side { padding-top: 16px; padding-bottom: 70px; }
+  .inspect-bar { position: absolute; right: 12px; bottom: 12px; z-index: 3; }
+  .inspect-bar button:nth-child(-n+2) { display: none; } /* sideways the card and its text are both on screen */
+}
+/* cards that have other pictures: a small mark (long press or right-click to choose); no iPhone save-image menu on a long press */
+.gridcard { position: relative; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.gridcard img, .decklines li, .lookup-hit { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.altbadge { position: absolute; left: 4px; bottom: 4px; padding: 1px 5px; border-radius: 6px; font: 600 10.5px var(--sans); color: var(--parch); background: #000b; border: 1px solid var(--brass-2); pointer-events: none; }
+/* tracker: look up a card */
+.trk-lookup .sheet { display: flex; flex-direction: column; gap: 8px; height: min(80dvh, 640px); }
+.lookup-hits { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+.lookup-hit { display: flex; align-items: center; gap: 10px; text-align: left; padding: 4px 8px; background: none; border: 1px solid var(--line-soft); }
+.lookup-hit span { display: flex; flex-direction: column; } .lookup-hit small { color: var(--muted); }

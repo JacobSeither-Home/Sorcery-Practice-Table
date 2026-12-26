@@ -1290,9 +1290,14 @@ export function Inspector() {
           <motion.div ref={sheet} className="sheet" initial={{ y: 50, scale: 0.97 }} animate={{ y: 0, scale: 1 }} exit={{ y: 30, opacity: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={card.name}
             onTouchStart={(e) => { swipe.current = { y: e.touches[0].clientY, top: scrolledTop(e.target) }; }}
             onTouchEnd={(e) => { const s0 = swipe.current; swipe.current = null; if (s0?.top && e.changedTouches[0].clientY - s0.y > 90) close(); }}>
-            <header><button className="iconbtn" onClick={close} aria-label="Close">✕</button><h2>{card.name}</h2></header>
+            <header><h2>{card.name}</h2><button className="iconbtn" onClick={close} aria-label="Close">✕</button></header>
             <Preview card={card} side={<><CardExtras key={card.id} card={card} art={opts.art} /><RuleTicket key={'t' + card.id} card={card} /></>} />
-            <button className="inspect-close" onClick={close}>Close</button>
+            <nav className="inspect-bar" aria-label="Card viewer">
+              <button onClick={() => sheet.current?.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="The card"><span aria-hidden>▣</span><small>Card</small></button>
+              <button onClick={() => sheet.current?.querySelector('.pv-side')?.scrollIntoView({ block: 'start', behavior: 'smooth' })} aria-label="Rules"><span aria-hidden>§</span><small>Rules</small></button>
+              {opts.art && <button onClick={() => sheet.current?.querySelector('.pv-extras')?.scrollIntoView({ block: 'start', behavior: 'smooth' })} aria-label="Art"><span aria-hidden>⧉</span><small>Art</small></button>}
+              <button className="close" onClick={close} aria-label="Close"><span aria-hidden>✕</span><small>Close</small></button>
+            </nav>
           </motion.div>
         </motion.div>
       )}
@@ -1304,10 +1309,10 @@ function CardExtras({ card, art }: { card: CardDef; art?: InspectOpts['art'] }) 
   const syncedAt = useStore((s) => s.syncedAt);
   return (
     <div className="pv-extras">
-      {art === 'card' ? <ArtChooser card={card} /> : art ? <><h3>Art in this deck</h3><DeckArtPick card={card} deck={art.deck} onPick={art.pick} /></> : null}
+      {art === 'card' ? <ArtChooser card={card} compact /> : art ? <><h3>Art in this deck</h3><DeckArtPick card={card} deck={art.deck} onPick={art.pick} compact /></> : null}
       {card.source === 'api' && <>
-        <h3>Current text and errata</h3>
-        <p className="note">The text above is the card's current official text from the card list{syncedAt ? ` (got ${new Date(syncedAt).toLocaleDateString()})` : ''}. Where the words printed on the picture differ, the text above is the newer one. The card list doesn't say what changed or when, and this app doesn't copy the Codex, so rulings are linked instead.</p>
+        <h3>Errata and rulings</h3>
+        <p className="note">The text above is the current official text{syncedAt ? ` (card list of ${new Date(syncedAt).toLocaleDateString()})` : ''}. If the picture's printed words differ, this text is newer. Rulings are in the Codex.</p>
         <p><a className="btnlink quiet" href={CODEX_INDEX} target="_blank" rel="noreferrer" data-tip="Opens the official Codex on sorcerytcg.com">Look up {card.name} in the Codex ↗</a></p>
       </>}
     </div>

@@ -19,7 +19,7 @@ export function useVariantThumbs(card: CardDef) {
 }
 
 /** The deck builder's art choice for one card: which of its pictures on this device this deck shows. */
-export function DeckArtPick({ card, deck, onPick }: { card: CardDef; deck: DeckList; onPick: (variant: string) => void }) {
+export function DeckArtPick({ card, deck, onPick, compact }: { card: CardDef; deck: DeckList; onPick: (variant: string) => void; compact?: boolean }) {
   const { ordered, urls } = useVariantThumbs(card); const choice = useStore((s) => s.settings.artChoice?.[card.id]);
   const printSet = deck.printSet ?? officialPrintSet(deck.name);
   const fallback = defaultVariant(card, ordered, choice);
@@ -33,25 +33,25 @@ export function DeckArtPick({ card, deck, onPick }: { card: CardDef; deck: DeckL
           {urls[v] ? <img src={urls[v]} alt="" /> : <span>…</span>}
         </button>
       ))}</div>
-      <p className="note">{current ? `${variantLabel(card, current)}${note(current)}. ` : ""}Used for this card in this deck, in the builder and in games. Only the choice is saved with the deck; the pictures stay on each device.</p>
+      {compact ? <p className="note">{current ? `${variantLabel(card, current)}${note(current)}` : ''}</p> : <p className="note">{current ? `${variantLabel(card, current)}${note(current)}. ` : ""}Used for this card in this deck, in the builder and in games. Only the choice is saved with the deck; the pictures stay on each device.</p>}
     </div>
   );
 }
 
-export function ArtChooser({ card }: { card: CardDef }) {
+export function ArtChooser({ card, compact }: { card: CardDef; compact?: boolean }) {
   const choice = useStore((s) => s.settings.artChoice?.[card.id]); const chooseArt = useStore((s) => s.chooseArt);
   const { variants, ordered, urls } = useVariantThumbs(card);
   if (!variants?.length) return <p className="note">No art cached for this card on this device.</p>;
   if (variants.length === 1) return null;
   const current = ordered.includes(choice ?? '') ? choice : ordered[0];
   return (<>
-    <h3>Art ({variants.length} images)</h3>
+    <h3>{compact ? 'Art' : `Art (${variants.length} images)`}</h3>
     <div className="artpick">{ordered.map((v) => (
       <button key={v} className={`${v === current ? 'on' : ''} ${card.type === 'Site' ? 'wide' : ''}`} onClick={() => chooseArt(card.id, v)} data-tip={variantLabel(card, v) + (v === ordered[0] ? ' (default)' : '')} aria-pressed={v === current}>
         {urls[v] ? <img src={urls[v]} alt={variantLabel(card, v)} /> : <span>…</span>}
       </button>
     ))}</div>
-    <p className="note">The chosen image is this card's default on the table. A deck can pick its own in the deck builder (Art beside the card), and a precon shows its own printing. The choice is saved to your account; the images themselves stay on each device.</p>
+    {!compact && <p className="note">The chosen image is this card's default on the table. A deck can pick its own in the deck builder (Art beside the card), and a precon shows its own printing. The choice is saved to your account; the images themselves stay on each device.</p>}
   </>);
 }
 

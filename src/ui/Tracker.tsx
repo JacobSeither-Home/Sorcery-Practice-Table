@@ -135,7 +135,7 @@ function CardLookup({ close }: { close: () => void }) {
   return (
     <div className="sheet-veil trk-lookup" onClick={close}>
       <div className="sheet" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Look up a card">
-        <header><button className="iconbtn" onClick={close} aria-label="Close">✕</button><h2>Look up a card</h2></header>
+        <header><h2>Look up a card</h2><button className="iconbtn" onClick={close} aria-label="Close">✕</button></header>
         <input ref={input} type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Card name" aria-label="Card name" enterKeyHint="search" />
         <div className="lookup-hits">{hits.map((c) => (
           <button key={c.id} className="lookup-hit" onClick={() => useInspect.getState().open(c)} {...hoverProps(c, undefined, () => useInspect.getState().open(c, { details: true }))}>
