@@ -225,7 +225,9 @@ export function Table() {
     if (selCard && sel?.k === 'hand') {
       const needs = selCard.effects.some((e) => e.who === 'target' && e.on === (selCard.type === 'Magic' ? 'cast' : 'genesis'));
       if (selCard.type === 'Site') { if (!s.units[me.avatar].tapped) for (const c of playableSiteCells(s, who)) cells.set(c, 'place'); }
-      for (const a of alts) if (a.t === 'playSite' && a.dir && a.inst === sel.inst) cells.set(a.c, 'place'); else if (a.t === 'cast' && a.as === 'spirit' && a.inst === sel.inst && a.c !== undefined && !cells.has(a.c)) cells.set(a.c, 'place');
+      for (const a of alts) { if (a.t === 'playSite' && a.dir && a.inst === sel.inst) cells.set(a.c, 'place'); else if (a.t === 'cast' && a.as === 'spirit' && a.inst === sel.inst && a.c !== undefined && !cells.has(a.c)) cells.set(a.c, 'place'); }
+      // (braced: without them the branches below hung off the loop, so a minion with no alternative casts lit no square)
+      if (selCard.type === 'Site') { /* above */ }
       else if (selCard.type === 'Magic') {
         if (needs) for (const id of validTargets(s, who, selCard)) units.add(id);
         // spells that act "at target location": the squares it may be dropped on
@@ -575,9 +577,9 @@ export function Table() {
               {s.phase === 'over' ? `${PNAME(g, s.winner!)} wins` : s.phase === 'mulligan' ? 'Opening hands' : `Turn ${s.turn} · ${PNAME(g, s.active)}${s.possessed === s.active ? `, steered by ${PNAME(g, other(s.active))}` : ''}`}
             </motion.div>
           </AnimatePresence>
-          {herald ? <Herald h={herald} /> : g.tutorial && myInput && !pend && !drag && !selCard && !selUnit && !placingAura && hasLessonGoal(g) ? <LessonGoal /> : <span className="hint">
+          {herald && !(myInput && s.phase === 'draw') ? <Herald h={herald} /> : g.tutorial && myInput && s.phase !== 'draw' && !pend && !drag && !selCard && !selUnit && !placingAura && hasLessonGoal(g) ? <LessonGoal /> : <span className="hint">
             {s.phase === 'over' ? '' : !myInput ? (aiWaiting ? `${PNAME(g, who)} moved. Tap Continue for the next move.` : '')
-              : pend ? '' : s.phase === 'draw' ? 'Draw a card: click your spellbook or your atlas.'
+              : pend ? '' : s.phase === 'draw' ? 'Draw a card: your spellbook or your atlas.'
               : placingAura ? 'An aura goes on a joint where four squares meet and affects those four. Choose a glowing joint, or drag the card to one.'
               : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? (alts.some((a) => a.t === 'cast' && a.as === 'spirit' && sel?.k === 'hand' && a.inst === sel.inst) ? 'A glowing square summons it as a Spirit; click the card again to cast it.' : 'Opening the spell…') : 'Choose one of your sites.')
               : selUnit ? 'Green squares: move. Red squares: something to attack.' : ''}

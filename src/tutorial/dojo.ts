@@ -79,7 +79,7 @@ export const LESSONS: Lesson[] = [
       { who: 'ylva', text: 'One step, to an adjacent site. Only fliers and void-walkers may cross the void.' },
     ] },
   // rulebook p22-23 Attacking, Fight and Strike, Damage to Minions, Attacking a Site
-  { id: 'fight', title: 'The Clash', goal: { k: 'attack' }, hint: 'Attack a unit or a site of Tamsin’s.', terms: ['Fight', 'Strike', 'Damage'], rival: 'fight',
+  { id: 'fight', title: 'The Clash', goal: { k: 'attack' }, hint: 'Walk a unit to Tamsin’s and attack a unit or site of hers. Nothing in reach yet? End your turn.', terms: ['Fight', 'Strike', 'Damage'], rival: 'fight',
     lines: [
       { who: 'tamsin', text: 'Mind your towers. My desert beasts are coming!' },
       { who: 'ylva', text: 'When units fight, both strike at once. Each deals damage equal to its power.' },

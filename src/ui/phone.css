@@ -60,3 +60,8 @@
   .cellmenu { max-height: 44vh; overflow-y: auto; overscroll-behavior: contain; padding: 4px; }
   .cellmenu button { padding: 6px 10px; min-height: 40px; }
 }
+
+/* Phones sideways: the table's one-line step hint (e.g. draw at the start of a turn) stays visible under the turn chip, two lines at most */
+@media (orientation: landscape) and (max-height: 560px) {
+  .turnbar .hint:not(:empty) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; grid-column: 1 / -1; font-size: 12px; line-height: 1.3; }
+}
