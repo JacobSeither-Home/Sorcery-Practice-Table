@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useAuth } from '../cloud/cloud';
+import { inviteCode, useAuth } from '../cloud/cloud';
 
 /** Shown in place of the app until someone on the access list is signed in. */
 export function SignIn() {
@@ -11,6 +11,7 @@ export function SignIn() {
       <div className="gatebox">
         <h1>Sorcery Practice Table</h1>
         <p className="lede">A private table for learning Sorcery: Contested Realm with friends.</p>
+        {a.status !== 'in' && inviteCode() && <p className="banner">You're invited. Enter your email and a password (8 or more characters), press Create account, open the confirmation email, then sign in here.</p>}
         {a.status === 'in' ? (<>
           <p>Signed in as <b>{a.email}</b>.</p>
           {a.unclaimed

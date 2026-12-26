@@ -70,6 +70,13 @@ export const useAuth = create<Auth>((set, get) => ({
       set({ note: `The access check failed: ${error.message}` }); return;
     }
     try { localStorage.setItem(key, JSON.stringify({ member: !!data?.member, admin: !!data?.admin })); } catch { /* private mode */ }
+    const code = inviteCode();
+    if (!data?.member && code) {
+      const r = await supabase.rpc('redeem_invite', { code });
+      if (!r.error) { try { localStorage.removeItem('invite:code'); } catch { /* private mode */ } }
+      if (r.data === true) return get().loadAccess();
+      set({ note: 'That invite link has already been used, has expired or was cancelled. Ask for a new one.' });
+    }
     set({ member: !!data?.member, admin: !!data?.admin, unclaimed: !!data?.unclaimed });
     if (data?.member) await pull();
   },
@@ -131,6 +138,15 @@ export async function addAccess(email: string, note: string): Promise<string | n
   const { error } = await supabase.from('app_access').insert({ email: email.trim().toLowerCase(), note: note.trim() || null });
   return error ? (error.code === '23505' ? 'That address is already on the list.' : error.message) : null;
 }
+// ---- invite links (admin makes them; supabase/migrations/0004_invites.sql) ----
+export function inviteCode(): string | null { try { return localStorage.getItem('invite:code'); } catch { return null; } }
+export interface InviteRow { code_hash: string; created_at: string; expires_at: string; used_by: string | null; used_at: string | null }
+export async function createInvite(): Promise<string | null> {
+  const { data, error } = await supabase.rpc('create_invite');
+  return error || !data ? null : `${location.origin}${location.pathname}#invite=${data as string}`;
+}
+export async function listInvites(): Promise<InviteRow[]> { const { data } = await supabase.from('app_invites').select('*').order('created_at', { ascending: false }); return (data as InviteRow[]) ?? []; }
+export async function cancelInvite(hash: string) { await supabase.from('app_invites').delete().eq('code_hash', hash); }
 export async function removeAccess(email: string) { await supabase.from('app_access').delete().eq('email', email); }
 
 // ---- server-held settings (members read, admin writes; supabase/migrations/0003_app_config.sql) ----

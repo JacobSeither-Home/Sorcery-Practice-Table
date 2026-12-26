@@ -18,6 +18,9 @@
     <div id="root"></div>
     <!-- Google Drive sign-in for art zips (src/data/driveArt.ts): Google's answer comes back in the address. It is put aside
          here, before the app starts, so the account sign-in does not read it as its own. -->
+    <!-- Invite links (#invite=CODE): the code is kept on this device until the friend has an account and is signed in.
+         Opening the link uses nothing up; only signing in with it does. -->
+    <script>try { var h = location.hash, m = h.match(/^#invite=([0-9a-f]{32,128})$/); if (m) { localStorage.setItem('invite:code', m[1]); history.replaceState(null, '', location.pathname + location.search); } } catch (e) {}</script>
     <script>try { var h = location.hash; if (h.indexOf('state=drive-art') >= 0) { sessionStorage.setItem('drive:hash', h.slice(1)); sessionStorage.setItem('drive:return', '1'); history.replaceState(null, '', location.pathname + location.search); } } catch (e) {}</script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
