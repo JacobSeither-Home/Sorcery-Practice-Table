@@ -127,13 +127,42 @@ function useSearch(pool: Record<string, CardDef>, types?: CardType[]) {
   const clear = () => { setType(''); setRarity(''); setSet(''); setAuto(''); };
   const toggle = (k: string) => setPanel((p) => (p === k ? null : k));
   // The bar's height (with any open panel) pads the bottom of the page, so the last cards can scroll up above it.
-  const dockRef = useRef<HTMLDivElement>(null);
+  const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null);
+  // While the cards scroll, the bar shrinks to a small button; a tap on it brings the bar (and any panel it had open) back.
+  const [mini, setMini] = useState(false);
   useEffect(() => {
-    const el = dockRef.current; if (!el) return;
-    const root = document.documentElement; const set = () => root.style.setProperty('--dock-h', `${Math.ceil(el.getBoundingClientRect().height)}px`);
-    set(); const ro = new ResizeObserver(set); ro.observe(el);
+    if (!dockEl) return;
+    const root = document.documentElement; const set = () => root.style.setProperty('--dock-h', `${Math.ceil(dockEl.getBoundingClientRect().height)}px`);
+    set(); const ro = new ResizeObserver(set); ro.observe(dockEl);
     return () => { ro.disconnect(); root.style.removeProperty('--dock-h'); };
-  });
+  }, [dockEl]);
+  useEffect(() => {
+    if (!dockEl) return;
+    // The bar floats over the page: a drag on it never moves the page behind it (only a panel that has more to show scrolls itself).
+    const hold = (e: TouchEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest('input[type=range]')) return;
+      const pane = t.closest('.dock-panel') as HTMLElement | null;
+      if (pane && pane.scrollHeight > pane.clientHeight + 1) return;
+      if (e.cancelable) e.preventDefault();
+    };
+    dockEl.addEventListener('touchmove', hold, { passive: false });
+    // Only the person's own scrolling shrinks the bar, not the list jumping as a search narrows it.
+    const page = dockEl.closest('.page') as HTMLElement | null;
+    if (!page) return () => dockEl.removeEventListener('touchmove', hold);
+    // The cards may scroll in the page itself or in its card column, so listen for any scroll inside the page.
+    let touched = 0, run = 0; const lastY = new WeakMap<EventTarget, number>();
+    const user = (e: Event) => { if (!dockEl.contains(e.target as Node)) touched = performance.now(); };
+    const onScroll = (e: Event) => {
+      const el = e.target as HTMLElement; if (!el || dockEl.contains(el) || typeof el.scrollTop !== 'number') return;
+      const y = el.scrollTop, d = y - (lastY.get(el) ?? y); lastY.set(el, y);
+      if (performance.now() - touched > 600) { run = 0; return; }
+      run = d > 0 ? run + d : 0;
+      if (run > 24) { run = 0; setMini(true); if (dockEl.contains(document.activeElement)) (document.activeElement as HTMLElement).blur(); }
+    };
+    page.addEventListener('touchmove', user, { passive: true }); page.addEventListener('wheel', user, { passive: true }); page.addEventListener('scroll', onScroll, { passive: true, capture: true });
+    return () => { dockEl.removeEventListener('touchmove', hold); page.removeEventListener('touchmove', user); page.removeEventListener('wheel', user); page.removeEventListener('scroll', onScroll, { capture: true }); };
+  }, [dockEl]);
   /** The bar itself: Search, Filters and (unless left out) Size, then the page's own items, which either open a panel or act at once. */
   const dock = ({ more, items = [], noSearch, noSize }: { more?: React.ReactNode; items?: DockItem[]; noSearch?: boolean; noSize?: boolean } = {}) => {
     const all: DockItem[] = [
@@ -147,9 +176,15 @@ function useSearch(pool: Record<string, CardDef>, types?: CardType[]) {
     const open = all.find((x) => x.k === panel && x.content);
     // Search, Filters and Size leave the cards uncovered: they scroll and open with a tap while the panel (and the keyboard) stays up.
     const live = open && ['search', 'filters', 'size'].includes(open.k);
+    if (mini) {
+      const tag = [q && `“${q.length > 14 ? q.slice(0, 13) + '…' : q}”`, nFilters ? `${nFilters} filter${nFilters > 1 ? 's' : ''}` : '', (q || nFilters) && `${list.length.toLocaleString()} cards`].filter(Boolean).join(' · ');
+      return (<div className="search-dock mini" ref={setDockEl}>
+        <button className="dock-pill" onClick={() => setMini(false)} aria-label="Show the menu"><DockIcon k="search" />{tag ? <span>{tag}</span> : null}<DockIcon k="up" /></button>
+      </div>);
+    }
     return (<>
       {open && !live && <div className="dock-veil" onClick={() => setPanel(null)} />}
-      <div className="search-dock" ref={dockRef}>
+      <div className="search-dock" ref={setDockEl}>
         {open && <div className={`dock-panel ${open.k} ${open.tall ? 'tall' : ''}`} role="dialog" aria-label={open.label}>{open.content}</div>}
         <nav className="dock-bar">{all.map((x) => <button key={x.k} className={`${panel === x.k && x.content ? 'on' : ''} ${x.set ? 'set' : ''} ${x.cls ?? ''}`} disabled={x.disabled}
           onClick={() => { if (x.content) toggle(x.k); else { setPanel(null); x.onClick?.(); } }} aria-expanded={x.content ? panel === x.k : undefined}>
@@ -165,7 +200,7 @@ type DockItem = { k: string; icon: React.ReactNode; label: string; content?: Rea
 const DOCK_ICONS = {
   search: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.3 15.3 20 20', filters: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', size: 'M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6',
   add: 'M12 5v14M5 12h14', cards: 'M7 4h10v14H7zM4 7v12a1 1 0 0 0 1 1h9', deck: 'M5 6h14M5 10h14M5 14h14M5 18h9', save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',
-  stats: 'M5 20V11M10 20V6M15 20v-9M20 20V8', back: 'M15 5l-7 7 7 7', into: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+  up: 'M6 15l6-6 6 6', stats: 'M5 20V11M10 20V6M15 20v-9M20 20V8', back: 'M15 5l-7 7 7 7', into: 'M12 4v11M7 10l5 5 5-5M5 20h14',
 } as const;
 function DockIcon({ k }: { k: keyof typeof DOCK_ICONS }) {
   const d = DOCK_ICONS[k];
