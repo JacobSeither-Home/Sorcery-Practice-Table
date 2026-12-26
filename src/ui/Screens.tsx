@@ -542,9 +542,7 @@ export function Settings() {
                 <span data-tip={st.artSyncedAt ? new Date(st.artSyncedAt).toLocaleString() : undefined}>last load {st.artSyncedAt ? ago(st.artSyncedAt) : 'never'}</span>
               </p>
             </div>}
-            <div className="seg small devpick" role="radiogroup" aria-label="Steps for">
-              {([['phone', 'iPhone or iPad'], ['computer', 'Computer']] as const).map(([v, l]) => <button key={v} role="radio" aria-checked={guideFor === v} className={guideFor === v ? 'on' : ''} onClick={() => setGuideFor(v)}>{l}</button>)}
-            </div>
+            <p className="note">Steps for {guideFor === 'phone' ? 'an iPhone or iPad' : 'a computer'}. Other devices: Other ways, below.</p>
             <h5 className="sub">Once: add the official folder to your Google Drive</h5>
             {guideFor === 'phone' ? <ol className="steps">
               <li>Install the <b>Google Drive</b> app and sign in. In the Files app, tap Browse, then <b>⋯</b>, Edit, and turn on Drive.</li>
@@ -556,15 +554,15 @@ export function Settings() {
             <h5 className="sub">Then, and after each new set: load the pictures</h5>
             <div className="row">
               {guideFor === 'phone'
-                ? <><button className="primary" disabled={artBusy} onClick={() => dirInput.current?.click()}>Choose the folder</button>
-                  <label className={`filebtn ${artBusy ? 'disabled' : ''}`}>Or choose pictures<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label></>
-                : <button className="primary" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Choose the folder</button>}
+                ? <><button className="primary big" disabled={artBusy} onClick={() => dirInput.current?.click()}>Add pictures from the folder</button>
+</>
+                : <button className="primary big" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Add pictures from the folder</button>}
               {guideFor === 'computer' && folder && supportsFolderPicker() && <button disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button>}
             </div>
             <p className="note">{guideFor === 'phone'
-              ? <>In the picker, search for <b>Card Images (API)</b> (Drive may not be listed there, but search finds the shortcut) and choose that folder. If only pictures can be chosen, open the folder, tap <b>Select</b>, <b>Select All</b>, then Open. Then stay on that screen with the phone unlocked: Files fetches every picture from Drive before handing them over, with only a spinner meanwhile, and leaving it can pause that. Selecting fewer pictures at a time brings you back here sooner; each load adds to the last.</>
+              ? <>Search the picker for <b>Card Images (API)</b> and choose that folder. Then keep that screen open, phone unlocked, until it comes back here: Files fetches every picture from Drive first, with only a spinner meanwhile.</>
               : <>Under Google Drive, open My Drive, then the official folder.</>}
-              {' '}Pictures already on this device are passed over, so only a new set's cards are added. Each picture is saved as soon as it is shrunk, so an interrupted load picks up where it stopped when you load again.</p>
+              {' '}Each time, only cards not yet on this device are added.</p>
             {prog && <div className="banner loadbar" role="status">
               <span>{prog}</span>
               {st.artDone != null && <div className="artmeter-bar" aria-label={`${Math.round(st.artDone * 100)}% loaded`}><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}
@@ -579,26 +577,30 @@ export function Settings() {
             {!apiCards.length && <p className="banner error">No Sorcery cards are on this device yet, so the images had nothing to match. Get the card list first (step 1), then load the pictures again.</p>}
           </div>
         )}
-            <details className="quiet"><summary>Options: {zipPx <= 520 ? 'small' : zipPx <= 760 ? 'medium' : 'sharp'} pictures, {settings.zipDecksOnly ? 'only cards in my decks' : 'every card'}</summary>
-              <div className="row">
-                <label className="field inline"><span>Picture size</span><select value={zipPx} onChange={(e) => setSettings({ zipArtPx: Number(e.target.value) })}>
-                  <option value={520}>Small (phone)</option><option value={760}>Medium</option><option value={ART_LONG_SIDE}>Sharp (large screens)</option></select></label>
-                <label className="field inline"><span>Cards</span><select value={settings.zipDecksOnly ? 'decks' : 'all'} onChange={(e) => setSettings({ zipDecksOnly: e.target.value === 'decks' })}>
-                  <option value="all">Every card</option><option value="decks">Only cards in my decks</option></select></label>
-                {artStats.images > 0 && <label className="switch"><input type="checkbox" checked={redo} onChange={(e) => setRedo(e.target.checked)} /> Redo pictures already saved</label>}
-              </div>
-              <p className="note">Each picture is shrunk to this size as it loads and only the small copy is kept. {settings.zipDecksOnly ? 'Load again after building a new deck to add its cards.' : 'Smaller pictures, or only your decks, take less room on a phone.'}</p>
-            </details>
-            <details className="quiet"><summary>From downloaded zips instead</summary>
-              <p className="note">In the official folder, <b>Download all</b> gives several zip parts. Load every part, together or one at a time.</p>
-              <div className="row">
-                {supportsFilePicker()
-                  ? <button disabled={artBusy} onClick={() => runZips(pickZips)}>Load zips</button>
-                  : <label className={`filebtn ${artBusy ? 'disabled' : ''}`}>Load zips<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label>}
-                {zipNames.length > 0 && <button disabled={artBusy} onClick={() => runZips(async () => (await rememberedZips())!.read())}>Load {zipNames.length === 1 ? `"${zipNames[0]}"` : `${zipNames.length} zips`} again</button>}
-                {!phone && <button disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Choose a folder of zips</button>}
-              </div>
-              {partsRead.length > 0 && <p className="note">Parts loaded on this device: {partsRead.join(', ')}. <button className="link" onClick={() => { try { localStorage.removeItem('art:zipsRead'); } catch { /* private mode */ } setPartsRead([]); }}>Clear list</button></p>}
+            <details className="quiet otherways"><summary>Other ways</summary>
+              <p className="note"><button className="link" onClick={() => setGuideFor(guideFor === 'phone' ? 'computer' : 'phone')}>{guideFor === 'phone' ? 'Show the steps for a computer' : 'Show the steps for an iPhone or iPad'}</button></p>
+              {guideFor === 'phone' && <div className="row"><label className={`filebtn ${artBusy ? 'disabled' : ''}`}>Choose single pictures<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label><span className="note">If the folder can't be chosen: open it, tap Select, Select All, then Open.</span></div>}
+              <details className="quiet"><summary>Picture size and which cards: {zipPx <= 520 ? 'small' : zipPx <= 760 ? 'medium' : 'sharp'} pictures, {settings.zipDecksOnly ? 'only cards in my decks' : 'every card'}</summary>
+                <div className="row">
+                  <label className="field inline"><span>Picture size</span><select value={zipPx} onChange={(e) => setSettings({ zipArtPx: Number(e.target.value) })}>
+                    <option value={520}>Small (phone)</option><option value={760}>Medium</option><option value={ART_LONG_SIDE}>Sharp (large screens)</option></select></label>
+                  <label className="field inline"><span>Cards</span><select value={settings.zipDecksOnly ? 'decks' : 'all'} onChange={(e) => setSettings({ zipDecksOnly: e.target.value === 'decks' })}>
+                    <option value="all">Every card</option><option value="decks">Only cards in my decks</option></select></label>
+                  {artStats.images > 0 && <label className="switch"><input type="checkbox" checked={redo} onChange={(e) => setRedo(e.target.checked)} /> Redo pictures already saved</label>}
+                </div>
+                <p className="note">Each picture is shrunk to this size as it loads and only the small copy is kept. {settings.zipDecksOnly ? 'Load again after building a new deck to add its cards.' : 'Smaller pictures, or only your decks, take less room on a phone.'}</p>
+              </details>
+              <details className="quiet"><summary>From downloaded zips</summary>
+                <p className="note">In the official folder, <b>Download all</b> gives several zip parts. Load every part, together or one at a time.</p>
+                <div className="row">
+                  {supportsFilePicker()
+                    ? <button disabled={artBusy} onClick={() => runZips(pickZips)}>Load zips</button>
+                    : <label className={`filebtn ${artBusy ? 'disabled' : ''}`}>Load zips<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label>}
+                  {zipNames.length > 0 && <button disabled={artBusy} onClick={() => runZips(async () => (await rememberedZips())!.read())}>Load {zipNames.length === 1 ? `"${zipNames[0]}"` : `${zipNames.length} zips`} again</button>}
+                  {!phone && <button disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Choose a folder of zips</button>}
+                </div>
+                {partsRead.length > 0 && <p className="note">Parts loaded on this device: {partsRead.join(', ')}. <button className="link" onClick={() => { try { localStorage.removeItem('art:zipsRead'); } catch { /* private mode */ } setPartsRead([]); }}>Clear list</button></p>}
+              </details>
             </details>
           </GStep>
           {phone && <GStep n={3} done={installedApp} title={installedApp ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
