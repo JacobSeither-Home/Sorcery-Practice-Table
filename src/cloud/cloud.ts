@@ -17,7 +17,7 @@ export const LOCAL_ONLY = import.meta.env.DEV && new URLSearchParams(location.se
 
 interface Auth {
   status: 'loading' | 'out' | 'in';
-  email: string | null; userId: string | null;
+  email: string | null; userId: string | null; invite: string | null;
   member: boolean; admin: boolean; unclaimed: boolean;
   note: string; sync: 'idle' | 'saving' | 'saved' | 'error';
   init: () => void;
@@ -32,13 +32,13 @@ interface Blob { settings?: Partial<Settings>; decks?: DeckList[]; custom?: Card
 let applying = false; let timer: ReturnType<typeof setTimeout> | undefined; let started = false;
 
 export const useAuth = create<Auth>((set, get) => ({
-  status: 'loading', email: null, userId: null, member: false, admin: false, unclaimed: false, note: '', sync: 'idle',
+  status: 'loading', email: null, userId: null, invite: null, member: false, admin: false, unclaimed: false, note: '', sync: 'idle',
   init: () => {
     if (started) return; started = true;
     if (LOCAL_ONLY) { set({ status: 'in', member: true, email: null }); return; }
     supabase.auth.onAuthStateChange((_e, session) => {
       const was = get().userId; const now = session?.user.id ?? null;
-      set({ status: session ? 'in' : 'out', email: session?.user.email ?? null, userId: now, ...(session ? {} : { member: false, admin: false }) });
+      set({ status: session ? 'in' : 'out', email: session?.user.email ?? null, userId: now, invite: (session?.user.user_metadata?.invite as string | undefined) ?? null, ...(session ? {} : { member: false, admin: false }) });
       if (now && now !== was) setTimeout(() => get().loadAccess()); // not inside the auth callback
     });
     useStore.subscribe((s, p) => {
@@ -54,7 +54,9 @@ export const useAuth = create<Auth>((set, get) => ({
   },
   signUp: async (email, password) => {
     set({ note: '' });
-    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: location.origin + location.pathname } });
+        // the invite rides along on the account, so it still works if the confirmation email opens in another browser or device
+    const invite = inviteCode();
+    const { data, error } = await supabase.auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: location.origin + location.pathname, ...(invite ? { data: { invite } } : {}) } });
     if (error) set({ note: error.message });
     else if (!data.session) set({ note: 'Account created. A confirmation email is on its way; open its link, then sign in here.' });
   },
@@ -70,12 +72,12 @@ export const useAuth = create<Auth>((set, get) => ({
       set({ note: `The access check failed: ${error.message}` }); return;
     }
     try { localStorage.setItem(key, JSON.stringify({ member: !!data?.member, admin: !!data?.admin })); } catch { /* private mode */ }
-    const code = inviteCode();
+    const code = inviteCode() ?? get().invite;
     if (!data?.member && code) {
       const r = await supabase.rpc('redeem_invite', { code });
       if (!r.error) { try { localStorage.removeItem('invite:code'); } catch { /* private mode */ } }
       if (r.data === true) return get().loadAccess();
-      set({ note: 'That invite link has already been used, has expired or was cancelled. Ask for a new one.' });
+      if (!r.error) set({ invite: null, note: 'That invite link has already been used, has expired or was cancelled. Ask for a new one.' });
     }
     set({ member: !!data?.member, admin: !!data?.admin, unclaimed: !!data?.unclaimed });
     if (data?.member) await pull();

@@ -10,7 +10,7 @@ import { VoidBackdrop } from './VoidBackdrop';
 import { Decks, Library, Settings, Setup, openSettings } from './Screens';
 import { Tracker } from './Tracker';
 import { StoryLayer } from './Story';
-import { reloadToNewest } from '../app/pwa';
+import { reloadToNewest, useApp } from '../app/pwa';
 import { useGamepad } from './gamepad';
 
 const NAV = [['play', 'Table'], ['decks', 'Decks'], ['library', 'Card library'], ['tracker', 'Tracker'], ['settings', 'Settings']] as const;
@@ -38,6 +38,14 @@ export function App() {
   const auth = useAuth();
   useGamepad();
   const pace = useStore((s) => s.settings.pace ?? 1);
+  // first visit on a phone browser, or with no card list yet: open the setup steps (Settings, Cards) once
+  const platform = useApp((a) => a.platform); const standalone = useApp((a) => a.standalone); const noCards = useStore((s) => !s.apiRaw);
+  useEffect(() => {
+    if (!ready || !auth.member) return;
+    const key = `setup:shown:${standalone ? 'app' : 'web'}`;
+    try { if (localStorage.getItem(key) || !((platform !== 'desktop' && !standalone) || noCards)) return; localStorage.setItem(key, '1'); } catch { return; }
+    openSettings('cards');
+  }, [ready, auth.member]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { init().then(() => useAuth.getState().init()).then(() => {
   }); }, [init, setView]);
   if (!ready || auth.status === 'loading') return <><VoidBackdrop /><div className="boot">Opening the table…</div></>;
