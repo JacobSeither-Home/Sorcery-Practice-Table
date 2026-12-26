@@ -147,7 +147,10 @@ export const useStore = create<Store>((set, get) => ({
     });
     const saved = await db.get<SavedGame>(SAVE_KEY);
     if (saved?.v === 1) { try { get().restoreGame(saved); get().toast(`Game restored where you left off (turn ${saved.game.state.turn}).`); } catch (e) { logError(`restore: ${(e as Error).message}`); } }
-    set({ ready: true, driveFolder: (await db.get<DriveFolderIndex>(DRIVE_INDEX)) ?? null });
+    // art is never loaded live from Drive during play (Jacob, 2026-12-26): pictures are downloaded once into this device's store.
+    // A folder connection saved by an older version is dropped, so the on-demand path below never runs.
+    if (await db.get<DriveFolderIndex>(DRIVE_INDEX)) await db.del(DRIVE_INDEX);
+    set({ ready: true, driveFolder: null });
     get().reloadArt();
     db.get<string>('art:syncedAt').then((v) => set({ artSyncedAt: v ?? null }));
   },
