@@ -26,7 +26,7 @@ export function SignIn() {
           </form>
         )}
         {a.note && <p className="banner" role="status">{a.note}</p>}
-        <p className="note">Unofficial fan project, not affiliated with Erik's Curiosa. Free and non-commercial.</p>
+        <p className="note">Unofficial fan project, not affiliated with Erik's Curiosa. Free and non-commercial. <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>
       </div>
     </div>
   );
