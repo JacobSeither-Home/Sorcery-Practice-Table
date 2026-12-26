@@ -555,7 +555,7 @@ export function Settings() {
               {st.artDone != null && <div className="artmeter-bar" aria-label={`${Math.round(st.artDone * 100)}% loaded`}><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}
             </div>}
             {rep && <div className="report">
-              <p>Added <b>{rep.images.toLocaleString()}</b> pictures. <b>{rep.missing.length.toLocaleString()}</b> cards still have none.{guideFor === 'phone' ? ' To free space afterwards, delete and reinstall the Google Drive app.' : ''}</p>
+              <p>Added <b>{rep.images.toLocaleString()}</b> picture{rep.images === 1 ? '' : 's'}{rep.skipped ? `, ${rep.skipped.toLocaleString()} already saved` : ''}. <b>{rep.missing.length.toLocaleString()}</b> cards still have none.{guideFor === 'phone' ? ' To free space afterwards, delete and reinstall the Google Drive app.' : ''}</p>
               {rep.missing.length > 0 && <details><summary>Cards without pictures</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
               {rep.unmatched.length > 0 && <details><summary>Files that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
               {!apiCards.length && <p className="banner error">Get the card list first, then add the pictures again.</p>}

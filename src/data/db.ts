@@ -12,5 +12,5 @@ export const artDb = {
   set: (k: string, v: Blob) => set(k, v, art),
   del: (k: string) => del(k, art).catch(() => undefined),
   keys: () => keys<string>(art).catch(() => [] as string[]),
-  clear: () => clear(art),
+  clear: () => { del('art:sources', kv).catch(() => undefined); return clear(art); },
 };
