@@ -13,8 +13,10 @@
 <li>your email address and a password (Supabase keeps only a hash of the password);</li>
 <li>whether your address is on the table's access list, and any invite link used to join;</li>
 <li>your settings, display name, decks, custom cards and automated effects, so they load on any device you sign in on. Settings include the Google Drive folder link you paste, if you use one.</li>
+<li>feedback and wish-list notes you send from the app;</li>
+<li>a shared copy of the card text from the official card API, saved when a member runs Card Sync.</li>
 </ul>
-<p>Card pictures, card data downloads and game art are not stored on the server.</p>
+<p>Card pictures are never stored on the server.</p>
 <h2>Google Drive</h2>
 <p>If you choose "Get pictures", you sign in with Google and allow read-only access to Google Drive (<code>drive.readonly</code>). The app uses it only to list the card picture folder you paste and copy those pictures to this device's own browser storage. It does not change, delete, share or upload anything in your Drive, and it does not read your name, contacts or other files.</p>
 <p>The Google sign-in token stays in this browser tab for about an hour and is never sent to our server. Pictures go straight from Google to your device and stay there; nothing from Google Drive is sent to our server or to anyone else. Once copied, pictures are used from the device, not from Drive.</p>
