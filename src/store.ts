@@ -203,6 +203,12 @@ export const useStore = create<Store>((set, get) => ({
     if (get().artJob) return;
     set({ artJob: 'Reading files…', artDone: null, artReport: null });
     let last = Date.now();
+    // keep the screen on while pictures load, where the browser allows it (a locked phone pauses the page)
+    type Lock = { release: () => Promise<void> };
+    const wl = (navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<Lock> } }).wakeLock;
+    let lock: Lock | null = null;
+    const grab = () => { if (wl && document.visibilityState === 'visible') wl.request('screen').then((l) => { lock = l; }, () => undefined); };
+    grab(); document.addEventListener('visibilitychange', grab);
     try {
       const report = await work((text, done) => {
         set({ artJob: text, artDone: done ?? null });
@@ -215,7 +221,7 @@ export const useStore = create<Store>((set, get) => ({
     } catch (e) {
       await get().reloadArt();
       if ((e as Error).name !== 'AbortError') get().toast(`Art load stopped: ${(e as Error).message}`, 'error');
-    } finally { set({ artJob: null, artDone: null }); }
+    } finally { document.removeEventListener('visibilitychange', grab); (lock as Lock | null)?.release().catch(() => undefined); set({ artJob: null, artDone: null }); }
   },
   chooseArt: async (cardId, variant) => {
     const b = await get().artBlob(cardId, variant); if (!b) return;

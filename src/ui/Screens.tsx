@@ -557,13 +557,14 @@ export function Settings() {
               {guideFor === 'computer' && folder && supportsFolderPicker() && <button disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button>}
             </div>
             <p className="note">{guideFor === 'phone'
-              ? <>In Files, go to Drive, open the official folder, tap <b>Select</b>, <b>Select All</b>, then Open.</>
+              ? <>In Files, go to Drive, open the official folder, tap <b>Select</b>, <b>Select All</b>, then Open. Then stay on that screen with the phone unlocked: Files fetches every picture from Drive before handing them over, with only a spinner meanwhile, and leaving it can pause that. Selecting fewer pictures at a time brings you back here sooner; each load adds to the last.</>
               : <>Under Google Drive, open My Drive, then the official folder.</>}
-              {' '}Pictures already on this device are passed over, so only a new set's cards are added. Not yet tried with the official folder{guideFor === 'phone' ? '; the phone likely fetches every picture from Drive first, so Wi-Fi helps' : ''}.</p>
+              {' '}Pictures already on this device are passed over, so only a new set's cards are added. Each picture is saved as soon as it is shrunk, so an interrupted load picks up where it stopped when you load again.</p>
             {prog && <div className="banner loadbar" role="status">
               <span>{prog}</span>
               {st.artDone != null && <div className="artmeter-bar" aria-label={`${Math.round(st.artDone * 100)}% loaded`}><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}
             </div>}
+        {rep && guideFor === 'phone' && <p className="note">Done loading? The Drive app may keep copies of the full-size pictures it fetched. Settings, General, iPhone Storage, Google Drive shows how much room it uses; deleting and reinstalling the Drive app clears its copies (the shortcut stays in your Drive).</p>}
         {rep && (
           <div className="report">
             <p>{rep.skipped ? <><b>{rep.images.toLocaleString()}</b> new pictures added; {rep.skipped.toLocaleString()} already saved were passed over. </> : null}<b>{rep.matched}</b> cards matched from {rep.files} image files in this run.{rep.backs ? <> <b>{rep.backs}</b> card back{rep.backs > 1 ? 's' : ''} found.</> : ''} <b>{rep.alts}</b> cards now have more than one image to choose from (Card library, select a card, Art). <b>{rep.missing.length}</b> synced cards have no art; <b>{rep.unmatched.length}</b> files matched no card.</p>
