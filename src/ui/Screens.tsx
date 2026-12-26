@@ -438,7 +438,8 @@ export function Settings() {
   };
   const [redo, setRedo] = useState(false);
   // files picked from the phone's or computer's file picker: zips, pictures, or both
-  const onPicked = (f: File[]) => { if (!f.length) { toast('No files came back from the picker.', 'error'); return; } toast(`Received ${f.length.toLocaleString()} file${f.length > 1 ? 's' : ''}. Loading them now.`); if (f.every((x) => /\.zip$/i.test(x.name))) runZips(async () => f); else { markRead(f.filter((x) => /\.zip$/i.test(x.name)).map((x) => x.name)); runArt(async () => fromFileList(f)); } };
+  const [lastPicked, setLastPicked] = useState(0);
+  const onPicked = (f: File[]) => { setLastPicked(f.length); if (!f.length) { toast('No files came back from the picker.', 'error'); return; } toast(`Received ${f.length.toLocaleString()} file${f.length > 1 ? 's' : ''}. Loading them now.`); if (f.every((x) => /\.zip$/i.test(x.name))) runZips(async () => f); else { markRead(f.filter((x) => /\.zip$/i.test(x.name)).map((x) => x.name)); runArt(async () => fromFileList(f)); } };
   useEffect(() => { // a file picker closed without choosing anything
     const on = (e: Event) => { if ((e.target as Element | null)?.closest?.('.cardsflow')) toast('Nothing was chosen.'); };
     document.addEventListener('cancel', on, true); return () => document.removeEventListener('cancel', on, true);
@@ -455,6 +456,11 @@ export function Settings() {
     const tokens = apiCards.filter((c) => c.category === 'Token');
     return { tokens: tokens.length, tokensWithArt: tokens.filter((c) => v[c.id]).length, tokensMissing: tokens.filter((c) => !v[c.id]).map((c) => c.name), withArt: apiCards.filter((c) => v[c.id]).length, images: ids.reduce((n, id) => n + v[id].length, 0), alts: ids.filter((id) => v[id].length > 1).length };
   }, [st.artVariants, apiCards]);
+  const missingBySet = useMemo(() => {
+    const out = new Map<string, { name: string; n: number }>();
+    for (const c of apiCards) if (!st.artVariants[c.id]) for (const pr of c.printings) { const code = pr.slug.split('-')[0]; const e = out.get(code) ?? { name: pr.set, n: 0 }; e.n++; out.set(code, e); }
+    return [...out.entries()].sort((a, b) => a[0].localeCompare(b[0]));
+  }, [apiCards, st.artVariants]);
   const [usedMb, setUsedMb] = useState<number | null>(null);
   useEffect(() => { navigator.storage?.estimate?.().then((e) => setUsedMb(e.usage != null ? e.usage / 1048576 : null)).catch(() => undefined); }, [st.artVariants, artBusy]);
   const [tidy, setTidy] = useState('');
@@ -545,7 +551,7 @@ export function Settings() {
           </div>
         )}
           </GStep>
-          <GStep n={phone ? 3 : 2} done={artStats.withArt > 0} title="The pictures">
+          <GStep n={phone ? 3 : 2} done={apiCards.length > 0 && artStats.withArt >= apiCards.length} title="The pictures">
             {apiCards.length > 0 && <div className="artmeter" role="status" aria-label={`${artStats.withArt} of ${apiCards.length} cards have pictures`}>
               <div className="artmeter-num"><span className="big">{artStats.withArt.toLocaleString()}</span><small>of {apiCards.length.toLocaleString()} cards have pictures</small></div>
               <div className="artmeter-bar"><i style={{ width: `${pct}%` }} /></div>
@@ -569,7 +575,8 @@ export function Settings() {
               {st.artDone != null && <div className="artmeter-bar" aria-label={`${Math.round(st.artDone * 100)}% loaded`}><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}
             </div>}
             {rep && <div className="report">
-              <p>Added <b>{rep.images.toLocaleString()}</b> picture{rep.images === 1 ? '' : 's'}{rep.skipped ? `, ${rep.skipped.toLocaleString()} already saved` : ''}. <b>{rep.missing.length.toLocaleString()}</b> cards still have none.{guideFor === 'phone' ? ' To free space afterwards, delete and reinstall the Google Drive app.' : ''}</p>
+              <p>Added <b>{rep.images.toLocaleString()}</b> picture{rep.images === 1 ? '' : 's'}{rep.skipped ? `, ${rep.skipped.toLocaleString()} already saved` : ''}. <b>{rep.missing.length.toLocaleString()}</b> cards still have none.</p>
+              {lastPicked > 0 && lastPicked % 500 === 0 && rep.missing.length > 0 && <p className="note warn">Files handed over exactly {lastPicked.toLocaleString()}, so it likely stopped at a limit. Add files again, searching for one set at a time: {missingBySet.slice(0, 6).map(([code, e]) => `${code} (${e.name})`).join(', ')}.</p>}
               {rep.missing.length > 0 && <details><summary>Cards without pictures</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
               {rep.unmatched.length > 0 && <details><summary>Files that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
               {!apiCards.length && <p className="banner error">Get the card list first, then add the pictures again.</p>}
