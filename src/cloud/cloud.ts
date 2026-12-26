@@ -132,3 +132,14 @@ export async function addAccess(email: string, note: string): Promise<string | n
   return error ? (error.code === '23505' ? 'That address is already on the list.' : error.message) : null;
 }
 export async function removeAccess(email: string) { await supabase.from('app_access').delete().eq('email', email); }
+
+// ---- server-held settings (members read, admin writes; supabase/migrations/0003_app_config.sql) ----
+export async function getConfig(key: string): Promise<string | null> {
+  if (LOCAL_ONLY) return null;
+  const { data } = await supabase.from('app_config').select('value').eq('key', key).maybeSingle();
+  return (data as { value: string } | null)?.value ?? null;
+}
+export async function setConfig(key: string, value: string): Promise<string | null> {
+  const { error } = value ? await supabase.from('app_config').upsert({ key, value, updated_at: new Date().toISOString() }) : await supabase.from('app_config').delete().eq('key', key);
+  return error ? error.message : null;
+}

@@ -216,7 +216,7 @@ export const useStore = create<Store>((set, get) => ({
     try {
       const report = await work((text, done) => {
         set({ artJob: text, artDone: done ?? null });
-        if (Date.now() - last > 8000) { last = Date.now(); get().reloadArt(); } // let art appear while the load is still running
+        if (Date.now() - last > 20000) { last = Date.now(); get().reloadArt(); } // let art appear while the load is still running
       });
       const artSyncedAt = new Date().toISOString(); await db.set('art:syncedAt', artSyncedAt);
       await get().reloadArt();

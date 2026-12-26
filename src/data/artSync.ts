@@ -12,7 +12,7 @@ const IMG = /\.(png|jpe?g|webp|avif)$/i;
 const ZIP = /\.zip$/i;
 /** One file to read: an image, or (zip: true) a zip of images found in a chosen folder. */
 /** size: the source file's size in bytes (uncompressed), read without reading the picture itself */
-export type Entry = { name: string; blob: () => Promise<Blob>; zip?: boolean; size?: number | (() => Promise<number>) };
+export type Entry = { name: string; blob: () => Promise<Blob>; zip?: boolean; size?: number | (() => Promise<number>); /** fetched from Google Drive: its size is compared only with an earlier Drive size */ drive?: boolean };
 
 /** A zip that can be read a piece at a time: a file on disk, or a file in the user's own Google Drive (src/data/driveArt.ts). */
 export interface ZipSource { name: string; size: number; read: (from: number, to: number) => Promise<ArrayBuffer> }
@@ -135,7 +135,7 @@ export const fileKey = (path: string) => slugify(path.split('/').pop()!.replace(
 const SEP = '|';
 export const artKey = (cardId: string, variant: string) => cardId + SEP + variant;
 /** For each saved picture: the file name it came from and that file's size, to notice a changed source. */
-type ArtSources = Record<string, { n: string; s?: number }>;
+type ArtSources = Record<string, { n: string; s?: number; /** size as Google Drive reported it */ ds?: number }>;
 export const SRC_KEY = 'art:sources';
 export function splitKey(k: string): [string, string] { const i = k.lastIndexOf(SEP); return i < 0 ? [k, 'base'] : [k.slice(0, i), k.slice(i + 1)]; }
 
@@ -224,9 +224,10 @@ async function ingest(source: AsyncIterable<Entry>, cards: CardDef[], onProgress
     if (!hit) { if (unmatched.length < 500) unmatched.push(e.name); continue; }
     const key = artKey(hit.id, hit.variant);
     let size: number | undefined; try { size = typeof e.size === 'function' ? await e.size() : e.size; } catch { size = undefined; }
-    const was = src[key]; const changed = !!was && size != null && was.s != null && was.s !== size;
-    if (have.has(key) && !changed) { skipped++; if (!was || was.s == null) { src[key] = { n, s: size }; dirty++; } }
-    else { await artDb.set(key, await shrink(await e.blob(), opts.longSide)); stored++; src[key] = { n, s: size }; dirty++; }
+    // a file picked on a phone and the same file in Drive can differ in size, so sizes are compared only within one source
+    const f = e.drive ? 'ds' : 's'; const was = src[key]; const changed = !!was && size != null && was[f] != null && was[f] !== size;
+    if (have.has(key) && !changed) { skipped++; if (!was || was[f] == null) { src[key] = { ...was, n, [f]: size }; dirty++; } }
+    else { await artDb.set(key, await shrink(await e.blob(), opts.longSide)); stored++; src[key] = { n, [f]: size }; dirty++; }
     touched.add(hit.id);
     const old = byName.get(n); if (old && old !== key) { await artDb.del(old); delete src[old]; dirty++; } byName.set(n, key);
     if (legacy.has(hit.id)) { await artDb.del(hit.id); legacy.delete(hit.id); }
@@ -249,14 +250,27 @@ export async function importZips(zips: (File | ZipSource)[], cards: CardDef[], o
   return ingest(all(), cards, onProgress, () => cur, opts, total);
 }
 /** Import the files of a folder: loose images, and the images inside any zips there (Drive's "Download all" parts). */
+/** A phone pauses a page it has switched away from, and requests then fail or hang: wait until the page is
+ *  showing again and retry, and give up on a request that hangs past 45 s (it is retried too). */
+async function sturdy(fetch: () => Promise<Blob>, tries = 8): Promise<Blob> {
+  for (let i = 0; ; i++) {
+    try { return await Promise.race([fetch(), new Promise<never>((_, no) => setTimeout(() => no(new Error('The download stalled.')), 45_000))]); }
+    catch (e) {
+      if (i + 1 >= tries) throw e;
+      if (typeof document !== 'undefined' && document.hidden) await new Promise<void>((ok) => { const on = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', on); ok(); } }; document.addEventListener('visibilitychange', on); });
+      else await new Promise((ok) => setTimeout(ok, 1500 * (i + 1)));
+    }
+  }
+}
+
 /** Pictures fetched over the network (a Google Drive folder): only those not already saved with the same size are kept,
  *  and the next few are fetched while one is being shrunk. */
 export async function remoteEntries(files: { name: string; size?: number; fetch: () => Promise<Blob> }[], cards: CardDef[], replace = false, ahead = 6): Promise<Entry[]> {
   const m = matcher(cards); const have = new Set(replace ? [] : await artDb.keys()); const src = (await db.get<ArtSources>(SRC_KEY)) ?? {};
-  const need = files.filter((f) => { const hit = m(fileKey(f.name)); if (!hit) return false; const k = artKey(hit.id, hit.variant); return !have.has(k) || (src[k]?.s != null && f.size != null && src[k].s !== f.size); });
+  const need = files.filter((f) => { const hit = m(fileKey(f.name)); if (!hit) return false; const k = artKey(hit.id, hit.variant); return !have.has(k) || (src[k]?.ds != null && f.size != null && src[k].ds !== f.size); });
   const started = new Map<number, Promise<Blob>>();
-  const get = (i: number) => { for (let j = i; j < Math.min(need.length, i + ahead); j++) if (!started.has(j)) { const p = need[j].fetch(); p.catch(() => undefined); started.set(j, p); } const p = started.get(i)!; started.delete(i); return p; };
-  return need.map((f, i) => ({ name: f.name, size: f.size, blob: () => get(i) }));
+  const get = (i: number) => { for (let j = i; j < Math.min(need.length, i + ahead); j++) if (!started.has(j)) { const p = sturdy(need[j].fetch); p.catch(() => undefined); started.set(j, p); } const p = started.get(i)!; started.delete(i); return p; };
+  return need.map((f, i) => ({ name: f.name, size: f.size, drive: true, blob: () => get(i) }));
 }
 
 export async function importArt(entries: Entry[], cards: CardDef[], onProgress: ArtProgress, opts: IngestOptions = {}): Promise<ArtReport> {
