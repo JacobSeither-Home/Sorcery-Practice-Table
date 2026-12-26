@@ -190,6 +190,21 @@ async function shrink(blob: Blob, longSide = ART_LONG_SIDE): Promise<Blob> {
   } catch { return blob; }
 }
 
+/** Shrink saved pictures larger than longSide (from an earlier, larger size choice). Returns how many were redone and the bytes saved. */
+export async function shrinkSaved(longSide: number, onProgress: ArtProgress): Promise<{ shrunk: number; saved: number }> {
+  const keys = await artDb.keys(); let shrunk = 0, saved = 0, i = 0;
+  for (const k of keys) {
+    i++; if (i % 10 === 0) onProgress(`${i.toLocaleString()} of ${keys.length.toLocaleString()} pictures checked`, i / keys.length);
+    const b = await artDb.get(String(k)); if (!b) continue;
+    try {
+      const bmp = await createImageBitmap(b); const big = Math.max(bmp.width, bmp.height) > longSide + 8; bmp.close();
+      if (!big) continue;
+      const small = await shrink(b, longSide); if (small.size < b.size) { await artDb.set(String(k), small); shrunk++; saved += b.size - small.size; }
+    } catch { /* not a picture the browser can read: leave it */ }
+  }
+  return { shrunk, saved };
+}
+
 /** How an art load stores what it reads: the long side, in pixels, each picture is shrunk to. */
 export interface IngestOptions { longSide?: number; /** redo pictures already saved (after a size change), instead of skipping them */ replace?: boolean }
 /** Progress: a line of text and, when the number of pictures is known up front, the share done (0 to 1). */
