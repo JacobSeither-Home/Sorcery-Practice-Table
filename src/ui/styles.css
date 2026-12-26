@@ -1375,3 +1375,10 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
    The square around it stays the full grid space, so its neighbours and the grid lines don't move. */
 .cell.site, .cell.rubble { justify-self: center; align-self: center;
   width: min(100%, (var(--cellh) - var(--gap) * 1.25) * 88 / 63); height: min(100%, (var(--cellw) - var(--gap) * 1.2) * 63 / 88); }
+.routes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 2px 0 6px; }
+.route { border: 1px solid var(--line-soft); border-radius: 10px; padding: 10px 14px 4px; background: #0f152255; }
+.route.here { border-color: var(--brass-2); }
+.route h5 { margin: 2px 0 4px; font: 700 13px var(--display); letter-spacing: .05em; color: var(--parch); }
+.route .steps { padding-left: 18px; margin: 6px 0; } .route .steps li { margin-bottom: 8px; line-height: 1.55; font-size: 13.5px; }
+.route .btnlink { margin: 0; }
+@media (max-width: 760px) { .route.here { order: -1; } }
