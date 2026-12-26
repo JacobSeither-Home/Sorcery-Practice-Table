@@ -103,7 +103,7 @@ export function GlossaryRules({ card }: { card: CardDef }) {
       : <button key={i} type="button" className={`gloss ${open === p.term ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); setOpen(open === p.term ? null : p.term); }} aria-expanded={open === p.term} aria-label={`${p.word}: what it means`}>{p.word}</button>)}</p>
     {g && open && <div ref={box} className="gloss-box" role="note" aria-live="polite">
       <b>{open}</b> {g.text}
-      <small>{GLOSSARY_SOURCE}, p. {g.page}{g.codex ? <> · <a href={g.codex} target="_blank" rel="noreferrer">Codex ↗</a></> : null}</small>
+      <small>{g.page ? `${GLOSSARY_SOURCE}, p. ${g.page}` : null}{g.page && g.codex ? ' · ' : null}{g.codex ? <a href={g.codex} target="_blank" rel="noreferrer">Codex ↗</a> : null}</small>
     </div>}
   </>);
 }

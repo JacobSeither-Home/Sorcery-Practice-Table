@@ -3,19 +3,21 @@
 // rules/SorceryRulebook-2025.12.txt in the project files). Each explanation is a sentence or two kept close to
 // the glossary's own wording. Nothing here is set up per card: the words are found in any card's text,
 // so cards from new sets get them after a Card Sync.
-// Words the glossary does not explain (Evil, Teleport, Dispel, token, Knight, Royalty, ...) are left out on purpose.
+// Teleport and token are explained elsewhere in the rulebook (pages 28 and 7). Evil and Dispel are not explained in the
+// rulebook, so they only link to their Codex entries. Knight and Royalty have neither and are left out.
 import { CODEX_IDS, CODEX_INDEX, RULE_TERMS } from './keywords';
 
-export const GLOSSARY_SOURCE = 'Rulebook, October 2026, glossary';
+export const GLOSSARY_SOURCE = 'Rulebook, October 2026';
 
 export interface GlossaryTerm {
   /** the explanation, close to the glossary's wording */ text: string;
-  /** rulebook page of the glossary entry */ page: number;
+  /** rulebook page that explains it; none for a word only the Codex explains (then `text` says so and `codex` links it) */ page?: number;
   /** the forms the word takes in card text; matched as whole words, case ignored unless `exact` */ forms: RegExp;
   /** the Codex entry, where its address is already known (read from the Codex index on 2026-11-12) */ codex?: string;
 }
 
-const T = (page: number, forms: RegExp, text: string): Omit<GlossaryTerm, 'codex'> => ({ page, forms, text });
+const T = (page: number | undefined, forms: RegExp, text: string): Omit<GlossaryTerm, 'codex'> => ({ ...(page ? { page } : {}), forms, text });
+const CODEX_ONLY = 'The rulebook doesn\'t explain this word. Its official Codex entry does.';
 
 const TERMS: Record<string, Omit<GlossaryTerm, 'codex'>> = {
   // ---- keywords (the card list's keywords field, every set so far)
@@ -73,10 +75,17 @@ const TERMS: Record<string, Omit<GlossaryTerm, 'codex'>> = {
   Step: T(35, /\bsteps?\b/i, 'The smallest distance, between two adjacent locations.'),
   Tap: T(36, /\b(?:un)?tap(?:s|ped|ping)?\b/i, 'Turn a card 90° as a cost. Only untapped cards can tap, and all of yours untap at the start of your turn.'),
   Region: T(34, /\bregions?\b/i, 'The realm has four: the surface, underground, underwater and the void.'),
+  // ---- explained elsewhere in the rulebook (not in its glossary)
+  Teleport: T(28, /\bteleport(?:s|ed|ing|ation)?\b/i, 'Teleportation moves a unit directly to a specified location without taking any steps in between.'),
+  Token: T(7, /\btokens?\b/i, 'Tokens work much like regular cards in the realm, but are never part of a deck. If a token would be put anywhere other than the realm, it is removed from the game instead.'),
+  // ---- not explained in the rulebook: linked to their Codex entries, whose addresses were read from the Codex index on 2026-11-12
+  Evil: T(undefined, /\bEvil\b/, CODEX_ONLY),
+  Dispel: T(undefined, /\bdispel(?:s|led|ling)?\b/i, CODEX_ONLY),
 };
 
 /** Glossary entries whose Codex address is known (keyword entries and rule terms read from the Codex index). */
 const CODEX_FOR: Record<string, string> = { Disabled: 'Disabled', Flooded: 'Flood', Bound: 'Waterbound', Dies: 'Destroy', Tap: 'Tap' };
+// (Evil and Dispel: RULE_TERMS ids; a Codex-only word without a known address would have no link, so none is added without one)
 export const GLOSSARY: Record<string, GlossaryTerm> = Object.fromEntries(Object.entries(TERMS).map(([k, v]) => {
   const key = CODEX_FOR[k] ?? k; const id = CODEX_IDS[key] ?? RULE_TERMS[key]?.id;
   return [k, { ...v, ...(id ? { codex: `${CODEX_INDEX}/${id}` } : {}) }];
