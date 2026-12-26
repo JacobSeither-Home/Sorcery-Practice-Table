@@ -1175,7 +1175,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .mat-corner { position: absolute; width: 0; height: 0; pointer-events: none; visibility: hidden; }
 .mat-corner.tl { left: 0; top: 0; } .mat-corner.tr { right: 0; top: 0; } .mat-corner.br { right: 0; bottom: 0; } .mat-corner.bl { left: 0; bottom: 0; }
 .mat { rotate: x 0deg; transition: rotate calc(.55s * var(--pace, 1)) cubic-bezier(.3, .7, .3, 1), scale calc(.55s * var(--pace, 1)) cubic-bezier(.3, .7, .3, 1), translate calc(.55s * var(--pace, 1)) cubic-bezier(.3, .7, .3, 1); }
-.view-perspective .board-scroll { perspective: var(--persp, 1600px); }
+.view-perspective .board-scroll, .view-perspective .realm-zoom { perspective: var(--persp, 1600px); } /* perspective reaches only direct children, so the zoom layer carries it to the realm */
 .view-perspective .mat { --tilt: 30deg; rotate: x var(--tilt); scale: var(--tilt-s, 1); translate: 0 var(--tilt-dy, 0px); }
 /* the rune ring and the realm's glow read as lying on the plane; the hover lift of a square would sink into it, so a square brightens instead */
 @media (hover: hover) { .view-perspective .cell.site:hover, .view-perspective .cell.rubble:hover { translate: none; } }
