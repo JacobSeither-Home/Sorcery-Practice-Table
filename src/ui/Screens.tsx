@@ -577,6 +577,7 @@ export function Settings() {
                   <li>In Files, open Drive, select the folder, tap <b>Copy</b>; then in On My iPhone, touch and hold an empty spot and tap <b>Paste</b>. Keep Files open while it downloads: a few GB.</li>
                   <li>Select the copied folder and tap <b>Compress</b>. That makes one zip to load below. The folder and zip can be deleted once the art is in.</li>
                 </ol>
+                <p className="note"><b>Zips already in your Drive?</b> Copy them to On My iPhone in Files first and wait until each has finished downloading, then load them from there, one at a time. Picked straight from Drive, the phone seems to fetch each whole zip (gigabytes) before handing it to the table, showing only a spinner meanwhile.</p>
                 <p className="note">Not yet tried on this table. The Google Drive app alone has no way to download a whole folder, and the Drive website stalled while zipping on an iPhone.</p>
               </section>
             </div>

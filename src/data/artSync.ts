@@ -195,7 +195,7 @@ async function ingest(source: AsyncIterable<Entry>, cards: CardDef[], onProgress
     const hit = m(fileKey(e.name));
     if (!hit) { if (unmatched.length < 500) unmatched.push(e.name); continue; }
     await artDb.set(artKey(hit.id, hit.variant), await shrink(await e.blob(), opts.longSide)); stored++; touched.add(hit.id);
-    if (files % 5 === 0) onProgress(`${label()}${files} images read, ${touched.size} cards matched…`);
+    if (files === 1 || files % 5 === 0) onProgress(`${label()}${files} images read, ${touched.size} cards matched…`);
   }
   const v = await listVariants(); const backs = [...touched].filter(isBackId).length; touched.forEach((id) => { if (isBackId(id)) touched.delete(id); });
   return { backs, matched: touched.size, files, images: stored, alts: Object.values(v).filter((x) => x.length > 1).length, unmatched, samples,
@@ -204,7 +204,7 @@ async function ingest(source: AsyncIterable<Entry>, cards: CardDef[], onProgress
 /** Import one or more zips image by image: match, shrink, cache, move on. Each run adds to what is already cached. */
 export async function importZips(zips: (File | ZipSource)[], cards: CardDef[], onProgress: (text: string) => void, opts: IngestOptions = {}): Promise<ArtReport> {
   let cur = '';
-  async function* all() { for (const z of zips) { cur = z.name + ': '; yield* zipEntries(z); } }
+  async function* all() { let i = 0; for (const z of zips) { i++; cur = `${z.name}${zips.length > 1 ? ` (part ${i} of ${zips.length})` : ''}: `; onProgress(`Opening ${cur.slice(0, -2)}…`); yield* zipEntries(z); } }
   return ingest(all(), cards, onProgress, () => cur, opts);
 }
 /** Import the files of a folder: loose images, and the images inside any zips there (Drive's "Download all" parts). */
