@@ -59,7 +59,7 @@ export function App() {
         <header className="topbar">
           <span className="brand"><span className="sigil" aria-hidden>✦</span><span className="full">Sorcery Practice Table</span></span>
           <nav>{NAV.map(([v, n]) => <button key={v} className={view === v ? 'on' : ''} aria-current={view === v ? 'page' : undefined} onClick={() => setView(v)}>{n}{v === 'play' && game && game.state.phase !== 'over' ? <i className="live" /> : null}</button>)}</nav>
-          {artJob && <button className="jobchip" onClick={() => openSettings('art')} data-tip="Open Card art">Loading art. {artJob}</button>}
+          {artJob && <button className="jobchip" onClick={() => openSettings('cards')} data-tip="Open Cards">Loading art. {artJob}</button>}
           <span className="unofficial">Unofficial fan project, not affiliated with Erik's Curiosa</span>
         </header>
         {view === 'play' ? (game ? <Table /> : <Setup />) : view === 'decks' ? <Decks /> : view === 'library' ? <Library /> : view === 'tracker' ? <Tracker /> : <Settings />}

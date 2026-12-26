@@ -46,15 +46,15 @@ export function Setup() {
         <p className="status">
           {apiCount ? <>Card pool: {apiCount} cards, synced {new Date(syncedAt!).toLocaleDateString()}.</> : <>No Sorcery cards synced yet.</>}{' '}
           {Object.keys(art).length ? `Art cached for ${Object.keys(art).length} cards.` : 'No art loaded.'}{' '}
-          <button className="link" onClick={() => openSettings(apiCount ? 'art' : 'cards')}>{apiCount ? 'Card art is in Settings' : 'Card Sync is in Settings'}</button>
+          <button className="link" onClick={() => openSettings('cards')}>Cards and pictures are in Settings</button>
         </p>
       </section>
       <StoryEntry />
       {!all.length ? (
         <section className="panel newgame">
           <h2>No decks to play with yet</h2>
-          <p>{apiCount ? 'Your cards are synced. A game needs a deck for each side: an Avatar, at least 10 spells and 6 sites.' : 'A game needs cards and a deck for each side. Card Sync brings in the cards; decks are built or imported after that.'}</p>
-          <div className="row">{!apiCount && <button className="primary big" onClick={() => openSettings('cards')}>Open Card Sync</button>}<button className={apiCount ? 'primary big' : 'big'} onClick={() => setView('decks')}>Open Decks</button></div>
+          <p>{apiCount ? 'Your cards are synced. A game needs a deck for each side: an Avatar, at least 10 spells and 6 sites.' : 'A game needs cards and a deck for each side. Settings, Cards brings them in; decks are built or imported after that.'}</p>
+          <div className="row">{!apiCount && <button className="primary big" onClick={() => openSettings('cards')}>Get the cards</button>}<button className={apiCount ? 'primary big' : 'big'} onClick={() => setView('decks')}>Open Decks</button></div>
         </section>
       ) : (
       <section className="panel newgame">
@@ -253,7 +253,7 @@ export function Library() {
       <div className="builder-main">
         <div className="row head"><h1>Card library</h1><span className="count">{Object.values(pool).filter((c) => c.source === 'api').length.toLocaleString()} synced, {Object.values(pool).filter((c) => c.source === 'custom').length} custom</span><button className="primary" onClick={() => { setDraft(blank()); setId(null); }}>Add a card</button></div>
         {bar}
-        {!Object.values(pool).some((c) => c.source === 'api') && <p className="banner">No cards yet. Sorcery cards appear after a Card Sync in Settings.</p>}
+        {!Object.values(pool).some((c) => c.source === 'api') && <p className="banner">No cards yet. Sorcery cards appear after getting the card list in Settings, Cards.</p>}
         <CoveragePanel pick={(cid) => { setId(cid); setDraft(null); }} />
         <div className="grid" style={{ '--zoom': zoom } as React.CSSProperties}>{list.map((c) => <button key={c.id} className={`gridcard ${id === c.id ? 'on' : ''}`} onClick={() => { setId(c.id); setDraft(null); }} {...hoverProps(c)}><CardFace card={c} size="sm" />{c.effects.length > 0 && <span className="n" data-tip="Has automated effects">⚙</span>}</button>)}</div>
       </div>
@@ -363,7 +363,7 @@ function ArtChooser({ card }: { card: CardDef }) {
 }
 
 // ---------------------------------------------------------------- settings
-const SETTINGS_TABS = [['table', 'Table', '⚙'], ['art', 'Card art', '▣'], ['cards', 'Cards', '▤'], ['app', 'App', '⌂'], ['account', 'Account', '☺'], ['feedback', 'Feedback', '✎'], ['about', 'About', 'ⓘ']] as const;
+const SETTINGS_TABS = [['table', 'Table', '⚙'], ['cards', 'Cards', '▣'], ['app', 'App', '⌂'], ['account', 'Account', '☺'], ['feedback', 'Feedback', '✎'], ['about', 'About', 'ⓘ']] as const;
 export type SettingsTab = typeof SETTINGS_TABS[number][0];
 const TAB_KEY = 'settings:tab';
 const readTab = (): SettingsTab | null => { try { const t = sessionStorage.getItem(TAB_KEY); return SETTINGS_TABS.some(([id]) => id === t) ? t as SettingsTab : null; } catch { return null; } };
@@ -410,7 +410,7 @@ export function Settings() {
     try {
       if (choose || !cardFolder) setCardFolder(await pickCardFolder());
       const pool = useStore.getState().pool; const cards = Object.values(pool).filter((c) => c.source === 'api');
-      if (!apiRaw) { toast('Folder chosen. Cards are written there after the next Card Sync.'); return; }
+      if (!apiRaw) { toast('Folder chosen. Cards are written there after the next card list update.'); return; }
       const name = await saveToCardFolder(apiRaw, cards, coverage(pool), true);
       toast(name ? `Saved cards.json, cards-text.csv and coverage.md to “${name}”.` : 'The browser did not allow writing to that folder.', name ? 'info' : 'error');
     } catch (e) { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); }
@@ -476,9 +476,9 @@ export function Settings() {
   const [tab, setTabState] = useState<SettingsTab>(() => readTab() ?? (apiCards.length ? 'table' : 'cards'));
   useEffect(() => { const on = () => { const t = readTab(); if (t) setTabState(t); }; window.addEventListener('settings:tab', on); return () => window.removeEventListener('settings:tab', on); }, []);
   const setTab = (t: SettingsTab) => { saveTab(t); setTabState(t); setErr(''); };
-  type Method = 'zip' | 'folder';
-  const [method, setMethodState] = useState<Method>(() => { try { const m = sessionStorage.getItem('settings:method'); if (m === 'zip' || m === 'folder') return m; } catch { /* private mode */ } return 'zip'; });
-  const setMethod = (m: Method) => { try { sessionStorage.setItem('settings:method', m); } catch { /* private mode */ } setMethodState(m); };
+  type GuideFor = 'phone' | 'computer';
+  const [guideFor, setGuideForState] = useState<GuideFor>(() => { try { const m = sessionStorage.getItem('settings:guide'); if (m === 'phone' || m === 'computer') return m; } catch { /* private mode */ } return platform === 'desktop' ? 'computer' : 'phone'; });
+  const setGuideFor = (m: GuideFor) => { try { sessionStorage.setItem('settings:guide', m); } catch { /* private mode */ } setGuideForState(m); };
   const pct = apiCards.length ? Math.round((artStats.withArt / apiCards.length) * 100) : 0;
 
   return (
@@ -489,41 +489,28 @@ export function Settings() {
         {SETTINGS_TABS.map(([id, label, icon]) => (
           <button key={id} role="tab" aria-selected={tab === id} className={`settab ${tab === id ? 'on' : ''}`} onClick={() => setTab(id)}>
             <i aria-hidden>{icon}</i>{label}
-            {id === 'art' && apiCards.length > 0 && <small className="tabnote">{pct}%</small>}
-            {id === 'cards' && !apiCards.length && <small className="tabnote warn">!</small>}
+            {id === 'cards' && (apiCards.length ? <small className="tabnote">{pct}%</small> : <small className="tabnote warn">!</small>)}
           </button>))}
       </nav>
       <div className="set-body" role="tabpanel">
       {err && <p className="banner error" role="alert">{err}</p>}
-      {prog && tab !== 'art' && <button className="banner jobline" role="status" onClick={() => setTab('art')}>Loading art. {prog}</button>}
+      {prog && tab !== 'cards' && <button className="banner jobline" role="status" onClick={() => setTab('cards')}>Loading art. {prog}</button>}
 
       {tab === 'table' && <section className="panel">
         <h2>Table</h2>
         <TableOptions />
       </section>}
       {tab === 'app' && <AppPanel />}
-      {tab === 'cards' && <section className="panel">
-        <h2>Card Sync</h2>
-        <div className="statrow" role="status">
-          <div><span className="big">{apiCards.length.toLocaleString()}</span><small>Sorcery cards on this device</small></div>
-          <div><span className="big">{printings.toLocaleString()}</span><small>printings</small></div>
-          <div><span className="big">{syncedAt ? ago(syncedAt) : 'never'}</span><small>{syncedAt ? `last sync, ${new Date(syncedAt).toLocaleString()}` : 'last sync'}</small></div>
-        </div>
-        <p>Sync makes one request to the official public API, saves the result on this device, and shows what changed. It never runs on its own.</p>
-        <div className="row">
-          <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'cards' ? 'Requesting…' : 'Sync cards'}</button>
-          <label className="filebtn">Import cards.json<input type="file" accept=".json,application/json" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setErr(''); let raw: unknown; try { raw = JSON.parse(await f.text()); } catch { setErr('That file is not valid JSON.'); return; } await stage(raw); }} /></label>
-        </div>
-        <div className="row folderrow">
-          <span className="note">{cardFolder ? <>Cards folder: <b>{cardFolder}</b>. Each sync writes cards.json, cards-text.csv (every card's text and how it is automated) and coverage.md there.</> : 'Optional: choose a folder on this computer and each sync also writes cards.json, cards-text.csv and coverage.md there, like the art folder.'}</span>
-          {supportsSaveFolder() ? <>
-            <button onClick={() => saveFolderNow(true)}>{cardFolder ? 'Change folder' : 'Choose cards folder'}</button>
-            {cardFolder && apiRaw ? <button onClick={() => saveFolderNow(false)}>Save to folder now</button> : null}
-          </> : <button disabled={!apiRaw} onClick={downloadAll} data-tip="This browser cannot write to a folder, so the files are downloaded instead">Download card files</button>}
-        </div>
-        {diff && apiCards.length > artStats.withArt && (
-          <div className="row"><span className="note">{(apiCards.length - artStats.withArt).toLocaleString()} cards have no art yet{diff.d.added.length ? `, including the ${diff.d.added.length} new ones` : ''}.</span><button onClick={() => setTab('art')}>Open Card art</button></div>
-        )}
+      {tab === 'cards' && <section className="panel cardsflow">
+        <h2>Cards</h2>
+        <input ref={dirInput} type="file" multiple hidden {...({ webkitdirectory: '' } as object)} onChange={(e) => { const f = e.target.files; if (f?.length) { const list = [...f]; e.target.value = ''; runArt(async () => fromFileList(list)); } }} />
+        <ol className="guide">
+          <GStep n={1} done={apiCards.length > 0} title="The card list">
+            <p className="status">{apiCards.length ? <><b>{apiCards.length.toLocaleString()}</b> cards, updated <span data-tip={syncedAt ? new Date(syncedAt).toLocaleString() : undefined}>{syncedAt ? ago(syncedAt) : 'never'}</span></> : 'Not on this device yet.'}</p>
+            <div className="row">
+              <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'cards' ? 'Requesting…' : apiCards.length ? 'Update the card list' : 'Get the card list'}</button>
+              <span className="note">One request to the official card list. It only runs when pressed.</span>
+            </div>
         {post && (
           <p className={`note ${post.open ? 'warn' : ''}`}>
             {post.open ? `${post.open} cards are not fully automated yet (their unread sentences are resolved by hand in the cast pop-up). ` : 'Every card is automated. '}
@@ -540,132 +527,97 @@ export function Settings() {
             {diff.d.skipped.length > 0 && <p className="note warn">{diff.d.skipped.length} entries could not be read and were skipped: {diff.d.skipped.slice(0, 12).join(', ')}{diff.d.skipped.length > 12 ? '…' : ''}</p>}
           </div>
         )}
-      </section>}
-
-      {tab === 'art' && <>
-      <section className="panel artstatus">
-        <h2>Card art</h2>
-        <div className="artmeter" role="status" aria-label={`${artStats.withArt} of ${apiCards.length} cards have art`}>
-          <div className="artmeter-num"><span className="big">{artStats.withArt.toLocaleString()}</span><small>of {apiCards.length.toLocaleString()} cards have art</small></div>
-          <div className="artmeter-bar"><i style={{ width: `${pct}%` }} /></div>
-          <p className="artmeter-more">
-            <span data-tip="Every image found, alternate printings included">{artStats.images.toLocaleString()} images</span>
-            <span data-tip="Choose between them in the Card library: select a card, then Art">{artStats.alts.toLocaleString()} with alternate art</span>
-            <span data-tip={artStats.tokensMissing.length ? `Without art: ${artStats.tokensMissing.join(', ')}` : 'Every token has art'}>{artStats.tokensWithArt} of {artStats.tokens} tokens</span>
-            <span data-tip={st.artSyncedAt ? new Date(st.artSyncedAt).toLocaleString() : undefined}>last load {st.artSyncedAt ? ago(st.artSyncedAt) : 'never'}</span>
-          </p>
-        </div>
-        {prog && <div className="banner loadbar" role="status"><span>Loading art. {prog}</span>{st.artDone != null && <div className="artmeter-bar"><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}</div>}
-        <h3 className="getart">Get the art</h3>
-        <div className="seg methods" role="radiogroup" aria-label="Where the art comes from">
-          {([['zip', 'Zip files', 'Phone or computer'], ['folder', 'A folder', 'Zips or images']] as const).map(([v, l, sub]) => (
-            <button key={v} role="radio" aria-checked={method === v} className={method === v ? 'on' : ''} onClick={() => setMethod(v)}><b>{l}</b><small>{sub}</small></button>))}
-        </div>
-        {method === 'zip' && <ol className="guide">
-          <GStep n={1} done={apiCards.length > 0} title="Sync the cards">
-            {apiCards.length ? <p className="note">Done. Pictures are matched to these cards by file name.</p>
-              : <div className="row"><button className="primary" disabled={!!busy} onClick={sync}>{busy === 'cards' ? 'Requesting…' : 'Sync cards'}</button><span className="note">One request to the official card list.</span></div>}
           </GStep>
-          <GStep n={2} done={zipNames.length > 0 || artStats.images > 0} title="Get the official art">
-            <div className="routes">
-              <section className={`route ${phone ? '' : 'here'}`}>
-                <h5>On a computer</h5>
-                <ol className="steps">
-                  <li>Install <a href="https://www.google.com/drive/download/" target="_blank" rel="noreferrer">Google Drive for desktop</a> and sign in. Your Drive then shows as a folder on the computer.</li>
-                  <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official art folder ↗</a> <b>Add a shortcut to your Drive:</b> right-click the folder's name, then Organize, <b>Add shortcut</b>, My Drive.</li>
-                  <li>{supportsFolderPicker()
-                    ? <button className="primary" disabled={artBusy} onClick={() => runArt(pickFolder)}>Choose the art folder</button>
-                    : <button className="primary" disabled={artBusy} onClick={() => dirInput.current?.click()}>Choose the art folder</button>}
-                    {' '}In My Drive, choose the shortcut's folder.
-                    {folder && supportsFolderPicker() && <> <button disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Re-read "{folder}"</button></>}</li>
-                </ol>
-                <p className="note">Pictures already saved are passed over without being opened, so after a new set {folder && supportsFolderPicker() ? <>"Re-read" alone adds the new cards</> : 'choosing the folder again adds just the new cards'}. Not yet tried with a shortcut to the official folder.</p>
-                <details><summary>Without Google Drive for desktop</summary>
-                  <ol className="steps">
-                    <li>In the official folder, choose <b>Download all</b>. Drive splits it into several zips; keep every part.</li>
-                    <li>Load every part in step 4 below. For a phone, put the zips where its Files app can see them, such as iCloud Drive.</li>
-                  </ol>
-                </details>
-              </section>
-              <section className={`route ${platform === 'ios' ? 'here' : ''}`}>
-                <h5>On an iPhone or iPad</h5>
-                <ol className="steps">
-                  <li>Install the <b>Google Drive</b> app and sign in. In Files, tap Browse, then <b>⋯</b>, Edit, and turn on Drive.</li>
-                  <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy the folder link</button> and open it in the Drive app.</li>
-                  <li><b>Add a shortcut to your Drive:</b> on the folder, tap <b>⋯</b>, then Organize, <b>Add shortcut</b>, and choose My Drive. Without it the official folder doesn't show under Drive in the Files app.</li>
-                  <li><label className={`filebtn primary ${artBusy ? 'disabled' : ''}`}>Choose pictures from Files<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label> If a menu appears, choose <b>Choose File</b>. Go to Drive, open the shortcut's folder, tap <b>Select</b>, <b>Select All</b>, then Open.</li>
-                </ol>
-                <p className="note">Only pictures not already saved are kept, so after a new set the last step alone adds the new cards. A web page can't open a particular folder, so the picker starts wherever Files was last. Not yet tried on an iPhone: the phone will likely fetch every selected picture from Drive (a few GB) before handing them over, with only a spinner meanwhile; Wi-Fi helps.</p>
-                <details><summary>Another way on an iPhone (one zip)</summary>
-                  <ol className="steps">
-                    <li>After the shortcut step, in Files, select the shortcut's folder, tap <b>Copy</b>, and paste it in On My iPhone.</li>
-                    <li>Select the copied folder and tap <b>Compress</b>, then load that zip below. The folder and zip can be deleted once the art is in.</li>
-                  </ol>
-                </details>
-              </section>
+          <GStep n={2} done={artStats.withArt > 0} title="The pictures">
+            {apiCards.length > 0 && <div className="artmeter" role="status" aria-label={`${artStats.withArt} of ${apiCards.length} cards have pictures`}>
+              <div className="artmeter-num"><span className="big">{artStats.withArt.toLocaleString()}</span><small>of {apiCards.length.toLocaleString()} cards have pictures</small></div>
+              <div className="artmeter-bar"><i style={{ width: `${pct}%` }} /></div>
+              <p className="artmeter-more">
+                <span data-tip="Choose between them in the Card library: select a card, then Art">{artStats.alts.toLocaleString()} with alternate art</span>
+                <span data-tip={artStats.tokensMissing.length ? `Without art: ${artStats.tokensMissing.join(', ')}` : 'Every token has art'}>{artStats.tokensWithArt} of {artStats.tokens} tokens</span>
+                <span data-tip={st.artSyncedAt ? new Date(st.artSyncedAt).toLocaleString() : undefined}>last load {st.artSyncedAt ? ago(st.artSyncedAt) : 'never'}</span>
+              </p>
+            </div>}
+            <div className="seg small devpick" role="radiogroup" aria-label="Steps for">
+              {([['phone', 'iPhone or iPad'], ['computer', 'Computer']] as const).map(([v, l]) => <button key={v} role="radio" aria-checked={guideFor === v} className={guideFor === v ? 'on' : ''} onClick={() => setGuideFor(v)}>{l}</button>)}
             </div>
-          </GStep>
-          <GStep n={3} title="Choose what to keep on this device">
+            <h5 className="sub">Once: add the official folder to your Google Drive</h5>
+            {guideFor === 'phone' ? <ol className="steps">
+              <li>Install the <b>Google Drive</b> app and sign in. In the Files app, tap Browse, then <b>⋯</b>, Edit, and turn on Drive.</li>
+              <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy the folder link</button> and open it in the Drive app. On the folder, tap <b>⋯</b>, Organize, <b>Add shortcut</b>, My Drive.</li>
+            </ol> : <ol className="steps">
+              <li>Install <a href="https://www.google.com/drive/download/" target="_blank" rel="noreferrer">Google Drive for desktop</a> and sign in. Your Drive then shows as a drive on the computer.</li>
+              <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official folder ↗</a> Right-click the folder's name, then Organize, <b>Add shortcut</b>, My Drive.</li>
+            </ol>}
+            <h5 className="sub">Then, and after each new set: load the pictures</h5>
             <div className="row">
-              <label className="field inline"><span>Picture size</span><select value={zipPx} onChange={(e) => setSettings({ zipArtPx: Number(e.target.value) })}>
-                <option value={520}>Small (phone)</option><option value={760}>Medium</option><option value={ART_LONG_SIDE}>Sharp (large screens)</option></select></label>
-              <label className="field inline"><span>Cards</span><select value={settings.zipDecksOnly ? 'decks' : 'all'} onChange={(e) => setSettings({ zipDecksOnly: e.target.value === 'decks' })}>
-                <option value="all">Every card</option><option value="decks">Only cards in my decks</option></select></label>
-              {artStats.images > 0 && <label className="switch" data-tip="Normally pictures already saved are passed over, so loading the whole set again after a new release only adds what is new"><input type="checkbox" checked={redo} onChange={(e) => setRedo(e.target.checked)} /> Redo pictures already saved</label>}
+              {guideFor === 'phone'
+                ? <label className={`filebtn primary ${artBusy ? 'disabled' : ''}`}>Choose pictures<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label>
+                : <button className="primary" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Choose the folder</button>}
+              {guideFor === 'computer' && folder && supportsFolderPicker() && <button disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button>}
             </div>
-            <p className="note">Each picture is shrunk to this size as it loads, and only the small copy is kept, so afterwards the zips (and any copied folder) can be deleted from the device. {settings.zipDecksOnly ? 'Load again after building a new deck to add its cards.' : 'Smaller pictures, or only your decks, take less room on a phone.'}</p>
-          </GStep>
-          <GStep n={4} done={!!st.artSyncedAt} title="Load the art">
-            <div className="row">
-              {supportsFilePicker()
-                ? <button className="primary" disabled={artBusy} onClick={() => runZips(pickZips)}>Load zips</button>
-                : <label className={`filebtn primary ${artBusy ? 'disabled' : ''}`}>Load zips or pictures<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label>}
-              {zipNames.length > 0 && <button disabled={artBusy} onClick={() => runZips(async () => (await rememberedZips())!.read())}>Re-read {zipNames.length === 1 ? `"${zipNames[0]}"` : `${zipNames.length} zips`}</button>}
-            </div>
-            <p className="note">{phone ? 'In the file picker, choose every zip part at once, or load them one at a time: each part adds to the art already kept. Loading takes several minutes; keep the table open until it finishes. Art appears as it is read.'
-              : 'Select every zip part at once, or load them one at a time: each part adds to the art already kept. A large zip takes several minutes; it keeps loading on other screens, and art appears as it is read.'}</p>
-            {partsRead.length > 0 && <p className="note">Parts loaded on this device: {partsRead.join(', ')}. <button className="link" onClick={() => { try { localStorage.removeItem('art:zipsRead'); } catch { /* private mode */ } setPartsRead([]); }}>Clear list</button></p>}
-            {st.artSyncedAt && artStats.withArt < apiCards.length && <p className="note">{(apiCards.length - artStats.withArt).toLocaleString()} cards still have no art{settings.zipDecksOnly ? ' (only your decks are being kept)' : ''}. {rep?.missing.length ? 'The list is under the load report below.' : ''}</p>}
+            <p className="note">{guideFor === 'phone'
+              ? <>In Files, go to Drive, open the official folder, tap <b>Select</b>, <b>Select All</b>, then Open.</>
+              : <>Under Google Drive, open My Drive, then the official folder.</>}
+              {' '}Pictures already on this device are passed over, so only a new set's cards are added. Not yet tried with the official folder{guideFor === 'phone' ? '; the phone likely fetches every picture from Drive first, so Wi-Fi helps' : ''}.</p>
             {prog && <div className="banner loadbar" role="status">
               <span>{prog}</span>
               {st.artDone != null && <div className="artmeter-bar" aria-label={`${Math.round(st.artDone * 100)}% loaded`}><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}
             </div>}
-          </GStep>
-          {phone && <GStep n={5} done={installedApp} title={installedApp ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
-            {installedApp ? <p className="note">The art kept on this device stays with the app.</p> : <>
-              <p className="note">{platform === 'ios' ? <>In Safari, tap Share, then <b>Add to Home Screen</b>, and open the table from the new icon.</> : <>In Chrome, open the <b>⋮</b> menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</>}</p>
-              {platform === 'ios' && <p className="note">Safari can clear what a website keeps on the phone after 7 days without a visit; a table opened from the Home Screen is exempt and keeps its art (<a href="https://webkit.org/tracking-prevention/" target="_blank" rel="noreferrer">WebKit</a>).</p>}
-            </>}
-          </GStep>}
-        </ol>}
-        {method === 'folder' && <>
-        <p className="lede-sm">Download the official zips into one folder, then choose that folder: every zip and picture in it is read, and anything that is not a card is skipped. Loose (unzipped) images work too.</p>
-        {phone && <p className="note">Phone browsers may not offer to choose a whole folder. If yours does not, the Zip file tab takes every zip part at once.</p>}
-        <div className="row">
-          {supportsFolderPicker() ? <>
-            <button disabled={artBusy} onClick={() => runArt(pickFolder)}>Choose art folder</button>
-            {folder && <button disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Re-read "{folder}"</button>}
-          </> : <><button disabled={artBusy} onClick={() => dirInput.current?.click()}>Choose art folder</button>
-            <input ref={dirInput} type="file" multiple hidden {...({ webkitdirectory: '' } as object)} onChange={(e) => { const f = e.target.files; if (f?.length) runArt(async () => fromFileList(f)); }} /></>}
-        </div>
-        </>}
         {rep && (
           <div className="report">
             <p>{rep.skipped ? <><b>{rep.images.toLocaleString()}</b> new pictures added; {rep.skipped.toLocaleString()} already saved were passed over. </> : null}<b>{rep.matched}</b> cards matched from {rep.files} image files in this run.{rep.backs ? <> <b>{rep.backs}</b> card back{rep.backs > 1 ? 's' : ''} found.</> : ''} <b>{rep.alts}</b> cards now have more than one image to choose from (Card library, select a card, Art). <b>{rep.missing.length}</b> synced cards have no art; <b>{rep.unmatched.length}</b> files matched no card.</p>
             {rep.missing.length > 0 && <details><summary>Cards without art ({rep.missing.length})</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
             {rep.unmatched.length > 0 && <details><summary>Files that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
             {rep.samples.length > 0 && <details><summary>Examples of file names read</summary><p className="names">{rep.samples.join(', ')}</p></details>}
-            {!apiCards.length && <p className="banner error">No Sorcery cards are on this device yet, so the images had nothing to match. After a Card Sync, load the zips again.</p>}
+            {!apiCards.length && <p className="banner error">No Sorcery cards are on this device yet, so the images had nothing to match. Get the card list first (step 1), then load the pictures again.</p>}
           </div>
         )}
-      </section>
-
-      <section className="panel">
-        <h2>Card backs and cache</h2>
-        <CardBacks busy={artBusy} />
-        {artStats.images > 0 && <div className="row"><button disabled={artBusy} onClick={async () => { if (confirm('Remove all cached art from this browser?')) { await artDb.clear(); await st.reloadArt(); useStore.setState({ artReport: null }); } }}>Clear cached art</button><span className="note">Removes every image this browser holds. Your art source is not touched.</span></div>}
-      </section>
-      </>}
+            <details className="quiet"><summary>Options: {zipPx <= 520 ? 'small' : zipPx <= 760 ? 'medium' : 'sharp'} pictures, {settings.zipDecksOnly ? 'only cards in my decks' : 'every card'}</summary>
+              <div className="row">
+                <label className="field inline"><span>Picture size</span><select value={zipPx} onChange={(e) => setSettings({ zipArtPx: Number(e.target.value) })}>
+                  <option value={520}>Small (phone)</option><option value={760}>Medium</option><option value={ART_LONG_SIDE}>Sharp (large screens)</option></select></label>
+                <label className="field inline"><span>Cards</span><select value={settings.zipDecksOnly ? 'decks' : 'all'} onChange={(e) => setSettings({ zipDecksOnly: e.target.value === 'decks' })}>
+                  <option value="all">Every card</option><option value="decks">Only cards in my decks</option></select></label>
+                {artStats.images > 0 && <label className="switch"><input type="checkbox" checked={redo} onChange={(e) => setRedo(e.target.checked)} /> Redo pictures already saved</label>}
+              </div>
+              <p className="note">Each picture is shrunk to this size as it loads and only the small copy is kept. {settings.zipDecksOnly ? 'Load again after building a new deck to add its cards.' : 'Smaller pictures, or only your decks, take less room on a phone.'}</p>
+            </details>
+            <details className="quiet"><summary>From downloaded zips instead</summary>
+              <p className="note">In the official folder, <b>Download all</b> gives several zip parts. Load every part, together or one at a time{guideFor === 'phone' ? <>; on an iPhone they load best from On My iPhone. A folder copied there can also be selected and <b>Compress</b>ed into one zip</> : ''}.</p>
+              <div className="row">
+                {supportsFilePicker()
+                  ? <button disabled={artBusy} onClick={() => runZips(pickZips)}>Load zips</button>
+                  : <label className={`filebtn ${artBusy ? 'disabled' : ''}`}>Load zips<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label>}
+                {zipNames.length > 0 && <button disabled={artBusy} onClick={() => runZips(async () => (await rememberedZips())!.read())}>Load {zipNames.length === 1 ? `"${zipNames[0]}"` : `${zipNames.length} zips`} again</button>}
+                {!phone && <button disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Choose a folder of zips</button>}
+              </div>
+              {partsRead.length > 0 && <p className="note">Parts loaded on this device: {partsRead.join(', ')}. <button className="link" onClick={() => { try { localStorage.removeItem('art:zipsRead'); } catch { /* private mode */ } setPartsRead([]); }}>Clear list</button></p>}
+            </details>
+          </GStep>
+          {phone && <GStep n={3} done={installedApp} title={installedApp ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
+            {installedApp ? <p className="note">The pictures kept on this device stay with the app.</p> : <>
+              <p className="note">{platform === 'ios' ? <>In Safari, tap Share, then <b>Add to Home Screen</b>, and open the table from the new icon.</> : <>In Chrome, open the <b>⋮</b> menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</>}</p>
+              {platform === 'ios' && <p className="note">Safari can clear what a website keeps after 7 days without a visit; a table opened from the Home Screen keeps its pictures (<a href="https://webkit.org/tracking-prevention/" target="_blank" rel="noreferrer">WebKit</a>).</p>}
+            </>}
+          </GStep>}
+        </ol>
+        <details className="quiet more"><summary>More</summary>
+          <div className="row">
+            <label className="filebtn">Import cards.json<input type="file" accept=".json,application/json" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; setErr(''); let raw: unknown; try { raw = JSON.parse(await f.text()); } catch { setErr('That file is not valid JSON.'); return; } await stage(raw); }} /></label>
+            <span className="note">{printings.toLocaleString()} printings on this device.</span>
+          </div>
+          <div className="row folderrow">
+            <span className="note">{cardFolder ? <>Cards folder: <b>{cardFolder}</b>. Each update writes cards.json, cards-text.csv and coverage.md there.</> : 'Each update can also write cards.json, cards-text.csv and coverage.md to a folder on this computer.'}</span>
+            {supportsSaveFolder() ? <>
+              <button onClick={() => saveFolderNow(true)}>{cardFolder ? 'Change folder' : 'Choose cards folder'}</button>
+              {cardFolder && apiRaw ? <button onClick={() => saveFolderNow(false)}>Save to folder now</button> : null}
+            </> : <button disabled={!apiRaw} onClick={downloadAll}>Download card files</button>}
+          </div>
+          <CardBacks busy={artBusy} />
+          {artStats.images > 0 && <div className="row"><button disabled={artBusy} onClick={async () => { if (confirm('Remove all cached pictures from this browser?')) { await artDb.clear(); await st.reloadArt(); useStore.setState({ artReport: null }); } }}>Clear saved pictures</button><span className="note">Removes every picture this browser holds ({artStats.images.toLocaleString()}).</span></div>}
+        </details>
+      </section>}
 
       {tab === 'feedback' && <section className="panel">
         <h2>Wishlist and problem reports</h2>
