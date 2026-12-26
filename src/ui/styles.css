@@ -1527,3 +1527,4 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .lookup-hits { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
 .lookup-hit { display: flex; align-items: center; gap: 10px; text-align: left; padding: 4px 8px; background: none; border: 1px solid var(--line-soft); }
 .lookup-hit span { display: flex; flex-direction: column; } .lookup-hit small { color: var(--muted); }
+.banner.invited ol { margin: 6px 0 0; padding-left: 20px; } .banner.invited li { margin: 3px 0; }

@@ -11,7 +11,11 @@ export function SignIn() {
       <div className="gatebox">
         <h1>Sorcery Practice Table</h1>
         <p className="lede">A private table for learning Sorcery: Contested Realm with friends.</p>
-        {a.status !== 'in' && inviteCode() && <p className="banner">You're invited. Enter your email and a password (8 or more characters), press Create account, open the confirmation email, then sign in here.</p>}
+        {a.status !== 'in' && inviteCode() && <div className="banner invited"><b>You're invited.</b><ol>
+          <li>Enter your email and a new password (8+ characters), then <b>Create account</b>.</li>
+          <li>Open the confirmation email and tap its link.</li>
+          <li>The table opens and shows what's next.</li>
+        </ol></div>}
         {a.status === 'in' ? (<>
           <p>Signed in as <b>{a.email}</b>.</p>
           {a.unclaimed
