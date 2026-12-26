@@ -11,11 +11,11 @@ import { artDb } from '../data/db';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
 import { CardFace, ElementSign, STATUS_CARDS, hoverProps, useInspect } from './CardFace';
-import { type AccessRow, LOCAL_ONLY, addAccess, feedbackRemote, listAccess, removeAccess, uploadCatalog, useAuth } from '../cloud/cloud';
+import { type AccessRow, LOCAL_ONLY, addAccess, feedbackRemote, getConfig, setConfig, listAccess, removeAccess, uploadCatalog, useAuth } from '../cloud/cloud';
 import { Preview, TableOptions } from './Table';
 import { DeckInsights, DeckVisual } from './DeckInsights';
 import { StoryEntry } from './Story';
-import { clientIdOf, connectDrive, driveRedirectUri, driveToken, forgetDrive, takeDriveAnswer, validClientId } from '../data/driveArt';
+import { BUILT_IN_CLIENT_ID, clientIdOf, connectDrive, driveRedirectUri, driveToken, forgetDrive, takeDriveAnswer, validClientId } from '../data/driveArt';
 import { fetchDriveImage, listFolder, parseFolderLink } from '../data/driveFolder';
 import { AppPanel } from '../app/AppPanel';
 import { useApp } from '../app/pwa';
@@ -365,6 +365,7 @@ function ArtChooser({ card }: { card: CardDef }) {
 }
 
 // ---------------------------------------------------------------- settings
+const GOOGLE_CLIENT_KEY = 'google_client_id';
 const SETTINGS_TABS = [['table', 'Table', '⚙'], ['cards', 'Cards', '▣'], ['app', 'App', '⌂'], ['account', 'Account', '☺'], ['feedback', 'Feedback', '✎'], ['about', 'About', 'ⓘ']] as const;
 export type SettingsTab = typeof SETTINGS_TABS[number][0];
 const TAB_KEY = 'settings:tab';
@@ -452,7 +453,7 @@ export function Settings() {
   const [partsRead, setPartsRead] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('art:zipsRead') ?? '[]') as string[]; } catch { return []; } });
   const markRead = (names: string[]) => setPartsRead((had) => { const next = [...new Set([...had, ...names])].sort(); try { localStorage.setItem('art:zipsRead', JSON.stringify(next)); } catch { /* private mode */ } return next; });
   const runZips = (get: () => Promise<(File | ZipSource)[]>) => { setErr(''); get().then((zips) => { if (zips.length) st.runArtJob(async (p) => { const r = await importZips(zips, loadList(), p, loadOpts()); markRead(zips.map((z) => z.name)); return r; }); }).catch((e) => { if ((e as Error).name !== 'AbortError') setErr((e as Error).message); }); };
-  const runArt = (get: () => Promise<Parameters<typeof importArt>[0]>) => { setErr(''); st.runArtJob(async (p) => importArt(await get(), loadList(), p, loadOpts())); };
+  const runArt = (get: () => Promise<Parameters<typeof importArt>[0]>, all = false) => { setErr(''); st.runArtJob(async (p) => importArt(await get(), loadList(), p, { ...loadOpts(), ...(all ? { replace: true } : {}) })); };
   const artStats = useMemo(() => {
     const v = st.artVariants; const ids = Object.keys(v);
     const tokens = apiCards.filter((c) => c.category === 'Token');
@@ -476,7 +477,14 @@ export function Settings() {
   const [items, setItems] = useState<FeedbackItem[]>([]); const [showClosed, setShowClosed] = useState(false); const [editing, setEditing] = useState<{ id: string; title: string; details: string; status: FeedbackItem['status'] } | null>(null); const [kind, setKind] = useState<'wish' | 'problem'>('wish');
   const [title, setTitle] = useState(''); const [details, setDetails] = useState(''); const [diag, setDiag] = useState(true); const [fbNote, setFbNote] = useState('');
   const auth = useAuth();
-  const googleOn = auth.member && validClientId(clientIdOf(settings.driveClientId));
+  // the Google client ID comes from the server, for members only (not built into the public site)
+  const [remoteClient, setRemoteClient] = useState<string | null>(null);
+  useEffect(() => { if (!auth.member) return; getConfig(GOOGLE_CLIENT_KEY).then(async (v) => {
+    if (!v && auth.admin && validClientId(BUILT_IN_CLIENT_ID)) { if (!(await setConfig(GOOGLE_CLIENT_KEY, BUILT_IN_CLIENT_ID))) v = BUILT_IN_CLIENT_ID; } // move a build-time ID onto the server once
+    setRemoteClient(v);
+  }).catch(() => undefined); }, [auth.member, auth.admin]);
+  const clientIdNow = clientIdOf(settings.driveClientId || remoteClient || undefined);
+  const googleOn = auth.member && validClientId(clientIdNow);
   const [access, setAccess] = useState<AccessRow[]>([]); const [newEmail, setNewEmail] = useState(''); const [newNote, setNewNote] = useState(''); const [accNote, setAccNote] = useState('');
   useEffect(() => { if (auth.admin) listAccess().then(setAccess); }, [auth.admin]);
   useEffect(() => { feedbackRemote().then((r) => r && pushPending(r).then(setItems).catch(() => undefined)); }, []);
@@ -560,7 +568,7 @@ export function Settings() {
               <div className="artmeter-bar"><i style={{ width: `${pct}%` }} /></div>
             </div>}
             {googleOn ? <>
-            <GoogleArt busy={artBusy} run={(get) => runArt(get)} cards={loadList} redo={redo} admin={auth.admin} />
+            <GoogleArt busy={artBusy} run={(get, all) => runArt(get, all)} cards={loadList} redo={redo} admin={auth.admin} clientId={clientIdNow} onClient={setRemoteClient} />
             <div className="addbtns">
               <div><button className="primary" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Add folder<small>Computer</small></button>
                 <p className="note">Google Drive, My Drive, <b>Card Images (API)</b>.{folder && supportsFolderPicker() && <> <button className="link" disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button></>}</p></div>
@@ -579,7 +587,7 @@ export function Settings() {
               <div><button className="primary" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Add folder<small>Computer</small></button>
                 <p className="note">Google Drive, My Drive, <b>Card Images (API)</b>.{folder && supportsFolderPicker() && <> <button className="link" disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button></>}</p></div>
             </div>
-            {auth.member && <GoogleArt busy={artBusy} run={(get) => runArt(get)} cards={loadList} redo={redo} admin={auth.admin} />}
+            {auth.member && <GoogleArt busy={artBusy} run={(get, all) => runArt(get, all)} cards={loadList} redo={redo} admin={auth.admin} clientId={clientIdNow} onClient={setRemoteClient} />}
             </>}
             <p className="note">{googleOn ? 'New set? Tap Get pictures again.' : 'New set? Add them again; only new pictures are kept.'}</p>
             {prog && <div className="banner loadbar" role="status">
@@ -759,37 +767,49 @@ function CardBacks({ busy }: { busy: boolean }) {
 
 /** Pictures straight from a Google Drive folder, with each person's own Google sign-in (read-only).
  *  Downloaded once and kept on the device; nothing is loaded from Drive during play. */
-function GoogleArt({ busy, run, cards, redo, admin }: { busy: boolean; run: (get: () => Promise<Entry[]>) => void; cards: () => CardDef[]; redo: boolean; admin: boolean }) {
+function GoogleArt({ busy, run, cards, redo, admin, clientId, onClient }: { busy: boolean; run: (get: () => Promise<Entry[]>, all?: boolean) => void; cards: () => CardDef[]; redo: boolean; admin: boolean; clientId: string; onClient: (v: string | null) => void }) {
   const st = useStore(); const toast = st.toast;
-  const clientId = clientIdOf(st.settings.driveClientId); const canSignIn = validClientId(clientId);
+  const canSignIn = validClientId(clientId);
+  const [draft, setDraft] = useState('');
   const saved = st.settings.driveFolderLink ?? '';
   const [link, setLink] = useState(saved); const [editing, setEditing] = useState(!saved);
   const [, bump] = useState(0); const [err, setErr] = useState('');
   const token = driveToken();
-  const start = (to: string) => {
+  const start = (to: string, all = false) => {
     const ref = parseFolderLink(to); setErr('');
     if (!ref) { setErr('That is not a Google Drive folder link.'); setEditing(true); return; }
     st.setSettings({ driveFolderLink: to.trim() }); setEditing(false);
-    if (!driveToken()) { try { sessionStorage.setItem('drive:autoget', '1'); } catch { /* private mode */ } connectDrive(clientId, 'drive'); return; }
+    try { localStorage.setItem('drive:running', '1'); } catch { /* private mode */ }
+    if (!driveToken()) { try { sessionStorage.setItem('drive:autoget', all ? 'all' : '1'); } catch { /* private mode */ } connectDrive(clientId, 'drive'); return; }
     run(async () => {
-      const files = await listFolder(ref, { token: driveToken() });
+      const say = (t: string) => useStore.setState({ artJob: t, artDone: null });
+      say('Listing the Drive folder…');
+      const files = await listFolder(ref, { token: driveToken() }, (n) => say(`Listing the Drive folder… ${n.toLocaleString()} pictures`));
       if (!files.length) throw new Error('No pictures in that folder.');
-      return remoteEntries(files.map((f) => ({ name: f.name, size: f.size, fetch: () => fetchDriveImage(f.id, { token: driveToken() }, f.resourceKey) })), cards(), redo, 3);
-    });
+      say(`Comparing ${files.length.toLocaleString()} pictures with the ones saved here…`);
+      return remoteEntries(files.map((f) => ({ name: f.name, size: f.size, fetch: () => fetchDriveImage(f.id, { token: driveToken() }, f.resourceKey) })), cards(), redo || all, 3);
+    }, all);
   };
   // back from Google's sign-in: finish what "Get pictures" started
   useEffect(() => {
-    const a = takeDriveAnswer(); let auto = false; try { auto = sessionStorage.getItem('drive:autoget') === '1'; sessionStorage.removeItem('drive:autoget'); } catch { /* private mode */ }
+    const a = takeDriveAnswer(); let auto: string | null = null; try { auto = sessionStorage.getItem('drive:autoget'); sessionStorage.removeItem('drive:autoget'); } catch { /* private mode */ }
     if (!a) return;
     if (!a.ok) { setErr(/access_denied/.test(a.error ?? '') ? 'Google did not allow the sign-in. Ask the table\'s owner to add your Google address.' : `Google sign-in did not finish (${a.error}).`); return; }
     bump((x) => x + 1);
-    if (auto && saved && !busy) start(saved);
+    if (auto && saved && !busy) start(saved, auto === 'all');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // a load cut short (the phone reloaded the page) shows as "Continue"; the flag clears when a load finishes
+  const [cutShort, setCutShort] = useState(() => { try { return localStorage.getItem('drive:running') === '1'; } catch { return false; } });
+  const wasBusy = useRef(false);
+  useEffect(() => { if (wasBusy.current && !busy && st.artReport) { try { localStorage.removeItem('drive:running'); } catch { /* private mode */ } setCutShort(false); } wasBusy.current = busy; }, [busy, st.artReport]);
   const paste = async () => { try { setLink((await navigator.clipboard.readText()).trim()); } catch { toast('Press and hold in the box, then Paste.'); } };
-  if (!canSignIn) return admin ? <div className="gdrive"><details className="quiet"><summary>Google sign-in: not set up</summary>
-    <label className="field"><span>Google OAuth client ID</span><input value={st.settings.driveClientId ?? ''} onChange={(e) => st.setSettings({ driveClientId: e.target.value.trim() })} placeholder="…apps.googleusercontent.com" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
-    <p className="note">Redirect URI: <code>{driveRedirectUri()}</code></p></details></div> : null;
+  const saveClient = async () => { const v = draft.trim(); const e = await setConfig(GOOGLE_CLIENT_KEY, v); if (e) toast(e, 'error'); else { onClient(v || null); toast(v ? 'Google sign-in is on for members.' : 'Google sign-in is off.'); } };
+  const setup = admin && <details className="quiet"><summary>Google sign-in setup (owner)</summary>
+    <div className="row"><label className="field grow"><span>Google OAuth client ID</span><input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={clientId || '…apps.googleusercontent.com'} autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>
+      <button disabled={!!draft.trim() && !validClientId(draft)} onClick={saveClient}>{draft.trim() ? 'Save' : 'Turn off'}</button></div>
+    <p className="note">Kept on the server; only members of the table receive it. Redirect URI: <code>{driveRedirectUri()}</code></p></details>;
+  if (!canSignIn) return admin ? <div className="gdrive">{setup}</div> : null;
   return (
     <div className="gdrive">
       {editing ? <ol className="steps">
@@ -800,9 +820,10 @@ function GoogleArt({ busy, run, cards, redo, admin }: { busy: boolean; run: (get
         </div></li>
         <li><button className="primary big" disabled={busy || !link.trim()} onClick={() => start(link)}>Get pictures</button> {token ? null : 'Signs in with Google first.'}</li>
       </ol> : <div className="row">
-        <button className="primary big" disabled={busy} onClick={() => start(saved)}>Get pictures</button>
-        <span className="note">{token ? 'From your saved folder link.' : 'Signs in with Google, then gets them from your saved folder link.'} <button className="link" onClick={() => setEditing(true)}>Change link</button>{token && <> · <button className="link" onClick={() => { forgetDrive(); bump((x) => x + 1); }}>Sign out</button></>}</span>
+        <button className="primary big" disabled={busy} onClick={() => start(saved)}>{cutShort && !busy ? 'Continue' : 'Get pictures'}</button>
+        <span className="note">{token ? 'Only pictures not on this device yet.' : 'Signs in with Google, then gets only pictures not on this device yet.'} <button className="link" onClick={() => setEditing(true)}>Change link</button> · <button className="link" disabled={busy} onClick={() => { if (confirm('Download every picture in the folder again? Each one replaces its saved copy as it arrives.')) start(saved, true); }}>Download all again</button>{token && <> · <button className="link" onClick={() => { forgetDrive(); bump((x) => x + 1); }}>Sign out</button></>}</span>
       </div>}
       {err && <p className="note warn">{err}</p>}
+      {setup}
     </div>);
 }
