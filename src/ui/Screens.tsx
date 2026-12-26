@@ -513,7 +513,6 @@ export function Settings() {
             <p className="status">{apiCards.length ? <><b>{apiCards.length.toLocaleString()}</b> cards, updated <span data-tip={syncedAt ? new Date(syncedAt).toLocaleString() : undefined}>{syncedAt ? ago(syncedAt) : 'never'}</span></> : 'Not on this device yet.'}</p>
             <div className="row">
               <button className="primary" disabled={!!busy} onClick={sync}>{busy === 'cards' ? 'Requesting…' : apiCards.length ? 'Update the card list' : 'Get the card list'}</button>
-              <span className="note">One request to the official card list. It only runs when pressed.</span>
             </div>
         {post && (
           <p className={`note ${post.open ? 'warn' : ''}`}>
@@ -536,51 +535,32 @@ export function Settings() {
             {apiCards.length > 0 && <div className="artmeter" role="status" aria-label={`${artStats.withArt} of ${apiCards.length} cards have pictures`}>
               <div className="artmeter-num"><span className="big">{artStats.withArt.toLocaleString()}</span><small>of {apiCards.length.toLocaleString()} cards have pictures</small></div>
               <div className="artmeter-bar"><i style={{ width: `${pct}%` }} /></div>
-              <p className="artmeter-more">
-                <span data-tip="Choose between them in the Card library: select a card, then Art">{artStats.alts.toLocaleString()} with alternate art</span>
-                <span data-tip={artStats.tokensMissing.length ? `Without art: ${artStats.tokensMissing.join(', ')}` : 'Every token has art'}>{artStats.tokensWithArt} of {artStats.tokens} tokens</span>
-                <span data-tip={st.artSyncedAt ? new Date(st.artSyncedAt).toLocaleString() : undefined}>last load {st.artSyncedAt ? ago(st.artSyncedAt) : 'never'}</span>
-              </p>
             </div>}
-            <p className="note">Steps for {guideFor === 'phone' ? 'an iPhone or iPad' : 'a computer'}. Other devices: Other ways, below.</p>
-            <h5 className="sub">Once: add the official folder to your Google Drive</h5>
             {guideFor === 'phone' ? <ol className="steps">
-              <li>Install the <b>Google Drive</b> app and sign in. In the Files app, tap Browse, then <b>⋯</b>, Edit, and turn on Drive.</li>
-              <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy the folder link</button> and open it in the Drive app. On the folder, tap <b>⋯</b>, Organize, <b>Add shortcut</b>, My Drive.</li>
+              <li>Install the <b>Google Drive</b> app. In Files, turn on Drive (Browse, <b>⋯</b>, Edit).</li>
+              <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy folder link</button> Open it in Drive, then <b>⋯</b>, Organize, <b>Add shortcut</b>.</li>
+              <li><label className={`filebtn primary ${artBusy ? 'disabled' : ''}`}>Choose pictures<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label> Search for <b>Card Images (API)</b>, open it, then Select, <b>Select All</b>, Open. Keep that screen open until it returns here.</li>
             </ol> : <ol className="steps">
-              <li>Install <a href="https://www.google.com/drive/download/" target="_blank" rel="noreferrer">Google Drive for desktop</a> and sign in. Your Drive then shows as a drive on the computer.</li>
-              <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official folder ↗</a> Right-click the folder's name, then Organize, <b>Add shortcut</b>, My Drive.</li>
+              <li>Install <a href="https://www.google.com/drive/download/" target="_blank" rel="noreferrer">Google Drive for desktop</a>.</li>
+              <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official folder ↗</a> Right-click it, then Organize, <b>Add shortcut</b>.</li>
+              <li><button className="primary" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Choose the folder</button> Google Drive, My Drive, <b>Card Images (API)</b>.
+                {folder && supportsFolderPicker() && <> <button disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button></>}</li>
             </ol>}
-            <h5 className="sub">Then, and after each new set: load the pictures</h5>
-            <div className="row">
-              {guideFor === 'phone'
-                ? <><button className="primary big" disabled={artBusy} onClick={() => dirInput.current?.click()}>Add pictures from the folder</button>
-</>
-                : <button className="primary big" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Add pictures from the folder</button>}
-              {guideFor === 'computer' && folder && supportsFolderPicker() && <button disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button>}
-            </div>
-            <p className="note">{guideFor === 'phone'
-              ? <>Search the picker for <b>Card Images (API)</b> and choose that folder. Then keep that screen open, phone unlocked, until it comes back here: Files fetches every picture from Drive first, with only a spinner meanwhile.</>
-              : <>Under Google Drive, open My Drive, then the official folder.</>}
-              {' '}Each time, only cards not yet on this device are added.</p>
+            <p className="note">New set? Just do step 3 again.</p>
             {prog && <div className="banner loadbar" role="status">
               <span>{prog}</span>
               {st.artDone != null && <div className="artmeter-bar" aria-label={`${Math.round(st.artDone * 100)}% loaded`}><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}
             </div>}
-        {rep && guideFor === 'phone' && <p className="note">Done loading? The Drive app may keep copies of the full-size pictures it fetched. Settings, General, iPhone Storage, Google Drive shows how much room it uses; deleting and reinstalling the Drive app clears its copies (the shortcut stays in your Drive).</p>}
-        {rep && (
-          <div className="report">
-            <p>{rep.skipped ? <><b>{rep.images.toLocaleString()}</b> new pictures added; {rep.skipped.toLocaleString()} already saved were passed over. </> : null}<b>{rep.matched}</b> cards matched from {rep.files} image files in this run.{rep.backs ? <> <b>{rep.backs}</b> card back{rep.backs > 1 ? 's' : ''} found.</> : ''} <b>{rep.alts}</b> cards now have more than one image to choose from (Card library, select a card, Art). <b>{rep.missing.length}</b> synced cards have no art; <b>{rep.unmatched.length}</b> files matched no card.</p>
-            {rep.missing.length > 0 && <details><summary>Cards without art ({rep.missing.length})</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
-            {rep.unmatched.length > 0 && <details><summary>Files that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
-            {rep.samples.length > 0 && <details><summary>Examples of file names read</summary><p className="names">{rep.samples.join(', ')}</p></details>}
-            {!apiCards.length && <p className="banner error">No Sorcery cards are on this device yet, so the images had nothing to match. Get the card list first (step 1), then load the pictures again.</p>}
-          </div>
-        )}
+            {rep && <div className="report">
+              <p>Added <b>{rep.images.toLocaleString()}</b> pictures. <b>{rep.missing.length.toLocaleString()}</b> cards still have none.{guideFor === 'phone' ? ' To free space afterwards, delete and reinstall the Google Drive app.' : ''}</p>
+              {rep.missing.length > 0 && <details><summary>Cards without pictures</summary><p className="names">{rep.missing.slice(0, 400).join(', ')}</p></details>}
+              {rep.unmatched.length > 0 && <details><summary>Files that matched no card ({rep.unmatched.length})</summary><p className="names">{rep.unmatched.slice(0, 200).join(', ')}</p></details>}
+              {!apiCards.length && <p className="banner error">Get the card list first, then add the pictures again.</p>}
+            </div>}
             <details className="quiet otherways"><summary>Other ways</summary>
-              <p className="note"><button className="link" onClick={() => setGuideFor(guideFor === 'phone' ? 'computer' : 'phone')}>{guideFor === 'phone' ? 'Show the steps for a computer' : 'Show the steps for an iPhone or iPad'}</button></p>
-              {guideFor === 'phone' && <div className="row"><label className={`filebtn ${artBusy ? 'disabled' : ''}`}>Choose single pictures<input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label><span className="note">If the folder can't be chosen: open it, tap Select, Select All, then Open.</span></div>}
-              <details className="quiet"><summary>Picture size and which cards: {zipPx <= 520 ? 'small' : zipPx <= 760 ? 'medium' : 'sharp'} pictures, {settings.zipDecksOnly ? 'only cards in my decks' : 'every card'}</summary>
+              <p className="note"><button className="link" onClick={() => setGuideFor(guideFor === 'phone' ? 'computer' : 'phone')}>{guideFor === 'phone' ? 'Steps for a computer' : 'Steps for an iPhone or iPad'}</button></p>
+
+              <details className="quiet"><summary>Picture size and which cards</summary>
                 <div className="row">
                   <label className="field inline"><span>Picture size</span><select value={zipPx} onChange={(e) => setSettings({ zipArtPx: Number(e.target.value) })}>
                     <option value={520}>Small (phone)</option><option value={760}>Medium</option><option value={ART_LONG_SIDE}>Sharp (large screens)</option></select></label>
@@ -588,10 +568,9 @@ export function Settings() {
                     <option value="all">Every card</option><option value="decks">Only cards in my decks</option></select></label>
                   {artStats.images > 0 && <label className="switch"><input type="checkbox" checked={redo} onChange={(e) => setRedo(e.target.checked)} /> Redo pictures already saved</label>}
                 </div>
-                <p className="note">Each picture is shrunk to this size as it loads and only the small copy is kept. {settings.zipDecksOnly ? 'Load again after building a new deck to add its cards.' : 'Smaller pictures, or only your decks, take less room on a phone.'}</p>
               </details>
               <details className="quiet"><summary>From downloaded zips</summary>
-                <p className="note">In the official folder, <b>Download all</b> gives several zip parts. Load every part, together or one at a time.</p>
+                <p className="note">From the official folder's <b>Download all</b>. Load every part.</p>
                 <div className="row">
                   {supportsFilePicker()
                     ? <button disabled={artBusy} onClick={() => runZips(pickZips)}>Load zips</button>
@@ -604,9 +583,8 @@ export function Settings() {
             </details>
           </GStep>
           {phone && <GStep n={3} done={installedApp} title={installedApp ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
-            {installedApp ? <p className="note">The pictures kept on this device stay with the app.</p> : <>
-              <p className="note">{platform === 'ios' ? <>In Safari, tap Share, then <b>Add to Home Screen</b>, and open the table from the new icon.</> : <>In Chrome, open the <b>⋮</b> menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</>}</p>
-              {platform === 'ios' && <p className="note">Safari can clear what a website keeps after 7 days without a visit; a table opened from the Home Screen keeps its pictures (<a href="https://webkit.org/tracking-prevention/" target="_blank" rel="noreferrer">WebKit</a>).</p>}
+            {installedApp ? <p className="note">Done.</p> : <>
+              <p className="note">{platform === 'ios' ? <>In Safari: Share, <b>Add to Home Screen</b>. Then open the table from that icon so the pictures stay.</> : <>In Chrome, open the <b>⋮</b> menu and choose <b>Install app</b> or <b>Add to Home screen</b>.</>}</p>
             </>}
           </GStep>}
         </ol>
