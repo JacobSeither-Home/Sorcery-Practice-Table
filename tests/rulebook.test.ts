@@ -6990,3 +6990,11 @@ describe('AI: Spin Attack is cast only with an ally that has enemies on its squa
     expect(acts.length).toBeGreaterThan(0); expect(acts.every((a) => a.includes(busy) && !a.includes(lone))).toBe(true);
   });
 });
+describe('clone: flooded-site entries are copied, since a realm shift moves them in place', () => {
+  it('moving a copy\'s flood leaves the original where it was (AI search leaked into a real game)', async () => {
+    const { clone } = await import('../src/engine/rules');
+    const s = start(0); s.floods = [{ c: cell(1, 1), turn: s.turn }];
+    const c2 = clone(s); c2.floods![0].c = cell(1, 2);
+    expect(s.floods[0].c).toBe(cell(1, 1));
+  });
+});

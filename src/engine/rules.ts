@@ -767,7 +767,7 @@ export function clone(s: GameState): GameState {
     ...(s.links ? { links: s.links.slice() } : {}),
     ...(s.marks ? { marks: s.marks.slice() } : {}),
     ...(s.busy ? { busy: s.busy.slice() } : {}),
-    ...(s.floods ? { floods: s.floods.slice() } : {}),
+    ...(s.floods ? { floods: s.floods.map((f) => ({ ...f })) } : {}), // entries move with a shifted realm, in place
     ...(s.usedGame ? { usedGame: { ...s.usedGame } } : {}),
     ...(s.gone ? { gone: { ...s.gone } } : {}),
     ...(s.goneAt ? { goneAt: { ...s.goneAt } } : {}),
