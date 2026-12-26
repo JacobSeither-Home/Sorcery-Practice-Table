@@ -1,20 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { type CardDef, type CardType, type Coverage, type DeckList, type Effect, ELEMENTS, KEYWORD_HELP, CODEX_INDEX, HOW_TO_PLAY, RULEBOOK, codexUrl, KEYWORDS as KW_ALL, TRIGGERS, effectsFromText, makeCard } from '../engine';
 import { OP_LABEL, TRIGGER_LABEL, WHO_LABEL, whoFor } from './abilityText';
 import { claudePrompt, coverage, download as downloadFile, cardsCsv, coverageMarkdown, pickCardFolder, rememberedCardFolder, reportGaps, saveToCardFolder, supportsSaveFolder } from '../data/coverage';
 import type { Difficulty } from '../ai/ai';
-import { type Mode, allDecks, isBuiltIn, useStore } from '../store';
+import { type Mode, allDecks, isBuiltIn, useArtScope, useStore } from '../store';
 import { resolveOfficial } from '../data/officialDecks';
 import { CARDS_URL, type SyncDiff, diffCards, fetchCards } from '../data/cardSync';
-import { ART_LONG_SIDE, type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, orderVariants, variantBlob, variantLabel, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker, shrinkSaved, remoteEntries, type Entry } from '../data/artSync';
+import { ART_LONG_SIDE, type ArtReport, BACK_ID, setBack, OFFICIAL_ART_FOLDER, variantBlob, fromFileList, importArt, importZips, type ZipSource, pickFolder, pickZips, rememberedFolder, rememberedZips, supportsFilePicker, supportsFolderPicker, shrinkSaved, remoteEntries, type Entry } from '../data/artSync';
 import { artDb } from '../data/db';
 import { COLLECTION_MAX, RARITIES, RARITY_LIMIT, constructedLegal, copiesOf, copyLimit, deckChecks, parseDeckText, playable } from '../data/decks';
 import { type FeedbackItem, CLOSED, STATUSES as FB_STATUSES, editItem, exportJson, loadLocal, pushPending, recentErrors, submit } from '../feedback/feedback';
 import { CardFace, ElementSign, STATUS_CARDS, hoverProps, useInspect } from './CardFace';
-import { type AccessRow, LOCAL_ONLY, addAccess, feedbackRemote, getConfig, setConfig, listAccess, removeAccess, uploadCatalog, useAuth } from '../cloud/cloud';
+import { type AccessRow, LOCAL_ONLY, addAccess, cancelInvite, createInvite, type InviteRow, listInvites, feedbackRemote, getConfig, setConfig, listAccess, removeAccess, uploadCatalog, useAuth } from '../cloud/cloud';
 import { Preview, TableOptions } from './Table';
 import { DeckInsights, DeckVisual } from './DeckInsights';
 import { StoryEntry } from './Story';
+import { ArtChooser, DeckArtPick } from './ArtPick';
 import { BUILT_IN_CLIENT_ID, clientIdOf, connectDrive, driveRedirectUri, driveToken, forgetDrive, takeDriveAnswer, validClientId } from '../data/driveArt';
 import { fetchDriveImage, listFolder, parseFolderLink } from '../data/driveFolder';
 import { AppPanel } from '../app/AppPanel';
@@ -109,29 +110,96 @@ function useSearch(pool: Record<string, CardDef>, types?: CardType[]) {
     return Object.values(pool).filter((c) => (!types || types.includes(c.type)) && (!type || c.type === type) && (!rarity || c.rarity === rarity) && (!set || (c.printings ?? []).some((p) => p.set === set)) && (!auto || (auto === 'open') === c.effects.some((e) => e.op === 'manual')) && (!k || c.name.toLowerCase().includes(k) || c.rules.toLowerCase().includes(k) || c.subtypes.join(' ').toLowerCase().includes(k)))
       .sort((x, y) => x.name.localeCompare(y.name));
   }, [pool, q, type, rarity, set, auto]);
-  const bar = (
-    <div className="searchbar">
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, rules text or subtype" aria-label="Search cards" />
+  const search = <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, rules text or subtype" aria-label="Search cards" />;
+  const filters = (<>
       <select value={type} onChange={(e) => setType(e.target.value)} aria-label="Card type"><option value="">All types</option>{['Avatar', 'Site', 'Minion', 'Magic', 'Aura', 'Artifact'].map((t) => <option key={t}>{t}</option>)}</select>
       <select value={rarity} onChange={(e) => setRarity(e.target.value)} aria-label="Rarity"><option value="">All rarities</option>{RARITIES.map((r) => <option key={r} value={r}>{r} (up to {RARITY_LIMIT[r]})</option>)}</select>
       {sets.length > 0 && <select value={set} onChange={(e) => setSet(e.target.value)} aria-label="Set" data-tip="Cards printed in this set"><option value="">All sets</option>{sets.map((x) => <option key={x}>{x}</option>)}</select>}
       <select value={auto} onChange={(e) => setAuto(e.target.value as '' | 'auto' | 'open')} aria-label="Rules automation" data-tip="Cards whose text the table carries out by itself, or that still have a part to do by hand"><option value="">Any rules status</option><option value="open">Not fully automated</option><option value="auto">Fully automated</option></select>
-      <label className="zoom" data-tip="Card size"><span aria-hidden>−</span><input type="range" min={0.6} max={3} step={0.1} value={zoom} onChange={(e) => setSettings({ zoom: Number(e.target.value) })} aria-label="Card size" /><span aria-hidden>+</span></label>
-      <span className="count">{list.length.toLocaleString()} cards</span>
-    </div>
-  );
-  return { list, bar, zoom };
+  </>);
+  const sizer = <label className="zoom" data-tip="Card size"><span aria-hidden>−</span><input type="range" min={0.6} max={3} step={0.1} value={zoom} onChange={(e) => setSettings({ zoom: Number(e.target.value) })} aria-label="Card size" /><span aria-hidden>+</span></label>;
+  const count = <span className="count">{list.length.toLocaleString()} cards</span>;
+  const bar = <div className="searchbar">{search}{filters}{sizer}{count}</div>;
+  // Phones: the search, filters and card size live in a fixed bar of icons at the bottom; each opens just above it, so the cards get the page.
+  const [panel, setPanel] = useState<string | null>(null);
+  const nFilters = [type, rarity, set, auto].filter(Boolean).length;
+  const clear = () => { setType(''); setRarity(''); setSet(''); setAuto(''); };
+  const toggle = (k: string) => setPanel((p) => (p === k ? null : k));
+  /** The bar itself: Search, Filters and (unless left out) Size, then the page's own items, which either open a panel or act at once. */
+  const dock = ({ more, items = [], noSearch, noSize }: { more?: React.ReactNode; items?: DockItem[]; noSearch?: boolean; noSize?: boolean } = {}) => {
+    const all: DockItem[] = [
+      ...(noSearch ? [] : [{ k: 'search', icon: <DockIcon k="search" />, label: q ? `“${q.length > 10 ? q.slice(0, 9) + '…' : q}”` : 'Search', set: !!q,
+        content: <><div className="dock-search">{search}{q && <button className="ghost" onClick={() => setQ('')} aria-label="Clear the search">✕</button>}</div>{count}</> }]),
+      ...(noSearch ? [] : [{ k: 'filters', icon: <DockIcon k="filters" />, label: 'Filters', set: nFilters > 0, badge: nFilters || undefined,
+        content: <><div className="dock-filters">{filters}</div>{nFilters > 0 && <button className="ghost" onClick={clear}>Clear filters</button>}{noSize && sizer}{more}{count}</> }]),
+      ...(noSearch || noSize ? [] : [{ k: 'size', icon: <DockIcon k="size" />, label: 'Size', content: sizer }]),
+      ...items,
+    ];
+    const open = all.find((x) => x.k === panel && x.content);
+    return (<>
+      {open && <div className="dock-veil" onClick={() => setPanel(null)} />}
+      <div className="search-dock">
+        {open && <div className={`dock-panel ${open.k} ${open.tall ? 'tall' : ''}`} role="dialog" aria-label={open.label}>{open.content}</div>}
+        <nav className="dock-bar">{all.map((x) => <button key={x.k} className={`${panel === x.k && x.content ? 'on' : ''} ${x.set ? 'set' : ''} ${x.cls ?? ''}`} disabled={x.disabled}
+          onClick={() => { if (x.content) toggle(x.k); else { setPanel(null); x.onClick?.(); } }} aria-expanded={x.content ? panel === x.k : undefined}>
+          {x.icon}{x.badge ? <b className="dock-n">{x.badge}</b> : null}<small>{x.label}</small></button>)}</nav>
+      </div>
+    </>);
+  };
+  return { list, bar, zoom, dock };
+}
+
+type DockItem = { k: string; icon: React.ReactNode; label: string; content?: React.ReactNode; onClick?: () => void; set?: boolean; badge?: number; disabled?: boolean; cls?: string; tall?: boolean };
+/** Small line icons for the phone bar. */
+const DOCK_ICONS = {
+  search: 'M10.5 4a6.5 6.5 0 1 1 0 13 6.5 6.5 0 0 1 0-13zM15.3 15.3 20 20', filters: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4', size: 'M4 9V4h5M20 15v5h-5M4 4l6 6M20 20l-6-6',
+  add: 'M12 5v14M5 12h14', cards: 'M7 4h10v14H7zM4 7v12a1 1 0 0 0 1 1h9', deck: 'M5 6h14M5 10h14M5 14h14M5 18h9', save: 'M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6',
+  stats: 'M5 20V11M10 20V6M15 20v-9M20 20V8', back: 'M15 5l-7 7 7 7', into: 'M12 4v11M7 10l5 5 5-5M5 20h14',
+} as const;
+function DockIcon({ k }: { k: keyof typeof DOCK_ICONS }) {
+  const d = DOCK_ICONS[k];
+  return <svg className="dock-ico" viewBox="0 0 24 24" aria-hidden><path d={d} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+/** A phone-sized or touch tablet-sized screen (upright, sideways and short, or a folding phone opened), where page tools move into a bar at the bottom. */
+export function useCompact() {
+  const q = '(max-width: 760px), (max-height: 560px) and (orientation: landscape), (pointer: coarse) and (max-width: 1100px)';
+  const [on, setOn] = useState(() => matchMedia(q).matches);
+  useEffect(() => { const m = matchMedia(q); const f = () => setOn(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  return on;
 }
 
 // ---------------------------------------------------------------- decks
+/** A phone or tablet with no mouse: a tap opens the card viewer instead of the side panel. */
+const touchFirst = () => matchMedia('(hover: none)').matches;
+/** A small mark on a card that has more than one picture on this device (a long press, or right-click, offers them). */
+function AltBadge({ id }: { id: string }) {
+  const n = useStore((s) => s.artVariants[id]?.length ?? 0);
+  return n > 1 ? <span className="altbadge" data-tip={`${n} pictures: long-press or right-click to choose`} aria-label={`${n} pictures`}>⧉{n}</span> : null;
+}
+
 export function Decks() {
   const { pool, decks, saveDeck, deleteDeck, toast } = useStore();
   const [cur, setCur] = useState<DeckList | null>(null); const [orig, setOrig] = useState<string | undefined>();
   const [paste, setPaste] = useState('');
-  const { list, bar, zoom } = useSearch(pool);
+  const { list, bar, zoom, dock } = useSearch(pool);
+  const compact = useCompact();
   const count = (id: string) => (cur ? copiesOf(cur, id) : 0);
   const [dest, setDest] = useState<'deck' | 'collection' | 'maybe'>('deck');
   const [mode, setMode] = useState<'add' | 'view'>('add');
+  const [artFor, setArtFor] = useState<string | null>(null);
+  const scope = useMemo(() => (cur ? [cur] : null), [cur]);
+  useArtScope(scope); // cards here show the art this deck picks
+  const variants = useStore((s) => s.artVariants);
+  const artBtn = (id: string) => (variants[id]?.length ?? 0) > 1 && pool[id]
+    ? <button className={artFor === id ? 'on' : ''} onClick={() => setArtFor(artFor === id ? null : id)} data-tip="Choose this card's art in this deck" aria-label={`Choose art for ${pool[id].name}`} aria-expanded={artFor === id}>Art</button> : null;
+  const artRow = (id: string) => artFor === id && cur && pool[id]
+    ? <DeckArtPick card={pool[id]} deck={cur} onPick={(v) => setCur({ ...cur, art: { ...(cur.art ?? {}), [id]: v } })} /> : null;
+  /** a long press (right-click with a mouse) opens the card viewer on its details, with this deck's art choice */
+  const inspectHere = (c: CardDef) => {
+    const pick = (v: string) => { const d = curRef.current; if (!d) return; const d2 = { ...d, art: { ...(d.art ?? {}), [c.id]: v } }; curRef.current = d2; setCur(d2); useInspect.setState((x) => ({ opts: { ...x.opts, art: { deck: d2, pick } } })); };
+    if (curRef.current) useInspect.getState().open(c, { details: true, art: { deck: curRef.current, pick } });
+  };
+  const curRef = useRef(cur); curRef.current = cur;
   /** Adding respects the copy limit for the card's rarity, counted across spellbook, atlas and collection. */
   const add = (c: CardDef) => {
     if (!cur) return;
@@ -185,46 +253,20 @@ export function Decks() {
       </section>
     </div>
   );
-  return (
-    <div className="page builder">
-      <div className="builder-main">
-        <div className="row head"><input className="title" value={cur.name} onChange={(e) => setCur({ ...cur, name: e.target.value })} aria-label="Deck name" />
-          <button onClick={() => setCur(null)}>Cancel</button>
-          <button className="primary" disabled={!cur.name.trim() || isBuiltIn(cur.name)} onClick={() => { saveDeck(cur, orig); setCur(null); toast('Deck saved.'); }}>Save deck</button></div>
-        {mode === 'add' && <div className="row addto">
-          <span>Clicking a card adds it to</span>
-          <div className="seg small" role="tablist"><button role="tab" aria-selected={dest === 'deck'} className={dest === 'deck' ? 'on' : ''} onClick={() => setDest('deck')}>the deck</button><button role="tab" aria-selected={dest === 'collection'} className={dest === 'collection' ? 'on' : ''} onClick={() => setDest('collection')}>the collection ({cur.collection?.length ?? 0}/{COLLECTION_MAX})</button><button role="tab" aria-selected={dest === 'maybe'} className={dest === 'maybe' ? 'on' : ''} onClick={() => setDest('maybe')} data-tip="Cards you are considering: kept with the deck while building, never used in play">the maybeboard ({cur.maybe?.length ?? 0})</button></div>
-        </div>}
-        {cur.meta && <p className="deck-meta">{[cur.meta.author && `By ${cur.meta.author}`, cur.meta.format, cur.meta.updated && `${cur.meta.updated} (as of ${cur.meta.importedAt ?? 'import'})`, cur.meta.views, cur.meta.likes].filter(Boolean).join(' · ')}</p>}
-        <div className="seg" role="tablist" aria-label="Deck builder view"><button role="tab" aria-selected={mode === 'add'} className={mode === 'add' ? 'on' : ''} onClick={() => setMode('add')}>Add cards</button><button role="tab" aria-selected={mode === 'view'} className={mode === 'view' ? 'on' : ''} onClick={() => setMode('view')}>Deck view</button></div>
-        <DeckInsights deck={cur} pool={pool} />
-        {mode === 'view' ? <DeckVisual deck={cur} pool={pool} remove={drop} /> : <>
-        {bar}
-        <div className="grid" style={{ '--zoom': zoom } as React.CSSProperties}>{list.map((c) => {
-          const n = count(c.id), lim = copyLimit(c), isAvatar = c.type === 'Avatar';
-          return (
-            <button key={c.id} className={`gridcard ${!isAvatar && n >= lim ? 'maxed' : ''}`} onClick={() => add(c)} {...hoverProps(c)} aria-label={`${c.name}, ${c.rarity ?? 'no rarity'}${isAvatar ? '' : `, ${n} of ${lim === Infinity ? 'any number' : lim} in deck`}`}>
-              <CardFace card={c} size="sm" />
-              {!isAvatar && <span className={`rar rar-${c.rarity ?? 'none'}`} data-tip={`${c.rarity ?? 'No rarity'}: up to ${lim} cop${lim === 1 ? 'y' : 'ies'}`}>{(c.rarity ?? '?')[0]}{c.rarity === 'Elite' ? 'l' : c.rarity === 'Exceptional' ? 'x' : ''}</span>}
-              {!isAvatar && n > 0 && <span className="n">{n}/{lim}</span>}{cur.avatar === c.id && <span className="n">✓</span>}
-            </button>
-          );
-        })}</div></>}
-      </div>
-      <aside className="builder-side">
-        <Preview />
-        <h3>Avatar</h3><p>{pool[cur.avatar]?.name ?? <em>Click an Avatar card to choose it</em>}</p>
+  const lists = (<>
+        <h3>Avatar</h3><p className="row tight between">{pool[cur.avatar]?.name ?? <em>Click an Avatar card to choose it</em>}{cur.avatar && artBtn(cur.avatar)}</p>
+        {cur.avatar && artRow(cur.avatar)}
         {([['spellbook', 'Spellbook'], ['atlas', 'Atlas'], ['collection', 'Collection'], ['maybe', 'Maybeboard']] as const).map(([w, title]) => {
           const ids = cur[w] ?? [];
           return (<div key={w}>
             <h3>{title} ({ids.length}{w === 'spellbook' ? ' of 60 or more' : w === 'atlas' ? ' of 30 or more' : w === 'maybe' ? '' : ` of up to ${COLLECTION_MAX}`})</h3>
             {w === 'maybe' && <p className="note">Cards you are considering. They stay with the deck while you build it but are not played, drawn, or counted by the checks below. ↑ moves one into the deck.</p>}
             {w === 'collection' && <p className="note">Cards outside your decks that some cards fetch ("… from your collection"). They count toward each card's copy limit here. <a href={codexUrl('Collection')} target="_blank" rel="noreferrer">Collection in the Codex ↗</a></p>}
-            <ul className="decklines">{group(ids).map((x) => { const all = count(x.id), lim = copyLimit(x.c); return (
-              <li key={x.id} {...hoverProps(x.c)} className={all > lim ? 'over' : ''}>
+            <ul className="decklines">{group(ids).map((x) => { const all = count(x.id), lim = copyLimit(x.c); return (<Fragment key={x.id}>
+              <li {...hoverProps(x.c, undefined, x.c ? () => inspectHere(x.c!) : undefined)} className={all > lim ? 'over' : ''}>
                 <span><i className={`rar rar-${x.c?.rarity ?? 'none'}`} data-tip={lim === Infinity ? 'Its text allows any number of copies' : `${x.c?.rarity ?? 'No rarity'}: up to ${lim}`}>{(x.c?.rarity ?? '?')[0]}</i> {x.n}× {x.c?.name ?? x.id}{all > lim ? ` (${all}/${lim})` : ''}</span>
-                <span className="row tight"><button onClick={() => move(x.id, w)} data-tip={w === 'collection' || w === 'maybe' ? 'Move one into the deck' : 'Move one to the collection'} aria-label={w === 'collection' || w === 'maybe' ? 'Move one into the deck' : 'Move one to the collection'}>{w === 'collection' || w === 'maybe' ? '↑' : '↓'}</button><button onClick={() => drop(x.id, w)} aria-label="Remove one">−</button></span>
-              </li>); })}</ul>
+                <span className="row tight">{artBtn(x.id)}<button onClick={() => move(x.id, w)} data-tip={w === 'collection' || w === 'maybe' ? 'Move one into the deck' : 'Move one to the collection'} aria-label={w === 'collection' || w === 'maybe' ? 'Move one into the deck' : 'Move one to the collection'}>{w === 'collection' || w === 'maybe' ? '↑' : '↓'}</button><button onClick={() => drop(x.id, w)} aria-label="Remove one">−</button></span>
+              </li>{artRow(x.id)}</Fragment>); })}</ul>
             {!ids.length && <p className="note">{w === 'collection' ? 'Empty. Switch "adds it to" above to the collection, or use ↓ on a card in the deck.' : w === 'maybe' ? 'Empty. Switch "adds it to" above to the maybeboard.' : 'Empty.'}</p>}
           </div>);
         })}
@@ -232,7 +274,49 @@ export function Decks() {
           <ul>{deckChecks(cur, pool).map((c) => <li key={c.label} className={c.ok ? 'ok' : 'bad'}><b>{c.ok ? '✓' : '✗'} {c.label}</b><small>{c.detail}</small></li>)}</ul>
           <p className="note">These don't block games here. A deck needs an Avatar, 10 spells and 6 sites to be playable on this table; the collection is not used during play yet.</p>
         </div>
-      </aside>
+  </>);
+  const save = () => { saveDeck(cur, orig); setCur(null); toast('Deck saved.'); };
+  const canSave = !!cur.name.trim() && !isBuiltIn(cur.name);
+  const DEST = [['deck', 'Deck'], ['collection', 'Collection'], ['maybe', 'Maybe']] as const;
+  return (
+    <div className={`page builder ${compact ? 'has-dock deckdock' : ''}`}>
+      <div className="builder-main">
+        {compact && <div className="row head"><button className="iconbtn" onClick={() => setCur(null)} aria-label="Close the deck without saving"><DockIcon k="back" /></button><input className="title" value={cur.name} onChange={(e) => setCur({ ...cur, name: e.target.value })} aria-label="Deck name" /></div>}
+        {compact && dock({
+          noSearch: mode === 'view', noSize: true,
+          more: <div className="dock-dest"><span>Tapping a card adds it to</span><div className="seg small">{DEST.map(([k, l]) => <button key={k} className={dest === k ? 'on' : ''} onClick={() => setDest(k as typeof dest)}>{l}</button>)}</div></div>,
+          items: [
+            { k: 'mode', icon: <DockIcon k={mode === 'add' ? 'deck' : 'cards'} />, label: mode === 'add' ? 'See deck' : 'Add cards', onClick: () => setMode(mode === 'add' ? 'view' : 'add') },
+            { k: 'lists', icon: <DockIcon k="stats" />, label: 'Deck list', badge: cur.spellbook.length + cur.atlas.length || undefined, tall: true, content: <div className="dock-lists"><DeckInsights deck={cur} pool={pool} />{lists}</div> },
+            { k: 'save', icon: <DockIcon k="save" />, label: 'Save', cls: 'primary', disabled: !canSave, onClick: save },
+          ],
+        })}
+        {!compact && <div className="row head"><input className="title" value={cur.name} onChange={(e) => setCur({ ...cur, name: e.target.value })} aria-label="Deck name" />
+          <button onClick={() => setCur(null)}>Cancel</button>
+          <button className="primary" disabled={!canSave} onClick={save}>Save deck</button></div>}
+        {!compact && mode === 'add' && <div className="row addto">
+          <span>Clicking a card adds it to</span>
+          <div className="seg small" role="tablist"><button role="tab" aria-selected={dest === 'deck'} className={dest === 'deck' ? 'on' : ''} onClick={() => setDest('deck')}>the deck</button><button role="tab" aria-selected={dest === 'collection'} className={dest === 'collection' ? 'on' : ''} onClick={() => setDest('collection')}>the collection ({cur.collection?.length ?? 0}/{COLLECTION_MAX})</button><button role="tab" aria-selected={dest === 'maybe'} className={dest === 'maybe' ? 'on' : ''} onClick={() => setDest('maybe')} data-tip="Cards you are considering: kept with the deck while building, never used in play">the maybeboard ({cur.maybe?.length ?? 0})</button></div>
+        </div>}
+        {cur.meta && <p className="deck-meta">{[cur.meta.author && `By ${cur.meta.author}`, cur.meta.format, cur.meta.updated && `${cur.meta.updated} (as of ${cur.meta.importedAt ?? 'import'})`, cur.meta.views, cur.meta.likes].filter(Boolean).join(' · ')}</p>}
+        {!compact && <div className="seg" role="tablist" aria-label="Deck builder view"><button role="tab" aria-selected={mode === 'add'} className={mode === 'add' ? 'on' : ''} onClick={() => setMode('add')}>Add cards</button><button role="tab" aria-selected={mode === 'view'} className={mode === 'view' ? 'on' : ''} onClick={() => setMode('view')}>Deck view</button></div>}
+        {!compact && <DeckInsights deck={cur} pool={pool} />}
+        {mode === 'view' ? <DeckVisual deck={cur} pool={pool} remove={drop} /> : <>
+        {!compact && bar}
+        <div className="grid" style={{ '--zoom': zoom } as React.CSSProperties}>{list.map((c) => {
+          const n = count(c.id), lim = copyLimit(c), isAvatar = c.type === 'Avatar';
+          return (
+            <button key={c.id} className={`gridcard ${!isAvatar && n >= lim ? 'maxed' : ''}`} onClick={() => add(c)} {...hoverProps(c, undefined, () => inspectHere(c))} aria-label={`${c.name}, ${c.rarity ?? 'no rarity'}${isAvatar ? '' : `, ${n} of ${lim === Infinity ? 'any number' : lim} in deck`}`}>
+              <CardFace card={c} size="sm" />
+              {!isAvatar && <span className={`rar rar-${c.rarity ?? 'none'}`} data-tip={`${c.rarity ?? 'No rarity'}: up to ${lim} cop${lim === 1 ? 'y' : 'ies'}`}>{(c.rarity ?? '?')[0]}{c.rarity === 'Elite' ? 'l' : c.rarity === 'Exceptional' ? 'x' : ''}</span>}
+              {!isAvatar && n > 0 && <span className="n">{n}/{lim}</span>}{cur.avatar === c.id && <span className="n">✓</span>}<AltBadge id={c.id} />
+            </button>
+          );
+        })}</div></>}
+      </div>
+      {!compact && <aside className="builder-side">
+        <Preview />
+{lists}      </aside>}
     </div>
   );
 }
@@ -244,20 +328,25 @@ const blank = (): CardDef => makeCard({ name: '', type: 'Minion', cost: 1, attac
 
 export function Library() {
   const { pool, setOverlay, saveCustom, deleteCustom, toast } = useStore();
-  const { list, bar, zoom } = useSearch(pool);
+  useArtScope(null); // the Library shows each card's own art choice, not a deck's
+  const { list, bar, zoom, dock } = useSearch(pool);
+  const compact = useCompact();
   const [id, setId] = useState<string | null>(null);
   const [draft, setDraft] = useState<CardDef | null>(null);
   const card = id ? pool[id] : null;
   const setFx = (fx: Effect[]) => card && setOverlay(card.id, fx);
   const num = (v: string) => Math.max(0, parseInt(v || '0', 10) || 0);
   return (
-    <div className={`page builder ${draft || card ? '' : 'noside'}`}>
+    <div className={`page builder ${draft || card ? '' : 'noside'} ${compact ? 'has-dock' : ''}`}>
       <div className="builder-main">
-        <div className="row head"><h1>Card library</h1><span className="count">{Object.values(pool).filter((c) => c.source === 'api').length.toLocaleString()} synced, {Object.values(pool).filter((c) => c.source === 'custom').length} custom</span><button className="primary" onClick={() => { setDraft(blank()); setId(null); }}>Add a card</button></div>
-        {bar}
+        {!compact && <><div className="row head"><h1>Card library</h1><span className="count">{Object.values(pool).filter((c) => c.source === 'api').length.toLocaleString()} synced, {Object.values(pool).filter((c) => c.source === 'custom').length} custom</span><button className="primary" onClick={() => { setDraft(blank()); setId(null); }}>Add a card</button></div>
+        {bar}</>}
         {!Object.values(pool).some((c) => c.source === 'api') && <p className="banner">No cards yet. Sorcery cards appear after getting the card list in Settings, Cards.</p>}
-        <CoveragePanel pick={(cid) => { setId(cid); setDraft(null); }} />
-        <div className="grid" style={{ '--zoom': zoom } as React.CSSProperties}>{list.map((c) => <button key={c.id} className={`gridcard ${id === c.id ? 'on' : ''}`} onClick={() => { setId(c.id); setDraft(null); }} {...hoverProps(c)}><CardFace card={c} size="sm" />{c.effects.length > 0 && <span className="n" data-tip="Has automated effects">⚙</span>}</button>)}</div>
+        {!compact && <CoveragePanel pick={(cid) => { setId(cid); setDraft(null); }} />}
+        {compact && dock({ more: <CoveragePanel pick={(cid) => { setId(cid); setDraft(null); }} />, items: [{ k: 'add', icon: <DockIcon k="add" />, label: 'New card', onClick: () => { setDraft(blank()); setId(null); } }] })}
+        <div className="grid" style={{ '--zoom': zoom } as React.CSSProperties}>{list.map((c) => <button key={c.id} className={`gridcard ${id === c.id ? 'on' : ''}`}
+          onClick={() => { if (touchFirst()) useInspect.getState().open(c, { art: 'card' }); else { setId(c.id); setDraft(null); } }} {...hoverProps(c, undefined, () => useInspect.getState().open(c, { details: true, art: 'card' }))}>
+          <CardFace card={c} size="sm" />{c.effects.length > 0 && <span className="n" data-tip="Has automated effects">⚙</span>}<AltBadge id={c.id} /></button>)}</div>
       </div>
       <aside className="builder-side">
         {draft ? (
@@ -339,29 +428,6 @@ function CoveragePanel({ pick }: { pick: (id: string) => void }) {
       <div className="row"><button className="ghost" onClick={() => { navigator.clipboard?.writeText(claudePrompt(rep, [], !LOCAL_ONLY && useAuth.getState().member)); useStore.getState().toast('Claude Code prompt copied.'); }}>Copy a Claude Code prompt for the open cards</button></div>
     </details>
   );
-}
-
-function ArtChooser({ card }: { card: CardDef }) {
-  const variants = useStore((s) => s.artVariants[card.id]); const choice = useStore((s) => s.settings.artChoice?.[card.id]); const chooseArt = useStore((s) => s.chooseArt);
-  const [urls, setUrls] = useState<Record<string, string>>({});
-  const ordered = useMemo(() => orderVariants(card, variants ?? []), [card, variants]);
-  useEffect(() => {
-    let live = true; const made: string[] = [];
-    (async () => { const out: Record<string, string> = {}; for (const v of ordered) { const b = await useStore.getState().artBlob(card.id, v); if (b) { out[v] = URL.createObjectURL(b); made.push(out[v]); } } if (live) setUrls(out); })();
-    return () => { live = false; made.forEach((u) => URL.revokeObjectURL(u)); };
-  }, [card.id, ordered]);
-  if (!variants?.length) return <p className="note">No art cached for this card on this device.</p>;
-  if (variants.length === 1) return null;
-  const current = ordered.includes(choice ?? '') ? choice : ordered[0];
-  return (<>
-    <h3>Art ({variants.length} images)</h3>
-    <div className="artpick">{ordered.map((v) => (
-      <button key={v} className={`${v === current ? 'on' : ''} ${card.type === 'Site' ? 'wide' : ''}`} onClick={() => chooseArt(card.id, v)} data-tip={variantLabel(card, v) + (v === ordered[0] ? ' (default)' : '')} aria-pressed={v === current}>
-        {urls[v] ? <img src={urls[v]} alt={variantLabel(card, v)} /> : <span>…</span>}
-      </button>
-    ))}</div>
-    <p className="note">The chosen image is used for this card everywhere on the table. The choice is saved to your account; the images themselves stay on each device.</p>
-  </>);
 }
 
 // ---------------------------------------------------------------- settings
@@ -487,6 +553,14 @@ export function Settings() {
   const googleOn = auth.member && validClientId(clientIdNow);
   const [access, setAccess] = useState<AccessRow[]>([]); const [newEmail, setNewEmail] = useState(''); const [newNote, setNewNote] = useState(''); const [accNote, setAccNote] = useState('');
   useEffect(() => { if (auth.admin) listAccess().then(setAccess); }, [auth.admin]);
+  const [invites, setInvites] = useState<InviteRow[]>([]); const [inviteLink, setInviteLink] = useState('');
+  useEffect(() => { if (auth.admin) listInvites().then(setInvites); }, [auth.admin]);
+  const newInvite = async () => {
+    const link = await createInvite(); if (!link) { setAccNote('Could not make an invite link.'); return; }
+    setInviteLink(link); setInvites(await listInvites());
+    try { if (navigator.share) { await navigator.share({ title: 'Sorcery Practice Table', text: 'Join my Sorcery practice table:', url: link }); return; } } catch { /* closed the share sheet */ return; }
+    try { await navigator.clipboard.writeText(link); setAccNote('Invite link copied.'); } catch { /* shown below to copy by hand */ }
+  };
   useEffect(() => { feedbackRemote().then((r) => r && pushPending(r).then(setItems).catch(() => undefined)); }, []);
   useEffect(() => { loadLocal().then(setItems); }, []);
   const context = () => {
@@ -569,10 +643,6 @@ export function Settings() {
             </div>}
             {googleOn ? <>
             <GoogleArt busy={artBusy} run={(get, all) => runArt(get, all)} cards={loadList} redo={redo} admin={auth.admin} clientId={clientIdNow} onClient={setRemoteClient} />
-            <div className="addbtns">
-              <div><button className="primary" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Add folder<small>Computer</small></button>
-                <p className="note">Google Drive, My Drive, <b>Card Images (API)</b>.{folder && supportsFolderPicker() && <> <button className="link" disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button></>}</p></div>
-            </div>
             </> : <>
             {guideFor === 'phone' ? <ol className="steps">
               <li>Install the <b>Google Drive</b> app. In Files, turn on Drive (Browse, <b>⋯</b>, Edit).</li>
@@ -608,7 +678,10 @@ export function Settings() {
               {tidy && <span className="note">{tidy}</span>}
             </div>}
             <details className="quiet otherways"><summary>Other ways</summary>
-              {googleOn && <details className="quiet"><summary>From the Files app (no Google sign-in)</summary>
+              {!googleOn && <p className="note"><button className="link" onClick={() => setGuideFor(guideFor === 'phone' ? 'computer' : 'phone')}>{guideFor === 'phone' ? 'Showing iPhone steps. Computer instead' : 'Showing computer steps. iPhone instead'}</button></p>}
+              {googleOn && <details className="quiet"><summary>Without Google sign-in</summary>
+                <p className="note"><button className="link" onClick={() => setGuideFor(guideFor === 'phone' ? 'computer' : 'phone')}>{guideFor === 'phone' ? 'Showing iPhone steps. Computer instead' : 'Showing computer steps. iPhone instead'}</button></p>
+
                 {guideFor === 'phone' ? <ol className="steps">
                   <li>Install the <b>Google Drive</b> app. In Files, turn on Drive (Browse, <b>⋯</b>, Edit).</li>
                   <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy folder link</button> Open it in Drive, then <b>⋯</b>, Organize, <b>Add shortcut</b>.</li>
@@ -617,11 +690,15 @@ export function Settings() {
                   <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official folder ↗</a> Right-click it, then Organize, <b>Add shortcut</b>.</li>
                 </ol>}
                 <div className="addbtns">
+                {guideFor === 'phone' ? <>
               <div><label className={`filebtn ${artBusy ? 'disabled' : ''}`}>Add files<small>iPhone or iPad</small><input type="file" accept={PICK_ACCEPT} multiple disabled={artBusy} onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ''; onPicked(f); }} /></label>
                 <p className="note">Search for <b>Card Images (API)</b>, open it, then Select, <b>Select All</b>, Open. Keep that screen open until it returns here.</p></div>
+                </> : <>
+              <div><button className="primary" disabled={artBusy} onClick={() => supportsFolderPicker() ? runArt(pickFolder) : dirInput.current?.click()}>Add folder<small>Computer</small></button>
+                <p className="note">Google Drive, My Drive, <b>Card Images (API)</b>.{folder && supportsFolderPicker() && <> <button className="link" disabled={artBusy} onClick={() => runArt(async () => (await rememberedFolder())!.read())}>Load "{folder}" again</button></>}</p></div>
+                </>}
                 </div>
               </details>}
-              <p className="note"><button className="link" onClick={() => setGuideFor(guideFor === 'phone' ? 'computer' : 'phone')}>{guideFor === 'phone' ? 'Steps for a computer' : 'Steps for an iPhone or iPad'}</button></p>
 
               <details className="quiet"><summary>Picture size and which cards</summary>
                 <div className="row">
@@ -708,6 +785,11 @@ export function Settings() {
           <div className="row"><label className="field inline"><span>Display name</span><input value={settings.name} onChange={(e) => setSettings({ name: e.target.value })} /></label><button onClick={auth.signOut}>Sign out</button></div>
         </>)}
         {auth.admin && (<>
+          <h3>Invite a friend</h3>
+          <p className="note">One link per friend. It works once, for 7 days.</p>
+          <div className="row"><button className="primary" onClick={newInvite}>Create invite link</button></div>
+          {inviteLink && <p className="note"><input readOnly value={inviteLink} onFocus={(e) => e.target.select()} style={{ width: '100%' }} aria-label="Invite link" /></p>}
+          {invites.some((i) => !i.used_at && new Date(i.expires_at) > new Date()) && <ul className="decklines">{invites.filter((i) => !i.used_at && new Date(i.expires_at) > new Date()).map((i) => <li key={i.code_hash}><span>Unused, made {new Date(i.created_at).toLocaleDateString()}, ends {new Date(i.expires_at).toLocaleDateString()}</span><button onClick={async () => { await cancelInvite(i.code_hash); setInvites(await listInvites()); }}>Cancel</button></li>)}</ul>}
           <h3>Who can use this table</h3>
           <p className="note">People on this list can create an account with that email address and get in. Removing an address locks that account out; their saved data is kept.</p>
           <ul className="decklines">{access.map((r) => <li key={r.email}><span>{r.email}{r.note ? ` (${r.note})` : ''}</span><button onClick={async () => { await removeAccess(r.email); setAccess(await listAccess()); }} aria-label={`Remove ${r.email}`}>Remove</button></li>)}</ul>

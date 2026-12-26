@@ -7,10 +7,11 @@ import {
 } from '../engine';
 import { type Game, useArt, useStore } from '../store';
 import { BACK_ID } from '../data/artSync';
-import { type CardDef } from '../engine';
+import { type CardDef, CODEX_INDEX } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
-import { CardFace, ElementSign, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost } from './CardFace';
+import { CardFace, ElementSign, type InspectOpts, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost } from './CardFace';
+import { ArtChooser, DeckArtPick } from './ArtPick';
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
@@ -102,6 +103,12 @@ export function Table() {
   useEffect(() => () => useInspect.getState().open(null), []);
   useEffect(() => { if (railFits && pinned && !railCovered() && useStore.getState().settings.infoPanel !== true) useStore.getState().setSettings({ infoPanel: true }); }, [railFits, pinned]);
   const scroller = useRef<HTMLDivElement>(null);
+  const [pz, setPz] = usePinchZoom(scroller, `${tilt}|${boardSize}`);
+  const [playUpright, setPlayUpright] = useState(false);
+  const upright = useUprightPhone() && !playUpright;
+  // The table is landscape only. Where the browser lets a page lock the screen (Android, installed apps) it does;
+  // Safari on iPhone and iPad doesn't (WebKit bug 257695), so there an upright phone shows a "turn sideways" screen instead.
+  useEffect(() => { const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; o?.lock?.('landscape').catch(() => {}); return () => { try { o?.unlock?.(); } catch { /* not supported */ } }; }, []);
   // roomy views start centred; the fit view never scrolls (a scroll left over from roomy would push the board under the turn bar)
   useEffect(() => { const el = scroller.current; if (!el) return; if (boardSize === 'fit') { el.scrollLeft = 0; el.scrollTop = 0; return; } el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2; el.scrollTop = (el.scrollHeight - el.clientHeight) / 2; }, [boardSize]);
   // Fit view: centre the board on the screen rather than on the column between the side panels, as far as the spare room allows.
@@ -532,6 +539,8 @@ export function Table() {
         if (sel || menu) { setSel(null); setMenu(null); }
       }}>
       <ElementAura s={s} />
+      {upright && <div className="turn-sideways" role="alert"><span className="turn-phone" aria-hidden /><p>Turn your phone sideways to play.</p>
+        <button className="ghost" onClick={() => setPlayUpright(true)}>Play upright anyway</button></div>}
 
       <main className="mat-wrap">
         <PlayerStrip g={g} p={opp} manual={manual} onLog={() => setLogOpen(true)} />
@@ -559,7 +568,8 @@ export function Table() {
           <button className="iconbtn" onClick={openMenu} aria-label="Table menu">☰</button>
         </div>
 
-        <div className="board-scroll" ref={scroller}>
+        <div className={`board-scroll ${pz.z > 1.01 ? 'zoomed' : ''}`} ref={scroller}>
+          <div className="realm-zoom" style={{ transform: pz.z > 1.01 ? `translate(${pz.x}px, ${pz.y}px) scale(${pz.z})` : undefined }}>
           <div className={`mat ${pickUnits || (responding && pendUnits.length) ? 'pick-units' : ''} ${boardPick ? 'pick-cells' : ''}`} onClick={() => { if (dragged.current) return; setSel(null); setMenu(null); }}>
             <RealmPlatform />
             <svg className="rune-ring" viewBox="-100 -100 200 200" aria-hidden><RuneRing /></svg>
@@ -632,6 +642,8 @@ export function Table() {
             <RealmFx s={s} viewer={seat} near={bottomPlayer} />
             {!hot && <Reveal s={s} viewer={viewer} near={bottomPlayer} at={(c) => { const [x, y] = cellPos(c); return [x / COLS, y / 4]; }} />}
           </div>
+          </div>
+          {pz.z > 1.01 && <button className="zoom-fit" onClick={(e) => { e.stopPropagation(); setPz({ z: 1, x: 0, y: 0 }); }} aria-label="Zoom back out to the whole realm">⤢</button>}
         </div>
 
         <div className="actionbar">
@@ -909,12 +921,51 @@ function CardBack({ kind, label }: { kind: 'spellbook' | 'atlas'; label?: string
   return art ? <><img className={`back-art ${kind === 'atlas' && tall ? 'turn' : ''}`} src={art} alt="" draggable={false} onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)} />{label && <span className="pile-tag">{label}</span>}</>
     : <span className={`back-drawn ${kind}`} aria-hidden><span className="pile-sigil">{kind === 'spellbook' ? '✦' : '◈'}</span><span className="pile-name">{label ?? (kind === 'spellbook' ? 'Spellbook' : 'Atlas')}</span></span>;
 }
-/** Where darkness runs off the platform's edges: [edge, position along it (%), width (px), length (px), seconds per drip, delay (s)]. Fixed, so it doesn't jump between renders. */
-const DRIPS: [string, number, number, number, number, number][] = [
-  ['b', 5, 10, 26, 7.5, 0], ['b', 13, 7, 44, 9, 2.1], ['b', 22, 13, 20, 6.5, 4.2], ['b', 30, 6, 56, 10, 1.3], ['b', 41, 9, 32, 8, 5.6], ['b', 49, 14, 18, 7, 3.1],
-  ['b', 57, 7, 50, 9.5, 0.7], ['b', 65, 10, 28, 7.8, 6.3], ['b', 73, 6, 60, 11, 2.8], ['b', 82, 12, 22, 6.8, 4.9], ['b', 91, 7, 40, 8.6, 1.8],
-  ['l', 30, 9, 16, 9, 3.5], ['l', 62, 12, 26, 8.2, 0.4], ['l', 88, 8, 34, 10, 5.2], ['r', 24, 10, 20, 8.8, 2.4], ['r', 55, 7, 30, 9.6, 6.8], ['r', 84, 12, 24, 7.4, 1.1],
-  ['t', 18, 9, 10, 9, 2], ['t', 47, 11, 12, 10, 5], ['t', 79, 8, 9, 8.4, 0.9]];
+/** True while a touch phone is held clearly upright. Read from the real visible size, not the orientation media query, which can be stale at launch
+ *  from the Home Screen or on a folding phone's other screen; it is checked again shortly after opening, on rotate, resize and fold. A nearly square
+ *  screen is never counted as upright, and this only matters on the table (the hook lives there). */
+function useUprightPhone() {
+  const read = () => { const v = window.visualViewport; const w = v?.width ?? innerWidth, h = v?.height ?? innerHeight;
+    return matchMedia('(pointer: coarse)').matches && Math.min(w, h) <= 820 && h > w * 1.25; };
+  const [up, setUp] = useState(read);
+  useEffect(() => {
+    const check = () => setUp(read());
+    const timers = [150, 600, 1500].map((ms) => setTimeout(check, ms));
+    addEventListener('resize', check); addEventListener('orientationchange', check); window.visualViewport?.addEventListener('resize', check); screen.orientation?.addEventListener?.('change', check);
+    return () => { timers.forEach(clearTimeout); removeEventListener('resize', check); removeEventListener('orientationchange', check); window.visualViewport?.removeEventListener('resize', check); screen.orientation?.removeEventListener?.('change', check); };
+  }, []);
+  return up;
+}
+
+/** Two fingers pinch to zoom the realm and drag to pan it (touch screens). Only the realm moves; the panels around it stay.
+ *  The zoom is a transform on the realm, so taps, drags and board picks still land on what is under the finger. It resets when the view changes. */
+function usePinchZoom(ref: React.RefObject<HTMLDivElement | null>, resetKey: string) {
+  const [pz, setPz] = useState({ z: 1, x: 0, y: 0 });
+  const cur = useRef(pz); cur.current = pz;
+  useEffect(() => { setPz({ z: 1, x: 0, y: 0 }); }, [resetKey]);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    let g: { d: number; mx: number; my: number; z: number; x: number; y: number } | null = null;
+    const two = (e: TouchEvent) => { const r = el.getBoundingClientRect(); const [a, b] = [e.touches[0], e.touches[1]];
+      return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mx: (a.clientX + b.clientX) / 2 - r.left, my: (a.clientY + b.clientY) / 2 - r.top, w: r.width, h: r.height }; };
+    const start = (e: TouchEvent) => { if (e.touches.length !== 2) return; const t = two(e); g = { d: t.d, mx: t.mx, my: t.my, ...cur.current }; e.preventDefault(); };
+    const move = (e: TouchEvent) => {
+      if (!g || e.touches.length !== 2) return; e.preventDefault();
+      const t = two(e); const z = Math.max(1, Math.min(3.5, g.z * (t.d / Math.max(1, g.d))));
+      // the point of the realm that was under the fingers' midpoint stays under it, and follows it as the fingers move
+      let x = t.mx - (g.mx - g.x) * (z / g.z), y = t.my - (g.my - g.y) * (z / g.z);
+      x = Math.min(0, Math.max(t.w * (1 - z), x)); y = Math.min(0, Math.max(t.h * (1 - z), y));
+      setPz(z <= 1.01 ? { z: 1, x: 0, y: 0 } : { z, x, y });
+    };
+    const end = (e: TouchEvent) => { if (e.touches.length < 2) g = null; };
+    const noGesture = (e: Event) => e.preventDefault(); // Safari's own page pinch would zoom the whole app instead
+    el.addEventListener('touchstart', start, { passive: false }); el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end); el.addEventListener('touchcancel', end); el.addEventListener('gesturestart', noGesture as EventListener);
+    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); el.removeEventListener('gesturestart', noGesture as EventListener); };
+  }, [ref]);
+  return [pz, setPz] as const;
+}
+
 /** Warped space inside the platform: a turbulent nebula and starlight bent into arcs around the realm's heart, as if space were lensed. Drawn once (fixed seed). */
 const WARP = (() => {
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -945,12 +996,11 @@ const WARP = (() => {
     <g className="warp-stars">{arcs}</g>
   </>;
 })();
-/** The platform of darkness the realm stands on: faint grid lines over the squares, and darkness dripping off its edges into the void. */
+/** The plane the realm stands on: warped space with faint grid lines over the squares. */
 function RealmPlatform() {
   return <div className="realm-platform" aria-hidden>
     <div className="warp"><svg viewBox="0 0 500 320" preserveAspectRatio="none">{WARP}</svg></div>
     {Array.from({ length: 20 }, (_, i) => <i key={i} />)}
-    {DRIPS.map(([e, at, w, h, t, d], i) => <b key={'d' + i} className={`drip ${e}`} style={{ '--at': at + '%', '--w': w + 'px', '--h': h + 'px', '--t': t + 's', '--d': -d + 's' } as React.CSSProperties} />)}
   </div>;
 }
 function SiteArt({ id, upright }: { id: string; upright?: boolean }) {
@@ -1201,7 +1251,7 @@ function RuneRing() {
   );
 }
 
-export function Preview({ card: given }: { card?: CardDef }) {
+export function Preview({ card: given, side }: { card?: CardDef; side?: React.ReactNode }) {
   const hovered = useHover((h) => h.card);
   const card = given ?? hovered;
   if (!card) return <div className="preview empty" aria-hidden />;
@@ -1209,10 +1259,13 @@ export function Preview({ card: given }: { card?: CardDef }) {
   return (
     <div className="preview">
       <CardFace card={card} size="lg" />
+      <div className="pv-side">
       {card.type !== 'Site' && card.type !== 'Avatar' && <p className="meta">Cost {card.cost}{card.type === 'Minion' ? `, power ${card.attack === card.defense ? card.attack : `${card.attack} attack / ${card.defense} defense`}` : ''}</p>}
       {card.rules && <p className="rules"><RulesText text={card.rules} /></p>}
       {card.source === 'custom' && <p className="meta">Custom card</p>}
       <HowItWorks key={card.id} card={card} />
+      {side}
+      </div>
     </div>
   );
 }
@@ -1221,22 +1274,48 @@ export function Preview({ card: given }: { card?: CardDef }) {
 /** a table dialog (opening hand, game over) or a spell panel is over the card viewer, so a card read now needs its own sheet */
 const railCovered = () => !!document.querySelector('.table > .veil, .spell-veil:not(.picking)');
 export function Inspector() {
-  const card = useInspect((x) => x.card); const close = () => useInspect.getState().open(null);
+  const card = useInspect((x) => x.card); const opts = useInspect((x) => x.opts); const close = () => useInspect.getState().open(null);
   const inRail = useRailHost((x) => x.on); // the table's card viewer shows it instead
+  const sheet = useRef<HTMLDivElement>(null); const swipe = useRef<{ y: number; top: boolean } | null>(null);
   useEffect(() => { if (!card) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [card]);
+  // a long press opens it on the rules, art and Codex part: below the card when upright, beside it when sideways
+  useEffect(() => { if (card && opts.details) requestAnimationFrame(() => sheet.current?.querySelector('.pv-extras')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }, [card, opts]);
   if (inRail && !(card && railCovered())) return null;
+  // swipe down from the top of what is showing closes it
+  const scrolledTop = (t: EventTarget) => { const side = (t as Element).closest?.('.pv-side'); return (sheet.current?.scrollTop ?? 0) <= 0 && (!side || side.scrollTop <= 0 || side.scrollHeight <= side.clientHeight); };
   return (
     <AnimatePresence>
       {card && (
         <motion.div className="sheet-veil inspect" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close}>
-          <motion.div className="sheet" initial={{ y: 50, scale: 0.97 }} animate={{ y: 0, scale: 1 }} exit={{ y: 30, opacity: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={card.name}>
+          <motion.div ref={sheet} className="sheet" initial={{ y: 50, scale: 0.97 }} animate={{ y: 0, scale: 1 }} exit={{ y: 30, opacity: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={card.name}
+            onTouchStart={(e) => { swipe.current = { y: e.touches[0].clientY, top: scrolledTop(e.target) }; }}
+            onTouchEnd={(e) => { const s0 = swipe.current; swipe.current = null; if (s0?.top && e.changedTouches[0].clientY - s0.y > 90) close(); }}>
             <header><h2>{card.name}</h2><button className="iconbtn" onClick={close} aria-label="Close">✕</button></header>
-            <Preview card={card} />
-            <RuleTicket key={card.id} card={card} />
+            <Preview card={card} side={<><CardExtras key={card.id} card={card} art={opts.art} /><RuleTicket key={'t' + card.id} card={card} /></>} />
+            <nav className="inspect-bar" aria-label="Card viewer">
+              <button onClick={() => sheet.current?.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="The card"><span aria-hidden>▣</span><small>Card</small></button>
+              <button onClick={() => sheet.current?.querySelector('.pv-side')?.scrollIntoView({ block: 'start', behavior: 'smooth' })} aria-label="Rules"><span aria-hidden>§</span><small>Rules</small></button>
+              {opts.art && <button onClick={() => sheet.current?.querySelector('.pv-extras')?.scrollIntoView({ block: 'start', behavior: 'smooth' })} aria-label="Art"><span aria-hidden>⧉</span><small>Art</small></button>}
+              <button className="close" onClick={close} aria-label="Close"><span aria-hidden>✕</span><small>Close</small></button>
+            </nav>
           </motion.div>
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+/** The viewer's reference part: the card's picture choices, where its text comes from, and the Codex. */
+function CardExtras({ card, art }: { card: CardDef; art?: InspectOpts['art'] }) {
+  const syncedAt = useStore((s) => s.syncedAt);
+  return (
+    <div className="pv-extras">
+      {art === 'card' ? <ArtChooser card={card} compact /> : art ? <><h3>Art in this deck</h3><DeckArtPick card={card} deck={art.deck} onPick={art.pick} compact /></> : null}
+      {card.source === 'api' && <>
+        <h3>Errata and rulings</h3>
+        <p className="note">The text above is the current official text{syncedAt ? ` (card list of ${new Date(syncedAt).toLocaleDateString()})` : ''}. If the picture's printed words differ, this text is newer. Rulings are in the Codex.</p>
+        <p><a className="btnlink quiet" href={CODEX_INDEX} target="_blank" rel="noreferrer" data-tip="Opens the official Codex on sorcerytcg.com">Look up {card.name} in the Codex ↗</a></p>
+      </>}
+    </div>
   );
 }
 /** A rule ticket: say what a card did wrong and why, straight from the card. It lands in the problem reports (Settings → Wishlist and problems)
