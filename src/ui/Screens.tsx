@@ -559,12 +559,27 @@ export function Settings() {
             {apiCards.length ? <p className="note">Done. Pictures are matched to these cards by file name.</p>
               : <div className="row"><button className="primary" disabled={!!busy} onClick={sync}>{busy === 'cards' ? 'Requesting…' : 'Sync cards'}</button><span className="note">One request to the official card list.</span></div>}
           </GStep>
-          <GStep n={2} done={zipNames.length > 0 || artStats.images > 0} title="Get the official art zips">
-            <div className="row"><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official art folder ↗</a></div>
-            <p className="note">In Google Drive, choose <b>Download all</b>. Drive splits a folder this large into several zips; keep every part together{phone ? '.' : ' (your browser saves them, normally to Downloads).'}</p>
-            {phone && <>
-              <p className="note"><b>Download on a computer</b>: Download all there, then put the zips where this {platform === 'ios' ? 'iPhone' : 'phone'}'s Files app can see them{platform === 'ios' ? ', such as iCloud Drive' : ', such as the phone\'s Downloads'}. A phone can't do the download itself: the Google Drive app has no way to download a whole folder, and on an iPhone the desktop website stalled while zipping.</p>
-            </>}
+          <GStep n={2} done={zipNames.length > 0 || artStats.images > 0} title="Get the official art">
+            <div className="routes">
+              <section className={`route ${phone ? '' : 'here'}`}>
+                <h5>On a computer</h5>
+                <ol className="steps">
+                  <li><a className="btnlink" href={OFFICIAL_ART_FOLDER} target="_blank" rel="noreferrer">Open the official art folder ↗</a></li>
+                  <li>Choose <b>Download all</b>. Drive splits a folder this large into several zips; keep every part.</li>
+                  <li>To play on a phone, put the zips where its Files app can see them, such as iCloud Drive.</li>
+                </ol>
+              </section>
+              <section className={`route ${platform === 'ios' ? 'here' : ''}`}>
+                <h5>On an iPhone or iPad</h5>
+                <ol className="steps">
+                  <li>Install the <b>Google Drive</b> app and sign in. In Files, tap Browse, then <b>⋯</b>, Edit, and turn on Drive.</li>
+                  <li><button disabled={!('clipboard' in navigator)} onClick={() => navigator.clipboard.writeText(OFFICIAL_ART_FOLDER).then(() => toast('Folder link copied.'))}>Copy the folder link</button>, open it in the Drive app, and add the folder to your Drive (<b>⋯</b>, Organize, Add shortcut).</li>
+                  <li>In Files, open Drive, select the folder, tap <b>Copy</b>; then in On My iPhone, touch and hold an empty spot and tap <b>Paste</b>. Keep Files open while it downloads: a few GB.</li>
+                  <li>Select the copied folder and tap <b>Compress</b>. That makes one zip to load below. The folder and zip can be deleted once the art is in.</li>
+                </ol>
+                <p className="note">Not yet tried on this table. The Google Drive app alone has no way to download a whole folder, and the Drive website stalled while zipping on an iPhone.</p>
+              </section>
+            </div>
           </GStep>
           <GStep n={3} title="Choose what to keep on this device">
             <div className="row">
