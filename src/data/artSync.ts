@@ -12,7 +12,7 @@ const IMG = /\.(png|jpe?g|webp|avif)$/i;
 const ZIP = /\.zip$/i;
 /** One file to read: an image, or (zip: true) a zip of images found in a chosen folder. */
 /** size: the source file's size in bytes (uncompressed), read without reading the picture itself */
-type Entry = { name: string; blob: () => Promise<Blob>; zip?: boolean; size?: number | (() => Promise<number>) };
+export type Entry = { name: string; blob: () => Promise<Blob>; zip?: boolean; size?: number | (() => Promise<number>) };
 
 /** A zip that can be read a piece at a time: a file on disk, or a file in the user's own Google Drive (src/data/driveArt.ts). */
 export interface ZipSource { name: string; size: number; read: (from: number, to: number) => Promise<ArrayBuffer> }
@@ -249,6 +249,16 @@ export async function importZips(zips: (File | ZipSource)[], cards: CardDef[], o
   return ingest(all(), cards, onProgress, () => cur, opts, total);
 }
 /** Import the files of a folder: loose images, and the images inside any zips there (Drive's "Download all" parts). */
+/** Pictures fetched over the network (a Google Drive folder): only those not already saved with the same size are kept,
+ *  and the next few are fetched while one is being shrunk. */
+export async function remoteEntries(files: { name: string; size?: number; fetch: () => Promise<Blob> }[], cards: CardDef[], replace = false, ahead = 6): Promise<Entry[]> {
+  const m = matcher(cards); const have = new Set(replace ? [] : await artDb.keys()); const src = (await db.get<ArtSources>(SRC_KEY)) ?? {};
+  const need = files.filter((f) => { const hit = m(fileKey(f.name)); if (!hit) return false; const k = artKey(hit.id, hit.variant); return !have.has(k) || (src[k]?.s != null && f.size != null && src[k].s !== f.size); });
+  const started = new Map<number, Promise<Blob>>();
+  const get = (i: number) => { for (let j = i; j < Math.min(need.length, i + ahead); j++) if (!started.has(j)) { const p = need[j].fetch(); p.catch(() => undefined); started.set(j, p); } const p = started.get(i)!; started.delete(i); return p; };
+  return need.map((f, i) => ({ name: f.name, size: f.size, blob: () => get(i) }));
+}
+
 export async function importArt(entries: Entry[], cards: CardDef[], onProgress: ArtProgress, opts: IngestOptions = {}): Promise<ArtReport> {
   let cur = '';
   const loose = entries.filter((x) => !x.zip); const zips = entries.filter((x) => x.zip);
