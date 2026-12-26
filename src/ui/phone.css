@@ -34,3 +34,23 @@
 .trk-bar button { min-height: 44px; min-width: 44px; }
 .trk-el-less { min-width: 44px; }
 .trk-val small, .trk-el small, .trk-el-add small { font-size: 12px; }
+
+/* Story tutorial on phones sideways: the lesson card sits low over the realm, compact, and leaves the side columns
+   (life, turn buttons, hand) uncovered; the lesson goal in the narrow turn column stacks instead of squeezing to a word per line */
+@media (orientation: landscape) and (max-height: 640px) {
+  .story-layer { inset: auto 0 8px 0; padding: 0 8px; }
+  .story-scene { width: min(560px, 58vw); padding: 8px 12px 8px; border-radius: 12px; }
+  .story-scene::before { display: none; }
+  .story-title { font-size: 10px; margin-bottom: 2px; }
+  .story-line { gap: 10px; min-height: 0; }
+  .story-line .crest { width: 34px; height: 34px; font-size: 16px; flex: none; }
+  .story-who { font-size: 13px; }
+  .spoken { font-size: 14px; line-height: 1.35; }
+  .story-foot { margin-top: 6px; gap: 6px; }
+  .story-foot button { min-height: 40px; }
+  .story-goal { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 2px 8px; border-radius: 12px; padding: 6px 6px 6px 10px; width: 100%; flex: 1 1 100%; order: 9; }
+  .turnbar .story-goal { grid-column: 1 / -1; grid-row: 2; }
+  .story-goal-title { grid-column: 1; font-size: 10px; white-space: normal; }
+  .story-goal-hint { grid-column: 1; font-size: 13px; line-height: 1.3; }
+  .story-goal .iconbtn { grid-column: 2; grid-row: 1 / span 2; min-width: 40px; min-height: 40px; }
+}
