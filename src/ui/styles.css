@@ -1391,3 +1391,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .cardsflow details.quiet { margin-top: 10px; }
 .cardsflow details.quiet > summary { cursor: pointer; color: var(--muted, #9aa); font-size: 13px; }
 .cardsflow details.more { margin-top: 18px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+.cardsflow .addbtns { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 20px; margin: 6px 0 8px; }
+.cardsflow .addbtns .primary, .cardsflow .addbtns .filebtn { display: inline-flex; flex-direction: column; align-items: center; min-width: 150px; }
+.cardsflow .addbtns small { font-size: 11px; font-weight: 600; color: #4a3610; opacity: 1; }
+.cardsflow .addbtns .note { margin: 6px 0 0; }
