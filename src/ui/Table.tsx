@@ -7,10 +7,11 @@ import {
 } from '../engine';
 import { type Game, useArt, useStore } from '../store';
 import { BACK_ID } from '../data/artSync';
-import { type CardDef } from '../engine';
+import { type CardDef, CODEX_INDEX } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
-import { CardFace, ElementSign, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost } from './CardFace';
+import { CardFace, ElementSign, type InspectOpts, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost } from './CardFace';
+import { ArtChooser, DeckArtPick } from './ArtPick';
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
@@ -1273,21 +1274,48 @@ export function Preview({ card: given, side }: { card?: CardDef; side?: React.Re
 /** a table dialog (opening hand, game over) or a spell panel is over the card viewer, so a card read now needs its own sheet */
 const railCovered = () => !!document.querySelector('.table > .veil, .spell-veil:not(.picking)');
 export function Inspector() {
-  const card = useInspect((x) => x.card); const close = () => useInspect.getState().open(null);
+  const card = useInspect((x) => x.card); const opts = useInspect((x) => x.opts); const close = () => useInspect.getState().open(null);
   const inRail = useRailHost((x) => x.on); // the table's card viewer shows it instead
+  const sheet = useRef<HTMLDivElement>(null); const swipe = useRef<{ y: number; top: boolean } | null>(null);
   useEffect(() => { if (!card) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [card]);
+  // a long press opens it on the rules, art and Codex part: below the card when upright, beside it when sideways
+  useEffect(() => { if (card && opts.details) requestAnimationFrame(() => sheet.current?.querySelector('.pv-extras')?.scrollIntoView({ block: 'start', behavior: 'smooth' })); }, [card, opts]);
   if (inRail && !(card && railCovered())) return null;
+  // swipe down from the top of what is showing closes it
+  const scrolledTop = (t: EventTarget) => { const side = (t as Element).closest?.('.pv-side'); return (sheet.current?.scrollTop ?? 0) <= 0 && (!side || side.scrollTop <= 0 || side.scrollHeight <= side.clientHeight); };
   return (
     <AnimatePresence>
       {card && (
         <motion.div className="sheet-veil inspect" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close}>
-          <motion.div className="sheet" initial={{ y: 50, scale: 0.97 }} animate={{ y: 0, scale: 1 }} exit={{ y: 30, opacity: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={card.name}>
+          <motion.div ref={sheet} className="sheet" initial={{ y: 50, scale: 0.97 }} animate={{ y: 0, scale: 1 }} exit={{ y: 30, opacity: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={card.name}
+            onTouchStart={(e) => { swipe.current = { y: e.touches[0].clientY, top: scrolledTop(e.target) }; }}
+            onTouchEnd={(e) => { const s0 = swipe.current; swipe.current = null; if (s0?.top && e.changedTouches[0].clientY - s0.y > 90) close(); }}>
             <header><h2>{card.name}</h2><button className="iconbtn" onClick={close} aria-label="Close">✕</button></header>
-            <Preview card={card} side={<RuleTicket key={card.id} card={card} />} />
+            <Preview card={card} side={<><CardExtras key={card.id} card={card} art={opts.art} /><RuleTicket key={'t' + card.id} card={card} /></>} />
+            <nav className="inspect-bar" aria-label="Card viewer">
+              <button onClick={() => sheet.current?.scrollTo({ top: 0, behavior: 'smooth' })} aria-label="The card"><span aria-hidden>▣</span><small>Card</small></button>
+              <button onClick={() => sheet.current?.querySelector('.pv-side')?.scrollIntoView({ block: 'start', behavior: 'smooth' })} aria-label="Rules"><span aria-hidden>§</span><small>Rules</small></button>
+              {opts.art && <button onClick={() => sheet.current?.querySelector('.pv-extras')?.scrollIntoView({ block: 'start', behavior: 'smooth' })} aria-label="Art"><span aria-hidden>⧉</span><small>Art</small></button>}
+              <button className="close" onClick={close} aria-label="Close"><span aria-hidden>✕</span><small>Close</small></button>
+            </nav>
           </motion.div>
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+/** The viewer's reference part: the card's picture choices, where its text comes from, and the Codex. */
+function CardExtras({ card, art }: { card: CardDef; art?: InspectOpts['art'] }) {
+  const syncedAt = useStore((s) => s.syncedAt);
+  return (
+    <div className="pv-extras">
+      {art === 'card' ? <ArtChooser card={card} compact /> : art ? <><h3>Art in this deck</h3><DeckArtPick card={card} deck={art.deck} onPick={art.pick} compact /></> : null}
+      {card.source === 'api' && <>
+        <h3>Errata and rulings</h3>
+        <p className="note">The text above is the current official text{syncedAt ? ` (card list of ${new Date(syncedAt).toLocaleDateString()})` : ''}. If the picture's printed words differ, this text is newer. Rulings are in the Codex.</p>
+        <p><a className="btnlink quiet" href={CODEX_INDEX} target="_blank" rel="noreferrer" data-tip="Opens the official Codex on sorcerytcg.com">Look up {card.name} in the Codex ↗</a></p>
+      </>}
+    </div>
   );
 }
 /** A rule ticket: say what a card did wrong and why, straight from the card. It lands in the problem reports (Settings → Wishlist and problems)

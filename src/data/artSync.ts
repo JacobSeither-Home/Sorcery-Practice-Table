@@ -4,7 +4,8 @@
 // filename against printing slugs, card slugs, and card names, in that order.
 import { Unzip, UnzipInflate, inflateSync } from 'fflate';
 import { slugify } from '../engine/cards';
-import type { CardDef } from '../engine/types';
+import type { CardDef, DeckList } from '../engine/types';
+import { officialPrintSet } from './officialDecks';
 import { artDb, db } from './db';
 
 export interface ArtReport { /** card back images found in this run */ backs?: number; /** pictures already saved, left as they were */ skipped?: number; matched: number; missing: string[]; unmatched: string[]; files: number; images: number; alts: number; samples: string[] }
@@ -299,14 +300,50 @@ export async function listVariants(): Promise<Record<string, string[]>> {
   for (const k of await artDb.keys()) { const [id, v] = splitKey(String(k)); (out[id] ??= []).push(v); }
   return out;
 }
-/** Default order: the card's printings in API order with non-foil first, then a plain-named file, then the rest by name. */
+type Printing = CardDef['printings'][number];
+const isPromo = (p: Printing) => /promo/i.test(p.set) || /^999[-_]/.test(p.slug);
+const isFoil = (p: Printing) => !!p.finish && !/^standard$/i.test(p.finish);
+/** The set code a printing slug starts with ("002-grandmaster_wizard-b-s" is set 002, Beta). */
+export const printingSet = (p: Printing) => p.slug.split(/[-_]/)[0];
+/** Default order: standard (non-foil) printings first, booster printings ahead of other products, promos after the
+ *  regular sets, each group in API order; then foils, then a plain-named file, then the rest by name. */
 export function orderVariants(card: CardDef | undefined, variants: string[]): string[] {
   const rank = (v: string) => {
     const i = card ? card.printings.findIndex((p) => slugify(p.slug) === v) : -1;
-    if (i >= 0) return (/foil/i.test(card!.printings[i].finish ?? '') ? 1000 : 0) + i;
+    if (i >= 0) { const p = card!.printings[i]; return (isFoil(p) ? 1000 : 0) + (isPromo(p) ? 200 : p.product && p.product !== 'Booster' ? 100 : 0) + i; }
     return v === 'base' ? 2000 : 3000;
   };
   return [...variants].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
+/** The picture a card shows when no deck says otherwise: the player's own pick (Library) if it is on this device, else the first in default order. */
+export function defaultVariant(card: CardDef | undefined, variants: string[], choice?: string): string | undefined {
+  return choice && variants.includes(choice) ? choice : orderVariants(card, variants)[0];
+}
+/** What a deck says about a card's picture: the art chosen for it in the deck builder, else, for a deck from a product
+ *  (a precon), that product's printing (its precon printing, else its standard booster printing). Undefined: the deck
+ *  says nothing, or the picture it wants is not on this device, and the card's default is used. */
+export function deckVariant(card: CardDef | undefined, variants: string[], deck: { art?: Record<string, string>; printSet?: string }): string | undefined {
+  const own = card && deck.art?.[card.id]; if (own && variants.includes(own)) return own;
+  if (!card || !deck.printSet) return undefined;
+  const rank = (p: Printing) => (isFoil(p) ? 10 : 0) + (p.product === 'PreconstructedDeck' ? 0 : p.product === 'Booster' ? 1 : 2);
+  const best = card.printings.filter((p) => printingSet(p) === deck.printSet && variants.includes(slugify(p.slug))).sort((a, b) => rank(a) - rank(b))[0];
+  return best && slugify(best.slug);
+}
+const deckCards = (d: DeckList) => [d.avatar, ...d.spellbook, ...d.atlas, ...(d.collection ?? []), ...(d.maybe ?? [])];
+/** Which picture each card in these decks shows, where a deck's own pick or its precon printing differs from the card's default.
+ *  A card in more than one deck follows the first deck that has it (this player's deck in a game). */
+export function computeArtPick(decks: DeckList[], pool: Record<string, CardDef>, variants: Record<string, string[]>, choice: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {}; const seen = new Set<string>();
+  for (const d of decks) {
+    const prefs = { art: d.art, printSet: d.printSet ?? officialPrintSet(d.name) };
+    for (const id of deckCards(d)) {
+      if (!id || seen.has(id)) continue; seen.add(id);
+      const vs = variants[id]; if (!vs?.length) continue;
+      const v = deckVariant(pool[id], vs, prefs);
+      if (v && v !== defaultVariant(pool[id], vs, choice[id])) out[id] = v;
+    }
+  }
+  return out;
 }
 export function variantLabel(card: CardDef | undefined, v: string): string {
   const p = card?.printings.find((x) => slugify(x.slug) === v);
@@ -320,7 +357,7 @@ export async function variantBlob(cardId: string, variant: string): Promise<Blob
 export async function loadArtUrls(pool: Record<string, CardDef>, choice: Record<string, string>): Promise<{ urls: Record<string, string>; variants: Record<string, string[]> }> {
   const variants = await listVariants(); const urls: Record<string, string> = {};
   for (const [id, vs] of Object.entries(variants)) {
-    const v = vs.includes(choice[id]) ? choice[id] : orderVariants(pool[id], vs)[0];
+    const v = defaultVariant(pool[id], vs, choice[id])!;
     const b = await variantBlob(id, v); if (b) urls[id] = URL.createObjectURL(b);
   }
   return { urls, variants };
