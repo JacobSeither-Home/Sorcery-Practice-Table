@@ -6,7 +6,7 @@ import {
   sitesOf, summoningSick, thresholdOf, unitCard, validTargets, xy, autoSplit, strikeOf, shotCandidates, warded, followUps, castersFor, cellsFor, siteMoveCells, pathMatters, moveOf, type Choice,
 } from '../engine';
 import { type Game, useArt, useStore } from '../store';
-import { BACK_ID } from '../data/artSync';
+import { BACK_ID, artCount } from '../data/artSync';
 import { type CardDef } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
@@ -1319,7 +1319,7 @@ export function Inspector() {
   const inRail = useRailHost((x) => x.on); // the table's card viewer shows it instead
   const sheet = useRef<HTMLDivElement>(null); const swipe = useRef<{ y: number; top: boolean } | null>(null);
   const [more, setMore] = useState(false); const [artOpen, setArtOpen] = useState(false);
-  const variants = useStore((s) => (card ? s.artVariants[card.id]?.length ?? 0 : 0));
+  const variants = useStore((s) => (card ? artCount(card, s.artVariants[card.id]) : 0));
   // a tap opens just the card; a long press opens it with its details, and its art choices where it offers them
   useEffect(() => { setMore(!!opts.details); setArtOpen(!!opts.details && !!opts.art); }, [card, opts]);
   useEffect(() => { if (!card) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [card]);

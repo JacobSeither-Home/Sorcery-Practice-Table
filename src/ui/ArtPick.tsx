@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CardDef, DeckList } from '../engine';
 import { useStore } from '../store';
 import { officialPrintSet } from '../data/officialDecks';
-import { deckVariant, defaultVariant, orderVariants, variantLabel } from '../data/artSync';
+import { deckVariant, defaultVariant, distinctArt, orderVariants, variantLabel } from '../data/artSync';
 
 /** Every picture of a card on this device, in default order, with a thumbnail URL for each. */
 export function useVariantThumbs(card: CardDef) {
@@ -25,10 +25,11 @@ export function DeckArtPick({ card, deck, onPick, compact }: { card: CardDef; de
   const fallback = defaultVariant(card, ordered, choice);
   const precon = printSet ? deckVariant(card, ordered, { printSet }) : undefined;
   const current = deckVariant(card, ordered, { art: deck.art, printSet }) ?? fallback;
+  const shown = distinctArt(card, ordered, [current, precon, fallback]);
   const note = (v: string) => (v === precon ? ' (this precon\'s printing)' : v === fallback ? ' (default)' : '');
   return (
     <div className="deckart">
-      <div className="artpick">{ordered.map((v) => (
+      <div className="artpick">{shown.map((v) => (
         <button key={v} className={`${v === current ? 'on' : ''} ${card.type === 'Site' ? 'wide' : ''}`} onClick={() => onPick(v)} data-tip={variantLabel(card, v) + note(v)} aria-pressed={v === current} aria-label={variantLabel(card, v) + note(v)}>
           {urls[v] ? <img src={urls[v]} alt="" /> : <span>…</span>}
         </button>
@@ -44,9 +45,11 @@ export function ArtChooser({ card, compact }: { card: CardDef; compact?: boolean
   if (!variants?.length) return <p className="note">No art cached for this card on this device.</p>;
   if (variants.length === 1) return null;
   const current = ordered.includes(choice ?? '') ? choice : ordered[0];
+  const shown = distinctArt(card, ordered, [current]);
+  if (shown.length < 2) return null;
   return (<>
-    <h3>{compact ? 'Art' : `Art (${variants.length} images)`}</h3>
-    <div className="artpick">{ordered.map((v) => (
+    <h3>{compact ? 'Art' : `Art (${shown.length} pictures)`}</h3>
+    <div className="artpick">{shown.map((v) => (
       <button key={v} className={`${v === current ? 'on' : ''} ${card.type === 'Site' ? 'wide' : ''}`} onClick={() => chooseArt(card.id, v)} data-tip={variantLabel(card, v) + (v === ordered[0] ? ' (default)' : '')} aria-pressed={v === current}>
         {urls[v] ? <img src={urls[v]} alt={variantLabel(card, v)} /> : <span>…</span>}
       </button>

@@ -651,7 +651,7 @@ export interface CardDef {
   /** X in "Ranged X" (0 = not ranged) */
   ranged: number;
   typeline: string;
-  printings: { slug: string; set: string; finish?: string; product?: string }[];
+  printings: { slug: string; set: string; finish?: string; product?: string; /** the printing's artist, from the card list */ artist?: string }[];
   source: 'api' | 'practice' | 'custom';
   /** the API's engine.category: 'Token' cards are banished when they leave the realm */
   category?: string;
