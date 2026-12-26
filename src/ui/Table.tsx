@@ -103,6 +103,8 @@ export function Table() {
   useEffect(() => { if (railFits && pinned && !railCovered() && useStore.getState().settings.infoPanel !== true) useStore.getState().setSettings({ infoPanel: true }); }, [railFits, pinned]);
   const scroller = useRef<HTMLDivElement>(null);
   const [pz, setPz] = usePinchZoom(scroller, `${tilt}|${boardSize}`);
+  const [playUpright, setPlayUpright] = useState(false);
+  const upright = useUprightPhone() && !playUpright;
   // The table is landscape only. Where the browser lets a page lock the screen (Android, installed apps) it does;
   // Safari on iPhone and iPad doesn't (WebKit bug 257695), so there an upright phone shows a "turn sideways" screen instead.
   useEffect(() => { const o = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; o?.lock?.('landscape').catch(() => {}); return () => { try { o?.unlock?.(); } catch { /* not supported */ } }; }, []);
@@ -536,7 +538,8 @@ export function Table() {
         if (sel || menu) { setSel(null); setMenu(null); }
       }}>
       <ElementAura s={s} />
-      <div className="turn-sideways" role="alert"><span className="turn-phone" aria-hidden /><p>Turn your phone sideways to play.</p></div>
+      {upright && <div className="turn-sideways" role="alert"><span className="turn-phone" aria-hidden /><p>Turn your phone sideways to play.</p>
+        <button className="ghost" onClick={() => setPlayUpright(true)}>Play upright anyway</button></div>}
 
       <main className="mat-wrap">
         <PlayerStrip g={g} p={opp} manual={manual} onLog={() => setLogOpen(true)} />
@@ -917,6 +920,22 @@ function CardBack({ kind, label }: { kind: 'spellbook' | 'atlas'; label?: string
   return art ? <><img className={`back-art ${kind === 'atlas' && tall ? 'turn' : ''}`} src={art} alt="" draggable={false} onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)} />{label && <span className="pile-tag">{label}</span>}</>
     : <span className={`back-drawn ${kind}`} aria-hidden><span className="pile-sigil">{kind === 'spellbook' ? '✦' : '◈'}</span><span className="pile-name">{label ?? (kind === 'spellbook' ? 'Spellbook' : 'Atlas')}</span></span>;
 }
+/** True while a touch phone is held clearly upright. Read from the real visible size, not the orientation media query, which can be stale at launch
+ *  from the Home Screen or on a folding phone's other screen; it is checked again shortly after opening, on rotate, resize and fold. A nearly square
+ *  screen is never counted as upright, and this only matters on the table (the hook lives there). */
+function useUprightPhone() {
+  const read = () => { const v = window.visualViewport; const w = v?.width ?? innerWidth, h = v?.height ?? innerHeight;
+    return matchMedia('(pointer: coarse)').matches && Math.min(w, h) <= 820 && h > w * 1.25; };
+  const [up, setUp] = useState(read);
+  useEffect(() => {
+    const check = () => setUp(read());
+    const timers = [150, 600, 1500].map((ms) => setTimeout(check, ms));
+    addEventListener('resize', check); addEventListener('orientationchange', check); window.visualViewport?.addEventListener('resize', check); screen.orientation?.addEventListener?.('change', check);
+    return () => { timers.forEach(clearTimeout); removeEventListener('resize', check); removeEventListener('orientationchange', check); window.visualViewport?.removeEventListener('resize', check); screen.orientation?.removeEventListener?.('change', check); };
+  }, []);
+  return up;
+}
+
 /** Two fingers pinch to zoom the realm and drag to pan it (touch screens). Only the realm moves; the panels around it stay.
  *  The zoom is a transform on the realm, so taps, drags and board picks still land on what is under the finger. It resets when the view changes. */
 function usePinchZoom(ref: React.RefObject<HTMLDivElement | null>, resetKey: string) {
@@ -1231,7 +1250,7 @@ function RuneRing() {
   );
 }
 
-export function Preview({ card: given }: { card?: CardDef }) {
+export function Preview({ card: given, side }: { card?: CardDef; side?: React.ReactNode }) {
   const hovered = useHover((h) => h.card);
   const card = given ?? hovered;
   if (!card) return <div className="preview empty" aria-hidden />;
@@ -1239,10 +1258,13 @@ export function Preview({ card: given }: { card?: CardDef }) {
   return (
     <div className="preview">
       <CardFace card={card} size="lg" />
+      <div className="pv-side">
       {card.type !== 'Site' && card.type !== 'Avatar' && <p className="meta">Cost {card.cost}{card.type === 'Minion' ? `, power ${card.attack === card.defense ? card.attack : `${card.attack} attack / ${card.defense} defense`}` : ''}</p>}
       {card.rules && <p className="rules"><RulesText text={card.rules} /></p>}
       {card.source === 'custom' && <p className="meta">Custom card</p>}
       <HowItWorks key={card.id} card={card} />
+      {side}
+      </div>
     </div>
   );
 }
@@ -1261,8 +1283,7 @@ export function Inspector() {
         <motion.div className="sheet-veil inspect" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close}>
           <motion.div className="sheet" initial={{ y: 50, scale: 0.97 }} animate={{ y: 0, scale: 1 }} exit={{ y: 30, opacity: 0 }} onClick={(e) => e.stopPropagation()} role="dialog" aria-label={card.name}>
             <header><h2>{card.name}</h2><button className="iconbtn" onClick={close} aria-label="Close">✕</button></header>
-            <Preview card={card} />
-            <RuleTicket key={card.id} card={card} />
+            <Preview card={card} side={<RuleTicket key={card.id} card={card} />} />
           </motion.div>
         </motion.div>
       )}
