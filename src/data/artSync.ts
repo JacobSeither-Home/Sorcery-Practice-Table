@@ -188,33 +188,44 @@ async function shrink(blob: Blob, longSide = ART_LONG_SIDE): Promise<Blob> {
 
 /** How an art load stores what it reads: the long side, in pixels, each picture is shrunk to. */
 export interface IngestOptions { longSide?: number }
-async function ingest(source: AsyncIterable<Entry>, cards: CardDef[], onProgress: (text: string) => void, label: () => string, opts: IngestOptions = {}): Promise<ArtReport> {
+/** Progress: a line of text and, when the number of pictures is known up front, the share done (0 to 1). */
+export type ArtProgress = (text: string, done?: number) => void;
+async function ingest(source: AsyncIterable<Entry>, cards: CardDef[], onProgress: ArtProgress, label: () => string, opts: IngestOptions = {}, total = 0): Promise<ArtReport> {
   const m = matcher(cards); const unmatched: string[] = []; const samples: string[] = []; const touched = new Set<string>(); let files = 0, stored = 0;
   for await (const e of source) {
     files++; if (samples.length < 6 && files % 37 === 1) samples.push(e.name);
     const hit = m(fileKey(e.name));
     if (!hit) { if (unmatched.length < 500) unmatched.push(e.name); continue; }
     await artDb.set(artKey(hit.id, hit.variant), await shrink(await e.blob(), opts.longSide)); stored++; touched.add(hit.id);
-    if (files === 1 || files % 5 === 0) onProgress(`${label()}${files} images read, ${touched.size} cards matched…`);
+    if (files === 1 || files % 5 === 0) onProgress(total ? `${label()}${files.toLocaleString()} of ${total.toLocaleString()} pictures, ${touched.size} cards matched…` : `${label()}${files} images read, ${touched.size} cards matched…`, total ? Math.min(1, files / total) : undefined);
   }
   const v = await listVariants(); const backs = [...touched].filter(isBackId).length; touched.forEach((id) => { if (isBackId(id)) touched.delete(id); });
   return { backs, matched: touched.size, files, images: stored, alts: Object.values(v).filter((x) => x.length > 1).length, unmatched, samples,
     missing: cards.filter((c) => c.source === 'api' && !v[c.id]).map((c) => c.name) };
 }
 /** Import one or more zips image by image: match, shrink, cache, move on. Each run adds to what is already cached. */
-export async function importZips(zips: (File | ZipSource)[], cards: CardDef[], onProgress: (text: string) => void, opts: IngestOptions = {}): Promise<ArtReport> {
+export async function importZips(zips: (File | ZipSource)[], cards: CardDef[], onProgress: ArtProgress, opts: IngestOptions = {}): Promise<ArtReport> {
   let cur = '';
-  async function* all() { let i = 0; for (const z of zips) { i++; cur = `${z.name}${zips.length > 1 ? ` (part ${i} of ${zips.length})` : ''}: `; onProgress(`Opening ${cur.slice(0, -2)}…`); yield* zipEntries(z); } }
-  return ingest(all(), cards, onProgress, () => cur, opts);
+  // read every zip's directory first (a few small reads each), so the number of pictures is known and a bar can fill
+  onProgress(`Opening ${zips.length > 1 ? `${zips.length} zips` : zips[0]?.name ?? 'the zip'}…`);
+  const idx = await Promise.all(zips.map((z) => zipEntriesIndexed(z).catch(() => null)));
+  const total = idx.every(Boolean) ? idx.reduce((n, x) => n + x!.length, 0) : 0;
+  async function* all() { let i = 0; for (const z of zips) { cur = `${z.name}${zips.length > 1 ? ` (part ${i + 1} of ${zips.length})` : ''}: `; const x = idx[i++]; if (x) yield* x; else yield* zipEntries(z); } }
+  return ingest(all(), cards, onProgress, () => cur, opts, total);
 }
 /** Import the files of a folder: loose images, and the images inside any zips there (Drive's "Download all" parts). */
-export async function importArt(entries: Entry[], cards: CardDef[], onProgress: (text: string) => void, opts: IngestOptions = {}): Promise<ArtReport> {
+export async function importArt(entries: Entry[], cards: CardDef[], onProgress: ArtProgress, opts: IngestOptions = {}): Promise<ArtReport> {
   let cur = '';
+  const loose = entries.filter((x) => !x.zip); const zips = entries.filter((x) => x.zip);
+  onProgress('Opening the folder…');
+  const files = await Promise.all(zips.map(async (e) => (await e.blob()) as File));
+  const idx = await Promise.all(files.map((f) => zipEntriesIndexed(f).catch(() => null)));
+  const total = idx.every(Boolean) ? loose.length + idx.reduce((n, x) => n + x!.length, 0) : 0;
   async function* all() {
-    for (const e of entries.filter((x) => !x.zip)) yield e;
-    for (const e of entries.filter((x) => x.zip)) { cur = e.name.split('/').pop() + ': '; yield* zipEntries((await e.blob()) as File); }
+    yield* loose;
+    for (let i = 0; i < files.length; i++) { cur = zips[i].name.split('/').pop() + ': '; const x = idx[i]; if (x) yield* x; else yield* zipEntries(files[i]); }
   }
-  return ingest(all(), cards, onProgress, () => cur, opts);
+  return ingest(all(), cards, onProgress, () => cur, opts, total);
 }
 
 /** A card back chosen by hand (Settings > Art Sync > Card backs), for an art source that has none or names it differently. */

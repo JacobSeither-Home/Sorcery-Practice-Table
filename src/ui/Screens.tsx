@@ -548,7 +548,7 @@ export function Settings() {
             <span data-tip={st.artSyncedAt ? new Date(st.artSyncedAt).toLocaleString() : undefined}>last load {st.artSyncedAt ? ago(st.artSyncedAt) : 'never'}</span>
           </p>
         </div>
-        {prog && <p className="banner" role="status">Loading art. {prog}</p>}
+        {prog && <div className="banner loadbar" role="status"><span>Loading art. {prog}</span>{st.artDone != null && <div className="artmeter-bar"><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}</div>}
         <h3 className="getart">Get the art</h3>
         <div className="seg methods" role="radiogroup" aria-label="Where the art comes from">
           {([['zip', 'Zip files', 'Phone or computer'], ['folder', 'A folder', 'Zips or images']] as const).map(([v, l, sub]) => (
@@ -595,7 +595,7 @@ export function Settings() {
               <label className="field inline"><span>Cards</span><select value={settings.zipDecksOnly ? 'decks' : 'all'} onChange={(e) => setSettings({ zipDecksOnly: e.target.value === 'decks' })}>
                 <option value="all">Every card</option><option value="decks">Only cards in my decks</option></select></label>
             </div>
-            <p className="note">Each picture is shrunk as it is read, so the zip itself is never copied in. {settings.zipDecksOnly ? 'Load again after building a new deck to add its cards.' : 'Smaller pictures, or only your decks, take less room on a phone.'}</p>
+            <p className="note">Each picture is shrunk to this size as it loads, and only the small copy is kept, so afterwards the zips (and any copied folder) can be deleted from the device. {settings.zipDecksOnly ? 'Load again after building a new deck to add its cards.' : 'Smaller pictures, or only your decks, take less room on a phone.'}</p>
           </GStep>
           <GStep n={4} done={!!st.artSyncedAt} title="Load the zips">
             <div className="row">
@@ -608,7 +608,10 @@ export function Settings() {
               : 'Select every zip part at once, or load them one at a time: each part adds to the art already kept. A large zip takes several minutes; it keeps loading on other screens, and art appears as it is read.'}</p>
             {partsRead.length > 0 && <p className="note">Parts loaded on this device: {partsRead.join(', ')}. <button className="link" onClick={() => { try { localStorage.removeItem('art:zipsRead'); } catch { /* private mode */ } setPartsRead([]); }}>Clear list</button></p>}
             {st.artSyncedAt && artStats.withArt < apiCards.length && <p className="note">{(apiCards.length - artStats.withArt).toLocaleString()} cards still have no art{settings.zipDecksOnly ? ' (only your decks are being kept)' : ''}. {rep?.missing.length ? 'The list is under the load report below.' : ''}</p>}
-            {prog && <p className="banner" role="status">Loading art. {prog}</p>}
+            {prog && <div className="banner loadbar" role="status">
+              <span>{prog}</span>
+              {st.artDone != null && <div className="artmeter-bar" aria-label={`${Math.round(st.artDone * 100)}% loaded`}><i style={{ width: `${Math.round(st.artDone * 100)}%` }} /></div>}
+            </div>}
           </GStep>
           {phone && <GStep n={5} done={installedApp} title={installedApp ? 'Running from the Home Screen' : 'Add the table to your Home Screen'}>
             {installedApp ? <p className="note">The art kept on this device stays with the app.</p> : <>
