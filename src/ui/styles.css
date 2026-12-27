@@ -194,8 +194,8 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 
 .cell { position: relative; border-radius: 9px; min-width: 0; min-height: 0; transition: translate .18s, box-shadow .18s, outline-color .2s; }
 .cell.void { background: radial-gradient(ellipse at 50% 55%, #0000 35%, #6a4fd014 70%, #8f74ff26); border: 1px dashed #9c88ff30; box-shadow: inset 0 0 22px #5a3dc022; }
-.cell.void::before { content: ''; position: absolute; inset: 28%; border-radius: 50%; background: radial-gradient(#b9a6ff14, #0000 70%); animation: rift calc(7s * var(--pace)) ease-in-out infinite; pointer-events: none; }
-@keyframes rift { 50% { inset: 18%; opacity: .5; } }
+.cell.void::before { content: ''; position: absolute; inset: 28%; border-radius: 50%; background: radial-gradient(#b9a6ff14, #0000 70%); animation: rift calc(7s * var(--pace)) ease-in-out infinite; pointer-events: none; will-change: scale, opacity; }
+@keyframes rift { 50% { scale: 1.4545; opacity: .5; } } /* inset 28% -> 18%, as a scale so it never needs layout */
 /* sites: slabs of land floating in the void */
 .cell.site { background: linear-gradient(160deg, color-mix(in srgb, var(--el, #77705f) 60%, #1a1d24), color-mix(in srgb, var(--el, #77705f) 28%, #0e1015));
   border: 1px solid #ffffff1c;
@@ -486,15 +486,18 @@ details summary { cursor: pointer; margin: 6px 0; }
 @media (any-hover: none) { .zoomcard { display: none; } } /* only where nothing can hover; a tablet or touch laptop with a mouse or trackpad still gets it */
 
 /* Avatars: no life badge (the scoreboard has it); a slow ring of light in the player's colour marks them instead */
-@property --ring { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 .unit.avatar { box-shadow: 0 8px 12px -3px #000d; }
 .aura-ring { position: absolute; inset: -5px; border-radius: 8px; padding: 3px; pointer-events: none; z-index: -1;
-  background: conic-gradient(from var(--ring), var(--pc) 0deg, #fff 40deg, var(--pc) 90deg, transparent 150deg, transparent 210deg, var(--pc) 270deg, #fff 310deg, var(--pc) 360deg);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
-  filter: drop-shadow(0 0 6px var(--pc)); animation: ring 3.6s linear infinite; }
-@keyframes ring { to { --ring: 360deg; } }
-.unit.avatar.sel .aura-ring { animation-duration: 1.4s; }
-@media (prefers-reduced-motion: reduce) { .aura-ring { animation: none; } }
+  filter: drop-shadow(0 0 6px var(--pc)); }
+/* the light turns as a rotating square behind the ring's mask (same picture as turning the gradient's start angle,
+   but the browser only moves a layer instead of repainting the gradient, mask and glow every frame) */
+.aura-ring::before { content: ''; position: absolute; left: 50%; top: 50%; width: 250%; aspect-ratio: 1; translate: -50% -50%; will-change: rotate;
+  background: conic-gradient(var(--pc) 0deg, #fff 40deg, var(--pc) 90deg, transparent 150deg, transparent 210deg, var(--pc) 270deg, #fff 310deg, var(--pc) 360deg);
+  animation: ring 3.6s linear infinite; }
+@keyframes ring { to { rotate: 360deg; } }
+.unit.avatar.sel .aura-ring::before { animation-duration: 1.4s; }
+@media (prefers-reduced-motion: reduce) { .aura-ring::before { animation: none; } }
 
 /* carried artifacts: filed behind the bearer like cards tucked behind it, each a little further up and to the right, so the
    stack reads at a glance; hover or long-press one to read it, and the previews step through the whole stack */
@@ -1287,10 +1290,10 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 
 /* warped space inside the platform: nebula and bent starlight, turning very slowly, falling to dark at the edges where it drips */
 .realm-platform > .warp { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
-.realm-platform > .warp > svg { position: absolute; inset: 0; width: 100%; height: 100%; animation: warp-breathe calc(40s * var(--pace, 1)) ease-in-out infinite alternate; }
+.realm-platform > .warp > svg { position: absolute; inset: 0; width: 100%; height: 100%; will-change: scale, rotate; animation: warp-breathe calc(40s * var(--pace, 1)) ease-in-out infinite alternate; }
 @keyframes warp-breathe { from { scale: 1; } to { scale: 1.06; rotate: 1.5deg; } }
 .realm-platform > .warp::before { content: ''; position: absolute; inset: -30%; z-index: 1; background: conic-gradient(from 0deg at 50% 50%, #0000, #7a4fd022 12%, #0000 25%, #2fb5d018 40%, #0000 55%, #b96cff1c 70%, #0000 85%);
-  filter: blur(18px); animation: warp-turn calc(90s * var(--pace, 1)) linear infinite reverse; }
+  filter: blur(18px); will-change: rotate; animation: warp-turn calc(90s * var(--pace, 1)) linear infinite reverse; }
 .realm-platform > .warp::after { content: ''; position: absolute; inset: 0; z-index: 2; border-radius: inherit;
   background: radial-gradient(80% 85% at 50% 50%, #08060f20 40%, #08060f88 85%, #08060fcc 100%); }
 @keyframes warp-turn { to { rotate: 1turn; } }
