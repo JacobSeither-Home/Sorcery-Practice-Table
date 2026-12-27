@@ -571,6 +571,7 @@ export function Table() {
         <button className="ghost" onClick={() => setPlayUpright(true)}>Play upright anyway</button></div>}
 
       <main className="mat-wrap">
+        <OppHand g={g} p={opp} pace={pace} />
         <PlayerStrip g={g} p={opp} manual={manual} onLog={() => setLogOpen(true)} />
         <div className="turnbar">
           <AnimatePresence mode="wait">
@@ -944,12 +945,34 @@ function PileBank({ g, p, near, canDraw, onDraw }: { g: Game; p: PlayerId; near:
   const piles = [collection, deck('atlas', pl.atlas.length), deck('spellbook', pl.spellbook.length), grave].filter(Boolean);
   return <div className={`bank ${near ? 'near' : 'far'} p${p}`} onClick={(e) => e.stopPropagation()}>{near ? piles : piles.reverse()}</div>;
 }
-/** The back of a spellbook or atlas card: the image from Art Sync if one was found (or chosen in Settings), otherwise a drawn back. */
-function CardBack({ kind, label }: { kind: 'spellbook' | 'atlas'; label?: string }) {
+/** The other player's hand, face down along the far edge of the table and fanned as if held from across it.
+ *  Each card shows the back of the deck it came from, so sites and spells can be told apart, as with real cards. */
+function OppHand({ g, p, pace }: { g: Game; p: PlayerId; pace: number }) {
+  const s = g.state; const hand = s.players[p].hand; const name = g.names[p];
+  const sites = hand.filter((i) => cardOf(s, i).type === 'Site').length; const spells = hand.length - sites;
+  const mid = (hand.length - 1) / 2;
+  const tip = hand.length ? `${name}'s hand: ${hand.length} card${hand.length === 1 ? '' : 's'} (${spells} spell${spells === 1 ? '' : 's'}, ${sites} site${sites === 1 ? '' : 's'})` : `${name}'s hand is empty`;
+  return (
+    <div className={`opp-hand p${p}`} style={{ '--n': Math.max(1, hand.length) } as React.CSSProperties} data-tip={tip} aria-label={tip} role="img">
+      <AnimatePresence initial={false}>
+        {hand.map((inst, i) => (
+          <motion.div key={inst} layout className="oppcard" initial={{ y: '-70%', opacity: 0 }} animate={{ y: `${Math.abs(i - mid) * 2}%`, rotate: (i - mid) * -5.5, opacity: 1 }}
+            exit={{ y: '35%', opacity: 0 }} transition={spring(pace, 300, 30)}>
+            <CardBack kind={cardOf(s, inst).type === 'Site' ? 'atlas' : 'spellbook'} upright />
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
+/** The back of a spellbook or atlas card: the image from Art Sync if one was found (or chosen in Settings), otherwise a drawn back.
+ *  `upright` is for a card held in hand: an atlas back is stood on end like the spellbook backs beside it. */
+function CardBack({ kind, label, upright }: { kind: 'spellbook' | 'atlas'; label?: string; upright?: boolean }) {
   const art = useArt(BACK_ID[kind]);
   const [tall, setTall] = useState(false); // an atlas back saved upright is turned to lie sideways like the deck
-  return art ? <><img className={`back-art ${kind === 'atlas' && tall ? 'turn' : ''}`} src={art} alt="" draggable={false} onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)} />{label && <span className="pile-tag">{label}</span>}</>
-    : <span className={`back-drawn ${kind}`} aria-hidden><span className="pile-sigil">{kind === 'spellbook' ? '✦' : '◈'}</span><span className="pile-name">{label ?? (kind === 'spellbook' ? 'Spellbook' : 'Atlas')}</span></span>;
+  const turn = kind === 'atlas' && (upright ? !tall : tall);
+  return art ? <><img className={`back-art ${turn ? 'turn' : ''}`} src={art} alt="" draggable={false} onLoad={(e) => setTall(e.currentTarget.naturalHeight > e.currentTarget.naturalWidth)} />{label && <span className="pile-tag">{label}</span>}</>
+    : <span className={`back-drawn ${kind}`} aria-hidden><span className="pile-sigil">{kind === 'spellbook' ? '✦' : '◈'}</span>{!upright && <span className="pile-name">{label ?? (kind === 'spellbook' ? 'Spellbook' : 'Atlas')}</span>}</span>;
 }
 /** True while a touch phone is held clearly upright. Read from the real visible size, not the orientation media query, which can be stale at launch
  *  from the Home Screen or on a folding phone's other screen; it is checked again shortly after opening, on rotate, resize and fold. A nearly square
