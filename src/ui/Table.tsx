@@ -469,7 +469,7 @@ export function Table() {
   function siteDown(c: number, e: React.PointerEvent) {
     if (e.button !== 0 || sel || manual) return; const fx = flyFx(c); if (fx < 0) return;
     let moved = false;
-    const mv = (ev: PointerEvent) => { const t = under(ev.clientX, ev.clientY).c; if (!moved && t !== null && t !== c) { moved = true; dragged.current = true; setSel({ k: 'site', c, fx }); } };
+    const mv = (ev: PointerEvent) => { if (pinch.on) { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (moved) { setTimeout(() => { dragged.current = false; }, 0); setSel(null); } return; } const t = under(ev.clientX, ev.clientY).c; if (!moved && t !== null && t !== c) { moved = true; dragged.current = true; setSel({ k: 'site', c, fx }); } };
     const up = (ev: PointerEvent) => {
       removeEventListener('pointermove', mv); removeEventListener('pointerup', up); if (!moved) return;
       setTimeout(() => { dragged.current = false; }, 0); setSel(null);
@@ -494,6 +494,10 @@ export function Table() {
     const endOf = () => (path.length ? path[path.length - 1] : start);
     const show = () => setSel({ k: 'unit', id: u.id, route: path.slice() });
     const mv = (ev: PointerEvent) => {
+      if (pinch.on) { // a second finger came down: this is a pinch of the realm, not a drag
+        removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+        setUnitGhost(null); if (moving) { setTimeout(() => { dragged.current = false; }, 0); setSel(null); } return;
+      }
       if (!moving) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return; moving = true; dragged.current = true; setMenu(null); holdZoom(true); show(); }
       setUnitGhost({ id: u.id, x: ev.clientX, y: ev.clientY });
       const c = under(ev.clientX, ev.clientY).c; if (c === null || c === endOf().c) return;
@@ -1014,42 +1018,74 @@ function useUprightPhone() {
   return up;
 }
 
-/** Two fingers pinch to zoom the realm and drag to pan it (touch screens). Only the realm moves; the panels around it stay.
- *  The zoom is a transform on the realm, so taps, drags and board picks still land on what is under the finger. It resets when the view changes. */
-/** Two-finger pinch zoom and pan of the realm on touch screens.
+/** Two-finger pinch zoom and pan of the realm on touch screens. Only the realm moves; the panels around it stay.
+ *  The zoom is a transform on the realm, so taps, drags and board picks still land on what is under the finger. It resets when the view changes.
  *  The zoom is written straight onto the zoom layer's style, never through React state: a re-render on every finger
  *  move made the cards' layout animations (framer-motion `layout`) read the new zoom as the cards having moved, so
- *  they chased their squares and flew off them. React only hears when zoom turns on or off. */
+ *  they chased their squares and flew off them. React only hears when zoom turns on or off.
+ *  Against stutter on iPhone: the two fingers are followed by identifier (wherever the second one lands), the whole
+ *  page's own pinch is held off while the table is up (otherwise Safari zoomed the page as well and the two zooms
+ *  fought), at most one change is drawn per frame, and a unit or site drag the first finger began is dropped. */
+const pinch = { on: false };
 function usePinchZoom(ref: React.RefObject<HTMLDivElement | null>, layer: React.RefObject<HTMLDivElement | null>, resetKey: string) {
   const [zoomed, setZoomed] = useState(false);
   const cur = useRef({ z: 1, x: 0, y: 0 });
+  const isZoomed = useRef(false);
   const apply = useCallback((p: { z: number; x: number; y: number }) => {
     cur.current = p; const el = layer.current;
-    if (el) el.style.transform = p.z > 1.01 ? `translate(${p.x}px, ${p.y}px) scale(${p.z})` : '';
-    setZoomed(p.z > 1.01);
+    if (el) el.style.transform = p.z > 1.01 ? `translate3d(${p.x}px, ${p.y}px, 0) scale(${p.z})` : '';
+    const on = p.z > 1.01; if (on !== isZoomed.current) { isZoomed.current = on; setZoomed(on); }
   }, [layer]);
   const reset = useCallback(() => apply({ z: 1, x: 0, y: 0 }), [apply]);
   useEffect(() => { reset(); }, [resetKey, reset]);
   useEffect(() => {
     const el = ref.current; if (!el) return;
-    let g: { d: number; mx: number; my: number; z: number; x: number; y: number } | null = null;
-    const two = (e: TouchEvent) => { const r = el.getBoundingClientRect(); const [a, b] = [e.touches[0], e.touches[1]];
-      return { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), mx: (a.clientX + b.clientX) / 2 - r.left, my: (a.clientY + b.clientY) / 2 - r.top, w: r.width, h: r.height }; };
-    const start = (e: TouchEvent) => { if (e.touches.length !== 2) return; const t = two(e); g = { d: t.d, mx: t.mx, my: t.my, ...cur.current }; e.preventDefault(); };
+    let g: { a: number; b: number; d: number; mx: number; my: number; z: number; x: number; y: number } | null = null;
+    let want: { z: number; x: number; y: number } | null = null; let frame = 0;
+    const pair = (e: TouchEvent, a?: number, b?: number) => {
+      const ts = [...e.touches]; const A = a === undefined ? ts[0] : ts.find((t) => t.identifier === a); const B = b === undefined ? ts[1] : ts.find((t) => t.identifier === b);
+      if (!A || !B) return null; const r = el.getBoundingClientRect();
+      return { a: A.identifier, b: B.identifier, d: Math.hypot(A.clientX - B.clientX, A.clientY - B.clientY), mx: (A.clientX + B.clientX) / 2 - r.left, my: (A.clientY + B.clientY) / 2 - r.top, w: r.width, h: r.height };
+    };
+    const begin = (e: TouchEvent) => { const t = pair(e); if (!t) return; g = { a: t.a, b: t.b, d: t.d, mx: t.mx, my: t.my, ...(want ?? cur.current) }; pinch.on = true; holdZoom(true); };
+    const finish = () => { g = null; pinch.on = false; holdZoom(false); };
+    // the gesture starts on the realm: the first finger there, the second anywhere
+    const start = (e: TouchEvent) => { if (e.touches.length < 2) return; if (e.cancelable) e.preventDefault(); begin(e); };
+    const startAnywhere = (e: TouchEvent) => {
+      if (e.touches.length < 2 || el.contains(e.target as Node)) return; // the realm's own listener has it
+      if (![...e.touches].some((t) => el.contains(t.target as Node))) return; // two fingers elsewhere: not the realm's pinch
+      if (e.cancelable) e.preventDefault(); begin(e);
+    };
     const move = (e: TouchEvent) => {
-      if (!g || e.touches.length !== 2) return; e.preventDefault();
-      const t = two(e); const z = Math.max(1, Math.min(3.5, g.z * (t.d / Math.max(1, g.d))));
+      if (!g) return; if (e.cancelable) e.preventDefault();
+      const t = pair(e, g.a, g.b); if (!t) return;
+      const z = Math.max(1, Math.min(3.5, g.z * (t.d / Math.max(1, g.d))));
       // the point of the realm that was under the fingers' midpoint stays under it, and follows it as the fingers move;
       // the zoomed realm always covers the play area, so it can't be pushed out of view
       let x = t.mx - (g.mx - g.x) * (z / g.z), y = t.my - (g.my - g.y) * (z / g.z);
       x = Math.min(0, Math.max(t.w * (1 - z), x)); y = Math.min(0, Math.max(t.h * (1 - z), y));
-      apply(z <= 1.01 ? { z: 1, x: 0, y: 0 } : { z, x, y });
+      want = z <= 1.01 ? { z: 1, x: 0, y: 0 } : { z, x, y };
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; if (want) apply(want); want = null; });
     };
-    const end = (e: TouchEvent) => { if (e.touches.length < 2) g = null; };
-    const noGesture = (e: Event) => e.preventDefault(); // Safari's own page pinch would zoom the whole app instead
-    el.addEventListener('touchstart', start, { passive: false }); el.addEventListener('touchmove', move, { passive: false });
-    el.addEventListener('touchend', end); el.addEventListener('touchcancel', end); el.addEventListener('gesturestart', noGesture as EventListener);
-    return () => { el.removeEventListener('touchstart', start); el.removeEventListener('touchmove', move); el.removeEventListener('touchend', end); el.removeEventListener('touchcancel', end); el.removeEventListener('gesturestart', noGesture as EventListener); };
+    const end = (e: TouchEvent) => {
+      if (!g) return; const ids = [...e.touches].map((t) => t.identifier);
+      if (ids.includes(g.a) && ids.includes(g.b)) return;
+      if (e.touches.length >= 2) begin(e); else finish(); // a finger lifted: carry on with the two still down, if any
+    };
+    // Safari's own page pinch would zoom the whole app as well as the realm
+    const noGesture = (e: Event) => e.preventDefault();
+    const opt = { passive: false, capture: true } as const;
+    el.addEventListener('touchstart', start, { passive: false });
+    document.addEventListener('touchstart', startAnywhere, opt); document.addEventListener('touchmove', move, opt);
+    document.addEventListener('touchend', end, true); document.addEventListener('touchcancel', end, true);
+    for (const k of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(k, noGesture, opt);
+    return () => {
+      el.removeEventListener('touchstart', start);
+      document.removeEventListener('touchstart', startAnywhere, opt); document.removeEventListener('touchmove', move, opt);
+      document.removeEventListener('touchend', end, true); document.removeEventListener('touchcancel', end, true);
+      for (const k of ['gesturestart', 'gesturechange', 'gestureend']) document.removeEventListener(k, noGesture, opt);
+      if (frame) cancelAnimationFrame(frame); if (g) finish();
+    };
   }, [ref, apply]);
   return [zoomed, reset] as const;
 }
