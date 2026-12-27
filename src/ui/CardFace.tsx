@@ -4,27 +4,29 @@ import { type CardDef, type DeckList, ELEMENTS, GLOSSARY, GLOSSARY_SOURCE, gloss
 import { useArt, useStore } from '../store';
 
 /** Which card the pointer is over; the right rail shows it large. */
-export const useHover = create<{ card: CardDef | null; set: (c: CardDef | null) => void }>((set) => ({ card: null, set: (card) => set({ card }) }));
+/** stack: a unit and the cards filed behind it (the artifacts it carries), to look through one by one */
+export const useHover = create<{ card: CardDef | null; stack?: CardDef[]; set: (c: CardDef | null, stack?: CardDef[]) => void }>((set) => ({ card: null, set: (card, stack) => set({ card, stack }) }));
 /** The card shown enlarged beside whatever the mouse is resting on. */
 /** A status token to lay on the enlarged card: its art (a synced status image or token card) when there is some, else a drawn marker. */
 export type ZoomToken = { name: string; id: string; tag: string };
-export const useZoom = create<{ card: CardDef | null; rect: DOMRect | null; el?: Element | null; tokens?: ZoomToken[] }>(() => ({ card: null, rect: null }));
+export const useZoom = create<{ card: CardDef | null; rect: DOMRect | null; el?: Element | null; tokens?: ZoomToken[]; stack?: CardDef[] }>(() => ({ card: null, rect: null }));
 let zoomTimer = 0; let lastTouch = 0;
-export const clearZoom = () => { clearTimeout(zoomTimer); if (useZoom.getState().card) useZoom.setState({ card: null, rect: null, el: null, tokens: undefined }); };
+export const clearZoom = () => { clearTimeout(zoomTimer); if (useZoom.getState().card) useZoom.setState({ card: null, rect: null, el: null, tokens: undefined, stack: undefined }); };
 /** While something is being dragged across the board, passing over cards doesn't enlarge them. */
 let zoomHeld = false;
 export const holdZoom = (on: boolean) => { zoomHeld = on; if (on) clearZoom(); };
-function startZoom(card: CardDef, el: Element, tokens?: ZoomToken[]) {
+function startZoom(card: CardDef, el: Element, tokens?: ZoomToken[], stack?: CardDef[]) {
   clearTimeout(zoomTimer);
   if (zoomHeld) return;
   if (Date.now() - lastTouch < 900) return; // a finger, not a cursor: long-press opens the inspector instead
   const wait = useStore.getState().settings.hoverZoom ?? 2;
   if (wait <= 0) return;
-  zoomTimer = window.setTimeout(() => { if (el.isConnected) useZoom.setState({ card, rect: el.getBoundingClientRect(), el, tokens }); }, wait * 1000);
+  zoomTimer = window.setTimeout(() => { if (el.isConnected) useZoom.setState({ card, rect: el.getBoundingClientRect(), el, tokens, stack }); }, wait * 1000);
 }
 /** The card opened large in the inspector sheet (long-press on touch, right-click with a mouse). */
 export interface InspectOpts { /** open on its rules, art and Codex part (a long press) rather than on the card itself (a tap) */ details?: boolean;
-  /** which picture choice it offers: the card's default ('card', the Library) or a deck's own (the deck builder); none on the table */ art?: 'card' | { deck: DeckList; pick: (variant: string) => void } }
+  /** which picture choice it offers: the card's default ('card', the Library) or a deck's own (the deck builder); none on the table */ art?: 'card' | { deck: DeckList; pick: (variant: string) => void };
+  /** a unit and the cards filed behind it: the viewer can step through them */ stack?: CardDef[] }
 export const useInspect = create<{ card: CardDef | null; opts: InspectOpts; open: (c: CardDef | null, opts?: InspectOpts) => void }>((set) => ({ card: null, opts: {}, open: (card, opts = {}) => set({ card, opts }) }));
 /** true while the table's right-hand card viewer is on screen: the card a right-click opens is shown there instead of in a sheet */
 export const useRailHost = create<{ on: boolean }>(() => ({ on: false }));
@@ -40,23 +42,24 @@ function swallowNextClick() {
 }
 type Claimed = Event & { __lp?: boolean };
 
-/** Mouse hover and touch long-press for a card. onLong replaces what a long press (and a right-click) opens: by default the card viewer. */
-export const hoverProps = (card: CardDef | undefined, tokens?: ZoomToken[], onLong?: () => void) => ({
-  onMouseEnter: (e: React.MouseEvent) => { if (card) { useHover.getState().set(card); startZoom(card, e.currentTarget, tokens); } },
+/** Mouse hover and touch long-press for a card. onLong replaces what a long press (and a right-click) opens: by default the card viewer.
+ *  stack: the unit and the cards filed behind it, when this card is one of them; the previews then let you step through them. */
+export const hoverProps = (card: CardDef | undefined, tokens?: ZoomToken[], onLong?: () => void, stack?: CardDef[]) => ({
+  onMouseEnter: (e: React.MouseEvent) => { if (card) { useHover.getState().set(card, stack); startZoom(card, e.currentTarget, tokens, stack); } },
   onMouseLeave: clearZoom,
-  onFocus: () => card && useHover.getState().set(card),
+  onFocus: () => card && useHover.getState().set(card, stack),
   onPointerDown: (e: React.PointerEvent) => {
     clearZoom(); // pressing (to drag or click) puts the enlarged card away
     if (e.pointerType !== 'mouse') lastTouch = Date.now();
     if (!card || e.pointerType === 'mouse' || (e.nativeEvent as Claimed).__lp) return;
     (e.nativeEvent as Claimed).__lp = true;
-    useHover.getState().set(card); // a tap also updates the side preview on tablets
+    useHover.getState().set(card, stack); // a tap also updates the side preview on tablets
     cancelLp();
-    lp = { x: e.clientX, y: e.clientY, timer: window.setTimeout(() => { lp = null; swallowNextClick(); navigator.vibrate?.(12); if (onLong) onLong(); else useInspect.getState().open(card); }, 480) };
+    lp = { x: e.clientX, y: e.clientY, timer: window.setTimeout(() => { lp = null; swallowNextClick(); navigator.vibrate?.(12); if (onLong) onLong(); else useInspect.getState().open(card, stack ? { stack } : undefined); }, 480) };
   },
   onPointerMove: (e: React.PointerEvent) => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) cancelLp(); },
   onPointerUp: cancelLp, onPointerCancel: cancelLp,
-  onContextMenu: (e: React.MouseEvent) => { if (!card || e.defaultPrevented) return; e.preventDefault(); if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') { if (onLong) onLong(); else useInspect.getState().open(card); } },
+  onContextMenu: (e: React.MouseEvent) => { if (!card || e.defaultPrevented) return; e.preventDefault(); if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') { if (onLong) onLong(); else useInspect.getState().open(card, stack ? { stack } : undefined); } },
 });
 
 export function mainElement(c: CardDef): string {
@@ -138,7 +141,7 @@ export function CardFace({ card, size = 'md' }: { card: CardDef; size?: 'xs' | '
 
 /** Enlarged card that appears next to the hovered card, on the board, in hand, and in the card grids. */
 export function ZoomCard() {
-  const { card, rect, el, tokens } = useZoom();
+  const { card, rect, el, tokens, stack } = useZoom();
   // The card under the pointer can vanish without a mouseleave (a dialog closes, a card is played): put the enlarged card away then too.
   useEffect(() => {
     if (!el) return;
@@ -149,17 +152,20 @@ export function ZoomCard() {
   if (!card || !rect) return null;
   const wide = card.type === 'Site';
   // As large as the window allows (up to about printed-card size on a desktop screen), so the printed text on the art is readable.
-  const room = innerHeight - 24;
-  const W = Math.min(wide ? 680 : 480, innerWidth - 24, wide ? room * 7 / 5 : room * 5 / 7), H = wide ? W * 5 / 7 : W * 7 / 5, gap = 14;
+  const behind = stack && stack.length > 1 && stack.includes(card) ? stack.filter((c, i) => i !== stack.indexOf(card)) : [];
+  const room = innerHeight - 24 - (behind.length ? 40 + behind.length * 14 : 0); // the cards filed behind stick out above it, the hint sits below
+  const W = Math.min(wide ? 680 : 480, innerWidth - 24 - behind.length * 22, wide ? room * 7 / 5 : room * 5 / 7), H = wide ? W * 5 / 7 : W * 7 / 5, gap = 14;
   let left = rect.right + gap;
   if (left + W > innerWidth - 8) left = rect.left - gap - W;                       // no room on the right: go left
   if (left < 8) left = Math.max(8, Math.min(innerWidth - W - 8, rect.left + rect.width / 2 - W / 2)); // neither side: centre it above or below
   let top = rect.top + rect.height / 2 - H / 2;
   if (left < rect.right && left + W > rect.left) top = rect.top - gap - H > 8 ? rect.top - gap - H : rect.bottom + gap; // overlapping column: sit above, else below
-  top = Math.max(8, Math.min(innerHeight - H - 8, top));
+  top = Math.max(8 + behind.length * 14, Math.min(innerHeight - H - 8 - (behind.length ? 34 : 0), top));
   return (
     <div className="zoomcard" style={{ left, top, ['--zw' as string]: `${wide ? W / 1.4 : W}px` }} aria-hidden>
+      {behind.slice().reverse().map((c, k) => <div key={c.id + k} className="zoomback" style={{ ['--k' as string]: behind.length - k }}><CardFace card={c} size="xl" /></div>)}
       <CardFace card={card} size="xl" />
+      {behind.length > 0 && <p className="zoomstack-hint">{stack![0] === card ? `Carrying ${behind.map((c) => c.name).join(', ')}` : `Carried by ${stack![0].name}`}. {matchMedia('(any-hover: hover)').matches ? 'Right-click' : 'Long-press'} to look through the stack.</p>}
       {tokens?.length ? <div className="zoomtokens" style={{ ['--tw' as string]: `${Math.round(Math.min(W, H) * 0.27)}px` }}>{tokens.map((t, i) => <PlacedToken key={t.name} t={t} i={i} n={tokens.length} />)}</div> : null}
     </div>
   );
@@ -208,4 +214,40 @@ export function StatusPop() {
         : <div className="statuscard"><b>{pop.name}</b><p>{pop.text}</p></div>}
     </div>
   );
+}
+
+/** Step through a unit and the cards filed behind it. Returns the card to show, the strip that picks it (null without a stack), and a step function. */
+export function useStack(card: CardDef | null, stack?: CardDef[], keys?: boolean): [CardDef | null, React.ReactNode, (d: number) => void] {
+  const [st, setSt] = useState<{ of?: CardDef[]; at?: CardDef | null; i: number }>({ i: 0 });
+  const live = !!card && !!stack && stack.length > 1 && stack.includes(card);
+  const i = !live ? 0 : st.of === stack && st.at === card ? st.i : stack!.indexOf(card!);
+  const go = (n: number) => { if (live) setSt({ of: stack, at: card, i: (n + stack!.length) % stack!.length }); };
+  const step = (d: number) => go(i + d);
+  useEffect(() => {
+    if (!live || !keys) return;
+    const k = (e: KeyboardEvent) => { if ((e.target as Element)?.closest?.('input, textarea, select')) return; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); go(i + (e.key === 'ArrowLeft' ? -1 : 1)); } };
+    addEventListener('keydown', k); return () => removeEventListener('keydown', k);
+  });
+  if (!live) return [card, null, step];
+  return [stack![i], <StackNav key="stack" stack={stack!} i={i} go={go} />, step];
+}
+/** A row of small cards: the unit first, then what it carries, filed behind it. */
+function StackNav({ stack, i, go }: { stack: CardDef[]; i: number; go: (n: number) => void }) {
+  const n = stack.length;
+  return (
+    <div className="stacknav" role="group" aria-label={`${stack[0].name} and the cards it carries`}>
+      <div className="sn-row">
+        <button className="sn-step" onClick={() => go(i - 1)} aria-label="Previous card in the stack">‹</button>
+        {stack.map((c, k) => <StackThumb key={c.id + k} card={c} on={k === i} lead={k === 0} onClick={() => go(k)} />)}
+        <button className="sn-step" onClick={() => go(i + 1)} aria-label="Next card in the stack">›</button>
+      </div>
+      <small>{i === 0 ? `Carrying ${n - 1} ${n - 1 === 1 ? 'card' : 'cards'}` : `Carried by ${stack[0].name}`} · {i + 1} of {n}</small>
+    </div>
+  );
+}
+function StackThumb({ card, on, lead, onClick }: { card: CardDef; on: boolean; lead: boolean; onClick: () => void }) {
+  const art = useArt(card.id);
+  return <button className={`sn-card ${on ? 'on' : ''} ${lead ? 'lead' : ''}`} onClick={onClick} aria-pressed={on} aria-label={card.name} title={card.name}>
+    {art ? <img src={art} alt="" draggable={false} /> : <span>{card.name}</span>}
+  </button>;
 }

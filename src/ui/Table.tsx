@@ -10,7 +10,7 @@ import { BACK_ID, artCount } from '../data/artSync';
 import { type CardDef } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
-import { CardFace, ElementSign, GlossaryRules, type InspectOpts, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost } from './CardFace';
+import { CardFace, ElementSign, GlossaryRules, type InspectOpts, Pips, RulesText, STATUSES, clearZoom, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost, useStack } from './CardFace';
 import { ArtChooser, DeckArtPick } from './ArtPick';
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
@@ -98,10 +98,11 @@ export function Table() {
   const narrow = useMedia('(max-width: 820px)');
   // the right-hand card viewer exists from 1101px up (styles.css); there a right-click reads the card in it, opening it if it is closed
   const railFits = useMedia('(min-width: 1101px)');
-  const pinned = useInspect((x) => x.card);
+  const pinnedHead = useInspect((x) => x.card); const pinStack = useInspect((x) => x.opts.stack);
+  const [pinned, pinNav] = useStack(pinnedHead, pinStack, railFits);
   useEffect(() => { useRailHost.setState({ on: railFits }); return () => useRailHost.setState({ on: false }); }, [railFits]);
   useEffect(() => () => useInspect.getState().open(null), []);
-  useEffect(() => { if (railFits && pinned && !railCovered() && useStore.getState().settings.infoPanel !== true) useStore.getState().setSettings({ infoPanel: true }); }, [railFits, pinned]);
+  useEffect(() => { if (railFits && pinned && !railCovered() && useStore.getState().settings.infoPanel !== true) useStore.getState().setSettings({ infoPanel: true }); }, [railFits, pinnedHead]);
   const scroller = useRef<HTMLDivElement>(null);
   const zoomLayer = useRef<HTMLDivElement>(null);
   const [zoomed, unzoom] = usePinchZoom(scroller, zoomLayer, `${tilt}|${boardSize}`);
@@ -782,7 +783,7 @@ export function Table() {
           {settings.infoPanel === true && (railFits && pinned ? (
             <div className="pinned">
               <header><h2>{pinned.name}</h2><button className="iconbtn" onClick={() => useInspect.getState().open(null)} aria-label="Close" data-tip="Back to the card under the pointer">✕</button></header>
-              <Preview card={pinned} />
+              <Preview card={pinned} nav={pinNav} />
               <RuleTicket key={pinned.id} card={pinned} />
             </div>
           ) : <Preview />)}
@@ -923,10 +924,12 @@ function GameOver({ g, s, hot, pace }: { g: Game; s: GameState; hot: boolean; pa
   );
 }
 
-/** The top edge of a carried artifact, peeking out above its bearer, with its name. */
-function AttachTab({ card }: { card: CardDef }) {
+/** A carried artifact, filed behind its bearer like a card tucked behind another: its top and right edges show. k counts back from the bearer. */
+function FiledCard({ card, k, stack }: { card: CardDef; k: number; stack: CardDef[] }) {
   const art = useArt(card.id);
-  return <span className="attach-tab" style={art ? { backgroundImage: `url(${art})` } : undefined} {...hoverProps(card)}><b>{card.name}</b></span>;
+  return <span className={`filed-card ${art ? '' : 'bare'}`} style={{ ['--k' as string]: k }} {...hoverProps(card, undefined, undefined, stack)} aria-label={`Carrying ${card.name}`}>
+    {art ? <img src={art} alt="" draggable={false} /> : <b>{card.name}</b>}
+  </span>;
 }
 /**
  * The void takes on the elements of the sites in play. Each element gets a glow centred on where its
@@ -1142,6 +1145,8 @@ function sheen(e: React.PointerEvent<HTMLElement>) {
 function UnitToken({ s, u, pace, selected, target, dropping, dragging, grab, abil, respond, onClick, onPointerDown }: { s: GameState; u: Unit; pace: number; selected: boolean; target: boolean; dropping?: boolean; dragging?: boolean; grab?: boolean; abil?: boolean; respond?: 'can' | 'on'; onClick: (e: React.MouseEvent) => void; onPointerDown?: (e: React.PointerEvent) => void }) {
   const d = unitCard(s, u);
   const carried = s.perms.filter((m) => m.carrier === u.id);
+  const filed = carried.map((m) => cardOf(s, m.inst));
+  const stack = filed.length ? [d, ...filed] : undefined;
   const art = useArt(d.id);
   const atk = power(s, u); const def = defenseOf(s, u); const boosted = atk !== d.attack || !!u.mods?.length;
   const life = u.avatar ? s.players[u.owner].life : def - u.damage;
@@ -1150,18 +1155,18 @@ function UnitToken({ s, u, pace, selected, target, dropping, dragging, grab, abi
   const tags = [below, warded(s, u) ? 'Ward' : '', hasStealth(s, u) ? 'Stealth' : '', disabled ? 'Disabled' : '', u.lance ? 'Lance' : '', summoningSick(s, u) ? 'Entered this turn' : '', u.noUntap ? "Won't untap" : '', u.ctrl ? 'Controlled' : '',
     ...new Set((u.mods ?? []).map((m) => m.kw ?? '').filter(Boolean))].filter(Boolean);
   const lanceCard = u.lance ? Object.values(s.cards).find((c) => c.name === 'Lance' && c.category === 'Token') : undefined;
-  const hp = hoverProps(d, tags.map((name) => ({ name, tag: STATUSES[name]?.tag ?? name.slice(0, 2), id: name === 'Lance' && lanceCard ? lanceCard.id : 'status:' + name.toLowerCase() })));
+  const hp = hoverProps(d, tags.map((name) => ({ name, tag: STATUSES[name]?.tag ?? name.slice(0, 2), id: name === 'Lance' && lanceCard ? lanceCard.id : 'status:' + name.toLowerCase() })), undefined, stack);
   return (
-    <motion.button layout layoutId={u.inst} className={`unit p${u.owner} ${d.category === 'Token' ? 'token' : ''} ${u.avatar ? 'avatar' : ''} ${!u.avatar && summoningSick(s, u) ? 'fresh' : ''} ${u.tapped ? 'tapped' : ''} ${selected ? 'sel' : ''} ${target ? 'tgt' : ''} ${dropping ? 'dropping' : ''} ${dragging ? 'dragging' : ''} ${grab ? 'grab' : ''} ${respond ? 'can-respond' + (respond === 'on' ? ' picked' : '') : ''} ${below ? 'under ' + below.toLowerCase() : ''} ${flying ? 'airborne' : ''} ${isDisabled(s, u) ? 'disabled' : ''} ${!u.avatar && atk > d.attack ? 'pw-up' : !u.avatar && atk < d.attack ? 'pw-down' : ''}`}
+    <motion.button layout layoutId={u.inst} className={`unit p${u.owner} ${d.category === 'Token' ? 'token' : ''} ${u.avatar ? 'avatar' : ''} ${stack ? 'carrying' : ''} ${!u.avatar && summoningSick(s, u) ? 'fresh' : ''} ${u.tapped ? 'tapped' : ''} ${selected ? 'sel' : ''} ${target ? 'tgt' : ''} ${dropping ? 'dropping' : ''} ${dragging ? 'dragging' : ''} ${grab ? 'grab' : ''} ${respond ? 'can-respond' + (respond === 'on' ? ' picked' : '') : ''} ${below ? 'under ' + below.toLowerCase() : ''} ${flying ? 'airborne' : ''} ${isDisabled(s, u) ? 'disabled' : ''} ${!u.avatar && atk > d.attack ? 'pw-up' : !u.avatar && atk < d.attack ? 'pw-down' : ''}`}
       animate={{ rotate: u.tapped ? 90 : 0, scale: selected ? 1.12 : 1 }} transition={spring(pace)} onClick={onClick} {...hp} onPointerDown={(e) => { hp.onPointerDown(e); onPointerDown?.(e); }}
-      data-unit={u.id} aria-pressed={respond ? respond === 'on' : undefined} aria-label={`${d.name}${u.tapped ? ', tapped' : ''}${respond ? (respond === 'on' ? ', chosen' : ', can be chosen') : ''}`}>
+      data-unit={u.id} aria-pressed={respond ? respond === 'on' : undefined} aria-label={`${d.name}${filed.length ? `, carrying ${filed.map((c) => c.name).join(', ')}` : ''}${u.tapped ? ', tapped' : ''}${respond ? (respond === 'on' ? ', chosen' : ', can be chosen') : ''}`}>
+      {stack && <span className="filed" data-n={filed.length}>{carried.map((m, k) => ({ m, k })).reverse().map(({ m, k }) => <FiledCard key={m.id} card={filed[k]} k={k + 1} stack={stack} />)}</span>}
       {respond === 'on' && <span className="pick-check" aria-hidden>✓</span>}
       {abil && !respond && <span className="abil-mark" data-tip="Has an ability you can use now: click the unit">✦</span>}
       <span className={`unit-face ${art ? '' : `bare el-${mainElement(d)}`}`}>{art ? <img src={art} alt="" draggable={false} /> : <>{(() => { const el = ELEMENTS.find((e) => d.thresholds[e] > 0); return el ? <ElementSign el={el} className="ghost-sign" /> : null; })()}<span className="unit-name" style={{ '--lw': Math.max(...d.name.split(/\s+/).map((w) => w.length)) } as React.CSSProperties}>{d.name}</span></>}</span>
       {u.avatar ? <span className="aura-ring" aria-hidden /> : null}
       {!u.avatar && <motion.span key={u.damage + ':' + life + ':' + atk} className={`badge ${u.damage ? 'hurt' : ''} ${atk > d.attack ? 'up' : atk < d.attack ? 'down' : ''}`} data-tip={atk !== d.attack ? `Power ${atk}: printed ${d.attack}, ${atk > d.attack ? '+' : ''}${atk - d.attack} from cards` : `Power ${atk}`} initial={{ scale: 1.8 }} animate={{ scale: 1 }} transition={spring(pace, 500, 22)}>{atk === def && !u.damage ? atk : `${atk}/${life}`}</motion.span>}
       {boosted && <span className="mods" data-tip={[...(u.mods ?? []).map((m) => `${m.kw ? m.kw : `${m.atk >= 0 ? '+' : ''}${m.atk} power`}${m.turn !== undefined ? ' this turn' : ''} (${m.from})`), atk !== d.attack + (u.mods ?? []).reduce((n, m) => n + m.atk, 0) ? 'boosted by a card nearby' : ''].filter(Boolean).join(', ')}>✦</span>}
-      {carried.length > 0 && <span className="attached">{carried.map((m) => { const ac = cardOf(s, m.inst); return <AttachTab key={m.id} card={ac} />; })}</span>}
       {below && <span className="region-tag">{below === 'Submerged' ? '≈ Submerged' : '▼ Burrowed'}</span>}
       {flying && <span className="region-tag air">▲ Airborne</span>}
       {tags.length > 0 && <span className="tags">{tags.map((name) => { const st = STATUSES[name] ?? { tag: name.slice(0, 2), text: KEYWORD_HELP[name]?.text ?? `${name}, granted by an effect.` }; return (
@@ -1375,13 +1380,16 @@ function RuneRing() {
   );
 }
 
-export function Preview({ card: given, side }: { card?: CardDef; side?: React.ReactNode }) {
-  const hovered = useHover((h) => h.card);
-  const card = given ?? hovered;
+export function Preview({ card: given, side, nav }: { card?: CardDef; side?: React.ReactNode; /** the stack strip, when the caller steps through one */ nav?: React.ReactNode }) {
+  const hovered = useHover((h) => h.card); const hstack = useHover((h) => h.stack);
+  const [shownHover, hoverNav] = useStack(given ? null : hovered, given ? undefined : hstack);
+  const card = given ?? shownHover;
+  const strip = given ? nav : hoverNav;
   if (!card) return <div className="preview empty" aria-hidden />;
   const kws = [...card.keywords, ...(ELEMENTS.some((e) => card.thresholds[e]) && card.type !== 'Site' ? ['Threshold'] : [])];
   return (
     <div className="preview">
+      {strip}
       <CardFace card={card} size="lg" />
       <div className="pv-side">
       {card.type !== 'Site' && card.type !== 'Avatar' && <p className="meta">Cost {card.cost}{card.type === 'Minion' ? `, power ${card.attack === card.defense ? card.attack : `${card.attack} attack / ${card.defense} defense`}` : ''}</p>}
@@ -1398,13 +1406,15 @@ export function Preview({ card: given, side }: { card?: CardDef; side?: React.Re
 /** a table dialog (opening hand, game over) or a spell panel is over the card viewer, so a card read now needs its own sheet */
 const railCovered = () => !!document.querySelector('.table > .veil, .spell-veil:not(.picking)');
 export function Inspector() {
-  const card = useInspect((x) => x.card); const opts = useInspect((x) => x.opts); const close = () => useInspect.getState().open(null);
+  const head = useInspect((x) => x.card); const opts = useInspect((x) => x.opts); const close = () => useInspect.getState().open(null);
   const inRail = useRailHost((x) => x.on); // the table's card viewer shows it instead
-  const sheet = useRef<HTMLDivElement>(null); const swipe = useRef<{ y: number; top: boolean } | null>(null);
+  // a unit with cards filed behind it: step through them with the strip, the arrow keys or a sideways swipe on the card
+  const [card, nav, step] = useStack(head, opts.stack, !inRail);
+  const sheet = useRef<HTMLDivElement>(null); const swipe = useRef<{ x: number; y: number; top: boolean } | null>(null);
   const [more, setMore] = useState(false); const [artOpen, setArtOpen] = useState(false);
   const variants = useStore((s) => (card ? artCount(card, s.artVariants[card.id]) : 0));
   // a tap opens just the card; a long press opens it with its details, and its art choices where it offers them
-  useEffect(() => { setMore(!!opts.details); setArtOpen(!!opts.details && !!opts.art); }, [card, opts]);
+  useEffect(() => { setMore(!!opts.details); setArtOpen(!!opts.details && !!opts.art); }, [head, opts]);
   useEffect(() => { if (!card) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [card]);
   useEffect(() => { if (more) requestAnimationFrame(() => sheet.current?.querySelector('.cv-side')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }, [more, artOpen]);
   if (inRail && !(card && railCovered())) return null;
@@ -1418,8 +1428,10 @@ export function Inspector() {
         <motion.div className={`sheet-veil cardview ${more ? 'more' : ''}`} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={close}>
           <motion.div ref={sheet} className="cv-sheet" initial={{ y: 40, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 30, opacity: 0 }} role="dialog" aria-label={card.name}
             onClick={(e) => { if (e.target === e.currentTarget) close(); }}
-            onTouchStart={(e) => { swipe.current = { y: e.touches[0].clientY, top: scrolledTop(e.target) }; }}
-            onTouchEnd={(e) => { const s0 = swipe.current; swipe.current = null; if (s0?.top && e.changedTouches[0].clientY - s0.y > 90) close(); }}>
+            onTouchStart={(e) => { swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, top: scrolledTop(e.target) }; }}
+            onTouchEnd={(e) => { const s0 = swipe.current; swipe.current = null; if (!s0) return; const dx = e.changedTouches[0].clientX - s0.x, dy = e.changedTouches[0].clientY - s0.y;
+              if (nav && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && (e.target as Element).closest?.('.cv-card')) step(dx < 0 ? 1 : -1); else if (s0.top && dy > 90) close(); }}>
+            {nav && <div className="cv-stack" onClick={(e) => e.stopPropagation()}>{nav}</div>}
             <div className="cv-card" onClick={(e) => e.stopPropagation()}><CardFace card={card} size="lg" /></div>
             {more && (
               <div className="cv-side" onClick={(e) => e.stopPropagation()}>
