@@ -48,7 +48,7 @@ function plan(s: GameState, req: CastReq): Plan | null {
     if (!s.inst[req.inst]) return null;
     const d = cardOf(s, req.inst); const p = Number(req.inst[0]) as PlayerId; const on: Trigger = d.type === 'Magic' ? 'cast' : 'genesis';
     const verb = d.type === 'Magic' ? 'Cast' : d.type === 'Minion' ? 'Summon' : 'Conjure';
-    return { d, p, on, idx: effectsOn(d, on), origins: d.type === 'Magic' ? castersFor(s, p, d).map((u) => ({ c: u.c, r: u.r })) : [{ c: req.c ?? 0, r: 'surface' }], verb, title: `${verb} ${d.name}${req.c !== undefined && d.type !== 'Magic' ? ` at ${sq(req.c)}` : ''}` };
+    return { d, p, on, idx: effectsOn(d, on), origins: d.type === 'Magic' ? castersFor(s, p, d).map((u) => ({ c: u.c, r: u.r })) : [{ c: req.c ?? 0, r: 'surface' }], verb, title: `${verb} ${d.name}${req.bearer && s.units[req.bearer] && d.type === 'Artifact' && !effectsOn(d, on).some((i) => d.effects[i].who === 'target') ? ` into ${unitCard(s, s.units[req.bearer]).name}'s hands` : req.c !== undefined && d.type !== 'Magic' ? ` at ${sq(req.c)}` : ''}` };
   }
   if (req.k === 'ability') {
     const src = sourceOf(s, req.src); if (!src) return null;

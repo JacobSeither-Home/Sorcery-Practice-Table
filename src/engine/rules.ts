@@ -3750,8 +3750,10 @@ function check0(s: GameState, a: Action): Check {
       const casters = curOffer?.perm ? [avatar] : castersFor(s, p, d);
       if (!casters.length) return no(`None of your units can cast ${d.name}. Your Avatar can't cast right now, and your other spellcasters are limited to other elements or kinds of spell.`, 'Spellcaster');
       if (a.caster && !casters.some((u) => u.id === a.caster)) { const u = s.units[a.caster]; return no(u ? `${unitCard(s, u).name} can't cast ${d.name}${casterKinds(s, u).length ? `: it is a ${casterKinds(s, u).join(' / ').replace(/Spellcaster \((.+)\)/g, '$1 Spellcaster').replace(/\+/g, ' and ')}` : ': it is not a spellcaster'}.` : 'Choose a spellcaster you control.', 'Spellcaster'); }
+      // rulebook p19 "Casting Artifacts": "atop any site you control or directly into the waiting hands of one of your units", wherever that unit stands
+      const intoHands = d.type === 'Artifact' && !!a.target && a.c !== undefined && s.units[a.target]?.owner === p && s.units[a.target].c === a.c && !effectsOn(d, 'genesis').some((i) => d.effects[i].who === 'target');
       if (d.type === 'Minion' || d.type === 'Artifact') {
-        if (a.c === undefined || !summonCells(s, p, d).includes(a.c)) return no(`${d.type === 'Minion' ? 'Minions are summoned' : 'Artifacts are conjured'} on a site you control${d.type === 'Minion' ? ' (a minion with Voidwalk can also be summoned to the void)' : ''}.`, d.type === 'Minion' && !s.sites[a.c ?? -1] ? 'Voidwalk' : 'Casting spells');
+        if (a.c === undefined || (!intoHands && !summonCells(s, p, d).includes(a.c))) return no(`${d.type === 'Minion' ? 'Minions are summoned' : 'Artifacts are conjured'} on a site you control${d.type === 'Minion' ? ' (a minion with Voidwalk can also be summoned to the void)' : ''}.`, d.type === 'Minion' && !s.sites[a.c ?? -1] ? 'Voidwalk' : 'Casting spells');
       } else if (d.type === 'Aura') {
         if (a.c === undefined || a.c < 0 || a.c >= CELLS) return no('Choose where the aura goes.');
         const where = d.effects.find((e) => e.auraAt)?.auraAt;
@@ -3768,7 +3770,9 @@ function check0(s: GameState, a: Action): Check {
       if (d.type === 'Artifact' && !needsTarget && a.target) { // conjured straight into a unit's hands
         const b = s.units[a.target]; const w0 = d.effects.find((e) => e.castWhere)?.castWhere;
         if (b && b.c === a.c && ((w0 === 'anyMinion' && !b.avatar) || (w0 === 'anyCarrier' && s.perms.some((m) => m.kind === 'artifact' && m.carrier === b.id)))) return { ok: true };
-        if (!b || b.owner !== p || b.c !== a.c) return no('An artifact can be handed to one of your own units on the site where it is conjured.', 'Carry');
+        if (!b || b.owner !== p || b.c !== a.c) return no('An artifact can be handed to one of your own units: choose the unit where it stands.', 'Carry');
+        if (d.subtypes.includes('Monument')) return no(`${d.name} is a Monument and can't be carried (rulebook p8): conjure it atop one of your sites.`, 'Carry');
+        if (poolHasKw(s, "Artifacts can't be carried here") && s.perms.some((m) => m.kind === 'artifact' && !m.carrier && m.c === b.c && cardOf(s, m.inst).effects.some((e) => e.keyword === "Artifacts can't be carried here"))) return no(`Artifacts can't be carried at ${s.sites[b.c] ? cardOf(s, s.sites[b.c]!.inst!).name : 'this location'} (Red Rock of Ravannis).`, 'Carry');
         return { ok: true };
       }
       return checkChoices(s, p, d, idx, choicesOf(d, idx, a.choices, a.target), d.type === 'Magic' ? castOrigins(s, p, d, a.caster) : [{ c: a.c!, r: 'surface' }]);
