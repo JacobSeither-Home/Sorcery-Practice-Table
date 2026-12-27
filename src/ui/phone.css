@@ -65,3 +65,19 @@
 @media (orientation: landscape) and (max-height: 560px) {
   .turnbar .hint:not(:empty) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; grid-column: 1 / -1; font-size: 12px; line-height: 1.3; }
 }
+
+/* Small phones sideways and the Duo's front screen (~600-720 px wide): narrower side columns, so the realm keeps squares big enough to tap */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 720px) {
+  .table { grid-template-columns: 132px minmax(0, 1fr); }
+  .mat-wrap { grid-template-columns: minmax(0, 1fr) 172px; column-gap: 6px; padding: 4px 4px 0; }
+  .turnbar .turnchip { font-size: 10px; padding: 3px 7px; letter-spacing: .04em; }
+  .story-layer { justify-content: flex-start; padding-left: 138px; }
+  .story-scene { width: calc(100vw - 132px - 172px - 22px); }
+  .story-line .crest { display: none; }
+}
+
+/* Phones sideways: while a defend / intercept / respond prompt is up, it sits above the hand so its buttons aren't hidden under cards */
+@media (orientation: landscape) and (max-height: 560px) {
+  .respondbar { position: relative; z-index: 8; }
+  .mat-wrap:has(.respondbar) .hand { opacity: .35; pointer-events: none; }
+}

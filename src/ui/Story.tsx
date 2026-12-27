@@ -68,13 +68,13 @@ export function StoryLayer() {
   const t = g?.tutorial;
   if (!g || !t || view !== 'play') return null;
   const s = g.state; const L = LESSONS[Math.min(t.lesson, LESSONS.length - 1)];
-  const mine = s.phase !== 'over' && decider(s) === g.local && !aiThinking;
+  const mine = s.phase !== 'over' && decider(s) === g.local && !aiThinking && !s.pending; // a lesson waits until an open choice (a split strike, defenders) is made, so it never covers that choice's buttons
   let body: React.ReactNode = null;
   if (s.phase === 'over') {
     const won = s.winner === g.local;
     body = <Scene key="end" title={won ? 'Victory in the Circle' : 'The Firedancer Wins'} lines={EPILOGUE[won ? 'won' : 'lost']} terms={[]} endLabel="Leave the circle"
       end={() => { useStore.getState().leave(); useStore.setState({ game: null }); }} extra={<button onClick={startTutorial}>Duel again</button>} />;
-  } else if (t.asides.length) {
+  } else if (t.asides.length && !s.pending) {
     const a = ASIDES[t.asides[0]];
     body = <Scene key={`a-${a.id}`} lines={a.lines} terms={a.terms} endLabel="Continue" end={asideRead} />;
   } else if (t.scene && mine && t.lesson < LESSONS.length) {
