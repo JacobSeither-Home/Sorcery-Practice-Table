@@ -4,7 +4,7 @@
 // animation, then sends one action to the engine. Sentences the engine does not automate get a
 // second step: the hand tools, which change life, mana, cards and units through logged manual actions.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, Reorder, motion } from 'motion/react';
+import { AnimatePresence, Reorder, motion, useDragControls } from 'motion/react';
 import {
   type Action, type CardDef, type Choice, type Effect, type GameState, type Loc, type PlayerId, type Source, type Trigger,
   type ManualOp, type Unit, transformCardOk, stepPath, isDocument, roadCells, siteSwapCells, buryCells, pullLine, arkKeeps, accordOk, knightCells, nearby, sitesOf, power, isWater, KEYWORDS, KEYWORD_HELP, RULE_TERMS, actor, decider, codexUrl, auraArea, auraSteps, cardOf, casterOrigins, castersFor, cellsFor, pickOptions, projectileCandidates, shotDirs, siteMoveCells, chainBase, chainNext, objectsFor, displaceCells, permCells, orthAdjacent, cell, teleportCells, forwardCells, check, effectsOn, graveSources, needsChoice, other, sourceOf, targetsFor, unitCard, xy,
@@ -24,6 +24,24 @@ export type CastReq =
   | { k: 'trigger'; id: string }
   /** after an action: only the hand tools for the sentences that were not automated */
   | { k: 'hand'; inst: string; lines: string[]; title: string };
+
+/** A copy of a list with the item at n moved d places (−1 left, +1 right), kept inside the list. */
+const shift = <T,>(xs: T[], n: number, d: number): T[] => { const m = n + d; if (m < 0 || m >= xs.length) return xs; const out = xs.slice(); [out[n], out[m]] = [out[m], out[n]]; return out; };
+
+/** One card in a deck-order list: drag the card itself, or tap the arrows under it when dragging is awkward
+ *  (small phone screens, a trackpad). The drag starts only from the card, so the arrows stay tappable. */
+function OrderCard({ k, card, n, count, onMove }: { k: string; card: CardDef; n: number; count: number; onMove: (d: -1 | 1) => void }) {
+  const drag = useDragControls();
+  return (
+    <Reorder.Item as="div" value={k} className="look-card drag" dragListener={false} dragControls={drag} whileDrag={{ scale: 1.06, zIndex: 5 }} {...hoverProps(card)}>
+      <span className="ord">{n === 0 ? 'Top' : n === count - 1 ? `${n + 1} (last of these)` : n + 1}</span>
+      <div className="grab" onPointerDown={(e) => drag.start(e)}><CardFace card={card} size="md" /></div>
+      <span className="ord-arrows">
+        <button type="button" disabled={n === 0} onClick={() => onMove(-1)} aria-label={`Move ${card.name} toward the top of the deck`} data-tip="Toward the top (drawn sooner)">◀</button>
+        <button type="button" disabled={n === count - 1} onClick={() => onMove(1)} aria-label={`Move ${card.name} deeper in the deck`} data-tip="Deeper (drawn later)">▶</button>
+      </span>
+    </Reorder.Item>);
+}
 
 /** The squares in a straight line from a square, for lighting up a projectile's path. */
 const lineFrom = (c0: number | undefined, [dx, dy]: [number, number]) => { if (c0 === undefined) return []; const out: number[] = []; let [x, y] = xy(c0); for (;;) { x += dx; y += dy; const c = cell(x, y); if (c < 0) break; out.push(c); } return out; };
@@ -281,13 +299,11 @@ function Line({ s, pl, i, e, c, all, set, focus, pickOnBoard, field, setField, d
             const byKey = new Map(opts.map((o) => [o.key, o]));
             const order = (c?.order?.length === opts.length && c.order.every((k) => byKey.has(k)) ? c.order : opts.map((o) => o.key));
             return <div className="lookrow">
-              <small>Drag the cards into the order you want them back on the deck.</small>
+              <small>Drag the cards, or use the arrows under each one, to put them in the order you want them back on the deck.</small>
               <div className="deck-ends"><b>◀ Top of the deck</b><span>drawn first</span><i /><span>drawn later</span><b>Deeper in the deck ▶</b></div>
               <Reorder.Group as="div" axis="x" values={order} onReorder={(v) => set({ order: v as string[] })} className="look-cards">
                 {order.map((k, n) => { const cd = s.cards[byKey.get(k)!.cardId]; return (
-                  <Reorder.Item as="div" key={k} value={k} className="look-card drag" whileDrag={{ scale: 1.06, zIndex: 5 }} {...hoverProps(cd)}>
-                    <span className="ord">{n === 0 ? 'Top' : n === order.length - 1 ? `${n + 1} (last of these)` : n + 1}</span><CardFace card={cd} size="md" />
-                  </Reorder.Item>); })}
+                  <OrderCard key={k} k={k} card={cd} n={n} count={order.length} onMove={(d) => set({ order: shift(order, n, d) })} />); })}
               </Reorder.Group>
             </div>;
           }
