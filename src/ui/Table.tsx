@@ -236,7 +236,9 @@ export function Table() {
         selCard.effects.forEach((e, i) => { if (e.on === 'cast' && e.who === 'atTarget' && !e.refCell) for (const c of cellsFor(s, selCard, i, origins, who)) cells.set(c, 'place'); });
       }
       else if (selCard.type === 'Aura') { /* auras go on a joint between four squares: the joint markers are drawn over the realm instead */ }
-      else for (const c of summonCells(s, who, selCard)) cells.set(c, 'place');
+      else { for (const c of summonCells(s, who, selCard)) cells.set(c, 'place');
+        // an artifact may also go straight into the hands of one of your units (rulebook p19): those glow too
+        if (selCard.type === 'Artifact' && !needs) for (const u of Object.values(s.units)) if (u.owner === who && !u.carriedBy && check(s, { t: 'cast', inst: sel.inst, c: u.c, target: u.id }).ok) units.add(u.id); }
     }
     if (sel?.k === 'site') for (const c of siteMoveCells(s, sel.c)) cells.set(c, 'go');
     if (selUnit && route && routeEnd) {
@@ -371,7 +373,7 @@ export function Table() {
     }
     if (!myInput || s.pending) return;
     if (sel?.k === 'hand' && selCard?.type === 'Magic') { setSel(null); setCast({ k: 'cast', inst: sel.inst, at: u.c, unit: u.id }); return; }
-    if (sel?.k === 'hand' && selCard?.type === 'Artifact' && u.owner === who && s.sites[u.c]?.owner === who && !selCard.effects.some((e) => e.who === 'target' && e.on === 'genesis')) {
+    if (sel?.k === 'hand' && selCard?.type === 'Artifact' && u.owner === who && !selCard.effects.some((e) => e.who === 'target' && e.on === 'genesis')) {
       play(sel.inst, u.c, u.id); return; // hand the artifact to this unit
     }
     if (sel?.k === 'hand') { clickCell(u.c); return; }
@@ -531,7 +533,7 @@ export function Table() {
     const d = cardOf(s, inst);
     if (d.type === 'Site') { const a: Action = { t: 'playSite', inst, c }; if (explain(a)) act(a); else setSel(null); return; }
     if (d.type === 'Magic') { setSel(null); setCast({ k: 'cast', inst, at: c, ...(unit ? { unit } : {}) }); return; } // the square it was dropped on is the target location
-    if (d.type === 'Artifact' && unit && s.units[unit]?.owner === who && s.sites[c]?.owner === who && !d.effects.some((e) => e.who === 'target' && e.on === 'genesis')) { play(inst, c, unit); return; } // dropped on one of your units: it carries the artifact
+    if (d.type === 'Artifact' && unit && s.units[unit]?.owner === who && !d.effects.some((e) => e.who === 'target' && e.on === 'genesis')) { play(inst, c, unit); return; } // dropped on one of your units: it carries the artifact
     if (!summonCells(s, who, d).includes(c)) { explain({ t: 'cast', inst, c }); setSel(null); return; }
     play(inst, c);
   }
@@ -582,7 +584,7 @@ export function Table() {
             {s.phase === 'over' ? '' : !myInput ? (aiWaiting ? `${PNAME(g, who)} moved. Tap Continue for the next move.` : '')
               : pend ? '' : s.phase === 'draw' ? 'Draw a card: your spellbook or your atlas.'
               : placingAura ? 'An aura goes on a joint where four squares meet and affects those four. Choose a glowing joint, or drag the card to one.'
-              : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? (alts.some((a) => a.t === 'cast' && a.as === 'spirit' && sel?.k === 'hand' && a.inst === sel.inst) ? 'A glowing square summons it as a Spirit; click the card again to cast it.' : 'Opening the spell…') : 'Choose one of your sites.')
+              : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? (alts.some((a) => a.t === 'cast' && a.as === 'spirit' && sel?.k === 'hand' && a.inst === sel.inst) ? 'A glowing square summons it as a Spirit; click the card again to cast it.' : 'Opening the spell…') : selCard.type === 'Artifact' && hiUnits.size ? 'Choose one of your sites, or a glowing unit to carry it.' : 'Choose one of your sites.')
               : selUnit ? 'Green squares: move. Red squares: something to attack.' : ''}
           </span>}
           <button className="viewchip pacechip" onClick={() => setSettings({ view: tilt ? 'overhead' : 'perspective' })} aria-pressed={tilt}

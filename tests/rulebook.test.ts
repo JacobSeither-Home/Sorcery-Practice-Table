@@ -6998,3 +6998,41 @@ describe('clone: flooded-site entries are copied, since a realm shift moves them
     expect(s.floods[0].c).toBe(cell(1, 1));
   });
 });
+
+describe('Casting artifacts into a unit\'s hands (rulebook p19)', () => {
+  // "it is conjured into the realm atop any site you control or directly into the waiting hands of one of your units"
+  const relic = () => T('Hand Relic', 'Artifact', { cost: 0, subtypes: ['Relic'] });
+  it('hands a relic to the Avatar on its own site', () => {
+    let s = start(0); const av = s.players[0].avatar; const c0 = s.units[av].c; site(s, 0, c0);
+    const k = give(s, 0, relic());
+    s = apply(s, { t: 'cast', inst: k, c: c0, target: av });
+    expect(s.perms.find((m) => m.inst === k)).toMatchObject({ carrier: av, c: c0 });
+  });
+  it('hands a relic to the Avatar standing on an enemy site, where it could not be conjured atop the site', () => {
+    let s = start(0); const av = s.players[0].avatar; site(s, 0, s.units[av].c);
+    const there = cell(2, 2); site(s, 1, there); s.units[av].c = there;
+    const k = give(s, 0, relic());
+    expect(check(s, { t: 'cast', inst: k, c: there }).ok).toBe(false); // not atop a site you don't control
+    expect(check(s, { t: 'cast', inst: k, c: there, target: av }).ok).toBe(true);
+    s = apply(s, { t: 'cast', inst: k, c: there, target: av });
+    expect(s.perms.find((m) => m.inst === k)).toMatchObject({ carrier: av, c: there });
+  });
+  it('hands a relic to a minion standing on an enemy site', () => {
+    let s = start(0); site(s, 0, s.units[s.players[0].avatar].c);
+    const there = cell(1, 1); site(s, 1, there); const m = unit(s, 0, there, id('Kiln Brute'));
+    const k = give(s, 0, relic());
+    expect(check(s, { t: 'cast', inst: k, c: there, target: m }).ok).toBe(true);
+  });
+  it('does not hand it to an enemy unit, or to a unit somewhere else', () => {
+    const s = start(0); const av = s.players[0].avatar; site(s, 0, s.units[av].c);
+    const foe = unit(s, 1, cell(2, 1), id('Kiln Brute')); const k = give(s, 0, relic());
+    expect(check(s, { t: 'cast', inst: k, c: cell(2, 1), target: foe }).ok).toBe(false);
+    expect(check(s, { t: 'cast', inst: k, c: cell(2, 1), target: av }).ok).toBe(false);
+  });
+  it('does not hand a Monument to a unit (rulebook p8: Monuments cannot be carried)', () => {
+    const s = start(0); const av = s.players[0].avatar; site(s, 0, s.units[av].c);
+    const k = give(s, 0, T('Hand Monument', 'Artifact', { cost: 0, subtypes: ['Monument'] }));
+    expect(check(s, { t: 'cast', inst: k, c: s.units[av].c, target: av }).ok).toBe(false);
+    expect(check(s, { t: 'cast', inst: k, c: s.units[av].c }).ok).toBe(true);
+  });
+});
