@@ -849,13 +849,18 @@ export function Table() {
         <div className="veil"><div className="dialog wide opening">
           <h2>{PNAME(g, who)}: opening hand</h2>
           <p>You may take one mulligan. Select up to three cards to put on the bottom of their decks and draw the same number back.</p>
+          <p className="mull-hint">Tap ⤢&#xFE0E; on a card, or press and hold it, to see it bigger.</p>
           {(['Site', 'Spell'] as const).map((kind) => {
             const row = s.players[who].hand.filter((inst) => (cardOf(s, inst).type === 'Site') === (kind === 'Site'));
             return row.length > 0 && (
               <div key={kind} className="mullgroup">
                 <h3>{kind === 'Site' ? 'From your atlas' : 'From your spellbook'}</h3>
                 <div className="mullrow">{row.map((inst) => (
-                  <button key={inst} className={`handcard ${mull.includes(inst) ? 'out' : ''}`} aria-pressed={mull.includes(inst)} {...hoverProps(cardOf(s, inst))} onClick={() => setMull(mull.includes(inst) ? mull.filter((x) => x !== inst) : mull.length < 3 ? [...mull, inst] : mull)}><CardFace card={cardOf(s, inst)} size="xl" /></button>
+                  <div key={inst} className="mullslot">
+                    <button className={`handcard ${mull.includes(inst) ? 'out' : ''}`} aria-pressed={mull.includes(inst)} {...hoverProps(cardOf(s, inst))} onClick={() => setMull(mull.includes(inst) ? mull.filter((x) => x !== inst) : mull.length < 3 ? [...mull, inst] : mull)}><CardFace card={cardOf(s, inst)} size="xl" /></button>
+                    {/* a tap on the card picks it for the mulligan, so seeing it bigger gets its own button */}
+                    <button className="mull-zoom" onClick={() => { clearZoom(); useInspect.getState().open(cardOf(s, inst)); }} aria-label={`See ${cardOf(s, inst).name} bigger`} data-tip="See it bigger">⤢&#xFE0E;</button>
+                  </div>
                 ))}</div>
               </div>
             );
