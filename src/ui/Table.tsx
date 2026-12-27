@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   type Action, hasStealth, type GameState, type Loc, type PlayerId, type Unit, CELLS, COLS, ELEMENTS, KEYWORD_HELP,
   actor, decider, permCells, attackTargets, cardOf, cell, check, legalActions, codexUrl, defenseOf, has, isDisabled, power, summonCells, isWater, other, playableSiteCells, reach, responders,
-  sitesOf, summoningSick, thresholdOf, unitCard, validTargets, xy, autoSplit, strikeOf, shotCandidates, warded, followUps, castersFor, cellsFor, siteMoveCells, pathMatters, moveOf, type Choice,
+  sitesOf, summoningSick, thresholdOf, unitCard, validTargets, xy, autoSplit, strikeOf, shotCandidates, warded, followUps, castersFor, cellsFor, siteMoveCells, pathMatters, moveOf, rangedOf, type Choice,
 } from '../engine';
 import { type Game, useArt, useStore } from '../store';
 import { BACK_ID, artCount } from '../data/artSync';
@@ -243,9 +243,11 @@ export function Table() {
     if (sel?.k === 'site') for (const c of siteMoveCells(s, sel.c)) cells.set(c, 'go');
     if (selUnit && route && routeEnd) {
       for (const n of nextSteps) cells.set(n.c, 'go');
+      if (!route.length) for (const h of shotTargets(selUnit)) { units.add(h.id); cells.set(h.c, 'hit'); }
       if (attackTargets(s, selUnit, routeEnd).length) cells.set(routeEnd.c, 'hit');
     } else if (selUnit) {
       for (const f of followUps(s, selUnit)) { if (f.t === 'step') cells.set(f.to.c, 'go'); if (f.t === 'shoot' && f.hit) cells.set(s.units[f.hit].c, 'hit'); }
+      for (const h of shotTargets(selUnit)) { units.add(h.id); cells.set(h.c, 'hit'); } // Ranged: the units a shot can hit glow, even past where it can walk
       for (const path of reach(s, selUnit).values()) {
         const end: Loc = path.length ? path[path.length - 1] : { c: selUnit.c, r: selUnit.r };
         const hits = attackTargets(s, selUnit, end);
@@ -257,9 +259,33 @@ export function Table() {
 
   const explain = (a: Action) => { const r = check(s, a); if (!r.ok) { uiSound('nope'); toast(r.reason, 'error', r.keyword); } return r.ok; };
 
+  /** Ranged (rulebook p34): each cardinal direction the unit may shoot in now, with the units the projectile could hit there */
+  function shotLines(u: Unit): { dx: number; dy: number; there: Unit[] }[] {
+    if (!rangedOf(s, u) || u.owner !== who) return [];
+    const out: { dx: number; dy: number; there: Unit[] }[] = [];
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) if (check(s, { t: 'shoot', unit: u.id, dx, dy }).ok) out.push({ dx, dy, there: shotCandidates(s, u, dx, dy) });
+    return out;
+  }
+  /** the enemies a shot can hit now (allies in the way can be shot too, from the menu on their square, but don't glow: a tap on one still chooses it) */
+  function shotTargets(u: Unit): Unit[] { const m = new Map<string, Unit>(); for (const l of shotLines(u)) for (const h of l.there) if (h.owner !== u.owner) m.set(h.id, h); return [...m.values()]; }
+  /** The shots that hit something on square c (an enemy on the shooter's own square can be hit in any direction) */
+  function shootOpts(u: Unit, c: number): Opt[] {
+    const opts: Opt[] = []; const seen = new Set<string>();
+    for (const { dx, dy, there } of shotLines(u)) {
+      const here = there.filter((h) => h.c === c && !seen.has(h.id)); if (!here.length) continue;
+      for (const h of here) {
+        seen.add(h.id);
+        const many = there.length > 1; // rulebook p34: when several units are where the projectile lands, the shooter chooses which it hits
+        opts.push({ label: `Shoot ${unitCard(s, h).name}`, hint: `${h.owner === u.owner ? 'Your own unit · ' : ''}Ranged: stays put, no strike back`, action: { t: 'shoot', unit: u.id, dx, dy, ...(many ? { hit: h.id } : {}) } });
+      }
+    }
+    return opts;
+  }
+
   function unitOptions(u: Unit, c: number): Opt[] {
     const opts: Opt[] = [];
     if (route && routeEnd && u.id === selUnit?.id) { // the route is chosen: move along it, and attack from where it ends
+      if (!route.length) opts.push(...shootOpts(u, c)); // no step taken yet: it may still shoot instead
       if (c !== routeEnd.c) return opts;
       const via = route.length ? ` via ${route.map((l) => sqName(l.c)).join(' → ')}` : '';
       for (const t of attackTargets(s, u, routeEnd)) opts.push({ label: `${route.length ? 'Move' + via + ', attack ' : 'Attack '}${t.site ? 'the site' : unitCard(s, s.units[t.unit!]).name}`, action: { t: 'move', unit: u.id, path: route, attack: t } });
@@ -267,6 +293,7 @@ export function Table() {
       return opts;
     }
     const sqn = (x: number) => `${'ABCDE'[xy(x)[0]]}${4 - xy(x)[1]}`;
+    opts.push(...shootOpts(u, c));
     for (const f of followUps(s, u)) { // a follow-up offered straight after a shot or a move
       if (f.t === 'step' && f.to.c === c) opts.push({ label: `Take a step here${f.to.r === 'under' ? (isWater(s, c) ? ' (underwater)' : ' (underground)') : ''}`, hint: `${unitCard(s, u).name} may step right after its ranged strike`, action: f });
       if (f.t === 'shoot' && f.hit && s.units[f.hit]?.c === c) opts.push({ label: `Shoot ${unitCard(s, s.units[f.hit]).name} from ${sqn(u.follow!.from![f.from!].c)}`, hint: 'A ranged strike from a square on the path it just took', action: f });
@@ -284,16 +311,6 @@ export function Table() {
       }
       if (path.length) opts.push({ label: verb, action: { t: 'move', unit: u.id, path } });
       for (const a of alts) if (a.t === 'move' && a.unit === u.id && JSON.stringify(a.path) === JSON.stringify(path)) opts.push({ ...altOpt(a), hint: 'Every unit named takes the strike; each strikes back' });
-    }
-    if (unitCard(s, u).ranged) {
-      const [ux, uy] = xy(u.c), [cx, cy] = xy(c);
-      const dx = Math.sign(cx - ux), dy = Math.sign(cy - uy);
-      if ((dx === 0) !== (dy === 0)) {
-        const there = shotCandidates(s, u, dx, dy);
-        // rulebook p34: when several units are where the projectile lands, the shooter chooses which it hits
-        if (there.length > 1) for (const h of there) opts.push({ label: `Shoot ${unitCard(s, h).name}`, hint: `${h.owner === u.owner ? 'Your own unit · ' : ''}it lands at ${'ABCDE'[xy(h.c)[0]]}${4 - xy(h.c)[1]}; no strike back`, action: { t: 'shoot', unit: u.id, dx, dy, hit: h.id } });
-        else { const a: Action = { t: 'shoot', unit: u.id, dx, dy }; if (check(s, a).ok) opts.push({ label: `Shoot${there[0] ? ' ' + unitCard(s, there[0]).name : ' in this direction'}`, hint: 'No strike back', action: a }); }
-      }
     }
     if (c === u.c && s.perms.length) { // Pick Up / Drop (rulebook p25): offered on the unit's own square
       const here = s.perms.filter((m) => m.kind === 'artifact' && m.carrier !== u.id && (m.carrier ? s.units[m.carrier]?.c === u.c : m.c === u.c));
@@ -492,7 +509,7 @@ export function Table() {
       setTimeout(() => { dragged.current = false; }, 0);
       if (!path.length) { setSel({ k: 'unit', id: u.id }); return; }
       const end = endOf(); const via = path.map((l) => sqName(l.c)).join(' → ');
-      const opts: Opt[] = attackTargets(s, u, end).map((tg) => ({ label: `Move via ${via}, attack ${tg.site ? 'the site' : unitCard(s, s.units[tg.unit!]).name}`, action: { t: 'move', unit: u.id, path, attack: tg } }));
+      const opts: Opt[] = [...shootOpts(u, end.c), ...attackTargets(s, u, end).map((tg): Opt => ({ label: `Move via ${via}, attack ${tg.site ? 'the site' : unitCard(s, s.units[tg.unit!]).name}`, action: { t: 'move', unit: u.id, path, attack: tg } }))];
       const moveOnly: Action = { t: 'move', unit: u.id, path };
       if (!opts.length) { if (explain(moveOnly)) act(moveOnly); else setSel({ k: 'unit', id: u.id }); return; }
       if (check(s, moveOnly).ok) opts.push({ label: `Move here via ${via}`, action: moveOnly });
@@ -586,7 +603,7 @@ export function Table() {
               : pend ? '' : s.phase === 'draw' ? 'Draw a card: your spellbook or your atlas.'
               : placingAura ? 'An aura goes on a joint where four squares meet and affects those four. Choose a glowing joint, or drag the card to one.'
               : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? (alts.some((a) => a.t === 'cast' && a.as === 'spirit' && sel?.k === 'hand' && a.inst === sel.inst) ? 'A glowing square summons it as a Spirit; click the card again to cast it.' : 'Opening the spell…') : selCard.type === 'Artifact' && hiUnits.size ? 'Choose one of your sites, or a glowing unit to carry it.' : 'Choose one of your sites.')
-              : selUnit ? 'Green squares: move. Red squares: something to attack.' : ''}
+              : selUnit ? (selUnit.owner === who && shotTargets(selUnit).length ? 'Green squares: move. Red: attack, or shoot it (Ranged).' : 'Green squares: move. Red squares: something to attack.') : ''}
           </span>}
           <button className="viewchip pacechip" onClick={() => setSettings({ view: tilt ? 'overhead' : 'perspective' })} aria-pressed={tilt}
             aria-label={tilt ? 'Perspective view: switch to the overhead view' : 'Overhead view: switch to the perspective view'}
