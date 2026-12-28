@@ -248,6 +248,7 @@ export function Table() {
       if (attackTargets(s, selUnit, routeEnd).length) cells.set(routeEnd.c, 'hit');
     } else if (selUnit) {
       for (const f of followUps(s, selUnit)) { if (f.t === 'step') cells.set(f.to.c, 'go'); if (f.t === 'shoot' && f.hit) cells.set(s.units[f.hit].c, 'hit'); }
+      if (selUnit.tapped) return { cells, units }; // tapped: only its follow-up (Kite Archer's step after a shot) can be taken now
       for (const h of shotTargets(selUnit)) { units.add(h.id); cells.set(h.c, 'hit'); } // Ranged: the units a shot can hit glow, even past where it can walk
       for (const path of reach(s, selUnit).values()) {
         const end: Loc = path.length ? path[path.length - 1] : { c: selUnit.c, r: selUnit.r };
@@ -485,10 +486,35 @@ export function Table() {
    * after it. Letting go moves it along that path, or offers the attacks from where the path ends.
    */
   const [unitGhost, setUnitGhost] = useState<{ id: string; x: number; y: number } | null>(null);
-  const canMoveUnit = (u: Unit) => myInput && !s.pending && s.phase === 'main' && !manual && !cast && u.owner === who && !u.tapped && !summoningSick(s, u) && !isDisabled(s, u)
+  /** the follow-up steps a unit may take right now (Kite Archer after its ranged strike, Bladedancer after its first attack) */
+  const followSteps = (u: Unit) => followUps(s, u).filter((f): f is Extract<Action, { t: 'step' }> => f.t === 'step');
+  const canMoveUnit = (u: Unit) => myInput && !s.pending && s.phase === 'main' && !manual && !cast && u.owner === who && ((!u.tapped && !summoningSick(s, u) && !isDisabled(s, u)) || followSteps(u).length > 0)
     && !useBoardPick.getState().cells && !useBoardPick.getState().units && !(sel?.k === 'hand');
+  /** Drag a unit that may take only a follow-up step (it is tapped after its shot): letting go on a glowing square takes the step. */
+  function stepDown(u: Unit, e: React.PointerEvent, steps: Extract<Action, { t: 'step' }>[]) {
+    e.stopPropagation();
+    const x0 = e.clientX, y0 = e.clientY; let moving = false; let to: number | null = null;
+    const mv = (ev: PointerEvent) => {
+      if (pinch.on) { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); setUnitGhost(null); if (moving) setTimeout(() => { dragged.current = false; }, 0); return; }
+      if (!moving) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 8) return; moving = true; dragged.current = true; setMenu(null); holdZoom(true); setSel({ k: 'unit', id: u.id }); }
+      setUnitGhost({ id: u.id, x: ev.clientX, y: ev.clientY });
+      to = under(ev.clientX, ev.clientY).c;
+    };
+    const up = () => {
+      removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+      setUnitGhost(null); if (!moving) return; holdZoom(false);
+      setTimeout(() => { dragged.current = false; }, 0);
+      if (to === null || to === u.c) return;
+      const here = steps.filter((f) => f.to.c === to);
+      if (!here.length) { explain({ t: 'step', unit: u.id, to: { c: to, r: u.r } }); return; }
+      if (here.length === 1) { act(here[0]); return; }
+      setMenu({ c: to, opts: unitOptions(u, to) }); // the surface or underground/underwater: let the player choose
+    };
+    addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
   function unitDown(u: Unit, e: React.PointerEvent) {
     if (e.button !== 0 || !canMoveUnit(u)) return;
+    if (u.tapped || summoningSick(s, u) || isDisabled(s, u)) { stepDown(u, e, followSteps(u)); return; }
     e.stopPropagation(); // not the site's own drag (a flying site under it)
     const x0 = e.clientX, y0 = e.clientY; let moving = false;
     let path: Loc[] = []; const start: Loc = { c: u.c, r: u.r };
@@ -608,7 +634,8 @@ export function Table() {
               : pend ? '' : s.phase === 'draw' ? 'Draw a card: your spellbook or your atlas.'
               : placingAura ? 'An aura goes on a joint where four squares meet and affects those four. Choose a glowing joint, or drag the card to one.'
               : drag ? 'Drag onto a glowing square and let go.' : selCard ? (selCard.type === 'Site' ? 'Choose a glowing square for this site.' : selCard.type === 'Magic' ? (alts.some((a) => a.t === 'cast' && a.as === 'spirit' && sel?.k === 'hand' && a.inst === sel.inst) ? 'A glowing square summons it as a Spirit; click the card again to cast it.' : 'Opening the spell…') : selCard.type === 'Artifact' && hiUnits.size ? 'Choose one of your sites, or a glowing unit to carry it.' : 'Choose one of your sites.')
-              : selUnit ? (selUnit.owner === who && shotTargets(selUnit).length ? 'Green squares: move. Red: attack, or shoot it (Ranged).' : 'Green squares: move. Red squares: something to attack.') : ''}
+              : selUnit ? (selUnit.owner === who && selUnit.follow?.kind === 'step' && followSteps(selUnit).length ? `${unitCard(s, selUnit).name} may take one step now: tap a green square or drag it there, or do something else to skip it.`
+                : selUnit.owner === who && shotTargets(selUnit).length ? 'Green squares: move. Red: attack, or shoot it (Ranged).' : 'Green squares: move. Red squares: something to attack.') : ''}
           </span>}
           <button className="viewchip pacechip" onClick={() => setSettings({ view: tilt ? 'overhead' : 'perspective' })} aria-pressed={tilt}
             aria-label={tilt ? 'Perspective view: switch to the overhead view' : 'Overhead view: switch to the perspective view'}
