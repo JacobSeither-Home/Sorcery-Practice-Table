@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   type Action, hasStealth, type GameState, type Loc, type PlayerId, type Unit, CELLS, COLS, ELEMENTS, KEYWORD_HELP,
@@ -698,17 +698,29 @@ export function Table() {
                 </div>
               );
             })}
-            {s.perms.filter((m) => m.kind === 'aura').map((m) => {
-              // the aura's area (2×2, or a single square), drawn over the squares it occupies; one on a border between squares has none
-              const area = permCells(s, m).map((c) => order.indexOf(c)).filter((i) => i >= 0); if (!area.length) return null;
-              const xs = area.map((i) => i % COLS), ys = area.map((i) => Math.floor(i / COLS));
-              const pc = cardOf(s, m.inst); const left = Math.min(...xs), top = Math.min(...ys); const aw = Math.max(...xs) - left + 1, ah = Math.max(...ys) - top + 1;
-              const lasts = pc.effects.find((e) => e.op === 'lasts')?.n;
-              return <div key={m.id} className={`aura-area p${m.owner}`} style={{ '--ax': left, '--ay': top, '--aw': aw, '--ah': ah } as React.CSSProperties} {...hoverProps(pc)}
-                onClick={(e) => { if (manual) { e.stopPropagation(); act({ t: 'manual', op: 'destroyPerm', perm: m.id }); } }} data-tip={manual ? 'Manual: dispel' : `${pc.name}${lasts ? ` (${m.turns ?? 0} of ${lasts} turns)` : ''}`}>
-                <span className="aura-name">◌ {pc.name}{lasts ? ` · ${m.turns ?? 0}/${lasts}` : ''}</span>
-              </div>;
-            })}
+            {(() => {
+              // each aura's area (2×2, or a single square) is outlined over the squares it affects, and the aura's own card sits where
+              // those squares meet (a single square: on its corner; a border aura: on the middle of its border). Several at one spot fan out.
+              const seen = new Map<string, number>();
+              return s.perms.filter((m) => m.kind === 'aura').map((m) => {
+                const pc = cardOf(s, m.inst); const lasts = pc.effects.find((e) => e.op === 'lasts')?.n;
+                const cells = m.wall !== undefined ? [m.c, m.wall] : permCells(s, m);
+                const area = cells.map((c) => order.indexOf(c)).filter((i) => i >= 0); if (!area.length) return null;
+                const xs = area.map((i) => i % COLS), ys = area.map((i) => Math.floor(i / COLS));
+                const left = Math.min(...xs), top = Math.min(...ys); const aw = Math.max(...xs) - left + 1, ah = Math.max(...ys) - top + 1;
+                // where the card goes, in squares from the realm's top-left corner
+                const wall = m.wall !== undefined; const one = !wall && area.length === 1;
+                const px = one ? left + 0.82 : left + aw / 2, py = one ? top + 0.2 : top + ah / 2;
+                const spot = `${px},${py}`; const k = seen.get(spot) ?? 0; seen.set(spot, k + 1);
+                const ao = abilities.filter((x) => 'perm' in x.src && x.src.perm === m.id).map(abilOpt);
+                const tip = manual ? 'Manual: dispel' : `${pc.name}${lasts ? ` (${m.turns ?? 0} of ${lasts} turns)` : ''}${one ? ': affects this square' : wall ? ': on the border between these squares' : ': affects the four squares around it'}`;
+                return <Fragment key={m.id}>
+                  {!wall && <div className={`aura-area p${m.owner}`} style={{ '--ax': left, '--ay': top, '--aw': aw, '--ah': ah } as React.CSSProperties} aria-hidden />}
+                  <AuraCard card={pc} owner={m.owner} k={k} x={px} y={py} lasts={lasts ? `${m.turns ?? 0}/${lasts}` : undefined} abil={abilReady.has('p:' + m.id)} tip={tip}
+                    onClick={(e) => { e.stopPropagation(); if (manual) { act({ t: 'manual', op: 'destroyPerm', perm: m.id }); return; } if (ao.length && !cast) { setSel(null); setMenu({ c: m.c, opts: ao }); } }} />
+                </Fragment>;
+              });
+            })()}
             {placingAura && auraAt !== null && (() => { const a = areaPos(auraAt); return <div className="aura-area preview" style={{ '--ax': a.left, '--ay': a.top } as React.CSSProperties} aria-hidden />; })()}
             {placingAura && Array.from({ length: (COLS - 1) * (CELLS / COLS - 1) }, (_, k) => {
               const jx = (k % (COLS - 1)) + 1, jy = Math.floor(k / (COLS - 1)) + 1; const c = jointCell(jx, jy);
@@ -956,6 +968,15 @@ function FiledCard({ card, k, stack }: { card: CardDef; k: number; stack: CardDe
   const art = useArt(card.id);
   return <span className={`filed-card ${art ? '' : 'bare'}`} style={{ ['--k' as string]: k }} {...hoverProps(card, undefined, undefined, stack)} aria-label={`Carrying ${card.name}`}>
     {art ? <img src={art} alt="" draggable={false} /> : <b>{card.name}</b>}
+  </span>;
+}
+/** An aura's own card, standing where the squares it affects meet. Hover or long-press it to read it. */
+function AuraCard({ card, owner, k, x, y, lasts, abil, tip, onClick }: { card: CardDef; owner: PlayerId; k: number; x: number; y: number; lasts?: string; abil: boolean; tip: string; onClick: (e: React.MouseEvent) => void }) {
+  const art = useArt(card.id);
+  return <span role="button" tabIndex={0} className={`aura-card p${owner} ${art ? '' : 'bare'} ${abil ? 'has-abil' : ''}`} style={{ '--jx': x, '--jy': y, '--k': k } as React.CSSProperties}
+    {...hoverProps(card)} onClick={onClick} data-tip={tip} aria-label={`Aura: ${card.name}${lasts ? `, ${lasts} turns` : ''}`}>
+    {art ? <img src={art} alt="" draggable={false} /> : <b>{card.name}</b>}
+    {lasts && <span className="aura-lasts">{lasts}</span>}
   </span>;
 }
 /**
