@@ -206,7 +206,7 @@ export const manaIncome = (s: GameState, p: PlayerId) => auraMana(s, p) + sitesO
 // static abilities of cards in the realm ("Other allies here have +1 power", "Bearer has Airborne").
 const staticCache = new WeakMap<object, Set<string>>();
 /** The index of cards with static abilities is kept per card table; call this after changing a table in place. */
-export function forgetStatics(cards: Record<string, CardDef>) { staticCache.delete(cards); siteSilencerCache.delete(cards); provideCache.delete(cards); preventCache.delete(cards); disablerCache.delete(cards); barrenCache.delete(cards); costCache.delete(cards); silencerCache.delete(cards); lastPool = null; dmgCache.delete(cards); kwCache.delete(cards); lentCache.delete(cards); topCache.delete(cards); }
+export function forgetStatics(cards: Record<string, CardDef>) { staticCache.delete(cards); zoneImmobileCache.delete(cards); siteSilencerCache.delete(cards); provideCache.delete(cards); preventCache.delete(cards); disablerCache.delete(cards); barrenCache.delete(cards); costCache.delete(cards); silencerCache.delete(cards); lastPool = null; dmgCache.delete(cards); kwCache.delete(cards); lentCache.delete(cards); topCache.delete(cards); }
 const disablerCache = new WeakMap<object, boolean>();
 /** Can anything in this game disable through always-on text? (keeps the common case fast) */
 function disablers(s: GameState): boolean {
@@ -446,6 +446,25 @@ const AREA: number[][] = [];
 export function auraArea(c: number, one?: boolean): number[] { if (one) return [c]; return AREA[c] ??= Object.freeze((() => { const [x, y] = xy(c); return [cell(x, y), cell(x + 1, y), cell(x, y + 1), cell(x + 1, y + 1)].filter((n) => n >= 0); })()) as number[]; } // shared and frozen: the grid doesn't change
 const AURA_HERE: Partial<Record<Effect['who'], Effect['who']>> = { unitsHere: 'affected', minionsHere: 'affected', enemiesHere: 'affected', alliesHere: 'affected' };
 /** Does a static effect of a card (at `at`, controlled by `p`, on unit `self` if it is one) reach unit u? */
+const zoneImmobileCache = new WeakMap<object, boolean>();
+/** Can anything make a unit Immobile because of where it stands (Quagmire: "units are Immobile while they occupy nearby sites")? */
+function immobileZones(s: GameState): boolean {
+  if (s.ongoing?.some((o) => o.fx.some((e) => e.keyword === 'Immobile'))) return true;
+  let v = zoneImmobileCache.get(s.cards);
+  if (v === undefined) { v = Object.values(s.cards).some((d) => d.effects.some((e) => e.on === 'static' && e.op === 'grant' && e.keyword === 'Immobile' && e.who !== 'self' && e.who !== 'bearer')); zoneImmobileCache.set(s.cards, v); }
+  return v;
+}
+/** Would this unit be Immobile standing at `at`? A unit that walks into a Quagmire's area stops there
+ *  (rulebook p21: each step is checked as it resolves). Read on a copy, so the per-state bonus memo of the real unit is not touched. */
+export function stuckAt(s: GameState, u: Unit, at: Loc): boolean {
+  if (!immobileZones(s)) return false;
+  return has(s, { ...u, c: at.c, r: at.r }, 'Immobile');
+}
+/** Name of what leaves the Immobile area at a square, for the explanation: " (Quagmire)". */
+function stuckBy(s: GameState, at: Loc): string {
+  const o = s.ongoing?.find((x) => x.fx.some((e) => e.keyword === 'Immobile') && nearby(x.loc.c).includes(at.c));
+  return o ? ` (${o.from})` : '';
+}
 function staticReaches(s: GameState, e: Effect, p: PlayerId, at: Loc, u: Unit, self?: string, bearer?: string): boolean {
   if ((e.only === 'minion' || e.only === 'allyMinion' || e.only === 'enemyMinion') && u.avatar) return false;
   if ((e.only === 'ally' || e.only === 'allyMinion') && u.owner !== p) return false;
@@ -3259,6 +3278,7 @@ export function reach(s: GameState, u: Unit): Map<string, Loc[]> {
   const queue: { at: Loc; path: Loc[]; cost: number }[] = [{ at: start, path: [], cost: 0 }];
   while (queue.length) {
     const { at: from, path, cost } = queue.shift()!;
+    if (path.length && stuckAt(s, u, from)) continue; // it can get here, but can't step on from here (Quagmire)
     const [fx0, fy0] = xy(from.c); const flat = flatRealm(s); const all4 = !flat && has(s, u, 'Wraps all edges');
     const far: number[] = [];
     if (s.links) for (const l of s.links) if (l.turn === s.turn && (l.p === undefined || l.p === u.owner) && l.cells.includes(from.c)) far.push(...l.cells);
@@ -3850,6 +3870,7 @@ function check0(s: GameState, a: Action): Check {
         const k = locKey(decl) + '>' + locKey(to);
         if (used.has(k)) return no('A path may not repeat a step (the same move from one location to the same next one). Coming back to a square is fine.', 'Move and Attack');
         used.add(k); decl = to;
+        if (from !== start && stuckAt(s, u, from)) return no(`${unitCard(s, u).name} would be Immobile once it reaches that square${stuckBy(s, from)}, so it can't take steps past it.`, 'Immobile');
         if (stepOk(s, u, from, to)) from = to; else firstBad ??= stepWhyNot(s, u, from, to);
       }
       if (a.path.length && from === start && firstBad) return firstBad;
@@ -4130,6 +4151,7 @@ export function apply(state: GameState, a: Action): GameState {
       for (const to of a.path) {
         if (!s.units[u.id] || u.halted) break;
         const from: Loc = { c: u.c, r: u.r };
+        if (took && stuckAt(s, u, from)) { log(s, `${unitCard(s, u).name} is Immobile where it now stands and stops there.`); break; }
         if (!stepOk(s, u, from, to)) { log(s, `${unitCard(s, u).name} can't take a step it declared (${(stepWhyNot(s, u, from, to) as { reason: string }).reason}); it skips it.`); continue; }
         // "Minions here can traverse the void, gaining Voidwalk until leaving it" (Planar Gate)
         if (!s.sites[to.c] && s.sites[from.c]?.inst && cardOf(s, s.sites[from.c]!.inst!).effects.some((e) => e.keyword === 'Void gate') && !u.mods?.some((m) => m.void)) (u.mods ??= []).push({ atk: 0, def: 0, kw: 'Voidwalk', void: true, from: cardOf(s, s.sites[from.c]!.inst!).name });
