@@ -1055,8 +1055,8 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .cell.rising > .land-slab { display: block; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none;
   background: linear-gradient(160deg, color-mix(in srgb, var(--el, #77705f) 60%, #1a1d24), color-mix(in srgb, var(--el, #77705f) 28%, #0e1015));
   border: 1px solid #ffffff1c; box-shadow: inset 0 1px 0 #ffffff33, inset 0 -3px 0 #0000004d, 0 18px 26px -12px #000, 0 5px 8px #0009; }
-.cell.rising > :is(.land-slab, .site-art, .site-art-box, .land-under) { animation: emerge calc(1.6s * var(--pace, 1)) cubic-bezier(.3, .6, .3, 1) both; }
-.cell.rising > :not(.land-slab, .site-art, .site-art-box, .land-under, .land-drain, .land-ripple, .side) { animation: rise-reveal calc(1.6s * var(--pace, 1)) ease-out both; }
+.cell.rising > :is(.land-slab, .site-art, .site-art-box, .land-under, .land-fall) { animation: emerge calc(1.6s * var(--pace, 1)) cubic-bezier(.3, .6, .3, 1) both; }
+.cell.rising > :not(.land-slab, .site-art, .site-art-box, .land-under, .land-fall, .land-drain, .land-ripple, .side) { animation: rise-reveal calc(1.6s * var(--pace, 1)) ease-out both; }
 /* A new site comes up out of the platform: it rises dark from below the surface, and the darkness runs off it and drips away. */
 @keyframes emerge {
   0% { transform: scale(.84) translateY(7%); opacity: 0; filter: brightness(0) blur(2px); }
@@ -1111,18 +1111,56 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
   background: linear-gradient(#3a3028, #241c18 45%, #0000); filter: drop-shadow(0 6px 10px #0009);
   clip-path: polygon(0 0, 100% 0, 96% 22%, 88% 30%, 84% 52%, 74% 46%, 66% 72%, 58% 58%, 52% 100%, 45% 62%, 36% 80%, 28% 50%, 18% 60%, 12% 34%, 4% 24%); }
 .land-under.lt-volcanic { background: linear-gradient(#5a2418, #2a1410 50%, #0000); }
-.land-under.lt-volcanic::after { content: ''; position: absolute; left: 50%; top: 0; width: 3px; height: 70%; translate: -50% 0; background: linear-gradient(#ff8a3a, #ff5a2a88, #0000); filter: blur(.5px); animation: drip calc(3.4s * var(--pace, 1)) ease-in infinite; }
 .land-under.lt-frost { background: linear-gradient(#cfe8f8, #7aa8c8 40%, #0000); clip-path: polygon(0 0, 100% 0, 95% 30%, 90% 10%, 84% 70%, 78% 12%, 70% 55%, 62% 8%, 55% 100%, 48% 10%, 40% 64%, 32% 12%, 24% 48%, 16% 8%, 9% 40%, 4% 6%); }
-.land-under:is(.lt-sea, .lt-river)::after { content: ''; position: absolute; left: 30%; width: 26%; top: 0; height: 120%;
-  background: repeating-linear-gradient(180deg, #bff0ff00 0 6px, #bff0ffaa 6px 9px, #6fcff533 9px 18px); background-size: 100% 36px; animation: falls calc(.9s * var(--pace, 1)) linear infinite;
-  mask-image: linear-gradient(#000 40%, #0000); }
 .land-under.lt-grove { background: linear-gradient(#3a3020, #2a2414 45%, #0000), repeating-linear-gradient(95deg, #0000 0 7px, #5a4a2a 7px 8px); }
 .land-under.lt-sky { background: linear-gradient(#b8c8e8aa, #6878a055 45%, #0000); }
 .land-under.lt-haunted { background: linear-gradient(#2a1e3a, #160f22 50%, #0000); }
 .land-under.lt-holy { background: linear-gradient(#8a7448, #3a3020 50%, #0000); }
 .land-under.lt-holy::after { content: ''; position: absolute; inset: 0; background: radial-gradient(40% 60% at 50% 0, #ffe8a066, #0000); }
-@keyframes drip { 0% { opacity: 0; height: 10%; } 30% { opacity: 1; } 100% { opacity: 0; height: 90%; } }
-@keyframes falls { to { background-position: 0 36px; } }
+/* falls off the island's near edge: water pouring over the lip and breaking into mist, or molten rock oozing down
+   and dripping. Textures are noise drawn once (SVG turbulence as a still image); only transform and opacity move, so
+   each tick of the shared effect clock just shifts layers and nothing is repainted. */
+.land-fall { position: absolute; top: calc(100% - 3px); height: 75%; z-index: -1; pointer-events: none; }
+.land-fall > b { position: absolute; inset: 0; overflow: hidden; display: block; }
+.land-fall > b > i, .land-fall > i { position: absolute; display: block; }
+/* water: a translucent sheet with streaks of white water sliding down it, two speeds for depth, fading into spray */
+.land-fall.lt-sea { left: 20%; width: 50%; }
+.land-fall.lt-river { left: 36%; width: 20%; }
+.land-fall:is(.lt-sea, .lt-river) > b {
+  clip-path: polygon(3% 0, 97% 0, 100% 100%, 0 100%);
+  -webkit-mask-image: linear-gradient(#000 0 30%, #000a 55%, #0000 88%), linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000);
+  -webkit-mask-composite: source-in; mask-image: linear-gradient(#000 0 30%, #000a 55%, #0000 88%), linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000); mask-composite: intersect;
+  background:
+    linear-gradient(#f4feffdd 0, #cdeffb88 2px, #0000 8px),
+    linear-gradient(90deg, #1f6f9a40, #6fc3e070 9%, #2f86b04a 17%, #a8e4f670 27%, #2a7fae44 38%, #7fd0ea66 49%, #2b7aa944 61%, #9fdff470 72%, #3385b34a 84%, #6fc3e066 93%, #1f6f9a40); }
+.land-fall:is(.lt-sea, .lt-river) > b > i { left: 0; right: 0; top: -100%; height: 200%; will-change: transform;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='200' viewBox='0 0 60 200' preserveAspectRatio='none'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.2 .016' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .98 0 0 0 0 1 3.6 0 0 0 -1.7'/%3E%3C/filter%3E%3Crect width='60' height='200' filter='url(%23f)'/%3E%3C/svg%3E") 0 0 / 46px 25% repeat;
+  animation: fall-sheet calc(1.3s * var(--pace, 1)) linear infinite; }
+.land-fall:is(.lt-sea, .lt-river) > b > i + i { background-size: 30px 50%; background-position: 13px 0; opacity: .75; animation-duration: calc(.8s * var(--pace, 1)); }
+/* spray where the water breaks up, and a faint glint of mist drifting from the lip */
+.land-fall:is(.lt-sea, .lt-river) > i.mist { left: -25%; right: -25%; top: 38%; height: 50%; will-change: transform, opacity;
+  background: radial-gradient(30% 45% at 32% 45%, #e6f8ff40, #0000 70%), radial-gradient(34% 50% at 66% 52%, #d8f2ff36, #0000 70%), radial-gradient(45% 40% at 50% 30%, #f0fbff2a, #0000 75%);
+  animation: mist calc(3.2s * var(--pace, 1)) ease-in-out infinite alternate; }
+.land-fall.lt-river > i.mist { left: -60%; right: -60%; }
+.land-fall:is(.lt-sea, .lt-river) > i.lip { left: -6%; right: -6%; top: -4px; height: 9px; background: radial-gradient(50% 60% at 50% 40%, #ffffff40, #0000); }
+/* lava: a thick glowing stream that thins as it falls, a dark crust creeping down over it, and a drop forming and falling */
+.land-fall.lt-volcanic { left: 30%; width: 40%; height: 85%; }
+.land-fall.lt-volcanic > i.glow { left: -40%; right: -40%; top: -25%; height: 85%; background: radial-gradient(14% 50% at 38% 30%, #ffb04a66, #0000 80%), radial-gradient(36% 42% at 45% 24%, #ff6a1e77, #ff3a0a2a 50%, #0000 75%); }
+.land-fall.lt-volcanic > b { left: 28%; right: 34%; height: 66%; border-radius: 0 0 50% 50% / 0 0 18% 18%;
+  clip-path: polygon(0 0, 100% 0, 92% 30%, 80% 62%, 66% 100%, 34% 100%, 18% 60%, 8% 28%);
+  -webkit-mask-image: linear-gradient(#000 0 55%, #0000 100%); mask-image: linear-gradient(#000 0 55%, #0000 100%);
+  background: radial-gradient(60% 9% at 50% 0, #fff6c0, #0000), linear-gradient(#0000 45%, #5a0e0499 100%), linear-gradient(90deg, #7a1606, #e8480e 20%, #ffa62a 38%, #ffe68a 50%, #ffa62a 62%, #e8480e 80%, #7a1606); }
+.land-fall.lt-volcanic > b.thin { left: 72%; right: 16%; height: 38%; clip-path: polygon(0 0, 100% 0, 78% 100%, 22% 100%); }
+.land-fall.lt-volcanic > b > i { left: -20%; right: -20%; top: -100%; height: 200%; will-change: transform;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='80' viewBox='0 0 40 80' preserveAspectRatio='none'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.16 .035' numOctaves='4' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .22 0 0 0 0 .05 0 0 0 0 .02 6 0 0 0 -3.05'/%3E%3C/filter%3E%3Crect width='40' height='80' filter='url(%23f)'/%3E%3C/svg%3E") 0 0 / 100% 25% repeat;
+  animation: fall-sheet calc(6s * var(--pace, 1)) linear infinite; }
+.land-fall.lt-volcanic > b.thin > i { animation-duration: calc(4.4s * var(--pace, 1)); }
+.land-fall.lt-volcanic > i.drop { left: calc(78% - 3px); top: 33%; width: 6px; height: 7px; border-radius: 50% 50% 48% 48% / 40% 40% 60% 60%;
+  background: radial-gradient(circle at 45% 60%, #fff4b0, #ffa024 55%, #c8320a); box-shadow: 0 0 5px 1px #ff6a1eaa;
+  will-change: transform, opacity; animation: lava-drop calc(3.4s * var(--pace, 1)) cubic-bezier(.5, 0, .9, .6) infinite; }
+@keyframes fall-sheet { from { transform: translateY(0); } to { transform: translateY(50%); } }
+@keyframes mist { from { transform: translate(-3%, 0) scale(1); opacity: .75; } to { transform: translate(3%, -6%) scale(1.12); opacity: 1; } }
+@keyframes lava-drop { 0% { transform: translateY(-2px) scale(.4, .5); opacity: 0; } 15% { opacity: 1; } 55% { transform: translateY(0) scale(1, 1.25); opacity: 1; } 100% { transform: translateY(42px) scale(.8, 1.5); opacity: 0; } }
 
 /* the surface lives: lava breathes, water moves, frost glints, fog drifts. Over the art, lightly. */
 .land-life { position: absolute; inset: 0; border-radius: 8px; pointer-events: none; overflow: hidden; mix-blend-mode: screen; opacity: .55; }
@@ -1150,7 +1188,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 @keyframes clouds { to { background-position: 200% 0; } }
 @keyframes wisp { 0%, 100% { transform: translate(0, 0); opacity: .3; } 50% { transform: translate(8%, -14%); opacity: 1; } }
 @keyframes windows { 0%, 100% { opacity: 1; } 40% { opacity: .5; } 60% { opacity: .9; } }
-@media (prefers-reduced-motion: reduce) { .land-life, .land-life::before, .land-life::after, .land-under::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .land-life, .land-life::before, .land-life::after, .land-fall * { animation: none; } }
 
 /* ---- a controller (or the arrow keys) is driving: a clear focus that moves over whatever can be pressed ---- */
 .pad-on [data-pad-focus] { outline: 3px solid #ffe08a; outline-offset: 3px; box-shadow: 0 0 0 6px #ffe08a33, 0 0 24px #ffe08a88 !important; z-index: 6; }
@@ -1319,7 +1357,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
    side showing, overshoots, and settles with a thud while dust and cracks spread across the surface. */
 .view-perspective .cell.rising { clip-path: inset(-400% -30% 0 -30%); animation: land-rumble calc(1.6s * var(--pace, 1)) linear both; }
 .view-perspective .cell.rising > :is(.land-slab, .site-art-box) { animation: push-up calc(1.6s * var(--pace, 1)) cubic-bezier(.3, .55, .35, 1) both; }
-.view-perspective .cell.rising > .land-under { animation: rise-reveal calc(1.6s * var(--pace, 1)) ease-out both; }
+.view-perspective .cell.rising > :is(.land-under, .land-fall) { animation: rise-reveal calc(1.6s * var(--pace, 1)) ease-out both; }
 .view-perspective .cell.rising > .land-slab::after { content: ''; position: absolute; left: 0; right: 0; top: calc(100% - 2px); height: 60%; border-radius: 0 0 6px 6px;
   background: repeating-linear-gradient(180deg, #0000 0 7px, #00000040 7px 9px), linear-gradient(180deg, color-mix(in srgb, var(--el, #77705f) 45%, #2a1d14), #160e09 70%, #050308);
   box-shadow: inset 2px 0 0 #ffffff14, inset -2px 0 0 #0006; }
