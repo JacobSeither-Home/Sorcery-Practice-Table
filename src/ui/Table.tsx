@@ -19,7 +19,7 @@ import { LessonGoal, hasLessonGoal } from './Story';
 import { RealmFx } from './fx/RealmFx';
 import { Reveal } from './fx/Reveal';
 import { uiSound } from './fx/audio';
-import { landTheme } from './fx/themes';
+import { type LandTheme, landTheme } from './fx/themes';
 import { fitTilt, screenToMat } from './plane';
 declare const __APP_VERSION__: string;
 import { submit as submitFeedback, recentErrors } from '../feedback/feedback';
@@ -664,7 +664,7 @@ export function Table() {
                   onClick={(e) => { e.stopPropagation(); clickCell(c); }} {...sHp} onPointerDown={(e) => { sHp.onPointerDown(e); siteDown(c, e); }} data-cell={c}>
                   {d && <><span className="land-slab" aria-hidden /><span className="land-drain" aria-hidden /><span className="land-ripple" aria-hidden /></>}
                   {d && <SiteArt id={d.id} />}
-                  {d && <><span className={`land-life lt-${landTheme(d)}`} aria-hidden /><span className={`land-under lt-${landTheme(d)}`} aria-hidden /></>}
+                  {d && <LandEdge theme={landTheme(d)} />}
                   {rub && <SiteArt id={rub.id} upright={rub.type !== 'Site'} />}
                   {d && <div className="site-label" style={{ '--nl': d.name.length, '--np': Object.values(d.thresholds).reduce((a, b) => a + b, 0) } as React.CSSProperties}><span>{d.name}</span><Pips t={d.thresholds} /></div>}
                   {site && !site.inst && <div className="site-label"><span>Rubble</span></div>}
@@ -1174,6 +1174,17 @@ const WARP = (() => {
   </>;
 })();
 /** The plane the realm stands on: warped space with faint grid lines over the squares. */
+/** The living surface over a site's art, the torn rock beneath it, and what pours off its near edge: a waterfall
+ *  for sea and river sites, molten rock for volcanic ones. */
+function LandEdge({ theme: t }: { theme: LandTheme }) {
+  return <>
+    <span className={`land-life lt-${t}`} aria-hidden />
+    <span className={`land-under lt-${t}`} aria-hidden />
+    {(t === 'sea' || t === 'river') && <span className={`land-fall lt-${t}`} aria-hidden><b><i /><i /></b><i className="mist" /><i className="lip" /></span>}
+    {t === 'volcanic' && <span className="land-fall lt-volcanic" aria-hidden><i className="glow" /><b><i /></b><b className="thin"><i /></b><i className="drop" /></span>}
+  </>;
+}
+
 function RealmPlatform() {
   return <div className="realm-platform" aria-hidden>
     <div className="warp"><svg viewBox="0 0 500 320" preserveAspectRatio="none">{WARP}</svg></div>
