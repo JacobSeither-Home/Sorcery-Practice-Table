@@ -123,6 +123,13 @@ export function siteMark(s: GameState, c: number, kw: string): boolean {
   if (!s.perms?.length) return false; const st = s.sites[c];
   return s.perms.some((m) => m.kind === 'aura' && m.wall === undefined && auraArea(m.c, m.one).includes(c) && cardOf(s, m.inst).effects.some((e) => e.on === 'static' && e.op === 'grant' && e.keyword === kw && e.who === 'affectedSites' && (!e.nonOrdinary || (!!st?.inst && cardOf(s, st.inst).rarity !== 'Ordinary'))));
 }
+/** The conditions a site is under, for the status tags on the board: Ward, Silenced, Flooded (water only by an effect), Frozen. */
+export function siteStatuses(s: GameState, c: number): string[] {
+  const site = s.sites[c]; if (!site) return [];
+  const d = site.inst ? cardOf(s, site.inst) : undefined;
+  const printedWater = !!d && (d.thresholds.water > 0 || d.keywords.includes('Flood') || (d.type === 'Site' && d.effects.some((e) => e.on === 'static' && e.op === 'grant' && e.who === 'siteHere' && e.keyword === 'Flood')));
+  return [site.ward ? 'Ward' : '', site.inst && !site.frozenBy && siteSilenced(s, c) ? 'Silenced' : '', isWater(s, c) && !printedWater ? 'Flooded' : '', site.frozenBy ? 'Frozen' : ''].filter(Boolean);
+}
 export function isWater(s: GameState, c: number): boolean {
   if (s.floodAll) return true; // Great Old One
   const site = s.sites[c];
@@ -1453,7 +1460,8 @@ function checkChoices(s: GameState, p: PlayerId, d: CardDef, idx: number[], ch: 
 }
 
 /** An artifact atop a site where an aura says "Minions and artifacts atop affected sites are disabled" (rulebook p33 "Disabled"). */
-function permOff(s: GameState, m: Permanent): boolean {
+/** An artifact switched off by an aura that disables or silences artifacts too. */
+export function permOff(s: GameState, m: Permanent): boolean {
   if (m.kind !== 'artifact') return false;
   const at = m.carrier && s.units[m.carrier] ? s.units[m.carrier].c : m.c;
   return s.perms.some((a) => a.kind === 'aura' && a.wall === undefined && auraArea(a.c, a.one).includes(at) && cardOf(s, a.inst).effects.some((e) => e.on === 'static' && (e.keyword === 'Disabled' || e.keyword === 'Silenced') && e.artifactsToo));
