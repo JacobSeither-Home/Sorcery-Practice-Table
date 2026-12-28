@@ -133,7 +133,8 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 
 /* ============ table ============ */
 .table { --rw: 280px; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--rw); position: relative; }
-.rail { padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+/* a still frosted tint rather than a live blur: the moving backdrop under a blur has to be re-blurred on every redraw */
+.rail { padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; background: rgb(10 9 22 / .8); }
 .rail.right { border-left: 1px solid var(--line-soft); overflow: auto; }
 /* between the two plates: the card viewer, then the game log */
 .rail-mid { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
@@ -239,7 +240,7 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 }
 .unit.sel { box-shadow: 0 0 0 3px #fff, 0 0 20px #fff8, 0 14px 20px -4px #000; z-index: 3; }
 .unit.tgt { box-shadow: 0 0 0 3px var(--hit), 0 0 18px var(--hit); animation: breathe calc(1.4s * var(--pace)) ease-in-out infinite; }
-.unit.under { opacity: .6; filter: saturate(.5); } .unit.disabled { filter: grayscale(.8); }
+.unit.under { opacity: .6; filter: saturate(.5); } .unit.disabled > .unit-face, .unit.disabled > .plate { filter: grayscale(.8); } /* the card greys out; its status squares keep their colours */
 .unit.tapped .unit-face { filter: brightness(.82); }
 .badge { position: absolute; right: -7px; bottom: -7px; background: var(--ink); color: var(--parch); border: 1px solid var(--pc); border-radius: 99px; padding: 0 5px; font: 700 11px/16px var(--sans); box-shadow: 0 2px 4px #000a; z-index: 1; }
 .badge.hurt { background: #8a2418; }
@@ -474,12 +475,20 @@ details summary { cursor: pointer; margin: 6px 0; }
 .zoomcard { position: fixed; z-index: 90; pointer-events: none; animation: zoomin .12s ease-out; }
 .zoomcard .card { box-shadow: none; } /* just the card: no outline or shadow around it */
 /* status tokens laid on the enlarged card */
-.zoomtokens { position: absolute; left: 0; right: 0; top: 22%; display: grid; place-items: center; pointer-events: none; }
-.ptoken { grid-area: 1 / 1; width: var(--tw); transform: translate(calc(var(--tx) * var(--tw)), calc(var(--ty) * var(--tw))) rotate(var(--rot)); filter: drop-shadow(0 10px 14px #000b) drop-shadow(0 2px 3px #000a); animation: tokendrop .22s cubic-bezier(.2, 1.4, .5, 1) both; }
-.ptoken.art { aspect-ratio: 63 / 88; border-radius: calc(var(--tw) * .07); overflow: hidden; box-shadow: 0 0 0 1px #fff4; }
-.ptoken.art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.ptoken.disc { aspect-ratio: 1; border-radius: 50%; display: grid; place-content: center; text-align: center; gap: 2px; color: #0c0f18; background: radial-gradient(circle at 35% 30%, #fff, #cfd6e6 55%, #8e98b0); border: 3px solid #0c0f18aa; box-shadow: inset 0 2px 0 #fff8, inset 0 -4px 8px #0004; }
-.ptoken.disc b { font: 700 calc(var(--tw) * .3)/1 var(--sans, sans-serif); } .ptoken.disc small { font: 700 calc(var(--tw) * .1)/1.1 var(--sans, sans-serif); padding: 0 8%; }
+.zoomtokens { position: absolute; left: 0; right: 0; top: 18%; display: grid; place-items: center; pointer-events: none; z-index: 3; }
+.ptoken { container-type: inline-size; grid-area: 1 / 1; width: var(--tw); transform: translate(calc(var(--tx) * 100%), calc(var(--ty) * 71%)) rotate(var(--rot)); filter: drop-shadow(0 10px 14px #000b) drop-shadow(0 2px 3px #000a); animation: tokendrop .22s cubic-bezier(.2, 1.4, .5, 1) both; }
+/* a status token card: its art when synced, else drawn in the status's colour */
+.stcard { width: 100cqw; aspect-ratio: 63 / 88; border-radius: 7cqw; overflow: hidden; position: relative; box-shadow: 0 0 0 1px #fff4; }
+.stcard.art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.stcard.drawn { display: flex; flex-direction: column; align-items: center; gap: 4cqw; padding: 7cqw 7cqw 5cqw; color: #f4f1e8; text-align: center;
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--stc, #cfd6e6) 55%, #10131d) 0, #10131d 72%); border: 3.5cqw solid var(--stc, #cfd6e6); box-shadow: inset 0 0 0 1.2cqw #0008, 0 0 0 1px #000a; }
+.stc-name { font: 700 11cqw/1.05 var(--serif, serif); letter-spacing: .02em; text-shadow: 0 1px 2px #000; }
+.stc-mark { width: 46cqw; aspect-ratio: 1; flex: none; border-radius: 12cqw; display: grid; place-items: center; background: var(--stc, #cfd6e6); color: var(--stc-ink, #fff); border: 1.6cqw solid #fff9; box-shadow: 0 2cqw 5cqw #000a, inset 0 -3cqw 6cqw #0004; }
+.stc-mark span { font: 800 28cqw/1 var(--sans, sans-serif); text-shadow: 0 1cqw 2cqw #0006; }
+.stc-text { margin: 0; font: 500 7.2cqw/1.25 var(--serif, serif); color: #e9e4d6; flex: 1; overflow: hidden; }
+.stc-type { font: 700 5.6cqw/1 var(--sans, sans-serif); letter-spacing: .12em; text-transform: uppercase; color: var(--stc, #cfd6e6); }
+.tokened { position: relative; width: fit-content; margin: 0 auto 10px; } .tokened > .card { margin: 0 !important; }
+.cv-card.tokened { margin: 0; }
 @keyframes tokendrop { from { opacity: 0; transform: translate(calc(var(--tx) * var(--tw)), calc(var(--ty) * var(--tw) - 30px)) rotate(var(--rot)) scale(1.25); } }
 
 @keyframes zoomin { from { opacity: 0; transform: scale(.94); } }
@@ -641,7 +650,20 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 /* an aura occupies the four squares around an intersection */
 .aura-area { position: absolute; left: calc(var(--gap) + (100% - 2 * var(--gap)) * var(--ax) / 5); top: calc(var(--gap) + (100% - 2 * var(--gap)) * var(--ay) / 4); width: calc((100% - 2 * var(--gap)) * var(--aw, 2) / 5); height: calc((100% - 2 * var(--gap)) * var(--ah, 2) / 4); border-radius: 18px; border: 2px dashed color-mix(in srgb, var(--brass) 70%, transparent); background: radial-gradient(circle at 50% 50%, #e0b45a22, transparent 70%); pointer-events: none; z-index: 3; box-shadow: inset 0 0 30px -10px var(--brass); }
 .aura-area.p1 { border-color: color-mix(in srgb, var(--p1) 70%, transparent); background: radial-gradient(circle at 50% 50%, #62d6e822, transparent 70%); }
-.aura-area .aura-name { position: absolute; left: 50%; top: 50%; translate: -50% -50%; pointer-events: auto; font: 600 11px var(--display); padding: 3px 8px; border-radius: 99px; background: #0b0a18dd; border: 1px solid var(--line); white-space: nowrap; }
+/* an aura's own card stands where the squares it affects meet; several at one spot fan out to the right */
+.mat .aura-card { --pc: var(--p0); --uw: calc(clamp(25px, min(calc(var(--cellw) * .29), calc(var(--cellh) * .31)), var(--umax)) * .92);
+  position: absolute; z-index: 4; left: calc(var(--gap) + (100% - 2 * var(--gap)) * var(--jx) / 5); top: calc(var(--gap) + (100% - 2 * var(--gap)) * var(--jy) / 4);
+  width: var(--uw); aspect-ratio: 63 / 88; padding: 0; border: 0; border-radius: 5px; overflow: visible; background: var(--parch); cursor: pointer;
+  translate: calc(-50% + var(--uw) * .32 * var(--k)) calc(-50% - var(--uw) * .1 * var(--k)); rotate: calc(-4deg + 7deg * var(--k));
+  box-shadow: 0 0 0 2px var(--pc), 0 0 14px -2px var(--pc), 0 8px 12px -3px #000d; -webkit-touch-callout: none; user-select: none; transition: scale .15s, box-shadow .15s; }
+.mat .aura-card.p1 { --pc: var(--p1); }
+.mat .aura-card img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: inherit; }
+.mat .aura-card.bare { background: linear-gradient(160deg, #efe6d0, #c9b98f); }
+.mat .aura-card.bare::before { content: '◌'; position: absolute; left: 50%; bottom: 8%; translate: -50% 0; font-size: calc(var(--uw) * .4); color: #1a140a66; }
+.mat .aura-card b { display: block; padding: 3px 2px; font: 700 clamp(6px, calc(var(--uw) * .16), 11px)/1.05 var(--serif); color: var(--ink); text-align: center; overflow-wrap: anywhere; hyphens: auto; }
+.mat .aura-card .aura-lasts { position: absolute; right: -5px; bottom: -5px; font: 700 10px/1.3 var(--sans); padding: 0 4px; border-radius: 99px; background: #0b0a18ee; color: var(--parch); border: 1px solid var(--pc); }
+.mat .aura-card.has-abil { box-shadow: 0 0 0 2px var(--pc), 0 0 0 4px var(--brass), 0 0 16px var(--brass), 0 8px 12px -3px #000d; }
+@media (hover: hover) { .mat .aura-card:hover { scale: 1.08; z-index: 7; box-shadow: 0 0 0 2px #fff4d6, 0 0 16px #ffe2a888, 0 12px 16px -4px #000; } }
 .toast { display: grid; gap: 4px; } .toast-head { display: flex; justify-content: space-between; align-items: center; font-family: var(--display); color: #ffb3a8; letter-spacing: .04em; }
 .toast-x { padding: 0 6px; font-size: 12px; } .toast-rule { font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--line-soft); padding-top: 4px; } .toast-rule b { color: var(--text); font-weight: 600; }
 
@@ -709,11 +731,17 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .unit.token { --uw: calc(clamp(25px, min(calc(var(--cellw) * .29), calc(var(--cellh) * .31)), var(--umax)) * .8); }
 /* status tags along the left edge of a unit; the status card pops up above the unit on hover */
 .unit .tags { position: absolute; left: -7px; top: 12%; display: flex; flex-direction: column; gap: 2px; z-index: 2; }
-.stag { min-width: 15px; height: 15px; padding: 0 3px; border-radius: 4px; display: grid; place-items: center; font: 700 9.5px/1 var(--sans, sans-serif); color: #0c0f18; background: #cfd6e6; border: 1px solid #000a; box-shadow: 0 1px 3px #000a; cursor: help; }
-.st-ward { background: #9fd0ff; box-shadow: 0 0 6px #7fb8ff; } .st-stealth { background: #b9a6ff; } .st-disabled { background: #e58a7a; } .st-lance { background: #f0c24a; }
-.st-entered { background: #2a3350; color: #c9d2ea; } .st-wont { background: #e0b25a; } .st-controlled { background: #ff9ad5; }
-.statuspop { position: fixed; z-index: 95; pointer-events: none; filter: drop-shadow(0 14px 30px #000c); animation: zoomin .12s ease-out; }
-.statuspop .card { box-shadow: 0 0 0 1px #fff3; }
+.stag { min-width: 17px; height: 17px; padding: 0 3px; border-radius: 3px; display: grid; place-items: center; font: 800 10.5px/1 var(--sans, sans-serif); color: var(--stc-ink, #0c0f18); background: var(--stc, #cfd6e6); border: 1px solid #000b; box-shadow: 0 1px 3px #000a, inset 0 1px 0 #fff5; cursor: help; }
+.stag.st-ward { box-shadow: 0 0 6px #7fb8ff, 0 1px 3px #000a; }
+.st-ward { --stc: #8cc4ff; } .st-stealth { --stc: #a48cff; --stc-ink: #fff; } .st-disabled { --stc: #d42a22; --stc-ink: #fff; } .st-lance { --stc: #f0c24a; }
+.st-entered { --stc: #3a4570; --stc-ink: #d6ddf2; } .st-wont { --stc: #e0a040; } .st-controlled { --stc: #ff7ac8; }
+.st-airborne { --stc: #cfeaff; } .st-burrowed { --stc: #9a7148; --stc-ink: #fff; } .st-submerged { --stc: #2f97b8; --stc-ink: #fff; }
+.st-silenced { --stc: #7d8394; --stc-ink: #fff; } .st-flooded { --stc: #2a72c8; --stc-ink: #fff; } .st-frozen { --stc: #a9e8ff; }
+/* sites carry their status squares in the bottom-left corner of the square */
+.cell > .tags.site-tags { position: absolute; left: 4px; bottom: 4px; display: flex; gap: 2px; z-index: 3; }
+.perm.off { border-color: #d42a22; color: #d42a22; box-shadow: 0 0 0 1px #d42a22, 0 3px 5px #000a; }
+.statuspop { container-type: inline-size; position: fixed; z-index: 95; pointer-events: none; filter: drop-shadow(0 14px 30px #000c); animation: zoomin .12s ease-out; }
+.statuspop .card { box-shadow: 0 0 0 1px #fff3; } .statuspop .stcard { border-radius: 13px; }
 .statuscard { background: var(--parch); color: var(--ink); border: 3px solid #5d6f9c; border-radius: 9px; padding: 9px 11px; font-family: var(--serif); }
 .statuscard b { display: block; font-size: 15px; margin-bottom: 3px; } .statuscard p { margin: 0; font-size: 12.5px; line-height: 1.35; }
 
@@ -938,8 +966,6 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .thr .elsign.air, .thr-s .elsign.air, .field .elsign.air, .app .elsign.air:not(.card .elsign) { color: var(--air); } .app .elsign.earth:not(.card .elsign) { color: var(--earth); } .app .elsign.fire:not(.card .elsign) { color: var(--fire); } .app .elsign.water:not(.card .elsign) { color: var(--water); }
 
 .updatebar { position: relative; z-index: 70; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; padding: 6px 12px; background: linear-gradient(#3a2f12, #2a2210); border-bottom: 1px solid var(--brass-2); color: var(--parch); font-size: 13.5px; } .updatebar button { padding: 5px 12px; }
-.ptoken.disc.st-ward { background: radial-gradient(circle at 35% 30%, #fff, #9fd0ff 55%, #4f7fb5); } .ptoken.disc.st-stealth { background: radial-gradient(circle at 35% 30%, #fff, #b9a6ff 55%, #6f5bb8); }
-.ptoken.disc.st-disabled { background: radial-gradient(circle at 35% 30%, #fff, #e58a7a 55%, #a24c3e); } .ptoken.disc.st-lance { background: radial-gradient(circle at 35% 30%, #fff, #f0c24a 55%, #a87d1a); }
 
 /* ---- story tutorial: the Sparring Circle ---- */
 .story-layer { position: fixed; inset: 64px 0 auto 0; z-index: 40; display: flex; justify-content: center; pointer-events: none; padding: 0 12px; }
@@ -977,7 +1003,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 
 /* ---------- Immersion (2026-12-22): in a game the realm is the screen ---------- */
 /* the app's own chrome recedes: brand sigil and the unofficial notice stay, the menu appears on hover or focus */
-.app.ingame .topbar { height: 30px; background: none; border-image: none; border-bottom: 0; }
+.app.ingame .topbar { height: 30px; background: rgb(30 18 44 / .42); backdrop-filter: none; -webkit-backdrop-filter: none; border-image: none; border-bottom: 0; } /* tint matched to the old blur's average colour */
 .app.ingame .topbar .brand .full { display: none; }
 .app.ingame .topbar nav { opacity: 0; transition: opacity .25s; }
 .app.ingame .topbar:hover nav, .app.ingame .topbar:focus-within nav { opacity: 1; }

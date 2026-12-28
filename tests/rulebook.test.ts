@@ -1000,7 +1000,7 @@ describe('Quagmire: a unit that walks into the area stops there (rulebook p21, e
     expect(has(s, s.units[r], 'Immobile')).toBe(false);
     expect(check(s, { t: 'move', unit: r, path: [{ c: cell(1, 2), r: 'surface' }] }).ok).toBe(true);           // into the area
     const through = check(s, { t: 'move', unit: r, path: [{ c: cell(1, 2), r: 'surface' }, { c: cell(0, 1), r: 'surface' }] });
-    expect(through.ok).toBe(false); expect(through.keyword).toBe('Immobile');
+    expect(through.ok).toBe(false); expect(!through.ok && through.keyword).toBe('Immobile');
     expect(check(s, { t: 'move', unit: r, path: [{ c: cell(0, 2), r: 'surface' }, { c: cell(0, 1), r: 'surface' }] }).ok).toBe(true); // around the edge: (0,2) is not nearby (2,1), (0,1) is the last step
     const m = reach(s, s.units[r]);
     expect(m.has(`${cell(1, 2)}s`)).toBe(true);                                                     // it can get there

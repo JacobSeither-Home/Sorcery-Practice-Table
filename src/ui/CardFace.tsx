@@ -5,10 +5,11 @@ import { useArt, useStore } from '../store';
 
 /** Which card the pointer is over; the right rail shows it large. */
 /** stack: a unit and the cards filed behind it (the artifacts it carries), to look through one by one */
-export const useHover = create<{ card: CardDef | null; stack?: CardDef[]; set: (c: CardDef | null, stack?: CardDef[]) => void }>((set) => ({ card: null, set: (card, stack) => set({ card, stack }) }));
+/** tokens: the status tokens lying on that card (a disabled unit, a silenced site), shown on top of it in the viewer */
+export const useHover = create<{ card: CardDef | null; stack?: CardDef[]; tokens?: ZoomToken[]; set: (c: CardDef | null, stack?: CardDef[], tokens?: ZoomToken[]) => void }>((set) => ({ card: null, set: (card, stack, tokens) => set({ card, stack, tokens }) }));
 /** The card shown enlarged beside whatever the mouse is resting on. */
 /** A status token to lay on the enlarged card: its art (a synced status image or token card) when there is some, else a drawn marker. */
-export type ZoomToken = { name: string; id: string; tag: string };
+export type ZoomToken = { name: string; id: string; tag: string; text?: string };
 export const useZoom = create<{ card: CardDef | null; rect: DOMRect | null; el?: Element | null; tokens?: ZoomToken[]; stack?: CardDef[] }>(() => ({ card: null, rect: null }));
 let zoomTimer = 0; let lastTouch = 0;
 export const clearZoom = () => { clearTimeout(zoomTimer); if (useZoom.getState().card) useZoom.setState({ card: null, rect: null, el: null, tokens: undefined, stack: undefined }); };
@@ -26,7 +27,8 @@ function startZoom(card: CardDef, el: Element, tokens?: ZoomToken[], stack?: Car
 /** The card opened large in the inspector sheet (long-press on touch, right-click with a mouse). */
 export interface InspectOpts { /** open on its rules, art and Codex part (a long press) rather than on the card itself (a tap) */ details?: boolean;
   /** which picture choice it offers: the card's default ('card', the Library) or a deck's own (the deck builder); none on the table */ art?: 'card' | { deck: DeckList; pick: (variant: string) => void };
-  /** a unit and the cards filed behind it: the viewer can step through them */ stack?: CardDef[] }
+  /** a unit and the cards filed behind it: the viewer can step through them */ stack?: CardDef[];
+  /** the status tokens lying on the card, laid on top of it in the viewer */ tokens?: ZoomToken[] }
 export const useInspect = create<{ card: CardDef | null; opts: InspectOpts; open: (c: CardDef | null, opts?: InspectOpts) => void }>((set) => ({ card: null, opts: {}, open: (card, opts = {}) => set({ card, opts }) }));
 /** true while the table's right-hand card viewer is on screen: the card a right-click opens is shown there instead of in a sheet */
 export const useRailHost = create<{ on: boolean }>(() => ({ on: false }));
@@ -46,22 +48,23 @@ type Claimed = Event & { __lp?: boolean };
  *  stack: the unit and the cards filed behind it, when this card is one of them; the previews then let you step through them. */
 /*  mouseToo: false keeps a right-click on the card viewer, so onLong answers only a touch long press. */
 export const hoverProps = (card: CardDef | undefined, tokens?: ZoomToken[], onLong?: () => void, stack?: CardDef[], mouseToo = true) => ({
-  onMouseEnter: (e: React.MouseEvent) => { if (card) { useHover.getState().set(card, stack); startZoom(card, e.currentTarget, tokens, stack); } },
+  onMouseEnter: (e: React.MouseEvent) => { if (card) { useHover.getState().set(card, stack, tokens); startZoom(card, e.currentTarget, tokens, stack); } },
   onMouseLeave: clearZoom,
-  onFocus: () => card && useHover.getState().set(card, stack),
+  onFocus: () => card && useHover.getState().set(card, stack, tokens),
   onPointerDown: (e: React.PointerEvent) => {
     clearZoom(); // pressing (to drag or click) puts the enlarged card away
     if (e.pointerType !== 'mouse') lastTouch = Date.now();
     if (!card || e.pointerType === 'mouse' || (e.nativeEvent as Claimed).__lp) return;
     (e.nativeEvent as Claimed).__lp = true;
-    useHover.getState().set(card, stack); // a tap also updates the side preview on tablets
+    useHover.getState().set(card, stack, tokens); // a tap also updates the side preview on tablets
     cancelLp();
-    lp = { x: e.clientX, y: e.clientY, timer: window.setTimeout(() => { lp = null; swallowNextClick(); navigator.vibrate?.(12); if (onLong) onLong(); else useInspect.getState().open(card, stack ? { stack } : undefined); }, 480) };
+    lp = { x: e.clientX, y: e.clientY, timer: window.setTimeout(() => { lp = null; swallowNextClick(); navigator.vibrate?.(12); if (onLong) onLong(); else useInspect.getState().open(card, inspectOpts(stack, tokens)); }, 480) };
   },
   onPointerMove: (e: React.PointerEvent) => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) cancelLp(); },
   onPointerUp: cancelLp, onPointerCancel: cancelLp,
-  onContextMenu: (e: React.MouseEvent) => { if (!card || e.defaultPrevented) return; e.preventDefault(); if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') { if (onLong && mouseToo) onLong(); else useInspect.getState().open(card, stack ? { stack } : undefined); } },
+  onContextMenu: (e: React.MouseEvent) => { if (!card || e.defaultPrevented) return; e.preventDefault(); if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') { if (onLong && mouseToo) onLong(); else useInspect.getState().open(card, inspectOpts(stack, tokens)); } },
 });
+const inspectOpts = (stack?: CardDef[], tokens?: ZoomToken[]): InspectOpts | undefined => (stack || tokens?.length ? { ...(stack ? { stack } : {}), ...(tokens?.length ? { tokens } : {}) } : undefined);
 
 export function mainElement(c: CardDef): string {
   const e = ELEMENTS.filter((x) => c.thresholds[x] > 0);
@@ -167,18 +170,36 @@ export function ZoomCard() {
       {behind.slice().reverse().map((c, k) => <div key={c.id + k} className="zoomback" style={{ ['--k' as string]: behind.length - k }}><CardFace card={c} size="xl" /></div>)}
       <CardFace card={card} size="xl" />
       {behind.length > 0 && <p className="zoomstack-hint">{stack![0] === card ? `Carrying ${behind.map((c) => c.name).join(', ')}` : `Carried by ${stack![0].name}`}. {matchMedia('(any-hover: hover)').matches ? 'Right-click' : 'Long-press'} to look through the stack.</p>}
-      {tokens?.length ? <div className="zoomtokens" style={{ ['--tw' as string]: `${Math.round(Math.min(W, H) * 0.27)}px` }}>{tokens.map((t, i) => <PlacedToken key={t.name} t={t} i={i} n={tokens.length} />)}</div> : null}
+      {tokens?.length ? <TokenLayer tokens={tokens} w={wide ? 0.25 : 0.36} /> : null}
     </div>
   );
 }
-/** One status token lying on the enlarged card, slightly turned, fanned out from the others like markers set on a real card. */
+/** The status tokens lying on a card, laid on top of it like markers set on a real card. It covers the card's width; w: one token's share of that width. */
+export function TokenLayer({ tokens, w = 0.42 }: { tokens: ZoomToken[]; w?: number }) {
+  return <div className="zoomtokens" style={{ ['--tw' as string]: `${(w * 100).toFixed(1)}%` }} aria-label={`On it: ${tokens.map((t) => t.name).join(', ')}`}>{tokens.map((t, i) => <PlacedToken key={t.name} t={t} i={i} n={tokens.length} />)}</div>;
+}
+/** One status token lying on the card, slightly turned, fanned out from the others. */
 function PlacedToken({ t, i, n }: { t: ZoomToken; i: number; n: number }) {
-  const art = useStore((s) => s.art[t.id]);
   const spread = n > 1 ? (i - (n - 1) / 2) : 0;
   const style = { ['--tx' as string]: spread * 0.62, ['--rot' as string]: `${((i * 37) % 17) - 8 + spread * 4}deg`, ['--ty' as string]: Math.abs(spread) * 0.08 };
-  return art
-    ? <div className="ptoken art" style={style}><img src={art} alt="" /></div>
-    : <div className={`ptoken disc st-${t.name.split(' ')[0].toLowerCase().replace(/[^a-z]/g, '')}`} style={style}><b>{t.tag}</b><small>{t.name}</small></div>;
+  return <div className="ptoken" style={style}><StatusTokenCard t={t} /></div>;
+}
+/** The class that colours a status: its tag on the board and its token card. */
+export const statusClass = (name: string) => 'st-' + name.split(' ')[0].toLowerCase().replace(/[^a-z]/g, '');
+/** A status token card: its art (a synced status image, or a token card such as Lance) when there is some,
+ *  else a drawn token card in the status's colour with its letter and what it does. Sized by its container's width. */
+export function StatusTokenCard({ t }: { t: ZoomToken }) {
+  const art = useStore((s) => s.art[t.id]);
+  if (art) return <div className="stcard art"><img src={art} alt={t.name} /></div>;
+  const text = t.text ?? STATUSES[t.name]?.text;
+  return (
+    <div className={`stcard drawn ${statusClass(t.name)}`} role="img" aria-label={`${t.name} token`}>
+      <b className="stc-name">{t.name}</b>
+      <span className="stc-mark" aria-hidden><span>{t.tag}</span></span>
+      {text && <p className="stc-text">{text}</p>}
+      <small className="stc-type">Status token</small>
+    </div>
+  );
 }
 
 // ---- status tags on units ----
@@ -194,6 +215,9 @@ export const STATUSES: Record<string, { tag: string; text: string }> = {
   'Entered this turn': { tag: 'z', text: 'Summoning sickness: it cannot tap (move, attack, use abilities) until your next turn.' },
   "Won't untap": { tag: '⏸', text: 'It skips its next untap.' },
   Controlled: { tag: '⇄', text: 'An effect has changed who controls this unit.' },
+  Silenced: { tag: 'Ø', text: 'Its printed abilities don\'t work for now.' },
+  Flooded: { tag: '~', text: 'Made a water site by an effect, on top of what it already is.' },
+  Frozen: { tag: '❄', text: 'Frozen: its abilities don\'t work while the unit that froze it stays in the realm.' },
 };
 /** Pretend cards for the statuses, so that a status image in the art zips (for example "ward.png") is cached and shown. */
 export const STATUS_CARDS: CardDef[] = Object.keys(STATUSES).filter((n) => /^[A-Z][a-z]+$/.test(n)).map((name) => ({
@@ -206,13 +230,13 @@ export function StatusPop() {
   const pop = useStatusPop();
   const art = useArt(pop ? pop.card?.id ?? 'status:' + pop.name.toLowerCase() : undefined);
   if (!pop) return null;
-  const W = 190, H = art || pop.card ? W * 1.4 : 118;
+  const W = 190, H = W * 1.4;
   const left = Math.max(8, Math.min(innerWidth - W - 8, pop.rect.left + pop.rect.width / 2 - W / 2));
   const top = pop.rect.top - H - 10 > 8 ? pop.rect.top - H - 10 : pop.rect.bottom + 10;
   return (
     <div className="statuspop" style={{ left, top, width: W, ['--zw' as string]: `${W}px` }} aria-hidden>
       {art ? <div className="card xl art"><img src={art} alt="" /></div> : pop.card ? <CardFace card={pop.card} size="xl" />
-        : <div className="statuscard"><b>{pop.name}</b><p>{pop.text}</p></div>}
+        : <StatusTokenCard t={{ name: pop.name, id: 'status:' + pop.name.toLowerCase(), tag: STATUSES[pop.name]?.tag ?? pop.name.slice(0, 2), text: pop.text }} />}
     </div>
   );
 }
