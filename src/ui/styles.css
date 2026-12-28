@@ -133,7 +133,8 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 
 /* ============ table ============ */
 .table { --rw: 280px; flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--rw); position: relative; }
-.rail { padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+/* a still frosted tint rather than a live blur: the moving backdrop under a blur has to be re-blurred on every redraw */
+.rail { padding: 12px; display: flex; flex-direction: column; gap: 10px; min-height: 0; background: rgb(10 9 22 / .8); }
 .rail.right { border-left: 1px solid var(--line-soft); overflow: auto; }
 /* between the two plates: the card viewer, then the game log */
 .rail-mid { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow: auto; }
@@ -990,7 +991,7 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 
 /* ---------- Immersion (2026-12-22): in a game the realm is the screen ---------- */
 /* the app's own chrome recedes: brand sigil and the unofficial notice stay, the menu appears on hover or focus */
-.app.ingame .topbar { height: 30px; background: none; border-image: none; border-bottom: 0; }
+.app.ingame .topbar { height: 30px; background: rgb(30 18 44 / .42); backdrop-filter: none; -webkit-backdrop-filter: none; border-image: none; border-bottom: 0; } /* tint matched to the old blur's average colour */
 .app.ingame .topbar .brand .full { display: none; }
 .app.ingame .topbar nav { opacity: 0; transition: opacity .25s; }
 .app.ingame .topbar:hover nav, .app.ingame .topbar:focus-within nav { opacity: 1; }
