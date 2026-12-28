@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react';
+import { onEffectTick } from './effectClock';
 
 /**
  * The void between the two sorcerers: slow-turning starfield over drifting nebula.
- * One fixed canvas behind the whole app. Capped at 20 fps (the stars move well under a pixel a frame, so more frames
- * add nothing you can see) and 1.5× pixel ratio so phones stay cool; the vignette that never changes sits on a second
+ * One fixed canvas behind the whole app. It draws on the shared effect clock (effectClock.ts), together with the
+ * other looping effects, and at 1.5× pixel ratio so phones stay cool; the vignette that never changes sits on a second
  * canvas painted once per resize. Stops while the tab is hidden and draws a single still frame when the device asks for
  * reduced motion.
  */
@@ -12,7 +13,7 @@ export function VoidBackdrop() {
   useEffect(() => {
     const cv = ref.current!; const ctx = cv.getContext('2d')!; const vig = vigRef.current!;
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let w = 0, h = 0, dpr = 1, raf = 0, last = 0;
+    let w = 0, h = 0, dpr = 1;
     let neb: HTMLCanvasElement | null = null;
     type Star = { a: number; r: number; z: number; tw: number; hue: number; fill: string };
     let stars: Star[] = [];
@@ -47,8 +48,6 @@ export function VoidBackdrop() {
       }
     }
     function frame(t: number) {
-      raf = requestAnimationFrame(frame);
-      if (!still && t - last < 48) return; last = t; // ~20 fps
       const T = t / 1000;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.fillStyle = '#05040b'; ctx.fillRect(0, 0, w, h);
@@ -72,13 +71,12 @@ export function VoidBackdrop() {
         if (s.z > 0.82) { ctx.globalAlpha *= 0.25; ctx.beginPath(); ctx.arc(x, y, size * 3.2, 0, Math.PI * 2); ctx.fill(); }
       }
       ctx.globalAlpha = 1;
-      if (still) cancelAnimationFrame(raf);
     }
-    const onResize = () => { build(); if (still) frame(0); };
-    const onVis = () => { cancelAnimationFrame(raf); if (!document.hidden) raf = requestAnimationFrame(frame); };
-    build(); raf = requestAnimationFrame(frame);
-    addEventListener('resize', onResize); document.addEventListener('visibilitychange', onVis);
-    return () => { cancelAnimationFrame(raf); removeEventListener('resize', onResize); document.removeEventListener('visibilitychange', onVis); };
+    const onResize = () => { build(); frame(performance.now()); };
+    build(); frame(performance.now());
+    const off = still ? () => {} : onEffectTick((t) => { if (!document.hidden) frame(t); });
+    addEventListener('resize', onResize);
+    return () => { off(); removeEventListener('resize', onResize); };
   }, []);
   return <><canvas ref={ref} className="void-bg" aria-hidden /><canvas ref={vigRef} className="void-bg" aria-hidden /></>;
 }

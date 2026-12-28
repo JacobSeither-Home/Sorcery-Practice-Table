@@ -1288,6 +1288,11 @@ export function TableOptions() {
         <small>Step: the AI waits after each move until you tap Continue.</small>
       </div>
       <div className="opt">
+        <span>Background motion</span>
+        <div className="seg">{([[20, '20 a second'], [30, '30 a second'], [0, 'Every frame']] as const).map(([v, l]) => <button key={l} className={(st.effectFps ?? 30) === v ? 'on' : ''} onClick={() => set({ effectFps: v })}>{l}</button>)}</div>
+        <small>How often the drifting nebula, stars, land shimmer and glows are redrawn. Fewer redraws keep a phone cooler; moves and spells always play smoothly.</small>
+      </div>
+      <div className="opt">
         <span>Sound</span>
         <div className="seg">{([[0, 'Off'], [0.3, 'Quiet'], [0.6, 'Normal'], [1, 'Loud']] as const).map(([v, l]) => <button key={l} className={(st.sound ?? 0.6) === v ? 'on' : ''} onClick={() => set({ sound: v })}>{l}</button>)}</div>
         <small>Land rising, creatures arriving, spells and blows. Made in the browser; no sound files.</small>

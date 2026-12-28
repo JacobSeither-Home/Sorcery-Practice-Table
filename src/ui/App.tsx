@@ -12,6 +12,7 @@ import { Tracker } from './Tracker';
 import { StoryLayer } from './Story';
 import { reloadToNewest, useApp } from '../app/pwa';
 import { useGamepad } from './gamepad';
+import { setEffectFps } from './effectClock';
 
 const NAV = [['play', 'Table'], ['decks', 'Decks'], ['library', 'Card library'], ['tracker', 'Tracker'], ['settings', 'Settings']] as const;
 
@@ -37,6 +38,8 @@ export function App() {
   const { ready, view, setView, game, toasts, init, artJob } = useStore();
   const auth = useAuth();
   useGamepad();
+  const effectFpsSetting = useStore((s) => s.settings.effectFps ?? 30);
+  useEffect(() => { setEffectFps(effectFpsSetting); }, [effectFpsSetting]);
   const pace = useStore((s) => s.settings.pace ?? 1);
   // first visit on a phone browser, or with no card list yet: open the setup steps (Settings, Cards) once
   const platform = useApp((a) => a.platform); const standalone = useApp((a) => a.standalone); const noCards = useStore((s) => !s.apiRaw);
