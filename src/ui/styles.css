@@ -1604,3 +1604,42 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 }
 /* the other player's decks face them, so their backs read upside down from this side */
 .bank.far .pile .back-art { rotate: 180deg; } .bank.far .pile .back-art.turn { rotate: 90deg; }
+
+/* Battlefield view: one square opened large (long press on a square with cards on it). Far player's units, the site, near player's units.
+   --cw is the card width: the widest row must fit across, and three bands of cards (two rows of units, the sideways site) down. */
+.bf-veil { --cw: clamp(64px, min(calc((100vw - 56px - env(safe-area-inset-left) - env(safe-area-inset-right)) / (var(--slots) * 1.12)), calc((100dvh - 52px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) / 3.9)), 210px);
+  position: fixed; inset: 0; z-index: 85; background: #030208e8; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; overflow: auto; overscroll-behavior: contain; touch-action: manipulation;
+  padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+.bf-veil .card { --w: var(--cw); }
+.bf-head { position: absolute; top: max(8px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); display: flex; align-items: baseline; gap: 10px; pointer-events: none; z-index: 2; }
+.bf-head b { font-family: var(--display); color: var(--parch); font-size: 15px; } .bf-head small { color: var(--muted); font-size: 11.5px; }
+.bf-close { pointer-events: auto; margin-left: auto; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; padding: 0; font-size: 17px; background: #1a1530ee; color: var(--brass); border: 1px solid var(--brass); }
+.bf-row { --pc: var(--p0); display: flex; align-items: center; gap: 10px; max-width: 100%; }
+.bf-row.p1 { --pc: var(--p1); }
+.bf-who { writing-mode: vertical-rl; rotate: 180deg; font: 600 11px var(--sans); letter-spacing: .06em; color: var(--pc); border-right: 2px solid var(--pc); padding-right: 3px; white-space: nowrap; max-height: calc(var(--cw) * 88 / 63); overflow: hidden; text-overflow: ellipsis; }
+.bf-cards { display: flex; align-items: center; justify-content: center; gap: calc(var(--cw) * .1); min-height: calc(var(--cw) * 88 / 63); }
+.bf-none { color: var(--muted); font-size: 12px; font-style: italic; width: calc(var(--cw) * 1.6); text-align: center; }
+.bf-card { all: unset; position: relative; cursor: pointer; display: block; border-radius: calc(var(--cw) * .055); -webkit-tap-highlight-color: transparent; }
+.bf-card:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+.bf-card .card { box-shadow: 0 8px 20px #000b; }
+.bf-unit { --pc: var(--p0); position: relative; flex: none; }
+.bf-unit.p1 { --pc: var(--p1); }
+.bf-stack { position: relative; width: calc(var(--cw) * (1 + .28 * var(--n))); height: calc(var(--cw) * 88 / 63); }
+.bf-main { position: absolute; left: 0; top: 0; z-index: 2; box-shadow: 0 0 0 2px var(--pc); }
+.bf-carried { position: absolute; top: 0; left: calc(var(--cw) * .28 * var(--k)); z-index: 1; filter: brightness(.85); }
+.bf-carried:hover, .bf-carried:focus-visible { filter: none; z-index: 3; }
+.bf-unit.tapped { width: calc(var(--cw) * (88 / 63 + .28 * var(--n))); display: grid; place-items: center; }
+.bf-unit.tapped .bf-stack { rotate: 90deg; }
+.bf-unit.tapped .bf-main .card { filter: brightness(.85); }
+.bf-unit.focus .bf-main { box-shadow: 0 0 0 3px #fff, 0 0 18px #fff8; }
+.bf-stats { position: absolute; right: -6px; bottom: -8px; z-index: 4; display: flex; gap: 3px; pointer-events: none; }
+.bf-stats span { background: var(--ink); color: var(--parch); border: 1px solid var(--pc); border-radius: 99px; padding: 0 6px; font: 700 12px/18px var(--sans); box-shadow: 0 2px 4px #000a; white-space: nowrap; }
+.bf-pw.up { color: #9be59b; } .bf-pw.down, .bf-life.hurt { color: #ff9a8a; }
+.bf-tags { position: absolute; left: -6px; top: 24%; z-index: 4; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; pointer-events: none; max-width: calc(var(--cw) * .95); }
+.bf-tags span { background: #0d1220ee; color: var(--parch); border: 1px solid var(--line); border-radius: 99px; padding: 0 6px; font: 600 10px/15px var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.bf-site { display: flex; align-items: center; justify-content: center; gap: calc(var(--cw) * .14); min-height: var(--cw); }
+.bf-sitecard .card { box-shadow: 0 0 0 1px var(--brass), 0 10px 30px #000c; }
+.bf-aside .card { --w: calc(var(--cw) * .7); }
+.bf-aside.trap .card { outline: 2px dashed var(--brass); }
+.bf-void { width: calc(var(--cw) * 88 / 63); height: var(--cw); border: 1px dashed var(--line); border-radius: 10px; display: grid; place-items: center; color: var(--muted); }

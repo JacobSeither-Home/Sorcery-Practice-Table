@@ -44,7 +44,8 @@ type Claimed = Event & { __lp?: boolean };
 
 /** Mouse hover and touch long-press for a card. onLong replaces what a long press (and a right-click) opens: by default the card viewer.
  *  stack: the unit and the cards filed behind it, when this card is one of them; the previews then let you step through them. */
-export const hoverProps = (card: CardDef | undefined, tokens?: ZoomToken[], onLong?: () => void, stack?: CardDef[]) => ({
+/*  mouseToo: false keeps a right-click on the card viewer, so onLong answers only a touch long press. */
+export const hoverProps = (card: CardDef | undefined, tokens?: ZoomToken[], onLong?: () => void, stack?: CardDef[], mouseToo = true) => ({
   onMouseEnter: (e: React.MouseEvent) => { if (card) { useHover.getState().set(card, stack); startZoom(card, e.currentTarget, tokens, stack); } },
   onMouseLeave: clearZoom,
   onFocus: () => card && useHover.getState().set(card, stack),
@@ -59,7 +60,7 @@ export const hoverProps = (card: CardDef | undefined, tokens?: ZoomToken[], onLo
   },
   onPointerMove: (e: React.PointerEvent) => { if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) cancelLp(); },
   onPointerUp: cancelLp, onPointerCancel: cancelLp,
-  onContextMenu: (e: React.MouseEvent) => { if (!card || e.defaultPrevented) return; e.preventDefault(); if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') { if (onLong) onLong(); else useInspect.getState().open(card, stack ? { stack } : undefined); } },
+  onContextMenu: (e: React.MouseEvent) => { if (!card || e.defaultPrevented) return; e.preventDefault(); if ((e.nativeEvent as PointerEvent).pointerType !== 'touch') { if (onLong && mouseToo) onLong(); else useInspect.getState().open(card, stack ? { stack } : undefined); } },
 });
 
 export function mainElement(c: CardDef): string {
