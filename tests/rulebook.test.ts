@@ -6783,6 +6783,19 @@ describe('AI: Harvest Festival and Psionic Blast', () => {
   });
 });
 
+describe('AI: Psionic Blast is cast only where its caster has a minion beside it', () => {
+  it('a Spellcaster minion alone on its square does not count as a minion "here" for the Avatar casting it', async () => {
+    const { effectsFromText } = await import('../src/engine/cards'); const { aiActions } = await import('../src/ai/ai');
+    const txt = "Deal 1 damage to each minion here. They're disabled until your next turn.";
+    const pb = T('Test Psionic2', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Psionic2') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(0, 3)); const k = give(s, 0, pb);
+    unit(s, 0, cell(0, 3), T('Test Adept', 'Minion', { attack: 1, defense: 1, keywords: ['Spellcaster'] }));
+    expect(aiActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+    unit(s, 1, AVATAR_START_0, T('Test Raider2', 'Minion', { attack: 2, defense: 2 }));
+    expect(aiActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(true);
+  });
+});
+
 describe('AI: Duel pairs each target with an adjacent ally; healing and digging spells with nothing to do', () => {
   const Z = { air: 0, earth: 0, fire: 0, water: 0 };
   const mk = async (name: string, txt: string) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, 'Magic', { rules: txt, cost: 0, thresholds: Z, effects: effectsFromText('Magic', txt, name) }); };

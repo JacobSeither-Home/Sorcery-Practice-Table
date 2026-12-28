@@ -58,6 +58,8 @@ export function aiActions(s: GameState): Action[] {
     if (a.t !== 'cast') return true;
     const d = cardOf(s, a.inst);
     if (d.type === 'Minion') return true;
+    // a spell that only hits minions where its caster stands (Psionic Blast): only from a caster with a minion there
+    const castFx = d.effects.filter((e) => e.on === 'cast'); if (d.type === 'Magic' && castFx.length && castFx.every((e) => (e.who === 'unitsHere' || e.who === 'minionsHere') && e.only === 'minion')) { const by = (a.caster && s.units[a.caster]) || s.units[s.players[actor(s)].avatar]; if (by && !Object.values(s.units).some((u) => !u.avatar && u.id !== by.id && u.c === by.c && u.r === by.r)) return false; }
     // text the engine can actually resolve: something it carries out on cast/entry, or an ability it can use later
     return d.effects.some((e) => e.op !== 'manual' && (e.on === (d.type === 'Magic' ? 'cast' : 'genesis') || (d.type !== 'Magic' && e.on !== 'cast'))) || (d.type !== 'Magic' && d.keywords.length > 0); // or a keyword it carries (Kythera Mechanism, Lucky Charm)
   });
