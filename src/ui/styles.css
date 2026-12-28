@@ -14,6 +14,12 @@
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 html { height: 100dvh; }
+/* iOS: holding a card must open our viewer, not the system Copy / Save Image menu.
+   The callout is turned off app-wide (text fields keep theirs), and images let touches
+   fall through to the card around them, so the long press never lands on an <img>. */
+html { -webkit-touch-callout: none; }
+input, textarea, [contenteditable] { -webkit-touch-callout: default; }
+img { pointer-events: none; -webkit-user-drag: none; -webkit-user-select: none; user-select: none; }
 body { background: var(--night); color: var(--text); font: 14px/1.45 var(--sans); -webkit-font-smoothing: antialiased; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
 .void-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
 h1, h2, h3 { font-family: var(--display); font-weight: 700; margin: 0 0 .4em; letter-spacing: .03em; }
