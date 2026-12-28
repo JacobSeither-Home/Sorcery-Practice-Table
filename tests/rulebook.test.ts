@@ -979,6 +979,37 @@ describe('Quagmire (rule ticket 2026-11-14: it is not optional)', () => {
   });
 });
 
+describe('Quagmire: a unit that walks into the area stops there (rulebook p21, each step is checked as it resolves)', () => {
+  const setup = async () => {
+    const { effectsFromText } = await import('../src/engine/cards');
+    let s = start(1);
+    const quag = T('Test Quag 3', 'Site', { effects: effectsFromText('Site', 'Genesis → Until your next turn, units are Immobile while they occupy nearby sites.', 'Test Quag 3') });
+    const runner = T('Test Runner', 'Minion', { attack: 2, defense: 2, keywords: ['Airborne'], movement: 2 });
+    for (const c of [cell(0, 3), cell(0, 2), cell(0, 1), cell(0, 0), cell(1, 3), cell(1, 2)]) site(s, 0, c);
+    site(s, 1, cell(2, 0), 'Mill Pond');
+    const r = unit(s, 0, cell(0, 3), runner);           // outside the area of a Quagmire at (2,1)
+    s.units[s.players[1].avatar].tapped = false;
+    s = apply(s, { t: 'playSite', inst: give(s, 1, quag), c: cell(2, 1) });
+    s = apply(s, { t: 'endTurn' }); s = apply(s, { t: 'draw', deck: 'spellbook' });
+    return { s, r };
+  };
+  it('may step into a nearby site but not on past it, and the legal-move highlight agrees', async () => {
+    const { s, r } = await setup();
+    const { reach } = await import('../src/engine/rules');
+    expect(s.active).toBe(0);
+    expect(has(s, s.units[r], 'Immobile')).toBe(false);
+    expect(check(s, { t: 'move', unit: r, path: [{ c: cell(1, 2), r: 'surface' }] }).ok).toBe(true);           // into the area
+    const through = check(s, { t: 'move', unit: r, path: [{ c: cell(1, 2), r: 'surface' }, { c: cell(0, 1), r: 'surface' }] });
+    expect(through.ok).toBe(false); expect(through.keyword).toBe('Immobile');
+    expect(check(s, { t: 'move', unit: r, path: [{ c: cell(0, 2), r: 'surface' }, { c: cell(0, 1), r: 'surface' }] }).ok).toBe(true); // around the edge: (0,2) is not nearby (2,1), (0,1) is the last step
+    const m = reach(s, s.units[r]);
+    expect(m.has(`${cell(1, 2)}s`)).toBe(true);                                                     // it can get there
+    expect([...m.values()].some((path) => path.length > 1 && path.slice(0, -1).some((l) => l.c === cell(1, 2)))).toBe(false); // but no route runs on through it
+    const after = apply(s, { t: 'move', unit: r, path: [{ c: cell(1, 2), r: 'surface' }] });
+    expect(has(after, after.units[r], 'Immobile')).toBe(true);
+  });
+});
+
 describe('routes that matter: trail of fire and burning squares', () => {
   it('Blaze burns the squares of the route the player chose, marks them, and the marks go at the end of the turn', async () => {
     const { pathMatters } = await import('../src/engine/rules');
