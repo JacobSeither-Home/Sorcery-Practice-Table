@@ -81,3 +81,8 @@
   .respondbar { position: relative; z-index: 8; }
   .mat-wrap:has(.respondbar) .hand { opacity: .35; pointer-events: none; }
 }
+
+/* Phones sideways: a card lifted from the hand by touch rose over the turn buttons and hid End turn; the buttons stay on top */
+@media (orientation: landscape) and (max-height: 560px) {
+  .actionbar { position: relative; z-index: 40; }
+}
