@@ -1733,3 +1733,24 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .bf-aside .card { --w: calc(var(--cw) * .7); }
 .bf-aside.trap .card { outline: 2px dashed var(--brass); }
 .bf-void { width: calc(var(--cw) * 88 / 63); height: var(--cw); border: 1px dashed var(--line); border-radius: 10px; display: grid; place-items: center; color: var(--muted); }
+
+/* the opponent's cards on the realm face them, as across a real table: their sites, their units and their auras are turned 180°,
+   and their site's name runs along the far player's edge. Badges and status marks stay upright for reading; the hover card and viewer show every card upright. */
+.cell.away .site-card { rotate: 180deg; }
+.cell.away .site-label { top: auto; bottom: 0; rotate: 180deg; }
+.unit.away .unit-face, .mat .aura-card.away img, .mat .aura-card.away > b { rotate: 180deg; }
+/* units sit on their owner's half of the square: yours along your edge, theirs along the far edge, clear of the site's name wherever it runs */
+.cell.away .side.far { top: 6px; }
+.cell.away .side.near { bottom: clamp(12px, calc(var(--cellh) * .14), 22px); }
+.board-roomy .cell.away .side.near, .board-spacious .cell.away .side.near { bottom: calc(clamp(12px, calc(var(--cellh) * .14), 22px) + 14px); }
+.cell.away .coord { bottom: auto; top: 4px; }
+/* a square both players stand on: each side's cards shrink to fit their own half, so neither covers the other's */
+.cell.both .side .unit { width: max(24px, min(var(--uw), calc((var(--cellh) - clamp(12px, calc(var(--cellh) * .14), 22px) - 24px) * .5 * 63 / 88))); }
+.board-roomy .cell.both .side .unit, .board-spacious .cell.both .side .unit { width: max(24px, min(var(--uw), calc((var(--cellh) - clamp(12px, calc(var(--cellh) * .14), 22px) - 60px) * .5 * 63 / 88))); }
+.cell.both:not(.away) .side.near { bottom: 4px; } .cell.both.away .side.far { top: 4px; }
+.cell.both.away .side.near { bottom: calc(clamp(12px, calc(var(--cellh) * .14), 22px) + 2px); }
+.board-roomy .cell.both:not(.away) .side.near, .board-spacious .cell.both:not(.away) .side.near { bottom: 18px; }
+.board-roomy .cell.both.away .side.near, .board-spacious .cell.both.away .side.near { bottom: calc(clamp(12px, calc(var(--cellh) * .14), 22px) + 18px); }
+.cell.both:not(.away) .side.far { top: calc(clamp(12px, calc(var(--cellh) * .14), 22px) + 2px); }
+/* and they stand apart sideways too, each player's to their own left (yours to the left, theirs to the right as you see it), so on a phone's short squares they still don't cover each other */
+.cell.both .side.near { justify-content: flex-start; padding-left: 4%; } .cell.both .side.far { justify-content: flex-end; padding-right: 4%; }
