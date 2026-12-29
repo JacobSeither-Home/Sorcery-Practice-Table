@@ -30,8 +30,6 @@ export interface InspectOpts { /** open on its rules, art and Codex part (a long
   /** a unit and the cards filed behind it: the viewer can step through them */ stack?: CardDef[];
   /** the status tokens lying on the card, laid on top of it in the viewer */ tokens?: ZoomToken[] }
 export const useInspect = create<{ card: CardDef | null; opts: InspectOpts; open: (c: CardDef | null, opts?: InspectOpts) => void }>((set) => ({ card: null, opts: {}, open: (card, opts = {}) => set({ card, opts }) }));
-/** true while the table's right-hand card viewer is on screen: the card a right-click opens is shown there instead of in a sheet */
-export const useRailHost = create<{ on: boolean }>(() => ({ on: false }));
 
 // One long-press at a time. The innermost element under the finger claims it (a unit inside a site cell).
 let lp: { timer: number; x: number; y: number } | null = null;
