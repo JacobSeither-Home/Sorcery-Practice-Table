@@ -14,7 +14,7 @@ import { reloadToNewest, useApp } from '../app/pwa';
 import { useGamepad } from './gamepad';
 import { setEffectFps } from './effectClock';
 
-const NAV = [['play', 'Table'], ['decks', 'Decks'], ['library', 'Card library'], ['tracker', 'Tracker'], ['settings', 'Settings']] as const;
+const NAV = [['play', 'Table'], ['decks', 'Decks'], ['library', <><span className="wide-word">Card library</span><span className="narrow-word">Library</span></>], ['tracker', 'Tracker'], ['settings', 'Settings']] as const;
 
 declare const __BUILD_ID__: string;
 /** True once a newer build than this page's has been deployed (version.json beside the app carries the newest build's id). */

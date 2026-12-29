@@ -1783,3 +1783,48 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
   .mat-wrap > .cellmenu.side { left: 6px; width: clamp(220px, 30vw, 300px); max-height: calc(100% - 12px); padding: 6px; }
   .cellmenu.side button:not(.iconbtn) { font-size: 13px; padding: 6px 10px; } .cellmenu.side small { font-size: 12px; }
 }
+
+/* ---- clearer settings and table menu (2026-12-29) ---- */
+/* Table options in groups, each with a small heading */
+.options .optgroup { margin: 18px 0 0; font: 600 11px var(--body, inherit); letter-spacing: .14em; text-transform: uppercase; color: var(--brass); opacity: .9; }
+.options .optgroup:first-child { margin-top: 0; }
+.settings .options .optgroup { margin-top: 26px; padding-bottom: 2px; }
+.settings .options .optgroup:first-child { margin-top: 4px; }
+.settings .options .optgroup + .opt { border-top: 0; padding-top: 8px; }
+.settings .options .optgroup + .opt.wide-only + .opt { border-top: 1px solid var(--line-soft); padding-top: 14px; }
+/* options that only matter with a mouse (hover) are hidden on touch screens */
+@media (hover: none) { .hover-only { display: none !important; } }
+/* the in-game menu: the game's own actions first, then the table options */
+.sheet-actions.top { margin: 0 0 12px; padding: 0 0 12px; border-top: 0; border-bottom: 1px solid var(--line-soft); }
+.sheet-actions.top .danger { margin-left: auto; }
+.manual-switch { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 16px; }
+.manual-switch input { margin-top: 3px; }
+.manual-switch small { display: block; font-size: 12px; color: var(--muted); font-weight: 400; margin-top: 2px; }
+/* the page links stay faintly visible during a game, so a touch screen (no hover) can find them */
+.app.ingame .topbar nav { opacity: .55; }
+.app.ingame .topbar:hover nav, .app.ingame .topbar:focus-within nav { opacity: 1; }
+/* "Card library" reads "Library" where the top bar is short of room */
+.topbar nav button { white-space: nowrap; }
+.narrow-word { display: none; }
+@media (max-width: 560px) { .wide-word { display: none; } .narrow-word { display: inline; } }
+/* opening hand: the Keep button sits above the cards, so a lifted card can't cover it */
+.dialog.opening .row { position: relative; z-index: 5; }
+/* home: the new-game panel sits beside the title, under the story, so Start game is on screen */
+@media (min-width: 1101px) {
+  .setup { grid-template-rows: min-content 1fr; row-gap: 20px; }
+  .setup > .hero { grid-column: 1; grid-row: 1 / span 2; }
+  .setup > .newgame { grid-column: 2; }
+}
+/* phone settings: every section tab visible at once, three to a row, instead of a strip that hides some off the edge */
+@media (max-width: 760px) {
+  .set-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible; gap: 6px; padding: 8px 10px; }
+  .settab { justify-content: center; padding: 7px 6px; font-size: 13.5px; min-height: 36px; }
+}
+/* the one Menu button stays on phones too (the view and pace chips are hidden there for room) */
+.turnbar .menuchip .lbl { display: inline; }
+@media (max-height: 560px) and (orientation: landscape) {
+  .turnbar .pacechip.menuchip { display: inline-flex; min-height: 30px; padding: 3px 10px; grid-column: 2; grid-row: 1; font-size: 12.5px; }
+}
+@media (pointer: coarse) and (max-height: 560px) and (orientation: landscape) { .turnbar .menuchip { order: -1; } }
+/* phones held upright: the page links fit without cutting off Settings */
+@media (max-width: 430px) { .topbar nav button { padding: 0 7px; font-size: 13.5px; } .topbar { gap: 4px; } }
