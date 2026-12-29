@@ -1276,7 +1276,11 @@ const WARP = (() => {
 /** The plane the realm stands on: warped space with faint grid lines over the squares. */
 /** The living surface over a site's art, the torn rock beneath it, and what pours off its near edge: a waterfall
  *  for sea and river sites, molten rock for volcanic ones. */
+/** Switched off 2026-12-29 (Jacob: remove the site effects like the waterfall for now). Set true to bring back the
+ *  looping surface shimmer, waterfalls and lava, and the Land motion choice in Settings > Table. */
+const LAND_FX = false;
 function LandEdge({ theme: t }: { theme: LandTheme }) {
+  if (!LAND_FX) return <span className={`land-under lt-${t}`} aria-hidden />;
   return <>
     <span className={`land-life lt-${t}`} aria-hidden />
     <span className={`land-under lt-${t}`} aria-hidden />
@@ -1459,11 +1463,13 @@ export function TableOptions() {
         <div className="seg">{([[false, 'Play through'], [true, 'Step one at a time']] as const).map(([v, l]) => <button key={l} className={!!st.stepOpponent === v ? 'on' : ''} onClick={() => set({ stepOpponent: v })}>{l}</button>)}</div>
         <small>Step: the AI waits after each move until you tap Continue.</small>
       </div>
+      {LAND_FX && (
       <div className="opt">
         <span>Land motion</span>
         <div className="seg">{([['calm', 'Calm'], ['lively', 'Lively'], ['still', 'Still']] as const).map(([v, l]) => <button key={v} className={(st.landMotion ?? 'calm') === v ? 'on' : ''} onClick={() => set({ landMotion: v })}>{l}</button>)}</div>
         <small>The waterfalls, lava and shimmer on the sites. Calm: slow and faint. Lively: full strength. Still: drawn but not moving.</small>
       </div>
+      )}
       <div className="opt">
         <span>Background motion</span>
         <div className="seg">{([[20, '20 a second'], [30, '30 a second'], [0, 'Every frame']] as const).map(([v, l]) => <button key={l} className={(st.effectFps ?? 30) === v ? 'on' : ''} onClick={() => set({ effectFps: v })}>{l}</button>)}</div>
