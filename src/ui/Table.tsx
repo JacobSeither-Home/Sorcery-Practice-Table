@@ -649,6 +649,20 @@ export function Table() {
           <button className="iconbtn" onClick={openMenu} aria-label="Table menu">☰</button>
         </div>
 
+        {/* the square's menu (move, attack, shoot...) opens at the left of the table, outside the realm, so the Perspective tilt
+            and the turn line can't squash or hide it; the chosen square keeps its outline on the board */}
+        <AnimatePresence>
+          {menu && !narrow && (
+            <motion.div key={menu.c} className="cellmenu side" role="dialog" aria-label="Choose an action" initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.18 * pace }} onClick={(e) => e.stopPropagation()}>
+              <header><h2>{selUnit ? unitCard(s, selUnit).name : 'Choose'} → {'ABCDE'[xy(menu.c)[0]]}{4 - xy(menu.c)[1]}</h2><button className="iconbtn" onClick={() => setMenu(null)} aria-label="Close">✕</button></header>
+              {menu.opts.map((o, i) => <button key={i} disabled={o.off} onClick={() => runOpt(o)}>{o.label}{o.hint && <small>{o.hint}</small>}</button>)}
+              {menu.opts.some((o) => o.action?.t === 'move' && o.action.attack) && <small className="menu-note">Or click the red-outlined target on the board.</small>}
+              {s.sites[menu.c] && !s.sites[menu.c]!.inst && menu.opts.some((o) => o.action?.t === 'move') && <small className="menu-note">Rubble belongs to no player, so it can't be attacked; units on it can.</small>}
+              <button className="ghost" onClick={() => setMenu(null)}>Cancel</button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <div className={`board-scroll ${zoomed ? 'zoomed' : ''}`} ref={scroller}>
           <div className="realm-zoom" ref={zoomLayer}>
           <div className={`mat ${pickUnits || (responding && pendUnits.length) ? 'pick-units' : ''} ${boardPick ? 'pick-cells' : ''}`} onClick={() => { if (dragged.current) return; setSel(null); setMenu(null); }}>
@@ -693,14 +707,6 @@ export function Table() {
                     </div>
                   ))}
                   {drag?.c === c && hi === 'place' && <span className="drop-label">{selCard?.type === 'Magic' ? 'Release to cast it here' : 'Release to play here'}</span>}
-                  {menu?.c === c && !narrow && (
-                    <motion.div className={`cellmenu ${Math.floor(di / COLS) >= 2 ? 'up' : ''}`} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.18 * pace }} onClick={(e) => e.stopPropagation()}>
-                      {menu.opts.map((o, i) => <button key={i} disabled={o.off} onClick={() => runOpt(o)}>{o.label}{o.hint && <small>{o.hint}</small>}</button>)}
-                      {menu.opts.some((o) => o.action?.t === 'move' && o.action.attack) && <small className="menu-note">Or click the red-outlined target on the board.</small>}
-                      {s.sites[c] && !s.sites[c]!.inst && menu.opts.some((o) => o.action?.t === 'move') && <small className="menu-note">Rubble belongs to no player, so it can't be attacked; units on it can.</small>}
-                      <button className="ghost" onClick={() => setMenu(null)}>Cancel</button>
-                    </motion.div>
-                  )}
                 </div>
               );
             })}
