@@ -1202,7 +1202,12 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 @keyframes embers { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-80%); opacity: 0; } }
 @keyframes waves { to { background-position: 100% 100%; } }
 @keyframes glint { 0%, 55% { background-position: 100% 0; } 100% { background-position: -50% 0; } }
-@keyframes haz/* Land motion setting (Settings > Table): calm, the default, keeps the land's looping effects slow and faint so
+@keyframes haze { to { transform: translateY(-4px) skewX(2deg); } }
+@keyframes dapple { to { transform: translate(6%, 4%) scale(1.08); } }
+@keyframes clouds { to { background-position: 200% 0; } }
+@keyframes wisp { 0%, 100% { transform: translate(0, 0); opacity: .3; } 50% { transform: translate(8%, -14%); opacity: 1; } }
+@keyframes windows { 0%, 100% { opacity: 1; } 40% { opacity: .5; } 60% { opacity: .9; } }
+/* Land motion setting (Settings > Table): calm, the default, keeps the land's looping effects slow and faint so
    they sit in the background during play; still draws them without motion; lively is full strength. */
 .land-calm { --landslow: 2.4; }
 .land-calm .land-life { opacity: .3; }
@@ -1211,11 +1216,6 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .land-calm .land-fall > i.mist, .land-still .land-life, .land-still .land-life::before, .land-still .land-life::after, .land-still .land-fall * { animation: none; }
 .land-still .land-life { opacity: .3; }
 .land-still .land-fall { opacity: .55; }
-e { to { transform: translateY(-4px) skewX(2deg); } }
-@keyframes dapple { to { transform: translate(6%, 4%) scale(1.08); } }
-@keyframes clouds { to { background-position: 200% 0; } }
-@keyframes wisp { 0%, 100% { transform: translate(0, 0); opacity: .3; } 50% { transform: translate(8%, -14%); opacity: 1; } }
-@keyframes windows { 0%, 100% { opacity: 1; } 40% { opacity: .5; } 60% { opacity: .9; } }
 @media (prefers-reduced-motion: reduce) { .land-life, .land-life::before, .land-life::after, .land-fall * { animation: none; } }
 
 /* ---- a controller (or the arrow keys) is driving: a clear focus that moves over whatever can be pressed ---- */
