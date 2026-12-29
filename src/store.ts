@@ -29,6 +29,7 @@ export interface Settings { artChoice: Record<string, string>; zoom: number; nam
   /** the Google Drive folder link last used with Google sign-in */ driveFolderLink?: string;
   /** loudness of the realm's sound effects, 0 (off) to 1 */ sound?: number;
   /** the quiet wind of the void under the game (on unless set false) */ ambient?: boolean;
+  /** the effects that keep moving on the land (waterfalls, lava, surface shimmer): calm (default, slow and faint), lively, or still */ landMotion?: 'calm' | 'lively' | 'still';
   /** redraws a second for the looping background effects (nebula, stars, shimmer, glows); 0 = as often as the screen refreshes; default 30 */ effectFps?: number;
   /** how the realm is seen: from straight above, or leaning back in perspective so the near side is larger */ view?: 'overhead' | 'perspective' }
 export interface Toast { id: number; text: string; keyword?: string; tone: 'info' | 'error' }

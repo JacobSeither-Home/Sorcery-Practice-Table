@@ -611,7 +611,7 @@ export function Table() {
   const leaveGame = () => { if (confirm('Leave this game?')) { useStore.getState().leave(); useStore.setState({ game: null }); } };
 
   return (
-    <div className={`table board-${boardSize} view-${tilt ? 'perspective' : 'overhead'} ${settings.infoPanel !== true ? 'no-info' : ''} ${settings.logHidden ? 'log-hidden' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
+    <div className={`table board-${boardSize} view-${tilt ? 'perspective' : 'overhead'} ${settings.infoPanel !== true ? 'no-info' : ''} ${settings.logHidden ? 'log-hidden' : ''} land-${settings.landMotion ?? 'calm'}`} style={{ '--pace': pace } as React.CSSProperties}
       onClick={(e) => { // a click on empty table puts down what was picked up
         if (peek && !(e.target as HTMLElement).closest('.handcard')) setPeek(null);
         if (dragged.current || (e.target as HTMLElement).closest('button, a, input, select, textarea, label, summary, [role=dialog], [data-cell], [data-unit], .cellmenu, .handcard, .spell-veil, .sheet-veil, .cardlink')) return;
@@ -1462,6 +1462,11 @@ export function TableOptions() {
         <span>Opponent moves</span>
         <div className="seg">{([[false, 'Play through'], [true, 'Step one at a time']] as const).map(([v, l]) => <button key={l} className={!!st.stepOpponent === v ? 'on' : ''} onClick={() => set({ stepOpponent: v })}>{l}</button>)}</div>
         <small>Step: the AI waits after each move until you tap Continue.</small>
+      </div>
+      <div className="opt">
+        <span>Land motion</span>
+        <div className="seg">{([['calm', 'Calm'], ['lively', 'Lively'], ['still', 'Still']] as const).map(([v, l]) => <button key={v} className={(st.landMotion ?? 'calm') === v ? 'on' : ''} onClick={() => set({ landMotion: v })}>{l}</button>)}</div>
+        <small>The waterfalls, lava and shimmer on the sites. Calm: slow and faint. Lively: full strength. Still: drawn but not moving.</small>
       </div>
       <div className="opt">
         <span>Background motion</span>
