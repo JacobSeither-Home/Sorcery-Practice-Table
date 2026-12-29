@@ -1401,18 +1401,12 @@ function PlayerStrip({ g, p, manual, onLog, near }: { g: Game; p: PlayerId; manu
   );
 }
 
-/** The game log in the left rail: folded to its latest line by default, click to open the whole log. The choice is remembered. */
+/** The game log in the right rail. The LOG tab on the rail's edge is its one show/hide control (no second fold inside it). */
 function RailLog({ s, g }: { s: GameState; g: Game }) {
-  const [open, setOpen] = useState(() => localStorage.getItem('railLogOpen') === '1');
-  const toggle = () => { localStorage.setItem('railLogOpen', open ? '0' : '1'); setOpen(!open); };
-  const last = s.log[s.log.length - 1];
   return (
-    <div className={`raillog ${open ? 'open' : 'shut'}`}>
-      <button className="raillog-head" onClick={toggle} aria-expanded={open}>
-        <span className="chev" aria-hidden>{open ? '▾' : '▸'}</span><span>Game log</span>
-        {!open && last && <span className="raillog-last">{names(g, last.text)}</span>}
-      </button>
-      {open && <LogPanel s={s} g={g} />}
+    <div className="raillog open">
+      <h2 className="raillog-head">Game log</h2>
+      <LogPanel s={s} g={g} />
     </div>
   );
 }

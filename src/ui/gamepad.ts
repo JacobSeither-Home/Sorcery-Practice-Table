@@ -107,7 +107,7 @@ export function padButton(i: number) {
     case 3: return inspect(focusEl);
     case 4: return stepHand(-1);
     case 5: return stepHand(1);
-    case 8: return void (document.querySelector<HTMLElement>('.raillog-head') ?? [...document.querySelectorAll<HTMLElement>('button')].find((b) => /game log/i.test(b.textContent ?? '')))?.click();
+    case 8: return void (document.querySelector<HTMLElement>('.log-toggle:not([hidden])') ?? [...document.querySelectorAll<HTMLElement>('button')].find((b) => /game log/i.test(b.textContent ?? '')))?.click();
     case 9: return void document.querySelector<HTMLElement>('button[aria-label="Table menu"]')?.click();
     case 12: return moveFocus(0, -1);
     case 13: return moveFocus(0, 1);
