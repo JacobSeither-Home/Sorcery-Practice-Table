@@ -11,7 +11,7 @@ import { BACK_ID, artCount } from '../data/artSync';
 import { type CardDef } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
-import { CardFace, ElementSign, GlossaryRules, type InspectOpts, Pips, RulesText, STATUSES, TokenLayer, type ZoomToken, clearZoom, statusClass, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost, useStack } from './CardFace';
+import { CardFace, ElementSign, GlossaryRules, type InspectOpts, Pips, RulesText, STATUSES, TokenLayer, type ZoomToken, clearZoom, statusClass, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost, useStack, HOVER_ZOOM } from './CardFace';
 import { ArtChooser, DeckArtPick } from './ArtPick';
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
@@ -1444,7 +1444,7 @@ export function TableOptions() {
       </div>
       <div className="opt">
         <span>Enlarge on hover</span>
-        <div className="seg">{([[0.5, 'Quick'], [1, '1 s'], [2, '2 s'], [0, 'Off']] as const).map(([v, l]) => <button key={l} className={(st.hoverZoom ?? 2) === v ? 'on' : ''} onClick={() => set({ hoverZoom: v })}>{l}</button>)}</div>
+        <div className="seg">{([[0.2, '0.2 s'], [HOVER_ZOOM, `${HOVER_ZOOM} s`], [1, '1 s'], [2, '2 s'], [0, 'Off']] as const).map(([v, l]) => <button key={l} className={(st.hoverZoom ?? HOVER_ZOOM) === v ? 'on' : ''} onClick={() => set({ hoverZoom: v })}>{l}</button>)}</div>
         <small>How long the pointer rests on a card before a large copy of it appears beside it.</small>
       </div>
       <div className="opt">

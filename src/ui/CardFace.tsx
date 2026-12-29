@@ -11,6 +11,8 @@ export const useHover = create<{ card: CardDef | null; stack?: CardDef[]; tokens
 /** A status token to lay on the enlarged card: its art (a synced status image or token card) when there is some, else a drawn marker. */
 export type ZoomToken = { name: string; id: string; tag: string; text?: string };
 export const useZoom = create<{ card: CardDef | null; rect: DOMRect | null; el?: Element | null; tokens?: ZoomToken[]; stack?: CardDef[] }>(() => ({ card: null, rect: null }));
+/** seconds the pointer rests on a card before its large copy appears, unless changed in Settings (Table, Enlarge on hover) */
+export const HOVER_ZOOM = 0.4;
 let zoomTimer = 0; let lastTouch = 0;
 export const clearZoom = () => { clearTimeout(zoomTimer); if (useZoom.getState().card) useZoom.setState({ card: null, rect: null, el: null, tokens: undefined, stack: undefined }); };
 /** While something is being dragged across the board, passing over cards doesn't enlarge them. */
@@ -20,7 +22,7 @@ function startZoom(card: CardDef, el: Element, tokens?: ZoomToken[], stack?: Car
   clearTimeout(zoomTimer);
   if (zoomHeld) return;
   if (Date.now() - lastTouch < 900) return; // a finger, not a cursor: long-press opens the inspector instead
-  const wait = useStore.getState().settings.hoverZoom ?? 2;
+  const wait = useStore.getState().settings.hoverZoom ?? HOVER_ZOOM;
   if (wait <= 0) return;
   zoomTimer = window.setTimeout(() => { if (el.isConnected) useZoom.setState({ card, rect: el.getBoundingClientRect(), el, tokens, stack }); }, wait * 1000);
 }
