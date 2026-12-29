@@ -14,7 +14,7 @@ export function AppPanel() {
       : 'In Chrome or Edge, use the install icon at the right end of the address bar, or the install item in the browser\'s menu.';
   return (
     <section className="panel">
-      <h2>App</h2>
+      <h2>Install the app</h2>
       {a.standalone || a.installed
         ? <p>The table is installed and running in its own window.</p>
         : (<>

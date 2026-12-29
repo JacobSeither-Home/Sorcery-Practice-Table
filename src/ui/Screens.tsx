@@ -478,7 +478,7 @@ function CoveragePanel({ pick }: { pick: (id: string) => void }) {
 
 // ---------------------------------------------------------------- settings
 const GOOGLE_CLIENT_KEY = 'google_client_id';
-const SETTINGS_TABS = [['table', 'Table', '⚙'], ['cards', 'Cards', '▣'], ['app', 'App', '⌂'], ['account', 'Account', '☺'], ['feedback', 'Feedback', '✎'], ['about', 'About', 'ⓘ']] as const;
+const SETTINGS_TABS = [['table', 'Table', '⚙'], ['cards', 'Cards', '▣'], ['app', 'Install', '⌂'], ['account', 'Account', '☺'], ['feedback', 'Feedback', '✎'], ['about', 'About', 'ⓘ']] as const;
 export type SettingsTab = typeof SETTINGS_TABS[number][0];
 const TAB_KEY = 'settings:tab';
 const readTab = (): SettingsTab | null => { try { const t = sessionStorage.getItem(TAB_KEY); return SETTINGS_TABS.some(([id]) => id === t) ? t as SettingsTab : null; } catch { return null; } };
@@ -659,6 +659,7 @@ export function Settings() {
 
       {tab === 'table' && <section className="panel">
         <h2>Table</h2>
+        <p className="note">How games look, sound and move. The same options open from <b>Menu</b> at the top right of a game.</p>
         <TableOptions />
       </section>}
       {tab === 'app' && <AppPanel />}

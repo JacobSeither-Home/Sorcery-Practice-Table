@@ -16,6 +16,7 @@ import { ArtChooser, DeckArtPick } from './ArtPick';
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
 import { HowItWorks } from './Explain';
+import { openSettings } from './Screens';
 import { LessonGoal, hasLessonGoal } from './Story';
 import { RealmFx } from './fx/RealmFx';
 import { Reveal } from './fx/Reveal';
@@ -643,10 +644,9 @@ export function Table() {
             data-tip={tilt ? 'Perspective: your side of the realm is nearer and larger. Click for the overhead view, every square the same size. (V)' : 'Overhead: every square the same size. Click to lean the realm back so your side is nearer and larger. (V)'}>
             <span aria-hidden>{tilt ? '◭' : '▦'}</span><span className="lbl">{tilt ? 'Perspective' : 'Overhead'}</span>
           </button>
-          <button className="pacechip" onClick={openMenu} aria-label="Table options: pace and board size" data-tip="Animation pace, step-through, board size">
-            <span aria-hidden>⏱</span><span className="lbl">{PACES.find((x) => x.v === pace)?.label ?? 'Pace'}</span>
+          <button className="pacechip menuchip" onClick={openMenu} aria-label="Menu: leave the game, game log, table options" data-tip="Leave the game, the game log, manual tools, speed, board and sound">
+            <span aria-hidden>☰</span><span className="lbl">Menu</span>
           </button>
-          <button className="iconbtn" onClick={openMenu} aria-label="Table menu">☰</button>
         </div>
 
         {/* the square's menu (move, attack, shoot...) opens at the left of the table, outside the realm, so the Perspective tilt
@@ -857,15 +857,16 @@ export function Table() {
         {tableMenu && (
           <motion.div className="sheet-veil" key="menu" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setTableMenu(false)}>
             <motion.div className="sheet" initial={{ y: 40 }} animate={{ y: 0 }} exit={{ y: 40 }} transition={spring(pace, 420, 34)} onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Table options">
-              <header><h2>Table</h2><button className="iconbtn" onClick={() => setTableMenu(false)} aria-label="Close">✕</button></header>
-              <TableOptions />
-              <div className="sheet-actions">
-                <button className="narrow-only" onClick={() => { setTableMenu(false); setLogOpen(true); }}>Game log</button>
-                <label className="switch big"><input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} /> Manual tools</label>
-                <button onClick={() => useStore.getState().setView('settings')}>Report a problem or wish</button>
+              <header><h2>Menu</h2><button className="iconbtn" onClick={() => setTableMenu(false)} aria-label="Close">✕</button></header>
+              <div className="sheet-actions top">
+                <button onClick={() => { setTableMenu(false); setLogOpen(true); }}>Game log</button>
+                <button onClick={() => { setTableMenu(false); openSettings('feedback'); }}>Report a problem or wish</button>
+                <button onClick={() => { setTableMenu(false); openSettings('table'); }}>All settings</button>
                 <button className="danger" onClick={leaveGame}>Leave game</button>
               </div>
-              <p className="fineprint">Unofficial fan project, not affiliated with Erik's Curiosa.</p>
+              <label className="switch big manual-switch"><input type="checkbox" checked={manual} onChange={(e) => setManual(e.target.checked)} /> <span>Manual tools <small>Move, tap and destroy cards by hand, for card text the table can't apply yet.</small></span></label>
+              <TableOptions />
+              <p className="fineprint">Unofficial fan project, not affiliated with Erik's Curiosa. The game is saved; Table at the top of the page brings you back to it.</p>
             </motion.div>
           </motion.div>
         )}
@@ -925,7 +926,7 @@ export function Table() {
       {s.phase === 'mulligan' && curtainFor === null && (hot || (who === g.local && !settling)) && (
         <div className="veil"><div className="dialog wide opening">
           <h2>{PNAME(g, who)}: opening hand</h2>
-          <p>You may take one mulligan. Select up to three cards to put on the bottom of their decks and draw the same number back.</p>
+          <p>Keep this hand, or tap up to three cards to send them to the bottom of their decks and draw that many new ones. You get one mulligan.</p>
           <p className="mull-hint">Tap ⤢&#xFE0E; on a card, or press and hold it, to see it bigger.</p>
           {(['Site', 'Spell'] as const).map((kind) => {
             const row = s.players[who].hand.filter((inst) => (cardOf(s, inst).type === 'Site') === (kind === 'Site'));
@@ -942,7 +943,7 @@ export function Table() {
               </div>
             );
           })}
-          <div className="row"><button className="primary" onClick={() => { clearZoom(); act({ t: 'mulligan', cards: mull }); }}>{mull.length ? `Mulligan ${mull.length} card${mull.length > 1 ? 's' : ''}` : 'Keep this hand'}</button></div>
+          <div className="row"><button className="primary" onClick={() => { clearZoom(); act({ t: 'mulligan', cards: mull }); }}>{mull.length ? `Swap ${mull.length} card${mull.length > 1 ? 's' : ''}` : 'Keep this hand'}</button></div>
         </div></div>
       )}
       {curtainFor !== null && s.phase !== 'over' && (
@@ -1481,16 +1482,7 @@ export function TableOptions() {
   const pace = st.pace ?? 1;
   return (
     <div className="options">
-      <div className="opt wide-only">
-        <span>Card panel</span>
-        <div className="seg">{([[true, 'Shown'], [false, 'Hidden']] as const).map(([v, l]) => <button key={l} className={(st.infoPanel === true) === v ? 'on' : ''} onClick={() => set({ infoPanel: v })}>{l}</button>)}</div>
-        <small>The panel on the right of the table. Hovering or right-clicking a card shows the same card, so it can be hidden to give the board more room.</small>
-      </div>
-      <div className="opt">
-        <span>Enlarge on hover</span>
-        <div className="seg">{([[0.2, '0.2 s'], [HOVER_ZOOM, `${HOVER_ZOOM} s`], [1, '1 s'], [2, '2 s'], [0, 'Off']] as const).map(([v, l]) => <button key={l} className={(st.hoverZoom ?? HOVER_ZOOM) === v ? 'on' : ''} onClick={() => set({ hoverZoom: v })}>{l}</button>)}</div>
-        <small>How long the pointer rests on a card before a large copy of it appears beside it.</small>
-      </div>
+      <h3 className="optgroup">Speed</h3>
       <div className="opt">
         <span>Animation pace</span>
         <div className="seg">{PACES.map((x) => <button key={x.v} className={pace === x.v ? 'on' : ''} onClick={() => set({ pace: x.v })}>{x.label}</button>)}</div>
@@ -1501,28 +1493,8 @@ export function TableOptions() {
         <div className="seg">{([[false, 'Play through'], [true, 'Step one at a time']] as const).map(([v, l]) => <button key={l} className={!!st.stepOpponent === v ? 'on' : ''} onClick={() => set({ stepOpponent: v })}>{l}</button>)}</div>
         <small>Step: the AI waits after each move until you tap Continue.</small>
       </div>
-      {LAND_FX && (
-      <div className="opt">
-        <span>Land motion</span>
-        <div className="seg">{([['calm', 'Calm'], ['lively', 'Lively'], ['still', 'Still']] as const).map(([v, l]) => <button key={v} className={(st.landMotion ?? 'calm') === v ? 'on' : ''} onClick={() => set({ landMotion: v })}>{l}</button>)}</div>
-        <small>The waterfalls, lava and shimmer on the sites. Calm: slow and faint. Lively: full strength. Still: drawn but not moving.</small>
-      </div>
-      )}
-      <div className="opt">
-        <span>Background motion</span>
-        <div className="seg">{([[20, '20 a second'], [30, '30 a second'], [0, 'Every frame']] as const).map(([v, l]) => <button key={l} className={(st.effectFps ?? 30) === v ? 'on' : ''} onClick={() => set({ effectFps: v })}>{l}</button>)}</div>
-        <small>How often the drifting nebula, stars, land shimmer and glows are redrawn. Fewer redraws keep a phone cooler; moves and spells always play smoothly.</small>
-      </div>
-      <div className="opt">
-        <span>Sound</span>
-        <div className="seg">{([[0, 'Off'], [0.3, 'Quiet'], [0.6, 'Normal'], [1, 'Loud']] as const).map(([v, l]) => <button key={l} className={(st.sound ?? 0.6) === v ? 'on' : ''} onClick={() => set({ sound: v })}>{l}</button>)}</div>
-        <small>Land rising, creatures arriving, spells and blows. Made in the browser; no sound files.</small>
-      </div>
-      <div className="opt">
-        <span>Void ambience</span>
-        <div className="seg">{([[true, 'On'], [false, 'Off']] as const).map(([v, l]) => <button key={l} className={(st.ambient !== false) === v ? 'on' : ''} onClick={() => set({ ambient: v })}>{l}</button>)}</div>
-        <small>A low wind of the void under the game.</small>
-      </div>
+
+      <h3 className="optgroup">The board</h3>
       <div className="opt">
         <span>View</span>
         <div className="seg">{([['overhead', 'Overhead'], ['perspective', 'Perspective']] as const).map(([v, l]) => <button key={v} className={(st.view ?? 'overhead') === v ? 'on' : ''} onClick={() => set({ view: v })}>{l}</button>)}</div>
@@ -1532,6 +1504,44 @@ export function TableOptions() {
         <span>Board size</span>
         <div className="seg">{([['fit', 'Fit screen'], ['roomy', 'Roomy'], ['spacious', 'Spacious']] as const).map(([v, l]) => <button key={v} className={(st.boardSize ?? 'fit') === v ? 'on' : ''} onClick={() => set({ boardSize: v })}>{l}</button>)}</div>
         <small>Roomy and Spacious give each square room to lay units side by side; drag or scroll the board to pan.</small>
+      </div>
+
+      <h3 className="optgroup hover-only">Reading cards</h3>
+      <div className="opt wide-only">
+        <span>Card panel</span>
+        <div className="seg">{([[true, 'Shown'], [false, 'Hidden']] as const).map(([v, l]) => <button key={l} className={(st.infoPanel === true) === v ? 'on' : ''} onClick={() => set({ infoPanel: v })}>{l}</button>)}</div>
+        <small>The card viewer on the right of the table. Hovering or right-clicking a card shows the same card, so it can be hidden to give the board more room.</small>
+      </div>
+      <div className="opt hover-only">
+        <span>Enlarge on hover</span>
+        <div className="seg">{([[0.2, '0.2 s'], [HOVER_ZOOM, `${HOVER_ZOOM} s`], [1, '1 s'], [2, '2 s'], [0, 'Off']] as const).map(([v, l]) => <button key={l} className={(st.hoverZoom ?? HOVER_ZOOM) === v ? 'on' : ''} onClick={() => set({ hoverZoom: v })}>{l}</button>)}</div>
+        <small>How long the pointer rests on a card before a large copy of it appears beside it.</small>
+      </div>
+
+      <h3 className="optgroup">Sound</h3>
+      <div className="opt">
+        <span>Sound effects</span>
+        <div className="seg">{([[0, 'Off'], [0.3, 'Quiet'], [0.6, 'Normal'], [1, 'Loud']] as const).map(([v, l]) => <button key={l} className={(st.sound ?? 0.6) === v ? 'on' : ''} onClick={() => set({ sound: v })}>{l}</button>)}</div>
+        <small>Land rising, creatures arriving, spells and blows. Made in the browser; no sound files.</small>
+      </div>
+      <div className="opt">
+        <span>Background sound</span>
+        <div className="seg">{([[true, 'On'], [false, 'Off']] as const).map(([v, l]) => <button key={l} className={(st.ambient !== false) === v ? 'on' : ''} onClick={() => set({ ambient: v })}>{l}</button>)}</div>
+        <small>A low wind of the void under the game.</small>
+      </div>
+
+      <h3 className="optgroup">Motion and battery</h3>
+      {LAND_FX && (
+      <div className="opt">
+        <span>Land motion</span>
+        <div className="seg">{([['calm', 'Calm'], ['lively', 'Lively'], ['still', 'Still']] as const).map(([v, l]) => <button key={v} className={(st.landMotion ?? 'calm') === v ? 'on' : ''} onClick={() => set({ landMotion: v })}>{l}</button>)}</div>
+        <small>The waterfalls, lava and shimmer on the sites. Calm: slow and faint. Lively: full strength. Still: drawn but not moving.</small>
+      </div>
+      )}
+      <div className="opt">
+        <span>Background smoothness</span>
+        <div className="seg">{([[20, 'Battery saver'], [30, 'Balanced'], [0, 'Smoothest']] as const).map(([v, l]) => <button key={l} className={(st.effectFps ?? 30) === v ? 'on' : ''} onClick={() => set({ effectFps: v })}>{l}</button>)}</div>
+        <small>How often the drifting nebula, stars, land shimmer and glows are redrawn: 20 times a second, 30, or every frame. Fewer redraws keep a phone cooler; moves and spells always play smoothly.</small>
       </div>
     </div>
   );
