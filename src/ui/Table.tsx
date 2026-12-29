@@ -1129,14 +1129,16 @@ function PileBank({ g, p, near, canDraw, onDraw }: { g: Game; p: PlayerId; near:
 function OppHand({ g, p, pace }: { g: Game; p: PlayerId; pace: number }) {
   const s = g.state; const hand = s.players[p].hand; const name = g.names[p];
   const sites = hand.filter((i) => cardOf(s, i).type === 'Site').length; const spells = hand.length - sites;
-  const mid = (hand.length - 1) / 2;
+  // one pivot for the whole fan, beyond the far edge where their fingers hold it; the spread narrows per card as the hand grows
+  const mid = (hand.length - 1) / 2; const step = hand.length > 1 ? Math.min(12, 72 / (hand.length - 1)) : 0;
   const tip = hand.length ? `${name}'s hand: ${hand.length} card${hand.length === 1 ? '' : 's'} (${spells} spell${spells === 1 ? '' : 's'}, ${sites} site${sites === 1 ? '' : 's'})` : `${name}'s hand is empty`;
   return (
     <div className={`opp-hand p${p}`} style={{ '--n': Math.max(1, hand.length) } as React.CSSProperties} data-tip={tip} aria-label={tip} role="img">
       <AnimatePresence initial={false}>
         {hand.map((inst, i) => (
-          <motion.div key={inst} layout className="oppcard" initial={{ y: '-70%', opacity: 0 }} animate={{ y: `${Math.abs(i - mid) * 2}%`, rotate: (i - mid) * -5.5, opacity: 1 }}
-            exit={{ y: '35%', opacity: 0 }} transition={spring(pace, 300, 30)}>
+          // seen from across the table their right-hand cards (which lie on top in their fan) are on our left
+          <motion.div key={inst} className="oppcard" style={{ zIndex: hand.length - i }} initial={{ y: '-60%', rotate: 0, opacity: 0 }} animate={{ y: 0, rotate: (i - mid) * -step, opacity: 1 }}
+            exit={{ y: '30%', opacity: 0 }} transition={spring(pace, 260, 28)}>
             <CardBack kind={cardOf(s, inst).type === 'Site' ? 'atlas' : 'spellbook'} upright />
           </motion.div>
         ))}
