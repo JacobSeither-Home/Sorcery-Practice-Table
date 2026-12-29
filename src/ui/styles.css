@@ -1105,8 +1105,8 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 @keyframes rise-reveal { 0%, 40% { opacity: 0; } 100% { opacity: 1; } }
 .mat.shake { animation: realm-shake calc(.45s * var(--pace, 1)) ease-out; }
 .mat.shake-soft { animation: realm-shake-soft calc(.4s * var(--pace, 1)) ease-out; }
-@keyframes realm-shake { 0%, 100% { transform: none; } 15% { transform: translate(-5px, 3px); } 30% { transform: translate(5px, -3px); } 45% { transform: translate(-3px, -2px); } 60% { transform: translate(3px, 2px); } 80% { transform: translate(-1px, 1px); } }
-@keyframes realm-shake-soft { 0%, 100% { transform: none; } 20% { transform: translate(-2px, 1px); } 40% { transform: translate(2px, -1px); } 60% { transform: translate(-1px, 0); } }
+@keyframes realm-shake { 0%, 100% { transform: scale(var(--ks, 1)); } 15% { transform: scale(var(--ks, 1)) translate(-5px, 3px); } 30% { transform: scale(var(--ks, 1)) translate(5px, -3px); } 45% { transform: scale(var(--ks, 1)) translate(-3px, -2px); } 60% { transform: scale(var(--ks, 1)) translate(3px, 2px); } 80% { transform: scale(var(--ks, 1)) translate(-1px, 1px); } }
+@keyframes realm-shake-soft { 0%, 100% { transform: scale(var(--ks, 1)); } 20% { transform: scale(var(--ks, 1)) translate(-2px, 1px); } 40% { transform: scale(var(--ks, 1)) translate(2px, -1px); } 60% { transform: scale(var(--ks, 1)) translate(-1px, 0); } }
 .unit.struck { animation: struck calc(.5s * var(--pace, 1)) ease-out; }
 @keyframes struck { 0% { translate: 0 0; filter: brightness(3) saturate(0); } 20% { translate: -4px 0; } 40% { translate: 4px 0; filter: brightness(1.6) sepia(1) hue-rotate(-40deg) saturate(4); } 60% { translate: -2px 0; } 100% { translate: 0 0; filter: none; } }
 /* a charge: out to the target and back (translate, so the tap's rotation is kept) */
@@ -1289,6 +1289,19 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .mat { rotate: x 0deg; transition: rotate calc(.55s * var(--pace, 1)) cubic-bezier(.3, .7, .3, 1), scale calc(.55s * var(--pace, 1)) cubic-bezier(.3, .7, .3, 1), translate calc(.55s * var(--pace, 1)) cubic-bezier(.3, .7, .3, 1); }
 .view-perspective .board-scroll, .view-perspective .realm-zoom { perspective: var(--persp, 1600px); } /* perspective reaches only direct children, so the zoom layer carries it to the realm */
 .view-perspective .mat { --tilt: 30deg; rotate: x var(--tilt); scale: var(--tilt-s, 1); translate: 0 var(--tilt-dy, 0px); }
+/* Sharper cards in the perspective view. Chrome paints a board under a perspective tilt at the screen's own
+   resolution (cc LayerImpl::GetIdealContentsScale rounds the tilt's scale to a whole number, so 1.3x becomes 1x),
+   then stretches that picture, so the near rows, drawn about 1.3x larger, came out soft. On a computer the tilted
+   board is laid out --k times larger (zoom) and drawn back down by the same factor (transform), so it is painted with
+   that much more detail and lands at exactly the same size and place. The overhead view is left as it was.
+   Lengths set inside the zoomed board (margin, left, translate) are divided by --k to stay the same on screen;
+   the shake keyframes carry --ks so a shake keeps the board's size. */
+@media (hover: hover) and (pointer: fine) and (min-width: 601px) and (min-height: 501px) {
+  .board-fit.view-perspective .mat { --k: 1.6; --ks: calc(1 / var(--k)); zoom: var(--k); transform: scale(var(--ks));
+    left: calc(var(--shift, 0px) / var(--k)); translate: 0 calc(var(--tilt-dy, 0px) / var(--k));
+    margin: calc(var(--cellh) * 4 * (1 / var(--k) - 1) / 2) calc(var(--cellw) * 5 * (1 / var(--k) - 1) / 2); }
+}
+
 /* the rune ring and the realm's glow read as lying on the plane; the hover lift of a square would sink into it, so a square brightens instead */
 @media (hover: hover) { .view-perspective .cell.site:hover, .view-perspective .cell.rubble:hover { translate: none; } }
 .viewchip[aria-pressed=true] { border-color: #cfa64e88; color: var(--parch); }
