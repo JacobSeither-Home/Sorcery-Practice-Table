@@ -605,7 +605,7 @@ export function Table() {
   const leaveGame = () => { if (confirm('Leave this game?')) { useStore.getState().leave(); useStore.setState({ game: null }); } };
 
   return (
-    <div className={`table board-${boardSize} view-${tilt ? 'perspective' : 'overhead'} ${settings.infoPanel !== true ? 'no-info' : ''} ${settings.logHidden ? 'log-hidden' : ''}`} style={{ '--pace': pace } as React.CSSProperties}
+    <div className={`table board-${boardSize} view-${tilt ? 'perspective' : 'overhead'} ${settings.infoPanel !== true ? 'no-info' : ''} ${settings.logHidden ? 'log-hidden' : ''} land-${settings.landMotion ?? 'calm'}`} style={{ '--pace': pace } as React.CSSProperties}
       onClick={(e) => { // a click on empty table puts down what was picked up
         if (peek && !(e.target as HTMLElement).closest('.handcard')) setPeek(null);
         if (dragged.current || (e.target as HTMLElement).closest('button, a, input, select, textarea, label, summary, [role=dialog], [data-cell], [data-unit], .cellmenu, .handcard, .spell-veil, .sheet-veil, .cardlink')) return;
@@ -1389,18 +1389,12 @@ function PlayerStrip({ g, p, manual, onLog, near }: { g: Game; p: PlayerId; manu
   );
 }
 
-/** The game log in the left rail: folded to its latest line by default, click to open the whole log. The choice is remembered. */
+/** The game log in the right rail. The LOG tab on the rail's edge is its one show/hide control (no second fold inside it). */
 function RailLog({ s, g }: { s: GameState; g: Game }) {
-  const [open, setOpen] = useState(() => localStorage.getItem('railLogOpen') === '1');
-  const toggle = () => { localStorage.setItem('railLogOpen', open ? '0' : '1'); setOpen(!open); };
-  const last = s.log[s.log.length - 1];
   return (
-    <div className={`raillog ${open ? 'open' : 'shut'}`}>
-      <button className="raillog-head" onClick={toggle} aria-expanded={open}>
-        <span className="chev" aria-hidden>{open ? '▾' : '▸'}</span><span>Game log</span>
-        {!open && last && <span className="raillog-last">{names(g, last.text)}</span>}
-      </button>
-      {open && <LogPanel s={s} g={g} />}
+    <div className="raillog open">
+      <h2 className="raillog-head">Game log</h2>
+      <LogPanel s={s} g={g} />
     </div>
   );
 }
@@ -1450,6 +1444,11 @@ export function TableOptions() {
         <span>Opponent moves</span>
         <div className="seg">{([[false, 'Play through'], [true, 'Step one at a time']] as const).map(([v, l]) => <button key={l} className={!!st.stepOpponent === v ? 'on' : ''} onClick={() => set({ stepOpponent: v })}>{l}</button>)}</div>
         <small>Step: the AI waits after each move until you tap Continue.</small>
+      </div>
+      <div className="opt">
+        <span>Land motion</span>
+        <div className="seg">{([['calm', 'Calm'], ['lively', 'Lively'], ['still', 'Still']] as const).map(([v, l]) => <button key={v} className={(st.landMotion ?? 'calm') === v ? 'on' : ''} onClick={() => set({ landMotion: v })}>{l}</button>)}</div>
+        <small>The waterfalls, lava and shimmer on the sites. Calm: slow and faint. Lively: full strength. Still: drawn but not moving.</small>
       </div>
       <div className="opt">
         <span>Background motion</span>

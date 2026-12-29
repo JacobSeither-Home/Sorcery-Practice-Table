@@ -29,6 +29,7 @@ export interface Settings { artChoice: Record<string, string>; zoom: number; nam
   /** the Google Drive folder link last used with Google sign-in */ driveFolderLink?: string;
   /** loudness of the realm's sound effects, 0 (off) to 1 */ sound?: number;
   /** the quiet wind of the void under the game (on unless set false) */ ambient?: boolean;
+  /** the effects that keep moving on the land (waterfalls, lava, surface shimmer): calm (default, slow and faint), lively, or still */ landMotion?: 'calm' | 'lively' | 'still';
   /** redraws a second for the looping background effects (nebula, stars, shimmer, glows); 0 = as often as the screen refreshes; default 30 */ effectFps?: number;
   /** how the realm is seen: from straight above, or leaning back in perspective so the near side is larger */ view?: 'overhead' | 'perspective' }
 export interface Toast { id: number; text: string; keyword?: string; tone: 'info' | 'error' }
@@ -172,7 +173,7 @@ export const useStore = create<Store>((set, get) => ({
     ]);
     set({
       apiRaw: apiRaw ?? null, syncedAt: syncedAt ?? null, overlays: overlays ?? {}, custom: custom ?? [], decks: decks ?? [],
-      settings: { ...DEFAULTS, ...(settings ?? {}) }, pool: buildPool(apiRaw, overlays ?? {}, custom ?? []),
+      settings: withLogMigrated({ ...DEFAULTS, ...(settings ?? {}) }), pool: buildPool(apiRaw, overlays ?? {}, custom ?? []),
     });
     const saved = await db.get<SavedGame>(SAVE_KEY);
     if (saved?.v === 1) { try { get().restoreGame(saved); get().toast(`Game restored where you left off (turn ${saved.game.state.turn}).`); } catch (e) { logError(`restore: ${(e as Error).message}`); } }
@@ -526,3 +527,10 @@ if (import.meta.env.DEV) (window as unknown as { __store: typeof useStore }).__s
 
 // a new or closed game starts with nothing to take back
 useStore.subscribe((s, p) => { if (s.game !== p.game && (!s.game || !p.game || s.game.n === 0)) { undoStack = []; if (s.canUndo) useStore.setState({ canUndo: false }); } });
+
+/** The rail log used to have its own fold (remembered as railLogOpen) under the LOG tab. That fold is gone: a log that was folded
+ *  becomes a hidden log, so the rail keeps the slim look it had, and the LOG tab alone brings the log back. */
+function withLogMigrated(st: Settings): Settings {
+  if (st.logHidden !== undefined) return st;
+  try { return { ...st, logHidden: localStorage.getItem('railLogOpen') !== '1' }; } catch { return st; }
+}

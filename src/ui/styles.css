@@ -166,10 +166,7 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 .pm { display: inline-flex; gap: 2px; margin-left: 4px; } .pm button { padding: 0 6px; font-size: 12px; }
 .player footer { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; font-size: 12px; color: var(--muted); }
 .raillog { display: flex; flex-direction: column; min-height: 0; } .raillog.open { flex: 1; }
-.raillog-head { display: flex; align-items: baseline; gap: 6px; width: 100%; text-align: left; background: none; border: 1px solid var(--line-soft); border-radius: 10px; box-shadow: none; padding: 6px 10px; color: var(--muted); font: 600 12px var(--sans); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; flex: none; }
-.raillog-head:hover { color: var(--parch); border-color: var(--line); } .raillog-head .chev { width: 1em; }
-.raillog-last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
-.raillog.shut + .player { margin-top: auto; }
+.raillog-head { margin: 0; padding: 2px 4px 4px; border-bottom: 1px solid var(--line-soft); color: var(--muted); font: 600 12px var(--sans); letter-spacing: .04em; text-transform: uppercase; flex: none; }
 .log { flex: 1; min-height: 60px; overflow: auto; font-size: 12.5px; padding: 4px 2px; }
 .log p { margin: 0 0 3px; padding-left: 8px; border-left: 2px solid transparent; max-width: none; }
 .log .p0 { border-left-color: var(--p0); } .log .p1 { border-left-color: var(--p1); } .log .sys { color: var(--muted); } .log .man { font-style: italic; color: #d6b58c; }
@@ -704,14 +701,14 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 @media (max-height: 560px) and (orientation: landscape), (max-width: 820px) { .rail-tabs { display: none; } } /* phones: no right column, so no tabs for it (this comes after .rail-tabs, which would otherwise show them) */
 /* card viewer away and the game log folded or away: the column slims to the two sorcerer plates, and the board takes the width */
 @media (min-width: 1101px) {
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) { --rw: 212px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right { padding: 10px 8px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player { padding: 8px 10px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats { gap: 6px 8px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .big { font-size: 30px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .sym { font-size: 16px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .stat small { font-size: 11px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .thr { font-size: 16px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .thr .elsign { margin-right: 1px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer { gap: 4px 8px; font-size: 12px; }
+  .table.no-info.log-hidden { --rw: 212px; }
+  .table.no-info.log-hidden .rail.right { padding: 10px 8px; }
+  .table.no-info.log-hidden .rail.right .player { padding: 8px 10px; }
+  .table.no-info.log-hidden .rail.right .stats { gap: 6px 8px; }
+  .table.no-info.log-hidden .rail.right .stats .big { font-size: 30px; } .table.no-info.log-hidden .rail.right .stats .sym { font-size: 16px; }
+  .table.no-info.log-hidden .rail.right .stats .stat small { font-size: 11px; }
+  .table.no-info.log-hidden .rail.right .thr { font-size: 16px; } .table.no-info.log-hidden .rail.right .thr .elsign { margin-right: 1px; }
+  .table.no-info.log-hidden .rail.right .player footer { gap: 4px 8px; font-size: 12px; }
 }
 .pinned header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .pinned h2 { flex: 1; margin: 0; font: 700 17px/1.2 var(--display); color: var(--parch); }
 @media (max-width: 1100px) { .wide-only { display: none; } }
@@ -1154,12 +1151,12 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
     linear-gradient(90deg, #1f6f9a40, #6fc3e070 9%, #2f86b04a 17%, #a8e4f670 27%, #2a7fae44 38%, #7fd0ea66 49%, #2b7aa944 61%, #9fdff470 72%, #3385b34a 84%, #6fc3e066 93%, #1f6f9a40); }
 .land-fall:is(.lt-sea, .lt-river) > b > i { left: 0; right: 0; top: -100%; height: 200%; will-change: transform;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='200' viewBox='0 0 60 200' preserveAspectRatio='none'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.2 .016' numOctaves='3' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .9 0 0 0 0 .98 0 0 0 0 1 3.6 0 0 0 -1.7'/%3E%3C/filter%3E%3Crect width='60' height='200' filter='url(%23f)'/%3E%3C/svg%3E") 0 0 / 46px 25% repeat;
-  animation: fall-sheet calc(1.3s * var(--pace, 1)) linear infinite; }
-.land-fall:is(.lt-sea, .lt-river) > b > i + i { background-size: 30px 50%; background-position: 13px 0; opacity: .75; animation-duration: calc(.8s * var(--pace, 1)); }
+  animation: fall-sheet calc(1.3s * var(--pace, 1) * var(--landslow, 1)) linear infinite; }
+.land-fall:is(.lt-sea, .lt-river) > b > i + i { background-size: 30px 50%; background-position: 13px 0; opacity: .75; animation-duration: calc(.8s * var(--pace, 1) * var(--landslow, 1)); }
 /* spray where the water breaks up, and a faint glint of mist drifting from the lip */
 .land-fall:is(.lt-sea, .lt-river) > i.mist { left: -25%; right: -25%; top: 38%; height: 50%; will-change: transform, opacity;
   background: radial-gradient(30% 45% at 32% 45%, #e6f8ff40, #0000 70%), radial-gradient(34% 50% at 66% 52%, #d8f2ff36, #0000 70%), radial-gradient(45% 40% at 50% 30%, #f0fbff2a, #0000 75%);
-  animation: mist calc(3.2s * var(--pace, 1)) ease-in-out infinite alternate; }
+  animation: mist calc(3.2s * var(--pace, 1) * var(--landslow, 1)) ease-in-out infinite alternate; }
 .land-fall.lt-river > i.mist { left: -60%; right: -60%; }
 .land-fall:is(.lt-sea, .lt-river) > i.lip { left: -6%; right: -6%; top: -4px; height: 9px; background: radial-gradient(50% 60% at 50% 40%, #ffffff40, #0000); }
 /* lava: a thick glowing stream that thins as it falls, a dark crust creeping down over it, and a drop forming and falling */
@@ -1172,11 +1169,11 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .land-fall.lt-volcanic > b.thin { left: 72%; right: 16%; height: 38%; clip-path: polygon(0 0, 100% 0, 78% 100%, 22% 100%); }
 .land-fall.lt-volcanic > b > i { left: -20%; right: -20%; top: -100%; height: 200%; will-change: transform;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='80' viewBox='0 0 40 80' preserveAspectRatio='none'%3E%3Cfilter id='f' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.16 .035' numOctaves='4' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .22 0 0 0 0 .05 0 0 0 0 .02 6 0 0 0 -3.05'/%3E%3C/filter%3E%3Crect width='40' height='80' filter='url(%23f)'/%3E%3C/svg%3E") 0 0 / 100% 25% repeat;
-  animation: fall-sheet calc(6s * var(--pace, 1)) linear infinite; }
-.land-fall.lt-volcanic > b.thin > i { animation-duration: calc(4.4s * var(--pace, 1)); }
+  animation: fall-sheet calc(6s * var(--pace, 1) * var(--landslow, 1)) linear infinite; }
+.land-fall.lt-volcanic > b.thin > i { animation-duration: calc(4.4s * var(--pace, 1) * var(--landslow, 1)); }
 .land-fall.lt-volcanic > i.drop { left: calc(78% - 3px); top: 33%; width: 6px; height: 7px; border-radius: 50% 50% 48% 48% / 40% 40% 60% 60%;
   background: radial-gradient(circle at 45% 60%, #fff4b0, #ffa024 55%, #c8320a); box-shadow: 0 0 5px 1px #ff6a1eaa;
-  will-change: transform, opacity; animation: lava-drop calc(3.4s * var(--pace, 1)) cubic-bezier(.5, 0, .9, .6) infinite; }
+  will-change: transform, opacity; animation: lava-drop calc(3.4s * var(--pace, 1) * var(--landslow, 1)) cubic-bezier(.5, 0, .9, .6) infinite; }
 @keyframes fall-sheet { from { transform: translateY(0); } to { transform: translateY(50%); } }
 @keyframes mist { from { transform: translate(-3%, 0) scale(1); opacity: .75; } to { transform: translate(3%, -6%) scale(1.12); opacity: 1; } }
 @keyframes lava-drop { 0% { transform: translateY(-2px) scale(.4, .5); opacity: 0; } 15% { opacity: 1; } 55% { transform: translateY(0) scale(1, 1.25); opacity: 1; } 100% { transform: translateY(42px) scale(.8, 1.5); opacity: 0; } }
@@ -1184,20 +1181,20 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 /* the surface lives: lava breathes, water moves, frost glints, fog drifts. Over the art, lightly. */
 .land-life { position: absolute; inset: 0; border-radius: 8px; pointer-events: none; overflow: hidden; mix-blend-mode: screen; opacity: .55; }
 .land-life::before, .land-life::after { content: ''; position: absolute; inset: 0; }
-.land-life.lt-volcanic::before { background: radial-gradient(60% 45% at 30% 85%, #ff6a2a66, #0000 70%), radial-gradient(40% 35% at 78% 70%, #ff8a3a55, #0000 70%); animation: lava-breathe calc(4.2s * var(--pace, 1)) ease-in-out infinite; }
-.land-life.lt-volcanic::after { background: radial-gradient(1.5px 1.5px at 20% 100%, #ffd27a, #0000), radial-gradient(1.5px 1.5px at 55% 100%, #ffb347, #0000), radial-gradient(1.2px 1.2px at 80% 100%, #ffd27a, #0000); background-size: 100% 100%; animation: embers calc(3s * var(--pace, 1)) linear infinite; }
-.land-life:is(.lt-sea, .lt-river)::before { background: repeating-linear-gradient(170deg, #0000 0 14px, #bff0ff22 14px 16px, #0000 16px 30px); background-size: 200% 200%; animation: waves calc(7s * var(--pace, 1)) linear infinite; }
-.land-life.lt-sea::after { background: radial-gradient(70% 40% at 50% 120%, #6fcff544, #0000); animation: lava-breathe calc(5s * var(--pace, 1)) ease-in-out infinite; }
-.land-life.lt-river::before { animation-duration: calc(4s * var(--pace, 1)); }
-.land-life.lt-frost::before { background: linear-gradient(110deg, #0000 35%, #ffffff55 48%, #0000 60%); background-size: 300% 100%; animation: glint calc(6s * var(--pace, 1)) ease-in-out infinite; }
-.land-life.lt-desert::before { background: repeating-linear-gradient(0deg, #0000 0 9px, #ffe0a014 9px 12px); animation: haze calc(5s * var(--pace, 1)) ease-in-out infinite alternate; }
-.land-life.lt-grove::before { background: radial-gradient(18% 22% at 25% 35%, #e8ffc033, #0000), radial-gradient(14% 18% at 70% 60%, #e8ffc02a, #0000), radial-gradient(12% 15% at 50% 20%, #fff8d022, #0000); animation: dapple calc(9s * var(--pace, 1)) ease-in-out infinite alternate; }
-.land-life.lt-sky::before { background: radial-gradient(35% 20% at 20% 40%, #ffffff33, #0000), radial-gradient(30% 18% at 70% 70%, #ffffff28, #0000); background-size: 200% 100%; animation: clouds calc(16s * var(--pace, 1)) linear infinite; }
+.land-life.lt-volcanic::before { background: radial-gradient(60% 45% at 30% 85%, #ff6a2a66, #0000 70%), radial-gradient(40% 35% at 78% 70%, #ff8a3a55, #0000 70%); animation: lava-breathe calc(4.2s * var(--pace, 1) * var(--landslow, 1)) ease-in-out infinite; }
+.land-life.lt-volcanic::after { background: radial-gradient(1.5px 1.5px at 20% 100%, #ffd27a, #0000), radial-gradient(1.5px 1.5px at 55% 100%, #ffb347, #0000), radial-gradient(1.2px 1.2px at 80% 100%, #ffd27a, #0000); background-size: 100% 100%; animation: embers calc(3s * var(--pace, 1) * var(--landslow, 1)) linear infinite; }
+.land-life:is(.lt-sea, .lt-river)::before { background: repeating-linear-gradient(170deg, #0000 0 14px, #bff0ff22 14px 16px, #0000 16px 30px); background-size: 200% 200%; animation: waves calc(7s * var(--pace, 1) * var(--landslow, 1)) linear infinite; }
+.land-life.lt-sea::after { background: radial-gradient(70% 40% at 50% 120%, #6fcff544, #0000); animation: lava-breathe calc(5s * var(--pace, 1) * var(--landslow, 1)) ease-in-out infinite; }
+.land-life.lt-river::before { animation-duration: calc(4s * var(--pace, 1) * var(--landslow, 1)); }
+.land-life.lt-frost::before { background: linear-gradient(110deg, #0000 35%, #ffffff55 48%, #0000 60%); background-size: 300% 100%; animation: glint calc(6s * var(--pace, 1) * var(--landslow, 1)) ease-in-out infinite; }
+.land-life.lt-desert::before { background: repeating-linear-gradient(0deg, #0000 0 9px, #ffe0a014 9px 12px); animation: haze calc(5s * var(--pace, 1) * var(--landslow, 1)) ease-in-out infinite alternate; }
+.land-life.lt-grove::before { background: radial-gradient(18% 22% at 25% 35%, #e8ffc033, #0000), radial-gradient(14% 18% at 70% 60%, #e8ffc02a, #0000), radial-gradient(12% 15% at 50% 20%, #fff8d022, #0000); animation: dapple calc(9s * var(--pace, 1) * var(--landslow, 1)) ease-in-out infinite alternate; }
+.land-life.lt-sky::before { background: radial-gradient(35% 20% at 20% 40%, #ffffff33, #0000), radial-gradient(30% 18% at 70% 70%, #ffffff28, #0000); background-size: 200% 100%; animation: clouds calc(16s * var(--pace, 1) * var(--landslow, 1)) linear infinite; }
 .land-life.lt-haunted { mix-blend-mode: normal; opacity: .7; }
-.land-life.lt-haunted::before { background: radial-gradient(50% 30% at 30% 80%, #2a1e3a99, #0000), radial-gradient(45% 28% at 75% 65%, #1a142888, #0000); background-size: 200% 100%; animation: clouds calc(12s * var(--pace, 1)) linear infinite; }
-.land-life.lt-haunted::after { background: radial-gradient(2px 2px at 30% 60%, #9affc0, #0000), radial-gradient(2px 2px at 70% 40%, #b08aff, #0000); animation: wisp calc(4.6s * var(--pace, 1)) ease-in-out infinite; }
-.land-life.lt-holy::before { background: conic-gradient(from 0deg at 50% -10%, #0000 0 40%, #fff0b033 45%, #0000 50%, #fff0b022 55%, #0000 60%); animation: lava-breathe calc(5s * var(--pace, 1)) ease-in-out infinite; }
-.land-life.lt-settlement::after { background: radial-gradient(1.6px 1.6px at 22% 70%, #ffd890, #0000), radial-gradient(1.6px 1.6px at 41% 64%, #ffc878, #0000), radial-gradient(1.6px 1.6px at 63% 74%, #ffd890, #0000), radial-gradient(1.6px 1.6px at 80% 66%, #ffc878, #0000); animation: windows calc(5s * var(--pace, 1)) steps(5) infinite; }
+.land-life.lt-haunted::before { background: radial-gradient(50% 30% at 30% 80%, #2a1e3a99, #0000), radial-gradient(45% 28% at 75% 65%, #1a142888, #0000); background-size: 200% 100%; animation: clouds calc(12s * var(--pace, 1) * var(--landslow, 1)) linear infinite; }
+.land-life.lt-haunted::after { background: radial-gradient(2px 2px at 30% 60%, #9affc0, #0000), radial-gradient(2px 2px at 70% 40%, #b08aff, #0000); animation: wisp calc(4.6s * var(--pace, 1) * var(--landslow, 1)) ease-in-out infinite; }
+.land-life.lt-holy::before { background: conic-gradient(from 0deg at 50% -10%, #0000 0 40%, #fff0b033 45%, #0000 50%, #fff0b022 55%, #0000 60%); animation: lava-breathe calc(5s * var(--pace, 1) * var(--landslow, 1)) ease-in-out infinite; }
+.land-life.lt-settlement::after { background: radial-gradient(1.6px 1.6px at 22% 70%, #ffd890, #0000), radial-gradient(1.6px 1.6px at 41% 64%, #ffc878, #0000), radial-gradient(1.6px 1.6px at 63% 74%, #ffd890, #0000), radial-gradient(1.6px 1.6px at 80% 66%, #ffc878, #0000); animation: windows calc(5s * var(--pace, 1) * var(--landslow, 1)) steps(5) infinite; }
 @keyframes lava-breathe { 50% { opacity: .45; } }
 @keyframes embers { from { transform: translateY(0); opacity: 1; } to { transform: translateY(-80%); opacity: 0; } }
 @keyframes waves { to { background-position: 100% 100%; } }
@@ -1207,6 +1204,15 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 @keyframes clouds { to { background-position: 200% 0; } }
 @keyframes wisp { 0%, 100% { transform: translate(0, 0); opacity: .3; } 50% { transform: translate(8%, -14%); opacity: 1; } }
 @keyframes windows { 0%, 100% { opacity: 1; } 40% { opacity: .5; } 60% { opacity: .9; } }
+/* Land motion setting (Settings > Table): calm, the default, keeps the land's looping effects slow and faint so
+   they sit in the background during play; still draws them without motion; lively is full strength. */
+.land-calm { --landslow: 2.4; }
+.land-calm .land-life { opacity: .3; }
+.land-calm .land-fall { opacity: .55; }
+.land-calm .land-fall > i.drop, .land-still .land-fall > i.drop { display: none; }
+.land-calm .land-fall > i.mist, .land-still .land-life, .land-still .land-life::before, .land-still .land-life::after, .land-still .land-fall * { animation: none; }
+.land-still .land-life { opacity: .3; }
+.land-still .land-fall { opacity: .55; }
 @media (prefers-reduced-motion: reduce) { .land-life, .land-life::before, .land-life::after, .land-fall * { animation: none; } }
 
 /* ---- a controller (or the arrow keys) is driving: a clear focus that moves over whatever can be pressed ---- */
@@ -1498,24 +1504,23 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
   background: var(--glass-strong, #12101ee6); border: 1px solid var(--line); box-shadow: 0 4px 12px #000a; }
 
 /* ---- the right column slims to two small plates when the log and the card viewer are both away ---- */
-@media (min-width: 1101px) { .table.no-info:is(:has(.raillog.shut), .log-hidden) { --rw: 150px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right { padding-left: 6px; padding-right: 6px; gap: 8px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player { padding: 7px 8px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player header { margin-bottom: 3px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player header b { font-size: 12.5px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player header .tag { font-size: 9.5px; padding: 1px 6px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats { gap: 2px 6px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .stat small { display: none; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .big { font-size: 26px; margin-right: 0; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .sym { font-size: 13px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .thr { font-size: 13px; gap: 1px; padding-top: 4px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .thr .elsign { margin-right: 1px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer { margin-top: 4px; gap: 2px 7px; font-size: 11px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer .zicon { width: 12px; height: 12px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .raillog-head { font-size: 11px; padding: 6px 8px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .raillog-last { display: none; } }
-@media (min-width: 821px) and (max-width: 1100px) and (min-height: 561px) { .table:is(:has(.raillog.shut), .log-hidden) { --rw: 150px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right { padding-left: 6px; padding-right: 6px; gap: 8px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player { padding: 7px 8px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player header { margin-bottom: 3px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player header b { font-size: 12.5px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player header .tag { font-size: 9.5px; padding: 1px 6px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .stats { gap: 2px 6px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .stat small { display: none; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .big { font-size: 26px; margin-right: 0; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .sym { font-size: 13px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .thr { font-size: 13px; gap: 1px; padding-top: 4px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .thr .elsign { margin-right: 1px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer { margin-top: 4px; gap: 2px 7px; font-size: 11px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer .zicon { width: 12px; height: 12px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .raillog-head { font-size: 11px; padding: 6px 8px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .raillog-last { display: none; } }
+@media (min-width: 1101px) { .table.no-info.log-hidden { --rw: 150px; }
+  .table.no-info.log-hidden .rail.right { padding-left: 6px; padding-right: 6px; gap: 8px; }
+  .table.no-info.log-hidden .rail.right .player { padding: 7px 8px; }
+  .table.no-info.log-hidden .rail.right .player header { margin-bottom: 3px; } .table.no-info.log-hidden .rail.right .player header b { font-size: 12.5px; } .table.no-info.log-hidden .rail.right .player header .tag { font-size: 9.5px; padding: 1px 6px; }
+  .table.no-info.log-hidden .rail.right .stats { gap: 2px 6px; } .table.no-info.log-hidden .rail.right .stats .stat small { display: none; }
+  .table.no-info.log-hidden .rail.right .stats .big { font-size: 26px; margin-right: 0; } .table.no-info.log-hidden .rail.right .stats .sym { font-size: 13px; }
+  .table.no-info.log-hidden .rail.right .thr { font-size: 13px; gap: 1px; padding-top: 4px; } .table.no-info.log-hidden .rail.right .thr .elsign { margin-right: 1px; }
+  .table.no-info.log-hidden .rail.right .player footer { margin-top: 4px; gap: 2px 7px; font-size: 11px; } .table.no-info.log-hidden .rail.right .player footer .zicon { width: 12px; height: 12px; }
+  }
+@media (min-width: 821px) and (max-width: 1100px) and (min-height: 561px) { .table.log-hidden { --rw: 150px; }
+  .table.log-hidden .rail.right { padding-left: 6px; padding-right: 6px; gap: 8px; }
+  .table.log-hidden .rail.right .player { padding: 7px 8px; }
+  .table.log-hidden .rail.right .player header { margin-bottom: 3px; } .table.log-hidden .rail.right .player header b { font-size: 12.5px; } .table.log-hidden .rail.right .player header .tag { font-size: 9.5px; padding: 1px 6px; }
+  .table.log-hidden .rail.right .stats { gap: 2px 6px; } .table.log-hidden .rail.right .stats .stat small { display: none; }
+  .table.log-hidden .rail.right .stats .big { font-size: 26px; margin-right: 0; } .table.log-hidden .rail.right .stats .sym { font-size: 13px; }
+  .table.log-hidden .rail.right .thr { font-size: 13px; gap: 1px; padding-top: 4px; } .table.log-hidden .rail.right .thr .elsign { margin-right: 1px; }
+  .table.log-hidden .rail.right .player footer { margin-top: 4px; gap: 2px 7px; font-size: 11px; } .table.log-hidden .rail.right .player footer .zicon { width: 12px; height: 12px; } }
 /* sideways phones: the plates column on the left is narrower too */
 @media (max-height: 560px) and (orientation: landscape) { .table { grid-template-columns: 136px minmax(0, 1fr); } .rail { padding: 6px; } .player { padding: 5px 7px; } .player header b { font-size: 12px; } .stats { gap: 2px 6px; } .stats .big { font-size: 22px; } .stats .sym { font-size: 12px; } .thr { font-size: 12.5px; } }
 
