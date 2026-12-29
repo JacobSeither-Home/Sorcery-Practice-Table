@@ -166,10 +166,7 @@ fieldset { border: 1px solid var(--line-soft); border-radius: var(--r); margin: 
 .pm { display: inline-flex; gap: 2px; margin-left: 4px; } .pm button { padding: 0 6px; font-size: 12px; }
 .player footer { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 8px; font-size: 12px; color: var(--muted); }
 .raillog { display: flex; flex-direction: column; min-height: 0; } .raillog.open { flex: 1; }
-.raillog-head { display: flex; align-items: baseline; gap: 6px; width: 100%; text-align: left; background: none; border: 1px solid var(--line-soft); border-radius: 10px; box-shadow: none; padding: 6px 10px; color: var(--muted); font: 600 12px var(--sans); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; flex: none; }
-.raillog-head:hover { color: var(--parch); border-color: var(--line); } .raillog-head .chev { width: 1em; }
-.raillog-last { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--muted); }
-.raillog.shut + .player { margin-top: auto; }
+.raillog-head { margin: 0; padding: 2px 4px 4px; border-bottom: 1px solid var(--line-soft); color: var(--muted); font: 600 12px var(--sans); letter-spacing: .04em; text-transform: uppercase; flex: none; }
 .log { flex: 1; min-height: 60px; overflow: auto; font-size: 12.5px; padding: 4px 2px; }
 .log p { margin: 0 0 3px; padding-left: 8px; border-left: 2px solid transparent; max-width: none; }
 .log .p0 { border-left-color: var(--p0); } .log .p1 { border-left-color: var(--p1); } .log .sys { color: var(--muted); } .log .man { font-style: italic; color: #d6b58c; }
@@ -704,14 +701,14 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 @media (max-height: 560px) and (orientation: landscape), (max-width: 820px) { .rail-tabs { display: none; } } /* phones: no right column, so no tabs for it (this comes after .rail-tabs, which would otherwise show them) */
 /* card viewer away and the game log folded or away: the column slims to the two sorcerer plates, and the board takes the width */
 @media (min-width: 1101px) {
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) { --rw: 212px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right { padding: 10px 8px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player { padding: 8px 10px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats { gap: 6px 8px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .big { font-size: 30px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .sym { font-size: 16px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .stat small { font-size: 11px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .thr { font-size: 16px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .thr .elsign { margin-right: 1px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer { gap: 4px 8px; font-size: 12px; }
+  .table.no-info.log-hidden { --rw: 212px; }
+  .table.no-info.log-hidden .rail.right { padding: 10px 8px; }
+  .table.no-info.log-hidden .rail.right .player { padding: 8px 10px; }
+  .table.no-info.log-hidden .rail.right .stats { gap: 6px 8px; }
+  .table.no-info.log-hidden .rail.right .stats .big { font-size: 30px; } .table.no-info.log-hidden .rail.right .stats .sym { font-size: 16px; }
+  .table.no-info.log-hidden .rail.right .stats .stat small { font-size: 11px; }
+  .table.no-info.log-hidden .rail.right .thr { font-size: 16px; } .table.no-info.log-hidden .rail.right .thr .elsign { margin-right: 1px; }
+  .table.no-info.log-hidden .rail.right .player footer { gap: 4px 8px; font-size: 12px; }
 }
 .pinned header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .pinned h2 { flex: 1; margin: 0; font: 700 17px/1.2 var(--display); color: var(--parch); }
 @media (max-width: 1100px) { .wide-only { display: none; } }
@@ -1498,24 +1495,23 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
   background: var(--glass-strong, #12101ee6); border: 1px solid var(--line); box-shadow: 0 4px 12px #000a; }
 
 /* ---- the right column slims to two small plates when the log and the card viewer are both away ---- */
-@media (min-width: 1101px) { .table.no-info:is(:has(.raillog.shut), .log-hidden) { --rw: 150px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right { padding-left: 6px; padding-right: 6px; gap: 8px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player { padding: 7px 8px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player header { margin-bottom: 3px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player header b { font-size: 12.5px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player header .tag { font-size: 9.5px; padding: 1px 6px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats { gap: 2px 6px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .stat small { display: none; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .big { font-size: 26px; margin-right: 0; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .sym { font-size: 13px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .thr { font-size: 13px; gap: 1px; padding-top: 4px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .thr .elsign { margin-right: 1px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer { margin-top: 4px; gap: 2px 7px; font-size: 11px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer .zicon { width: 12px; height: 12px; }
-  .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .raillog-head { font-size: 11px; padding: 6px 8px; } .table.no-info:is(:has(.raillog.shut), .log-hidden) .rail.right .raillog-last { display: none; } }
-@media (min-width: 821px) and (max-width: 1100px) and (min-height: 561px) { .table:is(:has(.raillog.shut), .log-hidden) { --rw: 150px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right { padding-left: 6px; padding-right: 6px; gap: 8px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player { padding: 7px 8px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player header { margin-bottom: 3px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player header b { font-size: 12.5px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player header .tag { font-size: 9.5px; padding: 1px 6px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .stats { gap: 2px 6px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .stat small { display: none; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .big { font-size: 26px; margin-right: 0; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .stats .sym { font-size: 13px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .thr { font-size: 13px; gap: 1px; padding-top: 4px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .thr .elsign { margin-right: 1px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer { margin-top: 4px; gap: 2px 7px; font-size: 11px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .player footer .zicon { width: 12px; height: 12px; }
-  .table:is(:has(.raillog.shut), .log-hidden) .rail.right .raillog-head { font-size: 11px; padding: 6px 8px; } .table:is(:has(.raillog.shut), .log-hidden) .rail.right .raillog-last { display: none; } }
+@media (min-width: 1101px) { .table.no-info.log-hidden { --rw: 150px; }
+  .table.no-info.log-hidden .rail.right { padding-left: 6px; padding-right: 6px; gap: 8px; }
+  .table.no-info.log-hidden .rail.right .player { padding: 7px 8px; }
+  .table.no-info.log-hidden .rail.right .player header { margin-bottom: 3px; } .table.no-info.log-hidden .rail.right .player header b { font-size: 12.5px; } .table.no-info.log-hidden .rail.right .player header .tag { font-size: 9.5px; padding: 1px 6px; }
+  .table.no-info.log-hidden .rail.right .stats { gap: 2px 6px; } .table.no-info.log-hidden .rail.right .stats .stat small { display: none; }
+  .table.no-info.log-hidden .rail.right .stats .big { font-size: 26px; margin-right: 0; } .table.no-info.log-hidden .rail.right .stats .sym { font-size: 13px; }
+  .table.no-info.log-hidden .rail.right .thr { font-size: 13px; gap: 1px; padding-top: 4px; } .table.no-info.log-hidden .rail.right .thr .elsign { margin-right: 1px; }
+  .table.no-info.log-hidden .rail.right .player footer { margin-top: 4px; gap: 2px 7px; font-size: 11px; } .table.no-info.log-hidden .rail.right .player footer .zicon { width: 12px; height: 12px; }
+  }
+@media (min-width: 821px) and (max-width: 1100px) and (min-height: 561px) { .table.log-hidden { --rw: 150px; }
+  .table.log-hidden .rail.right { padding-left: 6px; padding-right: 6px; gap: 8px; }
+  .table.log-hidden .rail.right .player { padding: 7px 8px; }
+  .table.log-hidden .rail.right .player header { margin-bottom: 3px; } .table.log-hidden .rail.right .player header b { font-size: 12.5px; } .table.log-hidden .rail.right .player header .tag { font-size: 9.5px; padding: 1px 6px; }
+  .table.log-hidden .rail.right .stats { gap: 2px 6px; } .table.log-hidden .rail.right .stats .stat small { display: none; }
+  .table.log-hidden .rail.right .stats .big { font-size: 26px; margin-right: 0; } .table.log-hidden .rail.right .stats .sym { font-size: 13px; }
+  .table.log-hidden .rail.right .thr { font-size: 13px; gap: 1px; padding-top: 4px; } .table.log-hidden .rail.right .thr .elsign { margin-right: 1px; }
+  .table.log-hidden .rail.right .player footer { margin-top: 4px; gap: 2px 7px; font-size: 11px; } .table.log-hidden .rail.right .player footer .zicon { width: 12px; height: 12px; } }
 /* sideways phones: the plates column on the left is narrower too */
 @media (max-height: 560px) and (orientation: landscape) { .table { grid-template-columns: 136px minmax(0, 1fr); } .rail { padding: 6px; } .player { padding: 5px 7px; } .player header b { font-size: 12px; } .stats { gap: 2px 6px; } .stats .big { font-size: 22px; } .stats .sym { font-size: 12px; } .thr { font-size: 12.5px; } }
 
