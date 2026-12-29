@@ -1583,9 +1583,9 @@ export function Preview({ card: given, side, nav, tokens: givenTokens, tokensOn 
       <div className="tokened"><CardFace card={card} size="lg" />{tokens?.length ? <TokenLayer tokens={tokens} /> : null}</div>
       <div className="pv-side">
       {card.type !== 'Site' && card.type !== 'Avatar' && <p className="meta">Cost {card.cost}{card.type === 'Minion' ? `, power ${card.attack === card.defense ? card.attack : `${card.attack} attack / ${card.defense} defense`}` : ''}</p>}
-      {card.rules && <GlossaryRules key={card.id} card={card} />}
+      {card.rules && <GlossaryRules key={`rules-${card.id}`} card={card} />}
       {card.source === 'custom' && <p className="meta">Custom card</p>}
-      <HowItWorks key={card.id} card={card} />
+      <HowItWorks key={`how-${card.id}`} card={card} />
       {side}
       </div>
     </div>
@@ -1627,7 +1627,7 @@ export function Inspector() {
               <div className="cv-side" onClick={(e) => e.stopPropagation()}>
                 <h2>{card.name}</h2>
                 {card.type !== 'Site' && card.type !== 'Avatar' && <p className="meta">Cost {card.cost}{card.type === 'Minion' ? `, power ${card.attack === card.defense ? card.attack : `${card.attack} attack / ${card.defense} defense`}` : ''}</p>}
-                {hasText && <GlossaryRules key={card.id} card={card} />}
+                {hasText && <GlossaryRules key={`rules-${card.id}`} card={card} />}
                 {artOpen && canArt && <div className="cv-art">{opts.art === 'card' ? <ArtChooser card={card} compact /> : opts.art ? <DeckArtPick card={card} deck={opts.art.deck} onPick={opts.art.pick} compact /> : null}</div>}
                 <HowItWorks key={'h' + card.id} card={card} />
                 <RuleTicket key={'t' + card.id} card={card} />
