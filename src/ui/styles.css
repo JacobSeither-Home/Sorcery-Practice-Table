@@ -1768,3 +1768,18 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .cell.both:not(.away) .side.far { top: calc(clamp(12px, calc(var(--cellh) * .14), 22px) + 2px); }
 /* and they stand apart sideways too, each player's to their own left (yours to the left, theirs to the right as you see it), so on a phone's short squares they still don't cover each other */
 .cell.both .side.near { justify-content: flex-start; padding-left: 4%; } .cell.both .side.far { justify-content: flex-end; padding-right: 4%; }
+
+/* The square's menu (move, attack, shoot...) on a computer: a panel at the left of the table, outside the tilted realm and below
+   nothing, so every option shows in full; long menus scroll inside it */
+.mat-wrap > .cellmenu.side { position: absolute; z-index: 40; left: 12px; right: auto; top: 50%; bottom: auto; translate: 0 -50%;
+  width: clamp(260px, 24vw, 340px); max-height: calc(100% - 24px); overflow-y: auto; overscroll-behavior: contain; padding: 10px; gap: 6px; }
+.cellmenu.side header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px 4px 6px; border-bottom: 1px solid var(--line-soft); margin-bottom: 2px; }
+.cellmenu.side header h2 { font-size: 15px; margin: 0; flex: 1; text-align: left; } .cellmenu.side header .iconbtn { min-height: 30px; padding: 3px 9px; }
+.mat-wrap > .cellmenu.side { align-items: stretch; flex-wrap: nowrap; height: auto; }
+.cellmenu.side button:not(.iconbtn) { font-size: 15px; padding: 10px 12px; gap: 3px; width: 100%; align-self: stretch; align-items: flex-start; text-align: left; margin: 0; }
+.cellmenu.side button.ghost { align-items: center; } .cellmenu.side small { font-size: 13px; line-height: 1.35; }
+.cellmenu.side .menu-note { padding: 4px 8px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .mat-wrap > .cellmenu.side { left: 6px; width: clamp(220px, 30vw, 300px); max-height: calc(100% - 12px); padding: 6px; }
+  .cellmenu.side button:not(.iconbtn) { font-size: 13px; padding: 6px 10px; } .cellmenu.side small { font-size: 12px; }
+}
