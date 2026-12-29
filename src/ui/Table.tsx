@@ -611,7 +611,7 @@ export function Table() {
   const leaveGame = () => { if (confirm('Leave this game?')) { useStore.getState().leave(); useStore.setState({ game: null }); } };
 
   return (
-    <div className={`table board-${boardSize} view-${tilt ? 'perspective' : 'overhead'} ${settings.infoPanel !== true ? 'no-info' : ''} ${settings.logHidden ? 'log-hidden' : ''} land-${settings.landMotion ?? 'calm'}`} style={{ '--pace': pace } as React.CSSProperties}
+    <div className={`table board-${boardSize} view-${tilt ? 'perspective' : 'overhead'} ${settings.infoPanel !== true ? 'no-info' : ''} ${settings.logHidden ? 'log-hidden' : ''} land-${settings.landMotion ?? 'calm'}`} style={{ '--pace': pace, ...(settings.railWidth ? { '--rw-user': `${settings.railWidth}px` } : {}) } as React.CSSProperties}
       onClick={(e) => { // a click on empty table puts down what was picked up
         if (peek && !(e.target as HTMLElement).closest('.handcard')) setPeek(null);
         if (dragged.current || (e.target as HTMLElement).closest('button, a, input, select, textarea, label, summary, [role=dialog], [data-cell], [data-unit], .cellmenu, .handcard, .spell-veil, .sheet-veil, .cardlink')) return;
@@ -810,6 +810,7 @@ export function Table() {
 
       {/* one column on the right: the opponent's plate, the card viewer and the game log between, your plate.
           The CARD and LOG tabs on its inner edge put either away; with both away it slims to the two plates. */}
+      <RailGrip width={settings.railWidth} />
       <div className="rail-tabs">
         <button className="info-toggle" aria-expanded={settings.infoPanel === true} aria-label={settings.infoPanel !== true ? 'Show the card viewer' : 'Hide the card viewer'}
           onClick={() => useStore.getState().setSettings({ infoPanel: settings.infoPanel !== true })}
@@ -1403,6 +1404,37 @@ function PlayerStrip({ g, p, manual, onLog, near }: { g: Game; p: PlayerId; manu
   );
 }
 
+const RAIL_MIN = 240, RAIL_STD = 280, RAIL_MAX = 600;
+/** The widest the right column may go: 600px, and never more than 45% of the window so the board keeps the rest. */
+const railMax = () => Math.max(RAIL_MIN, Math.min(RAIL_MAX, Math.round(window.innerWidth * 0.45)));
+const clampRail = (w: number) => Math.round(Math.min(railMax(), Math.max(RAIL_MIN, w)));
+/** The grip on the right column's inner edge (computer screens only): drag it left to widen the column, and the card viewer's card grows with it.
+ *  While dragging, only the table's CSS width variable changes; the width is saved when the drag ends. Double-click puts it back to the standard width. */
+function RailGrip({ width }: { width?: number }) {
+  const [drag, setDrag] = useState(false);
+  const save = (w: number | undefined) => useStore.getState().setSettings({ railWidth: w });
+  const live = (el: HTMLElement, w: number) => { const t = el.closest('.table') as HTMLElement | null; if (!t) return; t.style.setProperty('--rw-user', `${w}px`); };
+  const now = width ? clampRail(width) : RAIL_STD;
+  return (
+    <div className={`rail-grip ${drag ? 'dragging' : ''}`} role="separator" aria-orientation="vertical" aria-label="Drag to widen or narrow the right column"
+      aria-valuemin={RAIL_MIN} aria-valuemax={RAIL_MAX} aria-valuenow={now} tabIndex={0}
+      data-tip="Drag to widen the column (double-click for the standard width)"
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.preventDefault(); e.stopPropagation();
+        const el = e.currentTarget; el.setPointerCapture(e.pointerId); setDrag(true);
+        const t = el.closest('.table') as HTMLElement; const right = t.getBoundingClientRect().right;
+        let w = now;
+        const move = (ev: PointerEvent) => { w = clampRail(right - ev.clientX); live(el, w); };
+        const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); setDrag(false); save(w); };
+        el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+      }}
+      onClick={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => { e.stopPropagation(); const t = e.currentTarget.closest('.table') as HTMLElement | null; t?.style.removeProperty('--rw-user'); save(undefined); }}
+      onKeyDown={(e) => { const d = e.key === 'ArrowLeft' ? 20 : e.key === 'ArrowRight' ? -20 : 0; if (!d) return; e.preventDefault(); save(clampRail(now + d)); }} />
+  );
+}
+
 /** The game log in the right rail. The LOG tab on the rail's edge is its one show/hide control (no second fold inside it). */
 function RailLog({ s, g }: { s: GameState; g: Game }) {
   return (
@@ -1577,9 +1609,9 @@ export function Preview({ card: given, side, nav, tokens: givenTokens, tokensOn 
       <div className="tokened"><CardFace card={card} size="lg" />{tokens?.length ? <TokenLayer tokens={tokens} /> : null}</div>
       <div className="pv-side">
       {card.type !== 'Site' && card.type !== 'Avatar' && <p className="meta">Cost {card.cost}{card.type === 'Minion' ? `, power ${card.attack === card.defense ? card.attack : `${card.attack} attack / ${card.defense} defense`}` : ''}</p>}
-      {card.rules && <GlossaryRules key={card.id} card={card} />}
+      {card.rules && <GlossaryRules key={`rules-${card.id}`} card={card} />}
       {card.source === 'custom' && <p className="meta">Custom card</p>}
-      <HowItWorks key={card.id} card={card} />
+      <HowItWorks key={`how-${card.id}`} card={card} />
       {side}
       </div>
     </div>
@@ -1621,7 +1653,7 @@ export function Inspector() {
               <div className="cv-side" onClick={(e) => e.stopPropagation()}>
                 <h2>{card.name}</h2>
                 {card.type !== 'Site' && card.type !== 'Avatar' && <p className="meta">Cost {card.cost}{card.type === 'Minion' ? `, power ${card.attack === card.defense ? card.attack : `${card.attack} attack / ${card.defense} defense`}` : ''}</p>}
-                {hasText && <GlossaryRules key={card.id} card={card} />}
+                {hasText && <GlossaryRules key={`rules-${card.id}`} card={card} />}
                 {artOpen && canArt && <div className="cv-art">{opts.art === 'card' ? <ArtChooser card={card} compact /> : opts.art ? <DeckArtPick card={card} deck={opts.art.deck} onPick={opts.art.pick} compact /> : null}</div>}
                 <HowItWorks key={'h' + card.id} card={card} />
                 <RuleTicket key={'t' + card.id} card={card} />

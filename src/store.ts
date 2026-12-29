@@ -18,6 +18,7 @@ export interface Settings { artChoice: Record<string, string>; zoom: number; nam
   /** board cell size: fit the screen, or larger cells that scroll */ boardSize: 'fit' | 'roomy' | 'spacious';
   /** the card panel on the right of the table (closed unless set true); off gives the board that width (the same card shows on hover and right-click) */ infoPanel?: boolean;
   /** the game log in the left rail is put away entirely (a tab on the rail's edge brings it back) */ logHidden?: boolean;
+  /** width in pixels the player dragged the right column to on a computer screen (unset: the standard 280px) */ railWidth?: number;
   /** seconds the pointer rests on a card before it is shown enlarged; 0 turns the enlargement off (default HOVER_ZOOM in CardFace, 0.4) */ hoverZoom?: number;
   /** pause after each opponent (AI) action until the player taps Continue */ stepOpponent: boolean;
   /** Google OAuth client ID for reading art zips from the user's own Drive (not a secret) */ driveClientId?: string;
