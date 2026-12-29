@@ -664,7 +664,7 @@ export function Table() {
               const here = (unitsByCell.get(c)?.length ?? 0) + s.perms.filter((m) => m.c === c && !m.carrier && m.kind !== 'aura').length;
               const sTags = site ? siteStatuses(s, c) : []; const sHp = hoverProps(d ?? rub, sTags.length ? statusTokens(sTags) : undefined, here ? () => openField(c) : undefined); const crowdLong = here > 1 ? (id?: string) => () => openField(c, id) : undefined;
               return (
-                <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${hi ? 'hi-' + hi : ''} ${boardPick && pickedOnBoard.includes(c) ? 'picked' : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c && menuAttack({ site: true }) ? 'site-tgt' : ''} ${menu?.c === c || (selUnit?.c === c && selUnit.owner === who && !menu) ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
+                <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${site?.inst && site.owner === other(bottomPlayer) ? 'away' : ''} ${new Set((unitsByCell.get(c) ?? []).map((u) => u.owner)).size > 1 ? 'both' : ''} ${hi ? 'hi-' + hi : ''} ${boardPick && pickedOnBoard.includes(c) ? 'picked' : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c && menuAttack({ site: true }) ? 'site-tgt' : ''} ${menu?.c === c || (selUnit?.c === c && selUnit.owner === who && !menu) ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
                   onClick={(e) => { e.stopPropagation(); clickCell(c); }} {...sHp} onPointerDown={(e) => { sHp.onPointerDown(e); siteDown(c, e); }} data-cell={c}>
                   {d && <><span className="land-slab" aria-hidden /><span className="land-drain" aria-hidden /><span className="land-ripple" aria-hidden /></>}
                   {d && <SiteArt id={d.id} />}
@@ -689,7 +689,7 @@ export function Table() {
                         const pc = cardOf(s, m.inst); const off = permOff(s, m); const hp = hoverProps(pc, off ? statusTokens(['Disabled']) : undefined, crowdLong?.(), undefined, false);
                         return <span key={m.id} className={`perm p${m.owner} ${abilReady.has('p:' + m.id) ? 'has-abil' : ''} ${off ? 'off' : ''}`} {...hp} onClick={(e) => { if (manual) { e.stopPropagation(); act({ t: 'manual', op: 'destroyPerm', perm: m.id }); return; } const ao = abilities.filter((x) => 'perm' in x.src && x.src.perm === m.id).map(abilOpt); if (ao.length && !cast) { e.stopPropagation(); setSel(null); setMenu({ c, opts: ao }); } }} data-tip={manual ? 'Manual: destroy' : pc.name}>{m.kind === 'aura' ? '◌' : '◆'}</span>;
                       })}
-                      {(unitsByCell.get(c) ?? []).filter((u) => u.owner === p).map((u) => <UnitToken key={u.id} s={s} u={u} pace={pace} selected={selUnit?.id === u.id} target={hiUnits.has(u.id) || focusUnit === u.id || (menu?.c === c && !!menuAttack({ unit: u.id })) || (responding && u.id === pend!.attacker) || (pend?.kind === 'allocate' && !!pend.foes?.includes(u.id))} respond={pickUnits ? (pickUnits.includes(u.id) ? (pickedOnBoard.includes(u.id) ? 'on' : 'can') : undefined) : responding && pendUnits.includes(u.id) ? (picks.includes(u.id) ? 'on' : 'can') : undefined} dropping={drag?.unit === u.id && hiUnits.has(u.id)} dragging={unitGhost?.id === u.id} grab={canMoveUnit(u)} abil={abilReady.has('u:' + u.id) || s.perms.some((m) => m.carrier === u.id && abilReady.has('p:' + m.id))} onClick={(e) => clickUnit(u, e)} onPointerDown={(e) => unitDown(u, e)} onLong={crowdLong?.(u.id)} />)}
+                      {(unitsByCell.get(c) ?? []).filter((u) => u.owner === p).map((u) => <UnitToken key={u.id} s={s} u={u} away={p !== bottomPlayer} pace={pace} selected={selUnit?.id === u.id} target={hiUnits.has(u.id) || focusUnit === u.id || (menu?.c === c && !!menuAttack({ unit: u.id })) || (responding && u.id === pend!.attacker) || (pend?.kind === 'allocate' && !!pend.foes?.includes(u.id))} respond={pickUnits ? (pickUnits.includes(u.id) ? (pickedOnBoard.includes(u.id) ? 'on' : 'can') : undefined) : responding && pendUnits.includes(u.id) ? (picks.includes(u.id) ? 'on' : 'can') : undefined} dropping={drag?.unit === u.id && hiUnits.has(u.id)} dragging={unitGhost?.id === u.id} grab={canMoveUnit(u)} abil={abilReady.has('u:' + u.id) || s.perms.some((m) => m.carrier === u.id && abilReady.has('p:' + m.id))} onClick={(e) => clickUnit(u, e)} onPointerDown={(e) => unitDown(u, e)} onLong={crowdLong?.(u.id)} />)}
                     </div>
                   ))}
                   {drag?.c === c && hi === 'place' && <span className="drop-label">{selCard?.type === 'Magic' ? 'Release to cast it here' : 'Release to play here'}</span>}
@@ -722,7 +722,7 @@ export function Table() {
                 const tip = manual ? 'Manual: dispel' : `${pc.name}${lasts ? ` (${m.turns ?? 0} of ${lasts} turns)` : ''}${one ? ': affects this square' : wall ? ': on the border between these squares' : ': affects the four squares around it'}`;
                 return <Fragment key={m.id}>
                   {!wall && <div className={`aura-area p${m.owner}`} style={{ '--ax': left, '--ay': top, '--aw': aw, '--ah': ah } as React.CSSProperties} aria-hidden />}
-                  <AuraCard card={pc} owner={m.owner} k={k} x={px} y={py} lasts={lasts ? `${m.turns ?? 0}/${lasts}` : undefined} abil={abilReady.has('p:' + m.id)} tip={tip}
+                  <AuraCard card={pc} owner={m.owner} away={m.owner !== bottomPlayer} k={k} x={px} y={py} lasts={lasts ? `${m.turns ?? 0}/${lasts}` : undefined} abil={abilReady.has('p:' + m.id)} tip={tip}
                     onClick={(e) => { e.stopPropagation(); if (manual) { act({ t: 'manual', op: 'destroyPerm', perm: m.id }); return; } if (ao.length && !cast) { setSel(null); setMenu({ c: m.c, opts: ao }); } }} />
                 </Fragment>;
               });
@@ -1072,9 +1072,9 @@ function FiledCard({ card, k, stack, onLong }: { card: CardDef; k: number; stack
   </span>;
 }
 /** An aura's own card, standing where the squares it affects meet. Hover or long-press it to read it. */
-function AuraCard({ card, owner, k, x, y, lasts, abil, tip, onClick }: { card: CardDef; owner: PlayerId; k: number; x: number; y: number; lasts?: string; abil: boolean; tip: string; onClick: (e: React.MouseEvent) => void }) {
+function AuraCard({ card, owner, away, k, x, y, lasts, abil, tip, onClick }: { card: CardDef; owner: PlayerId; away?: boolean; k: number; x: number; y: number; lasts?: string; abil: boolean; tip: string; onClick: (e: React.MouseEvent) => void }) {
   const art = useArt(card.id);
-  return <span role="button" tabIndex={0} className={`aura-card p${owner} ${art ? '' : 'bare'} ${abil ? 'has-abil' : ''}`} style={{ '--jx': x, '--jy': y, '--k': k } as React.CSSProperties}
+  return <span role="button" tabIndex={0} className={`aura-card p${owner} ${away ? 'away' : ''} ${art ? '' : 'bare'} ${abil ? 'has-abil' : ''}`} style={{ '--jx': x, '--jy': y, '--k': k } as React.CSSProperties}
     {...hoverProps(card)} onClick={onClick} data-tip={tip} aria-label={`Aura: ${card.name}${lasts ? `, ${lasts} turns` : ''}`}>
     {art ? <img src={art} alt="" draggable={false} /> : <b>{card.name}</b>}
     {lasts && <span className="aura-lasts">{lasts}</span>}
@@ -1277,7 +1277,11 @@ const WARP = (() => {
 /** The plane the realm stands on: warped space with faint grid lines over the squares. */
 /** The living surface over a site's art, the torn rock beneath it, and what pours off its near edge: a waterfall
  *  for sea and river sites, molten rock for volcanic ones. */
+/** Switched off 2026-12-29 (Jacob: remove the site effects like the waterfall for now). Set true to bring back the
+ *  looping surface shimmer, waterfalls and lava, and the Land motion choice in Settings > Table. */
+const LAND_FX = false;
 function LandEdge({ theme: t }: { theme: LandTheme }) {
+  if (!LAND_FX) return <span className={`land-under lt-${t}`} aria-hidden />;
   return <>
     <span className={`land-life lt-${t}`} aria-hidden />
     <span className={`land-under lt-${t}`} aria-hidden />
@@ -1311,7 +1315,7 @@ function unitTags(s: GameState, u: Unit): string[] {
     ...(u.mods ?? []).map((m) => m.kw ?? '')])].filter(Boolean);
 }
 
-function UnitToken({ s, u, pace, selected, target, dropping, dragging, grab, abil, respond, onClick, onPointerDown, onLong }: { s: GameState; u: Unit; pace: number; selected: boolean; target: boolean; dropping?: boolean; dragging?: boolean; grab?: boolean; abil?: boolean; respond?: 'can' | 'on'; onClick: (e: React.MouseEvent) => void; onPointerDown?: (e: React.PointerEvent) => void; /** a touch long press opens this instead of the card viewer (the battlefield view of a crowded square) */ onLong?: () => void }) {
+function UnitToken({ s, u, away, pace, selected, target, dropping, dragging, grab, abil, respond, onClick, onPointerDown, onLong }: { s: GameState; u: Unit; /** the opponent's card: its face is turned to face them */ away?: boolean; pace: number; selected: boolean; target: boolean; dropping?: boolean; dragging?: boolean; grab?: boolean; abil?: boolean; respond?: 'can' | 'on'; onClick: (e: React.MouseEvent) => void; onPointerDown?: (e: React.PointerEvent) => void; /** a touch long press opens this instead of the card viewer (the battlefield view of a crowded square) */ onLong?: () => void }) {
   const d = unitCard(s, u);
   const carried = s.perms.filter((m) => m.carrier === u.id);
   const filed = carried.map((m) => cardOf(s, m.inst));
@@ -1325,7 +1329,7 @@ function UnitToken({ s, u, pace, selected, target, dropping, dragging, grab, abi
   const lanceCard = u.lance ? Object.values(s.cards).find((c) => c.name === 'Lance' && c.category === 'Token') : undefined;
   const hp = hoverProps(d, statusTokens(tags, lanceCard), onLong, stack, false);
   return (
-    <motion.button layout layoutId={u.inst} className={`unit p${u.owner} ${d.category === 'Token' ? 'token' : ''} ${u.avatar ? 'avatar' : ''} ${stack ? 'carrying' : ''} ${!u.avatar && summoningSick(s, u) ? 'fresh' : ''} ${u.tapped ? 'tapped' : ''} ${selected ? 'sel' : ''} ${target ? 'tgt' : ''} ${dropping ? 'dropping' : ''} ${dragging ? 'dragging' : ''} ${grab ? 'grab' : ''} ${respond ? 'can-respond' + (respond === 'on' ? ' picked' : '') : ''} ${below ? 'under ' + below.toLowerCase() : ''} ${flying ? 'airborne' : ''} ${isDisabled(s, u) ? 'disabled' : ''} ${!u.avatar && atk > d.attack ? 'pw-up' : !u.avatar && atk < d.attack ? 'pw-down' : ''}`}
+    <motion.button layout layoutId={u.inst} className={`unit p${u.owner} ${away ? 'away' : ''} ${d.category === 'Token' ? 'token' : ''} ${u.avatar ? 'avatar' : ''} ${stack ? 'carrying' : ''} ${!u.avatar && summoningSick(s, u) ? 'fresh' : ''} ${u.tapped ? 'tapped' : ''} ${selected ? 'sel' : ''} ${target ? 'tgt' : ''} ${dropping ? 'dropping' : ''} ${dragging ? 'dragging' : ''} ${grab ? 'grab' : ''} ${respond ? 'can-respond' + (respond === 'on' ? ' picked' : '') : ''} ${below ? 'under ' + below.toLowerCase() : ''} ${flying ? 'airborne' : ''} ${isDisabled(s, u) ? 'disabled' : ''} ${!u.avatar && atk > d.attack ? 'pw-up' : !u.avatar && atk < d.attack ? 'pw-down' : ''}`}
       animate={{ rotate: u.tapped ? 90 : 0, scale: selected ? 1.12 : 1 }} transition={spring(pace)} onClick={onClick} {...hp} onPointerDown={(e) => { hp.onPointerDown(e); onPointerDown?.(e); }}
       data-unit={u.id} aria-pressed={respond ? respond === 'on' : undefined} aria-label={`${d.name}${filed.length ? `, carrying ${filed.map((c) => c.name).join(', ')}` : ''}${u.tapped ? ', tapped' : ''}${respond ? (respond === 'on' ? ', chosen' : ', can be chosen') : ''}`}>
       {stack && <span className="filed" data-n={filed.length}>{carried.map((m, k) => ({ m, k })).reverse().map(({ m, k }) => <FiledCard key={m.id} card={filed[k]} k={k + 1} stack={stack} onLong={onLong} />)}</span>}
@@ -1491,11 +1495,13 @@ export function TableOptions() {
         <div className="seg">{([[false, 'Play through'], [true, 'Step one at a time']] as const).map(([v, l]) => <button key={l} className={!!st.stepOpponent === v ? 'on' : ''} onClick={() => set({ stepOpponent: v })}>{l}</button>)}</div>
         <small>Step: the AI waits after each move until you tap Continue.</small>
       </div>
+      {LAND_FX && (
       <div className="opt">
         <span>Land motion</span>
         <div className="seg">{([['calm', 'Calm'], ['lively', 'Lively'], ['still', 'Still']] as const).map(([v, l]) => <button key={v} className={(st.landMotion ?? 'calm') === v ? 'on' : ''} onClick={() => set({ landMotion: v })}>{l}</button>)}</div>
         <small>The waterfalls, lava and shimmer on the sites. Calm: slow and faint. Lively: full strength. Still: drawn but not moving.</small>
       </div>
+      )}
       <div className="opt">
         <span>Background motion</span>
         <div className="seg">{([[20, '20 a second'], [30, '30 a second'], [0, 'Every frame']] as const).map(([v, l]) => <button key={l} className={(st.effectFps ?? 30) === v ? 'on' : ''} onClick={() => set({ effectFps: v })}>{l}</button>)}</div>
