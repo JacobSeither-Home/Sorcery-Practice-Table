@@ -7080,3 +7080,12 @@ describe('Casting artifacts into a unit\'s hands (rulebook p19)', () => {
     expect(check(s, { t: 'cast', inst: k, c: s.units[av].c }).ok).toBe(true);
   });
 });
+describe('A game that ends at the end of a turn stays over (self-play: "P2 wins." then "Turn 101")', () => {
+  it('an end-of-turn hit on an Avatar at death\'s door ends the game, and no next turn starts', async () => {
+    const txt = 'At the end of your turn, deal 1 damage to the enemy Avatar.';
+    let s = start(0); site(s, 0, cell(2, 3)); unit(s, 0, cell(2, 3), T('Test Pinger', 'Minion', { attack: 1, defense: 1, rules: txt, effects: effectsFromText('Minion', txt, 'Test Pinger') }));
+    s.players[1].life = 0; s.players[1].deathsDoor = true;
+    s = apply(s, { t: 'endTurn' }); for (let k = 0; k < 5 && s.queue?.length && s.phase !== 'over'; k++) s = apply(s, { t: 'trigger' });
+    expect(s.phase).toBe('over'); expect(s.winner).toBe(0);
+  });
+});

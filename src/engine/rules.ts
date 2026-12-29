@@ -849,6 +849,7 @@ export function actor(s: GameState): PlayerId {
 }
 
 function startTurn(s: GameState, p: PlayerId) {
+  if (s.phase === 'over') return; // the game ended during the turn's end (an end-of-turn death): no next turn
   s.turn++; s.active = p;
   delete s.possessed; if (s.possess?.includes(p)) { s.possessed = p; s.possess = s.possess.filter((q) => q !== p); if (!s.possess.length) delete s.possess; log(s, `${pname(other(p))} controls ${pname(p)} this turn.`, p); }
   delete s.players[p].named;
@@ -878,6 +879,7 @@ function startTurn(s: GameState, p: PlayerId) {
     if (fx.length && (dr.always || u.mods?.some((m) => m.kw === 'Asleep'))) (s.queue ??= []).push({ id: `q${s.nextId++}`, by: p, inst: dr.inst, fx, loc: { c: u.c, r: u.r }, subject: u.id }); }
   if (s.players[p].peace) { if (s.players[p].peace!.turn === undefined) s.players[p].peace!.turn = s.turn; else delete s.players[p].peace; }
   if (s.players[p].owed) { log(s, `${pname(p)} gains ${s.players[p].owed} mana paid as a toll.`, p); s.players[p].mana += s.players[p].owed!; delete s.players[p].owed; }
+  if ((s.phase as string) === 'over') return; // something at the start of the turn ended the game (a kill, a life loss)
   if (s.turn === 1) { s.phase = 'main'; log(s, `Turn 1 — ${pname(p)}. The first player skips the draw.`); fireAll(s, p, 'startTurn'); return; }
   const pl = s.players[p];
   if (!pl.spellbook.length && !pl.atlas.length) { log(s, `${pname(p)} must draw from an empty deck and loses.`); win(s, other(p)); return; }
