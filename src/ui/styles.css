@@ -1721,6 +1721,20 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .bf-aside.trap .card { outline: 2px dashed var(--brass); }
 .bf-void { width: calc(var(--cw) * 88 / 63); height: var(--cw); border: 1px dashed var(--line); border-radius: 10px; display: grid; place-items: center; color: var(--muted); }
 
+/* ---- the right column can be dragged wider by the grip on its inner edge (computer screens only) ---- */
+.rail-grip { display: none; }
+@media (min-width: 1101px) {
+  .table { --rw: var(--rw-user, 280px); } /* the slim two-plate column (.no-info.log-hidden) still sets its own width */
+  .rail-grip { display: block; position: absolute; top: 0; bottom: 0; right: var(--rw); z-index: 29; width: 10px; transform: translateX(50%); cursor: col-resize; touch-action: none; }
+  .rail-grip::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%); background: transparent; transition: background .15s; }
+  .rail-grip:hover::after, .rail-grip:focus-visible::after, .rail-grip.dragging::after { background: var(--parch); opacity: .6; }
+  .table.no-info.log-hidden .rail-grip { display: none; }
+  .table:has(.rail-grip.dragging) { cursor: col-resize; user-select: none; }
+  /* the card viewer's card fills the column's width, so a wider column shows a bigger card (236px at the standard 280px) */
+  .rail-mid .preview .card.lg { --w: calc(var(--rw) - 44px); }
+  .rail-mid .preview .card.lg.wide { width: calc(var(--rw) - 44px); --w: calc((var(--rw) - 44px) * 63 / 88); }
+}
+
 /* the opponent's cards on the realm face them, as across a real table: their sites, their units and their auras are turned 180°,
    and their site's name runs along the far player's edge. Badges and status marks stay upright for reading; the hover card and viewer show every card upright. */
 .cell.away .site-card { rotate: 180deg; }
