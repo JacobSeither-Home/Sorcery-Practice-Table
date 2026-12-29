@@ -74,6 +74,9 @@
   .story-layer { justify-content: flex-start; padding-left: 138px; }
   .story-scene { width: calc(100vw - 132px - 172px - 22px); }
   .story-line .crest { display: none; }
+  .rail .player { padding: 6px 7px; }
+  .rail .thr { font-size: 12px; gap: 1px; }   /* four threshold symbols fit the narrow life panel */
+  .rail .thr .elsign { margin-right: 1px; }
 }
 
 /* Phones sideways: while a defend / intercept / respond prompt is up, it sits above the hand so its buttons aren't hidden under cards */
