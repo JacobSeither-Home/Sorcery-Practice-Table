@@ -11,7 +11,7 @@ import { BACK_ID, artCount } from '../data/artSync';
 import { type CardDef } from '../engine';
 import { PACES } from '../store';
 import { useBoardFocus, useBoardPick } from './boardPick';
-import { CardFace, ElementSign, GlossaryRules, type InspectOpts, Pips, RulesText, STATUSES, TokenLayer, type ZoomToken, clearZoom, statusClass, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useStack } from './CardFace';
+import { CardFace, ElementSign, GlossaryRules, type InspectOpts, Pips, RulesText, STATUSES, TokenLayer, type ZoomToken, clearZoom, statusClass, holdZoom, hoverProps, mainElement, useStatusPop, useHover, useInspect, useRailHost, useStack } from './CardFace';
 import { ArtChooser, DeckArtPick } from './ArtPick';
 import { spring, usePace } from './pace';
 import { type CastReq, CastModal, abilityList } from './CastModal';
@@ -97,7 +97,13 @@ export function Table() {
   const boardSize = settings.boardSize ?? 'fit';
   const tilt = settings.view === 'perspective';
   const narrow = useMedia('(max-width: 820px)');
+  // the right-hand card viewer exists from 1101px up (styles.css); there a right-click reads the card in it, opening it if it is closed
+  const railFits = useMedia('(min-width: 1101px)');
+  const pinnedHead = useInspect((x) => x.card); const pinStack = useInspect((x) => x.opts.stack); const pinTokens = useInspect((x) => x.opts.tokens);
+  const [pinned, pinNav] = useStack(pinnedHead, pinStack, railFits);
+  useEffect(() => { useRailHost.setState({ on: railFits }); return () => useRailHost.setState({ on: false }); }, [railFits]);
   useEffect(() => () => useInspect.getState().open(null), []);
+  useEffect(() => { if (railFits && pinned && !railCovered() && useStore.getState().settings.infoPanel !== true) useStore.getState().setSettings({ infoPanel: true }); }, [railFits, pinnedHead]);
   const scroller = useRef<HTMLDivElement>(null);
   const zoomLayer = useRef<HTMLDivElement>(null);
   const [zoomed, unzoom] = usePinchZoom(scroller, zoomLayer, `${tilt}|${boardSize}`);
@@ -819,7 +825,13 @@ export function Table() {
       <aside className="rail right">
         <PlayerPanel g={g} p={opp} manual={manual} />
         <div className="rail-mid">
-          {settings.infoPanel === true && <Preview />}
+          {settings.infoPanel === true && (railFits && pinned ? (
+            <div className="pinned">
+              <header><h2>{pinned.name}</h2><button className="iconbtn" onClick={() => useInspect.getState().open(null)} aria-label="Close" data-tip="Back to the card under the pointer">✕</button></header>
+              <Preview card={pinned} nav={pinNav} tokens={pinTokens} tokensOn={pinnedHead} />
+              <RuleTicket key={pinned.id} card={pinned} />
+            </div>
+          ) : <Preview />)}
           {!settings.logHidden && <RailLog s={s} g={g} />}
         </div>
         <PlayerPanel g={g} p={seat} manual={manual} />
@@ -1428,7 +1440,7 @@ export function TableOptions() {
       <div className="opt wide-only">
         <span>Card panel</span>
         <div className="seg">{([[true, 'Shown'], [false, 'Hidden']] as const).map(([v, l]) => <button key={l} className={(st.infoPanel === true) === v ? 'on' : ''} onClick={() => set({ infoPanel: v })}>{l}</button>)}</div>
-        <small>The panel on the right of the table. Hovering a card shows the same card (right-click opens it large), so it can be hidden to give the board more room.</small>
+        <small>The panel on the right of the table. Hovering or right-clicking a card shows the same card, so it can be hidden to give the board more room.</small>
       </div>
       <div className="opt">
         <span>Enlarge on hover</span>
@@ -1572,11 +1584,14 @@ export function Preview({ card: given, side, nav, tokens: givenTokens, tokensOn 
   );
 }
 
-/** Large card reader: long-press on touch, right-click with a mouse. Works on every screen, the table included. */
+/** Large card reader: long-press on touch, right-click with a mouse. Works on every screen; on the table, wherever the right-hand card viewer fits, the card opens there instead. */
+/** a table dialog (opening hand, game over) or a spell panel is over the card viewer, so a card read now needs its own sheet */
+const railCovered = () => !!document.querySelector('.table > .veil, .spell-veil:not(.picking), .bf-veil');
 export function Inspector() {
   const head = useInspect((x) => x.card); const opts = useInspect((x) => x.opts); const close = () => useInspect.getState().open(null);
+  const inRail = useRailHost((x) => x.on); // the table's card viewer shows it instead
   // a unit with cards filed behind it: step through them with the strip, the arrow keys or a sideways swipe on the card
-  const [card, nav, step] = useStack(head, opts.stack, true);
+  const [card, nav, step] = useStack(head, opts.stack, !inRail);
   const sheet = useRef<HTMLDivElement>(null); const swipe = useRef<{ x: number; y: number; top: boolean } | null>(null);
   const [more, setMore] = useState(false); const [artOpen, setArtOpen] = useState(false);
   const variants = useStore((s) => (card ? artCount(card, s.artVariants[card.id]) : 0));
@@ -1584,6 +1599,7 @@ export function Inspector() {
   useEffect(() => { setMore(!!opts.details); setArtOpen(!!opts.details && !!opts.art); }, [head, opts]);
   useEffect(() => { if (!card) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); }; addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [card]);
   useEffect(() => { if (more) requestAnimationFrame(() => sheet.current?.querySelector('.cv-side')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })); }, [more, artOpen]);
+  if (inRail && !(card && railCovered())) return null;
   const canArt = !!opts.art && variants > 1;
   const hasText = !!card?.rules.trim();
   // swipe down from the top of what is showing closes it
