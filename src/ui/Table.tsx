@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import {
   type Action, hasStealth, type GameState, type Loc, type PlayerId, type Unit, CELLS, COLS, ELEMENTS, KEYWORD_HELP,
   actor, decider, permCells, attackTargets, cardOf, cell, check, legalActions, codexUrl, defenseOf, has, isDisabled, permOff, siteStatuses, power, summonCells, isWater, other, playableSiteCells, reach, responders,
-  sitesOf, summoningSick, thresholdOf, unitCard, validTargets, xy, autoSplit, strikeOf, shotCandidates, warded, followUps, castersFor, cellsFor, siteMoveCells, pathMatters, moveOf, rangedOf, type Choice,
+  sitesOf, summoningSick, thresholdOf, unitCard, occupiedCells, validTargets, xy, autoSplit, strikeOf, shotCandidates, warded, followUps, castersFor, cellsFor, siteMoveCells, pathMatters, moveOf, rangedOf, type Choice,
 } from '../engine';
 import { type Game, useArt, useStore } from '../store';
 import { BACK_ID, artCount } from '../data/artSync';
@@ -599,6 +599,8 @@ export function Table() {
   const auraAt = placingAura ? (drag ? drag.j ?? null : hoverJoint) : null;
   const rubble = useMemo(() => Object.values(s.cards).find((c) => c.name.toLowerCase() === 'rubble'), [s.cards]);
   const unitsByCell = useMemo(() => { const m = new Map<number, Unit[]>(); for (const u of Object.values(s.units)) { if (!m.has(u.c)) m.set(u.c, []); m.get(u.c)!.push(u); } return m; }, [s.units]);
+  // a unit that occupies several squares (Jormungand: all outer locations) is also shown, as a linked copy, on each of its other squares
+  const echoesByCell = useMemo(() => { const m = new Map<number, Unit[]>(); for (const u of Object.values(s.units)) for (const c of occupiedCells(s, u)) if (c !== u.c) { if (!m.has(c)) m.set(c, []); m.get(c)!.push(u); } return m; }, [s]);
   const pend = settling ? undefined : s.pending; // a prompt for you waits until the AI's move has landed
   const pendUnits = pend ? responders(s) : [];
   // other answers to an attack: the attacked unit gets away, or a reaction spell from hand (rule cluster evade-attack)
@@ -677,10 +679,10 @@ export function Table() {
               const [x, y] = xy(c); const mark = herald?.marks.get(c);
               // a long press on a square with cards on it opens the battlefield view of it; an empty site opens its card as before
               // a long press on anything in a square holding two or more cards opens it too, since the pieces there are small and overlap
-              const here = (unitsByCell.get(c)?.length ?? 0) + s.perms.filter((m) => m.c === c && !m.carrier && m.kind !== 'aura').length;
+              const here = (unitsByCell.get(c)?.length ?? 0) + (echoesByCell.get(c)?.length ?? 0) + s.perms.filter((m) => m.c === c && !m.carrier && m.kind !== 'aura').length;
               const sTags = site ? siteStatuses(s, c) : []; const sHp = hoverProps(d ?? rub, sTags.length ? statusTokens(sTags) : undefined, here ? () => openField(c) : undefined); const crowdLong = here > 1 ? (id?: string) => () => openField(c, id) : undefined;
               return (
-                <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${site?.inst && site.owner === other(bottomPlayer) ? 'away' : ''} ${new Set((unitsByCell.get(c) ?? []).map((u) => u.owner)).size > 1 ? 'both' : ''} ${hi ? 'hi-' + hi : ''} ${boardPick && pickedOnBoard.includes(c) ? 'picked' : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c && menuAttack({ site: true }) ? 'site-tgt' : ''} ${menu?.c === c || (selUnit?.c === c && selUnit.owner === who && !menu) ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
+                <div key={c} className={`cell ${site ? (site.inst ? 'site' : 'rubble') : 'void'} ${site?.owner != null ? 'own' + site.owner : ''} ${site?.inst && site.owner === other(bottomPlayer) ? 'away' : ''} ${new Set([...(unitsByCell.get(c) ?? []), ...(echoesByCell.get(c) ?? [])].map((u) => u.owner)).size > 1 ? 'both' : ''} ${hi ? 'hi-' + hi : ''} ${boardPick && pickedOnBoard.includes(c) ? 'picked' : ''} ${d ? 'el-' + mainElement(d) : ''} ${mark ? `mark-${mark} mp${herald!.p}` : ''} ${drag?.c === c ? (hi || (selCard?.type === 'Magic' && !hiUnits.size) ? 'drop-ok' : 'drop-no') : ''} ${menu?.c === c && menuAttack({ site: true }) ? 'site-tgt' : ''} ${menu?.c === c || (selUnit?.c === c && selUnit.owner === who && !menu) ? 'menu-open' : ''} ${lit.includes(c) ? 'lit' : ''}`}
                   onClick={(e) => { e.stopPropagation(); clickCell(c); }} {...sHp} onPointerDown={(e) => { sHp.onPointerDown(e); siteDown(c, e); }} data-cell={c}>
                   {d && <><span className="land-slab" aria-hidden /><span className="land-drain" aria-hidden /><span className="land-ripple" aria-hidden /></>}
                   {d && <SiteArt id={d.id} />}
@@ -706,6 +708,7 @@ export function Table() {
                         return <span key={m.id} className={`perm p${m.owner} ${abilReady.has('p:' + m.id) ? 'has-abil' : ''} ${off ? 'off' : ''}`} {...hp} onClick={(e) => { if (manual) { e.stopPropagation(); act({ t: 'manual', op: 'destroyPerm', perm: m.id }); return; } const ao = abilities.filter((x) => 'perm' in x.src && x.src.perm === m.id).map(abilOpt); if (ao.length && !cast) { e.stopPropagation(); setSel(null); setMenu({ c, opts: ao }); } }} data-tip={manual ? 'Manual: destroy' : pc.name}>{m.kind === 'aura' ? '◌' : '◆'}</span>;
                       })}
                       {(unitsByCell.get(c) ?? []).filter((u) => u.owner === p).map((u) => <UnitToken key={u.id} s={s} u={u} away={p !== bottomPlayer} pace={pace} selected={selUnit?.id === u.id} target={hiUnits.has(u.id) || focusUnit === u.id || (menu?.c === c && !!menuAttack({ unit: u.id })) || (responding && u.id === pend!.attacker) || (pend?.kind === 'allocate' && !!pend.foes?.includes(u.id))} respond={pickUnits ? (pickUnits.includes(u.id) ? (pickedOnBoard.includes(u.id) ? 'on' : 'can') : undefined) : responding && pendUnits.includes(u.id) ? (picks.includes(u.id) ? 'on' : 'can') : undefined} dropping={drag?.unit === u.id && hiUnits.has(u.id)} dragging={unitGhost?.id === u.id} grab={canMoveUnit(u)} abil={abilReady.has('u:' + u.id) || s.perms.some((m) => m.carrier === u.id && abilReady.has('p:' + m.id))} onClick={(e) => clickUnit(u, e)} onPointerDown={(e) => unitDown(u, e)} onLong={crowdLong?.(u.id)} />)}
+                      {(echoesByCell.get(c) ?? []).filter((u) => u.owner === p).map((u) => <UnitToken key={'echo:' + u.id} echo s={s} u={u} away={p !== bottomPlayer} pace={pace} selected={selUnit?.id === u.id} target={hiUnits.has(u.id) || focusUnit === u.id} onClick={(e) => clickUnit(u, e)} onLong={crowdLong?.(u.id)} />)}
                     </div>
                   ))}
                   {drag?.c === c && hi === 'place' && <span className="drop-label">{selCard?.type === 'Magic' ? 'Release to cast it here' : 'Release to play here'}</span>}
@@ -993,7 +996,7 @@ function Battlefield({ g, near, viewer }: { g: Game; near: PlayerId; viewer: Pla
   useEffect(() => closeField, []); // leaving the table puts it away
   const site = c === null ? null : s.sites[c];
   const siteCard = site?.inst ? cardOf(s, site.inst) : site ? Object.values(s.cards).find((x) => x.name.toLowerCase() === 'rubble') : undefined;
-  const units = c === null ? [] : Object.values(s.units).filter((u) => u.c === c);
+  const units = c === null ? [] : Object.values(s.units).filter((u) => occupiedCells(s, u).includes(c));
   const onSite = c === null ? [] : s.perms.filter((m) => m.c === c && !m.carrier && m.kind !== 'aura');
   const auras = c === null ? [] : s.perms.filter((m) => m.kind === 'aura' && permCells(s, m).includes(c));
   // card width: the widest row (a unit with carried cards takes more room) has to fit across, and three bands of cards down
@@ -1324,7 +1327,7 @@ function unitTags(s: GameState, u: Unit): string[] {
     ...(u.mods ?? []).map((m) => m.kw ?? '')])].filter(Boolean);
 }
 
-function UnitToken({ s, u, away, pace, selected, target, dropping, dragging, grab, abil, respond, onClick, onPointerDown, onLong }: { s: GameState; u: Unit; /** the opponent's card: its face is turned to face them */ away?: boolean; pace: number; selected: boolean; target: boolean; dropping?: boolean; dragging?: boolean; grab?: boolean; abil?: boolean; respond?: 'can' | 'on'; onClick: (e: React.MouseEvent) => void; onPointerDown?: (e: React.PointerEvent) => void; /** a touch long press opens this instead of the card viewer (the battlefield view of a crowded square) */ onLong?: () => void }) {
+function UnitToken({ s, u, away, echo, pace, selected, target, dropping, dragging, grab, abil, respond, onClick, onPointerDown, onLong }: { s: GameState; u: Unit; /** a copy of a unit that occupies this square too (Jormungand on the realm's edge): clicking it chooses the unit */ echo?: boolean; /** the opponent's card: its face is turned to face them */ away?: boolean; pace: number; selected: boolean; target: boolean; dropping?: boolean; dragging?: boolean; grab?: boolean; abil?: boolean; respond?: 'can' | 'on'; onClick: (e: React.MouseEvent) => void; onPointerDown?: (e: React.PointerEvent) => void; /** a touch long press opens this instead of the card viewer (the battlefield view of a crowded square) */ onLong?: () => void }) {
   const d = unitCard(s, u);
   const carried = s.perms.filter((m) => m.carrier === u.id);
   const filed = carried.map((m) => cardOf(s, m.inst));
@@ -1338,9 +1341,9 @@ function UnitToken({ s, u, away, pace, selected, target, dropping, dragging, gra
   const lanceCard = u.lance ? Object.values(s.cards).find((c) => c.name === 'Lance' && c.category === 'Token') : undefined;
   const hp = hoverProps(d, statusTokens(tags, lanceCard), onLong, stack, false);
   return (
-    <motion.button layout layoutId={u.inst} className={`unit p${u.owner} ${away ? 'away' : ''} ${d.category === 'Token' ? 'token' : ''} ${u.avatar ? 'avatar' : ''} ${stack ? 'carrying' : ''} ${!u.avatar && summoningSick(s, u) ? 'fresh' : ''} ${u.tapped ? 'tapped' : ''} ${selected ? 'sel' : ''} ${target ? 'tgt' : ''} ${dropping ? 'dropping' : ''} ${dragging ? 'dragging' : ''} ${grab ? 'grab' : ''} ${respond ? 'can-respond' + (respond === 'on' ? ' picked' : '') : ''} ${below ? 'under ' + below.toLowerCase() : ''} ${flying ? 'airborne' : ''} ${isDisabled(s, u) ? 'disabled' : ''} ${!u.avatar && atk > d.attack ? 'pw-up' : !u.avatar && atk < d.attack ? 'pw-down' : ''}`}
+    <motion.button layout layoutId={echo ? undefined : u.inst} className={`unit p${u.owner} ${echo ? 'echo' : ''} ${away ? 'away' : ''} ${d.category === 'Token' ? 'token' : ''} ${u.avatar ? 'avatar' : ''} ${stack ? 'carrying' : ''} ${!u.avatar && summoningSick(s, u) ? 'fresh' : ''} ${u.tapped ? 'tapped' : ''} ${selected ? 'sel' : ''} ${target ? 'tgt' : ''} ${dropping ? 'dropping' : ''} ${dragging ? 'dragging' : ''} ${grab ? 'grab' : ''} ${respond ? 'can-respond' + (respond === 'on' ? ' picked' : '') : ''} ${below ? 'under ' + below.toLowerCase() : ''} ${flying ? 'airborne' : ''} ${isDisabled(s, u) ? 'disabled' : ''} ${!u.avatar && atk > d.attack ? 'pw-up' : !u.avatar && atk < d.attack ? 'pw-down' : ''}`}
       animate={{ rotate: u.tapped ? 90 : 0, scale: selected ? 1.12 : 1 }} transition={spring(pace)} onClick={onClick} {...hp} onPointerDown={(e) => { hp.onPointerDown(e); onPointerDown?.(e); }}
-      data-unit={u.id} aria-pressed={respond ? respond === 'on' : undefined} aria-label={`${d.name}${filed.length ? `, carrying ${filed.map((c) => c.name).join(', ')}` : ''}${u.tapped ? ', tapped' : ''}${respond ? (respond === 'on' ? ', chosen' : ', can be chosen') : ''}`}>
+      data-unit={u.id} aria-pressed={respond ? respond === 'on' : undefined} aria-label={`${d.name}${echo ? ', also occupying this square' : ''}${filed.length ? `, carrying ${filed.map((c) => c.name).join(', ')}` : ''}${u.tapped ? ', tapped' : ''}${respond ? (respond === 'on' ? ', chosen' : ', can be chosen') : ''}`}>
       {stack && <span className="filed" data-n={filed.length}>{carried.map((m, k) => ({ m, k })).reverse().map(({ m, k }) => <FiledCard key={m.id} card={filed[k]} k={k + 1} stack={stack} onLong={onLong} />)}</span>}
       {respond === 'on' && <span className="pick-check" aria-hidden>✓</span>}
       {abil && !respond && <span className="abil-mark" data-tip="Has an ability you can use now: click the unit">✦</span>}
