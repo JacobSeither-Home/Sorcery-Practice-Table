@@ -1828,3 +1828,9 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 @media (pointer: coarse) and (max-height: 560px) and (orientation: landscape) { .turnbar .menuchip { order: -1; } }
 /* phones held upright: the page links fit without cutting off Settings */
 @media (max-width: 430px) { .topbar nav button { padding: 0 7px; font-size: 13.5px; } .topbar { gap: 4px; } }
+
+/* a unit that occupies several squares (Jormungand: every outer location) shows a linked copy on each of its other squares:
+   the same card, a little quieter, with a dashed ring in its player's colour; choosing it chooses the unit */
+.unit.echo { opacity: .86; box-shadow: 0 0 0 2px var(--bg, #0b0d14), 0 0 0 3.5px color-mix(in srgb, var(--pc) 80%, transparent), 0 6px 10px -4px #000c; outline: 1.5px dashed color-mix(in srgb, var(--pc) 90%, #fff); outline-offset: 4px; }
+.unit.echo:hover, .unit.echo.sel { opacity: 1; }
+.unit.echo .badge, .unit.echo .mods { filter: saturate(.7); }

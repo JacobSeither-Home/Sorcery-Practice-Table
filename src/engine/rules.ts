@@ -594,6 +594,14 @@ function disableText(d: CardDef) {
     shackled: /^disabled until an adjacent spellcaster taps to release/im.test(d.rules), outerbound: /(?:^|\n|,\s*)Outerbound\b/.test(d.rules) }; textCache.set(d, t); }
   return t;
 }
+/** Squares on the realm's edge: the outer columns and rows (with a 5×4 realm, every square but the middle six). */
+export const OUTER_CELLS: number[] = Array.from({ length: CELLS }, (_, c) => c).filter((c) => { const [x, y] = xy(c); return x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1; });
+/** A unit whose card says it "occupies all outer locations" (Jormungand). Read from the card's rules text, so any card worded
+ *  this way gets it. A silenced unit has lost the ability, so it is back to the one square it stands on. */
+export function occupiesOuter(s: GameState, u: Unit): boolean { return !u.avatar && /\boccup(?:y|ies) all outer locations\b/i.test(unitCard(s, u).rules ?? ''); }
+/** Every square a unit is shown at: its own, and for an outer-location unit every other square on the realm's edge, site or void.
+ *  Display only: the rest of the engine still plays it from its own square (u.c). */
+export function occupiedCells(s: GameState, u: Unit): number[] { return occupiesOuter(s, u) ? [...new Set([u.c, ...OUTER_CELLS])] : [u.c]; }
 export function isDisabled(s: GameState, u: Unit): boolean {
   const card = unitCard(s, u); const k = card.keywords; const txt = disableText(card);
   if (u.mods?.some((m) => m.kw === "Can't be disabled") || txt.never) { if (!k.includes('Disabled')) return false; }
