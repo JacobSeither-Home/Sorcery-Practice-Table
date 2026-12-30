@@ -7104,3 +7104,16 @@ describe('A game that ends at the end of a turn stays over (self-play: "P2 wins.
     expect(s.phase).toBe('over'); expect(s.winner).toBe(0);
   });
 });
+describe("AI: no damage spell at an Avatar that reached death's door this turn, nor at its own units", () => {
+  it('a bolt is not offered at an immune Avatar or at your own Avatar, and is at the enemy once the immunity has passed', async () => {
+    const txt = 'Deal 3 damage to target unit.';
+    const bolt = T('Test Bolt3', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Bolt3') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); const k = give(s, 0, bolt);
+    const av = s.players[1].avatar; s.units[av].c = cell(2, 2); const mine = s.players[0].avatar;
+    s.players[1].life = 0; s.players[1].deathsDoor = true; s.players[1].ddTurn = s.turn;
+    const at = (u: string) => legalActions(s).some((a) => a.t === 'cast' && a.inst === k && JSON.stringify(a).includes(`"${u}"`));
+    expect(check(s, { t: 'cast', inst: k, choices: [{ target: av }] }).ok).toBe(true);
+    expect(at(av)).toBe(false); expect(at(mine)).toBe(false);
+    s.players[1].ddTurn = s.turn - 1; expect(at(av)).toBe(true);
+  });
+});

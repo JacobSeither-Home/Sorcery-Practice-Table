@@ -4707,6 +4707,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
   return targetsFor(s, p, d, spread, origins, self).map((target) => {
     const c = base.slice(); c[spread] = { ...(c[spread] ?? {}), target };
     const e = d.effects[spread];
+    { const tu = s.units[target]; if (tu?.avatar && tu.owner !== p && s.players[tu.owner].ddTurn === s.turn && e.op === 'damage' && d.effects.filter((x) => x.on === e.on && x.op !== 'castRule').every((x) => x.op === 'damage')) return null; if (tu && tu.owner === p && e.op === 'damage' && d.effects.filter((x) => x.on === e.on && x.op !== 'castRule').every((x) => x.op === 'damage')) return null; } // the AI: an Avatar that reached death's door this turn takes no damage; and a plain damage spell never at its own unit
     if (e.op === 'teleport' && chosenDest(e)) { const cl = teleportCells(s, e, s.units[target], origins[0]); if (!cl.length) return null; c[spread] = { ...c[spread]!, cell: cl[0] }; } // the destination depends on which unit moves
     if (e.op === 'swap') { const t0 = s.units[target]; if (!t0) return null; const others = targetsFor(s, p, d, spread, origins, self).filter((x) => x !== t0.id && s.units[x] && s.units[x].c !== t0.c); // the second target, for this first one
       if (!others.length) return null; c[spread] = { ...c[spread]!, chain: [others.find((x) => (s.units[x].owner === p) !== (t0.owner === p)) ?? others[0]] }; }
