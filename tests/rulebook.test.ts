@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
 import type { Action, CardDef, Choice, GameState, PlayerId, Unit } from '../src/engine/types';
 import { makeCard } from '../src/engine/cards';
-import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has, siteSilenced, nearby, orthAdjacent, cardOf } from '../src/engine/rules';
+import { OUTER_CELLS, occupiedCells, unitsAt, apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has, siteSilenced, nearby, orthAdjacent, cardOf } from '../src/engine/rules';
 
 const AVATAR_START_0 = cell(2, 3);
 const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c) => [c.id, c]));
@@ -7102,5 +7102,47 @@ describe('A game that ends at the end of a turn stays over (self-play: "P2 wins.
     s.players[1].life = 0; s.players[1].deathsDoor = true;
     s = apply(s, { t: 'endTurn' }); for (let k = 0; k < 5 && s.queue?.length && s.phase !== 'over'; k++) s = apply(s, { t: 'trigger' });
     expect(s.phase).toBe('over'); expect(s.winner).toBe(0);
+  });
+});
+
+// Jormungand: "Occupies all outer locations safely, and can't be modified." The rulebook's "Occupying Multiple Sites" (p29)
+// isn't in the text copy we have, so the details below are read from the card text alone: it is at every square on the
+// realm's edge (sites and voids), an area effect hits it once at most (the most damage among its squares), it can be
+// attacked and can attack or defend at any of them, it moves along the edge without spending steps, and it can't leave it.
+describe('Jormungand: occupies all outer locations', () => {
+  const read = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
+  const JTXT = "Occupies all outer locations safely, and can't be modified.";
+  const jorm = () => read('Minion', 'Jormungand', JTXT, { attack: 10, cost: 0 });
+  it('reads the card text fully, and is at every edge square (14 of them) plus its own', async () => {
+    const j = await jorm();
+    expect(cards[j].effects.some((e) => e.op === 'manual')).toBe(false);
+    expect(cards[j].effects.map((e) => e.keyword)).toEqual(['Occupies all outer locations', "Can't be modified"]);
+    const s = start(0); site(s, 1, cell(0, 0)); const u = unit(s, 1, cell(0, 0), j);
+    expect(OUTER_CELLS.length).toBe(14);
+    expect(new Set(occupiedCells(s, s.units[u]))).toEqual(new Set(OUTER_CELLS));
+    expect(unitsAt(s, { c: cell(4, 3), r: 'surface' }).map((x) => x.id)).toContain(u);
+    expect(unitsAt(s, { c: cell(2, 2), r: 'surface' }).map((x) => x.id)).not.toContain(u);
+  });
+  it("King Krakalak's grid reaches it on an edge site away from its own square, and hits it once", async () => {
+    const s0 = start(0); for (let c = 0; c < 20; c++) site(s0, c < 10 ? 1 : 0, c, 'Cinder Field'); s0.players[0].mana = 20;
+    const j = await jorm(); const kk = await read('Minion', 'King Krakalak', 'Genesis → Sacrifice this site to deal damage to each other unit at affected sites:', { attack: 8, cost: 0 });
+    const u = unit(s0, 1, cell(2, 0), j); // far side of the realm; the grid around E1 covers D2, E2, D1 and E1 itself
+    const s = apply(s0, { t: 'cast', inst: give(s0, 0, kk), c: cell(4, 3) });
+    expect(s.units[u].damage).toBe(5); // E1, its centre square, is an outer location: 5 once, not 5 + 3 + 3 + 3
+    expect(s.log.filter((l) => /deals \d+ damage to Jormungand/.test(l.text ?? '')).length).toBe(1);
+  });
+  it('an enemy at any edge site can attack it there', async () => {
+    const s = start(0); const j = await jorm(); site(s, 1, cell(4, 0)); site(s, 0, cell(0, 3));
+    const u = unit(s, 1, cell(4, 0), j); const brute = unit(s, 0, cell(0, 3), id('Kiln Brute'));
+    expect(check(s, { t: 'move', unit: brute, path: [], attack: { unit: u } }).ok).toBe(true);
+  });
+  it('moves along the edge without spending steps, and stays on the edge', async () => {
+    const s = start(1); const j = await jorm(); for (const c of [cell(0, 0), cell(4, 3), cell(1, 1), cell(1, 0)]) site(s, 1, c);
+    const u = unit(s, 1, cell(0, 0), j, { enteredTurn: -5 });
+    expect(check(s, { t: 'move', unit: u, path: [{ c: cell(1, 0), r: 'surface' }, { c: cell(2, 0), r: 'surface' }, { c: cell(3, 0), r: 'surface' }, { c: cell(4, 0), r: 'surface' }, { c: cell(4, 1), r: 'surface' }, { c: cell(4, 2), r: 'surface' }, { c: cell(4, 3), r: 'surface' }] }).ok).toBe(true);
+    expect(check(s, { t: 'move', unit: u, path: [{ c: cell(1, 1), r: 'surface' }] }).ok).toBe(false);
+    // the void squares on the edge don't banish it
+    const s2 = apply(s, { t: 'move', unit: u, path: [{ c: cell(1, 0), r: 'surface' }, { c: cell(2, 0), r: 'surface' }] });
+    expect(s2.units[u]).toBeTruthy();
   });
 });
