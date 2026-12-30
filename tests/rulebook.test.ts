@@ -9,6 +9,7 @@ import { apply, check, createGame, legalActions, targetsFor, cell, regionOf, for
 
 const AVATAR_START_0 = cell(2, 3);
 const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c) => [c.id, c]));
+const said = (g: GameState, re: RegExp) => g.log.some((l) => re.test(l.text ?? String(l))); // a dealt damage, read from the log: the end phase removes it before the next turn (p16)
 const id = (name: string) => PRACTICE_CARDS.find((c) => c.name === name)!.id;
 const T = (name: string, type: CardDef['type'], extra: Partial<CardDef> = {}) => {
   const c = makeCard({ name, type, ...extra }); cards[c.id] = c; forgetStatics(cards); return c.id;
@@ -929,6 +930,20 @@ describe('Frost Mage vs Lavamancer, batch B (card text from the API)', () => {
     expect(protectedFrom(s, s.units[ally], cards[T('Some Site', 'Site', {})], false)).toBe(true);
     expect(protectedFrom(s, s.units[ally], cards[T('Some Spell', 'Magic', {})], false)).toBe(false);
   });
+  it("Tusslin' Trolls: the end-of-turn strike lands before damage is removed (p16 End Phase)", async () => {
+    let s = board();
+    const trolls = unit(s, 0, cell(2, 2), await read('Minion', "Tusslin' Trolls", 'At the end of your turn, strike target adjacent minion for D6 damage.', { attack: 4 }));
+    const foe = unit(s, 1, cell(2, 1), id('Hill Giant'));
+    s = apply(s, { t: 'endTurn' });
+    expect(s.active).toBe(0); // the turn waits for the Trolls' target
+    expect(s.queue?.length).toBe(1);
+    expect(check(s, { t: 'endTurn' }).ok).toBe(false);
+    s = apply(s, { t: 'trigger', choices: [{ target: foe }] });
+    expect(s.log.some((l) => /strikes Hill Giant/.test(l.text ?? String(l)))).toBe(true);
+    expect(s.active).toBe(1); // then the end phase finishes and the next turn starts
+    for (const u of Object.values(s.units)) if (!u.avatar) expect(u.damage).toBe(0);
+    expect(s.units[trolls]).toBeDefined();
+  });
   it("Iron Man Talus can't be disabled", async () => {
     let s = board();
     const talus = unit(s, 1, s.units[s.players[0].avatar].c, await read('Minion', 'Talus Test', "Can't be disabled or moved by force.", { attack: 3 }));
@@ -1816,7 +1831,7 @@ describe('Silence, and auras on one square, on borders and with turn effects (20
     const ans = (card: string, op: string, c: Choice) => { const a: Choice[] = []; a[cards[card].effects.findIndex((e) => e.op === op)] = c; return a; };
     expect(g.queue?.length).toBe(1);                                      // several squares to spread to: its controller chooses
     g = apply(g, { t: 'trigger', choices: ans(wild, 'creep', { cell: cell(2, 1) }) });
-    expect(g.units[b].damage).toBe(3);
+    expect(said(g, /Test Wildfire deals 3 damage to Kiln Brute/)).toBe(true); expect(g.units[b].damage).toBe(0); // removed in End Phase step 2 (p16)
     expect(g.perms[0].c).toBe(cell(2, 1)); expect(g.perms[0].visited).toEqual([cell(2, 2), cell(2, 1)]);
     // plague
     let p2 = start(0); for (const c of [cell(2, 3), cell(1, 2), cell(2, 2)]) site(p2, 0, c);
@@ -3352,7 +3367,7 @@ describe('Rule clusters, fifth pass, second batch (2026-12-21)', () => {
     const drag = await rd('Minion', 'Test Dragonettes', 'At the end of your turn, this shoot a projectile. It deals 1 damage.', { attack: 3, defense: 3 });
     const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); unit(s, 0, cell(2, 3), drag);
     const foe = unit(s, 1, cell(2, 2), minion('Test Wall', 1, 6));
-    expect(afterEnd(s).some((g) => g.units[foe]?.damage === 1)).toBe(true);
+    expect(afterEnd(s).some((g) => said(g, /projectile hits Test Wall for 1/) && g.units[foe]?.damage === 0)).toBe(true);
   });
   it('shoot-deals: "Once on your turn, may just for fun, shoot a projectile that deals damage 1." is an ability that hits for 1', async () => {
     const newt = await rd('Minion', 'Test Newt', 'Once on your turn, may just for fun, shoot a projectile that deals damage 1.', { attack: 1, defense: 1 });
@@ -3415,7 +3430,7 @@ describe('Rule clusters, fifth pass, second batch (2026-12-21)', () => {
     const s = start(0); site(s, 0, cell(1, 1)); site(s, 0, cell(1, 2)); const k = perm(s, 0, cell(1, 1), fire, 'aura'); s.perms.find((m) => m.inst === k)!.one = true;
     const a = unit(s, 1, cell(1, 1), minion('Test Ent', 1, 9));
     const gs = afterEnd(s);
-    expect(gs.some((g) => g.units[a]?.damage === 3 && g.perms.find((m) => m.inst === k)!.c !== cell(1, 1))).toBe(true);
+    expect(gs.some((g) => said(g, /deals 3 damage to Test Ent/) && g.perms.find((m) => m.inst === k)!.c !== cell(1, 1))).toBe(true);
   });
   it('cemetery-card-for-token: "Once on your turn, you may banish a card from a cemetery to summon a Skeleton token here."', async () => {
     T('Skeleton', 'Minion', { attack: 1, defense: 1, category: 'Token' } as Partial<CardDef>);
@@ -3579,8 +3594,8 @@ describe('Rule clusters, fifth pass, fourth batch (2026-12-21)', () => {
     const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2), 'Mill Pond'); const me = unit(s, 0, cell(2, 3), kob);
     const foe = unit(s, 1, cell(2, 2), minion('Test Wall', 1, 6));
     const gs = explore(apply(s, { t: 'endTurn' }));
-    expect(gs.some((g) => g.units[foe]?.damage === 2)).toBe(true);
-    expect(gs.some((g) => !g.units[me] || g.units[me].damage === 2)).toBe(true);
+    expect(gs.some((g) => said(g, /Test Kobolds strikes Test Wall for 2/))).toBe(true);
+    expect(gs.some((g) => said(g, /Test Kobolds strikes Test Kobolds for 2/) && !g.units[me])).toBe(true);
   });
   it('root-spider: "While this is burrowed, minions directly above it are disabled."', async () => {
     const { isDisabled } = await import('../src/engine/rules');
@@ -5526,7 +5541,7 @@ describe('Eating corpses and spitting them out (rule cluster regurg, 2026-12-21)
     s = apply(apply(s, { t: 'draw', deck: 'spellbook' }), { t: 'endTurn' }); while (s.queue?.length) s = apply(s, { t: 'trigger', skip: true });
     s = apply(s, { t: 'draw', deck: 'spellbook' });
     s = apply(s, { t: 'endTurn' }); while (s.queue?.length) { const ch: Choice[] = []; ch[fx] = { dir: [1, 0] }; s = apply(s, { t: 'trigger', choices: ch }); }
-    expect(s.units[foe].damage).toBe(3); expect(s.units[g].gut).toBeUndefined();
+    expect(said(s, /spits a corpse at Test Target for 3/)).toBe(true); expect(s.units[g].gut).toBeUndefined();
   });
 });
 describe('Rolling snow (rule cluster snow, 2026-12-21)', () => {

@@ -883,6 +883,8 @@ export interface GameState {
   offers?: Offer[];
   /** Candlemas Monks: the turn goes to its end phase once nothing is waiting */
   endNow?: boolean;
+  /** the end phase of this player's turn is waiting for its end-of-turn triggers to resolve */
+  ending?: PlayerId;
   /** what happened this turn and the two before it */
   hist?: Hist[];
   /** squares joined for a turn: units (of player p, or anyone) move between them as if adjacent */

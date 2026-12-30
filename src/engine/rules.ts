@@ -4253,25 +4253,10 @@ export function apply(state: GameState, a: Action): GameState {
     }
     case 'endTurn': {
       fireAll(s, p, 'endTurn');
-      if (markedSites(s, 'Defiles').length) { const k = sitesOf(s, p).filter((c0) => Object.values(s.units).some((u) => u.c === c0 && isEvil(s, u))).length; if (k) { log(s, `Defiler Spire: ${pname(p)} loses ${k} life for sites occupied by Evil.`, p); loseLife(s, p, k); } }
-      if (pl.egg) { const m = s.perms.find((x) => x.id === pl.egg); if (m) { m.turns = (m.turns ?? 0) + 1; if (m.turns >= 3 && s.phase !== 'over') { log(s, `Three of ${pname(p)}'s turns have passed since the soul was hidden.`, null); win(s, other(p)); return s; } } }
-      for (const u of Object.values(s.units)) if (u.doomed === s.turn && s.units[u.id]) { log(s, `${unitCard(s, u).name} dies at the end of the turn.`, null); killUnit(s, u, true); }
-      for (const u of Object.values(s.units)) if (u.ice && u.owner === p) { u.ice -= 1; if (!u.ice) { delete u.ice; log(s, `${unitCard(s, u).name}'s ice melts.`, null); } }
-      for (const u of Object.values(s.units)) if (u.ctrl?.turn !== undefined) { log(s, `${unitCard(s, u).name} returns to ${pname(u.ctrl.was)}'s control.`, null); u.owner = u.ctrl.was; delete u.ctrl; }
-      for (const m of [...s.perms]) { // Codex "Lasts 3 of Your Turns": a counter each end of turn, dispelled at N
-        if (m.owner !== p) continue;
-        const n = cardOf(s, m.inst).effects.find((e) => e.op === 'lasts')?.n; if (!n) continue;
-        m.turns = (m.turns ?? 0) + 1;
-        if (m.turns >= n) { const at: Loc = { c: m.c, r: 'surface', ...(m.kind === 'aura' ? { aura: true, ...(m.one ? { one: true } : {}) } : {}) };
-          s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${cardOf(s, m.inst).name} is dispelled (it lasted ${n} turns).`, p);
-          fire(s, m.inst, 'expires', p, at); }
-      }
-      if (s.ongoing?.length) { s.ongoing = s.ongoing.filter((o) => o.turn === undefined); if (!s.ongoing.length) delete s.ongoing; } // "this turn" effects end (p16 End Phase step 3)
-      delete s.marks; // the burning squares were this turn's
-      // Rulebook p16 End Phase step 2: "Players remove all damage from their minions" — both players, not just the active one.
-      for (const u of Object.values(s.units)) { if (!u.avatar) u.damage = 0; if (u.mods?.some((m) => m.turn !== undefined)) { u.mods = u.mods.filter((m) => m.turn === undefined); if (!u.mods.length) delete u.mods; } }
-      pl.mana = 0;
-      startTurn(s, other(p));
+      // Rulebook p16 End Phase: step 1 triggers end-of-turn abilities, step 2 removes damage. A trigger that waits for a
+      // choice (Tusslin' Trolls' target) must resolve before the rest of the end phase, so the turn pauses here.
+      if (s.phase !== 'over' && (s.pending || s.queue?.length)) { s.ending = p; break; }
+      finishEndPhase(s, p);
       break;
     }
     case 'manual': manual(s, a); break;
@@ -4347,8 +4332,32 @@ export function apply(state: GameState, a: Action): GameState {
   for (const m of s.perms) if (m.carrier) { const b = s.units[m.carrier]; if (b) m.c = b.c; else delete m.carrier; }
   if (deadBefore) { const kor = realmCards(s).find((x) => x.site && x.d.effects.some((e) => e.keyword === 'Cemeteries are closed' && needMet(s, x.p, e))); // Kor Crematory: "If a card would be placed in a cemetery, banish it instead."
     if (kor) for (const pl2 of s.players) { const gone = pl2.cemetery.filter((i) => !deadBefore.has(i)); if (gone.length) { pl2.cemetery = pl2.cemetery.filter((i) => deadBefore.has(i)); log(s, `${kor.d.name}: ${gone.map((i) => cardOf(s, i).name).join(', ')} ${gone.length === 1 ? 'is' : 'are'} banished instead of going to the cemetery.`, null); } } }
+  if (s.ending !== undefined && !s.pending && !s.queue?.length) { const q = s.ending; delete s.ending; if (s.phase !== 'over') finishEndPhase(s, q); }
   if (s.endNow && !s.pending && !s.queue?.length && s.phase === 'main') { delete s.endNow; if (a.t !== 'endTurn' && check(s, { t: 'endTurn' }).ok) { log(s, 'The turn goes to its end phase.', null); return apply(s, { t: 'endTurn' }); } }
   return s;
+}
+/** End Phase after its triggers (rulebook p16 steps 2-3), then the next player's turn. */
+function finishEndPhase(s: GameState, p: PlayerId) {
+  const pl = s.players[p];
+  if (markedSites(s, 'Defiles').length) { const k = sitesOf(s, p).filter((c0) => Object.values(s.units).some((u) => u.c === c0 && isEvil(s, u))).length; if (k) { log(s, `Defiler Spire: ${pname(p)} loses ${k} life for sites occupied by Evil.`, p); loseLife(s, p, k); } }
+  if (pl.egg) { const m = s.perms.find((x) => x.id === pl.egg); if (m) { m.turns = (m.turns ?? 0) + 1; if (m.turns >= 3 && s.phase !== 'over') { log(s, `Three of ${pname(p)}'s turns have passed since the soul was hidden.`, null); win(s, other(p)); return; } } }
+  for (const u of Object.values(s.units)) if (u.doomed === s.turn && s.units[u.id]) { log(s, `${unitCard(s, u).name} dies at the end of the turn.`, null); killUnit(s, u, true); }
+  for (const u of Object.values(s.units)) if (u.ice && u.owner === p) { u.ice -= 1; if (!u.ice) { delete u.ice; log(s, `${unitCard(s, u).name}'s ice melts.`, null); } }
+  for (const u of Object.values(s.units)) if (u.ctrl?.turn !== undefined) { log(s, `${unitCard(s, u).name} returns to ${pname(u.ctrl.was)}'s control.`, null); u.owner = u.ctrl.was; delete u.ctrl; }
+  for (const m of [...s.perms]) { // Codex "Lasts 3 of Your Turns": a counter each end of turn, dispelled at N
+    if (m.owner !== p) continue;
+    const n = cardOf(s, m.inst).effects.find((e) => e.op === 'lasts')?.n; if (!n) continue;
+    m.turns = (m.turns ?? 0) + 1;
+    if (m.turns >= n) { const at: Loc = { c: m.c, r: 'surface', ...(m.kind === 'aura' ? { aura: true, ...(m.one ? { one: true } : {}) } : {}) };
+      s.perms.splice(s.perms.indexOf(m), 1); s.players[Number(m.inst[0]) as PlayerId].cemetery.push(m.inst); log(s, `${cardOf(s, m.inst).name} is dispelled (it lasted ${n} turns).`, p);
+      fire(s, m.inst, 'expires', p, at); }
+  }
+  if (s.ongoing?.length) { s.ongoing = s.ongoing.filter((o) => o.turn === undefined); if (!s.ongoing.length) delete s.ongoing; } // "this turn" effects end (p16 End Phase step 3)
+  delete s.marks; // the burning squares were this turn's
+  // Rulebook p16 End Phase step 2: "Players remove all damage from their minions" — both players, not just the active one.
+  for (const u of Object.values(s.units)) { if (!u.avatar) u.damage = 0; if (u.mods?.some((m) => m.turn !== undefined)) { u.mods = u.mods.filter((m) => m.turn === undefined); if (!u.mods.length) delete u.mods; } }
+  pl.mana = 0;
+  startTurn(s, other(p));
 }
 /** The defending player's other answers to an attack (rule cluster evade-attack): the attacked unit gets away, or a reaction spell from hand. */
 function reactionCards(s: GameState, p: PlayerId, kind: 'attacked' | 'defends'): string[] {
