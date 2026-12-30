@@ -759,7 +759,7 @@ export function Table() {
           {responding && pend && <div className="respondbar" role="group" aria-label={pend.kind === 'defend' ? 'Defend' : 'Intercept'}>
             <p><b>{PNAME(g, pend.by)}: {pend.kind === 'defend' ? 'defend?' : 'intercept?'}</b>{' '}
               {unitCard(s, s.units[pend.attacker]).name} {pend.kind === 'defend' ? `attacks ${pend.target?.site ? 'your site' : unitCard(s, s.units[pend.target!.unit!]).name}` : 'moved in with your untapped units'} at {'ABCDE'[xy(pend.loc.c)[0]]}{4 - xy(pend.loc.c)[1]}.
-              {pendUnits.length ? ` Click the glowing units to ${pend.kind} with them.` : ` None of your units can ${pend.kind}.`}</p>
+              {pendUnits.length ? ` ${touchUI ? 'Tap' : 'Click'} the glowing units to ${pend.kind} with them.` : ` None of your units can ${pend.kind}.`}</p>
             {pend.kind === 'defend' && pend.target?.unit && picks.length > 0 && <label className="switch"><input type="checkbox" checked={removeOrig} onChange={(e) => setRemoveOrig(e.target.checked)} /> Take {unitCard(s, s.units[pend.target.unit]).name} out of the fight</label>}
             <div className="row">
               <button onClick={() => act({ t: 'respond', units: [] })}>{pend.kind === 'defend' ? 'No defenders' : 'Let it pass'}</button>

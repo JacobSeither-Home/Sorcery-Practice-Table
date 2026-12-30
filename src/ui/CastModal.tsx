@@ -26,6 +26,8 @@ export type CastReq =
   | { k: 'hand'; inst: string; lines: string[]; title: string };
 
 /** A copy of a list with the item at n moved d places (−1 left, +1 right), kept inside the list. */
+/** "Tap" on a touch screen, "Click" with a mouse. */
+const tapWord = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click';
 const shift = <T,>(xs: T[], n: number, d: number): T[] => { const m = n + d; if (m < 0 || m >= xs.length) return xs; const out = xs.slice(); [out[n], out[m]] = [out[m], out[n]]; return out; };
 
 /** One card in a deck-order list: drag the card itself, or tap the arrows under it when dragging is awkward
@@ -180,7 +182,7 @@ export function CastModal({ g, req, close, focus }: { g: Game; req: CastReq; clo
         <button onClick={() => { setPicking(null); close(); }}>Cancel</button>
       </div>}
       {field !== null && picking === null && <div className="pick-bar" role="status" onClick={(e) => e.stopPropagation()}>
-        <span><b>{boardMulti ? `Click the glowing ${boardUnits ? 'units' : 'squares'} to choose them; click again to undo.` : `Choose one of the ${boardCount} glowing ${boardUnits ? 'units' : 'squares'}.`}</b> {boardLabel}</span>
+        <span><b>{boardMulti ? `${tapWord} the glowing ${boardUnits ? 'units' : 'squares'} to choose them; ${tapWord.toLowerCase()} again to undo.` : `Choose one of the ${boardCount} glowing ${boardUnits ? 'units' : 'squares'}.`}</b> {boardLabel}</span>
         <button className={boardMulti ? 'primary' : ''} onClick={() => { setDeclinedF((x) => [...x, field]); setField(null); }}>{boardMulti ? 'Done' : 'Back to the card'}</button>
         <button onClick={() => { setField(null); close(); }}>Cancel</button>
       </div>}
