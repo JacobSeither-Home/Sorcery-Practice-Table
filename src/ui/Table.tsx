@@ -61,6 +61,8 @@ export function Table() {
   const [sel, setSel] = useState<Sel>(null);
   const [menu, setMenu] = useState<{ c: number; opts: Opt[] } | null>(null);
   const [manual, setManual] = useState(false);
+  // with a mouse, resting the pointer already enlarges a card (unless Settings turns that off), so the ⤢ buttons are for touch screens
+  const mouseZoom = useStore((x) => (x.settings.hoverZoom ?? HOVER_ZOOM) > 0) && matchMedia('(hover: hover) and (pointer: fine)').matches;
   const [mull, setMull] = useState<string[]>([]);
   const [picks, setPicks] = useState<string[]>([]);
   const [removeOrig, setRemoveOrig] = useState(false);
@@ -927,7 +929,7 @@ export function Table() {
         <div className="veil"><div className="dialog wide opening">
           <h2>{PNAME(g, who)}: opening hand</h2>
           <p>Keep this hand, or tap up to three cards to send them to the bottom of their decks and draw that many new ones. You get one mulligan.</p>
-          <p className="mull-hint">Tap ⤢&#xFE0E; on a card, or press and hold it, to see it bigger.</p>
+          <p className="mull-hint">{mouseZoom ? 'Rest the pointer on a card to see it bigger, or right-click it to open it full size.' : <>Tap ⤢&#xFE0E; on a card, or press and hold it, to see it bigger.</>}</p>
           {(['Site', 'Spell'] as const).map((kind) => {
             const row = s.players[who].hand.filter((inst) => (cardOf(s, inst).type === 'Site') === (kind === 'Site'));
             return row.length > 0 && (
@@ -937,7 +939,7 @@ export function Table() {
                   <div key={inst} className="mullslot">
                     <button className={`handcard ${mull.includes(inst) ? 'out' : ''}`} aria-pressed={mull.includes(inst)} {...hoverProps(cardOf(s, inst))} onClick={() => setMull(mull.includes(inst) ? mull.filter((x) => x !== inst) : mull.length < 3 ? [...mull, inst] : mull)}><CardFace card={cardOf(s, inst)} size="xl" /></button>
                     {/* a tap on the card picks it for the mulligan, so seeing it bigger gets its own button */}
-                    <button className="mull-zoom" onClick={() => { clearZoom(); useInspect.getState().open(cardOf(s, inst)); }} aria-label={`See ${cardOf(s, inst).name} bigger`} data-tip="See it bigger">⤢&#xFE0E;</button>
+                    {!mouseZoom && <button className="mull-zoom" onClick={() => { clearZoom(); useInspect.getState().open(cardOf(s, inst)); }} aria-label={`See ${cardOf(s, inst).name} bigger`} data-tip="See it bigger">⤢&#xFE0E;</button>}
                   </div>
                 ))}</div>
               </div>

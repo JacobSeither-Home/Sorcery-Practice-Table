@@ -547,7 +547,7 @@ details summary { cursor: pointer; margin: 6px 0; }
 /* opening hand: a row of sites and a row of spells at the enlarged-card size, shrunk only as far as the window needs */
 .dialog.opening { max-width: min(1500px, 98vw); padding: 18px 22px; --zw: min(330px, calc((100vh - 330px) / 2.4), calc((100vw - 110px) / 4.4)); }
 .dialog.opening p { margin-bottom: 4px; }
-.mullslot { position: relative; display: flex; margin-top: 18px; }
+.mullslot { position: relative; display: flex; } .mullslot:has(.mull-zoom) { margin-top: 18px; }
 .mull-zoom { position: absolute; top: -24px; left: 50%; transform: translateX(-50%); z-index: 2; width: 32px; height: 32px; flex: none; min-width: 0; min-height: 0; box-sizing: border-box; padding: 0; border-radius: 50%; display: grid; place-items: center; font-size: 17px; line-height: 1; background: #1a1530ee; color: var(--brass); border: 1px solid var(--brass); box-shadow: 0 2px 8px #0008; }
 .mull-zoom:hover, .mull-zoom:focus-visible { background: #2a2248; }
 .mull-hint { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
