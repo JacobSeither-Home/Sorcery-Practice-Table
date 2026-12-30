@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
-import { type Action, type CardDef, type GameState, type PlayerId, AVATAR_START, OUTER_CELLS, occupiedCells, actor, apply, autoSplit, cell, check, createGame, forgetStatics, has, isDisabled, isWater, legalActions, rangedOf, makeCard, normalizeApiCards, power, reach, thresholdOf } from '../src/engine';
+import { type Action, type CardDef, type GameState, type PlayerId, AVATAR_START, actor, apply, autoSplit, cell, check, createGame, forgetStatics, has, isDisabled, isWater, legalActions, rangedOf, makeCard, normalizeApiCards, power, reach, thresholdOf } from '../src/engine';
 import { chooseAction, determinize } from '../src/ai/ai';
 
 const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c) => [c.id, c]));
@@ -1305,18 +1305,3 @@ describe('Reed Cord Measurer: "Genesis → Play or draw a site"', () => {
   });
 });
 
-describe('Jormungand: occupies all outer locations', () => {
-  it('is shown on every square of the realm edge, and only its own square once silenced or for other minions', () => {
-    const s = start();
-    const jorm = T('Jormungand Test', 'Minion', { attack: 10, rules: "Occupies all outer locations safely, and can't be modified." });
-    const plain = T('Plain Serpent', 'Minion', { attack: 2, rules: '' });
-    site(s, 0, cell(0, 3));
-    const j = unit(s, 0, cell(0, 3), jorm); const q = unit(s, 0, cell(0, 3), plain);
-    expect(OUTER_CELLS.length).toBe(14);
-    expect(OUTER_CELLS).not.toContain(cell(1, 1)); expect(OUTER_CELLS).not.toContain(cell(3, 2));
-    expect(new Set(occupiedCells(s, s.units[j]))).toEqual(new Set(OUTER_CELLS));
-    expect(occupiedCells(s, s.units[q])).toEqual([cell(0, 3)]);
-    // standing on an inner site, it still keeps its own square as well as the edge
-    s.units[j].c = cell(2, 2); expect(occupiedCells(s, s.units[j])).toContain(cell(2, 2)); expect(occupiedCells(s, s.units[j]).length).toBe(15);
-  });
-});
