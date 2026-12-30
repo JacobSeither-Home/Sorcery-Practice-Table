@@ -606,11 +606,18 @@ function disableText(d: CardDef) {
 }
 /** Squares on the realm's edge: the outer columns and rows (with a 5×4 realm, every square but the middle six). */
 export const OUTER_CELLS: number[] = Array.from({ length: CELLS }, (_, c) => c).filter((c) => { const [x, y] = xy(c); return x === 0 || y === 0 || x === COLS - 1 || y === ROWS - 1; });
-/** A unit whose card says it "occupies all outer locations" (Jormungand). Read from the card's rules text, so any card worded
- *  this way gets it. A silenced unit has lost the ability, so it is back to the one square it stands on. */
-export function occupiesOuter(s: GameState, u: Unit): boolean { return !u.avatar && /\boccup(?:y|ies) all outer locations\b/i.test(unitCard(s, u).rules ?? ''); }
-/** Every square a unit is shown at: its own, and for an outer-location unit every other square on the realm's edge, site or void.
- *  Display only: the rest of the engine still plays it from its own square (u.c). */
+
+const outerCache = new WeakMap<CardDef, boolean>();
+/** A unit on every outer location at once (Jormungand: "Occupies all outer locations safely"). Data-driven: the phrase
+ *  reader turns that sentence into the static keyword 'Occupies all outer locations'. Silenced, it has lost it. */
+export function occupiesOuter(s: GameState, u: Unit): boolean {
+  if (u.avatar || !poolHasKw(s, 'Occupies all outer locations')) return false; const d = unitCard(s, u); let v = outerCache.get(d);
+  if (v === undefined) { v = d.effects.some((e) => e.on === 'static' && e.keyword === 'Occupies all outer locations'); outerCache.set(d, v); } return v;
+}
+/** Is the unit at this square? Its own square, and for an outer-location unit every square on the realm's edge too. */
+export const isAt = (s: GameState, u: Unit, c: number) => u.c === c || (OUTER_SET.has(c) && occupiesOuter(s, u));
+const OUTER_SET = new Set<number>(OUTER_CELLS);
+/** Every square a unit is at: its own, and for an outer-location unit every other square on the realm's edge, site or void. */
 export function occupiedCells(s: GameState, u: Unit): number[] { return occupiesOuter(s, u) ? [...new Set([u.c, ...OUTER_CELLS])] : [u.c]; }
 export function isDisabled(s: GameState, u: Unit): boolean {
   const card = unitCard(s, u); const k = card.keywords; const txt = disableText(card);
@@ -656,6 +663,7 @@ export function has(s: GameState, u: Unit, kw: string): boolean {
   if ((kw === "Can't be targeted by magic" || kw === "Can't be damaged by magic") && inArcade(s, u)) return true; // Arcade of Bones
   if (kw === 'Spellcaster') return casterKinds(s, u).length > 0;
   if (kw === 'Immobile' && (u.mods?.some((m) => m.kw === "Can't be immobilized") || unitCard(s, u).effects.some((e) => e.on === 'static' && e.who === 'self' && e.keyword === "Can't be immobilized"))) return false;
+  if (kw === 'Voidwalk' && occupiesOuter(s, u) && OUTER_SET.has(u.c)) return true; // Jormungand: "occupies all outer locations safely", the void there included
   if (isDisabled(s, u)) return false;
   const b = anyStatic(s) ? bonus(s, u).kws : null;
   if (b?.includes('Loses ' + kw)) return false; // "All other minions lose Airborne"
@@ -684,7 +692,7 @@ function givenNumber(s: GameState, u: Unit, kw: string): number {
 /** A card in hand that may be put somewhere unusual ("May be summoned to any site", "You may play this site to any corner"). */
 const allows = (d: CardDef, what: string) => d.effects.some((e) => e.on === 'static' && e.op === 'grant' && e.keyword === what);
 export const summoningSick = (s: GameState, u: Unit) => !u.avatar && u.enteredTurn === s.turn && !has(s, u, 'Charge');
-export function unitsAt(s: GameState, l: Loc): Unit[] { return Object.values(s.units).filter((u) => u.c === l.c && u.r === l.r); }
+export function unitsAt(s: GameState, l: Loc): Unit[] { return Object.values(s.units).filter((u) => (u.c === l.c && u.r === l.r) || (l.r === 'surface' && u.r === 'surface' && u.c !== l.c && isAt(s, u, l.c))); }
 export function power(s: GameState, u: Unit): number { const d = unitCard(s, u); if (u.mods?.length || anyStatic(s)) { const b = bonus(s, u); return b.zero ? 0 : Math.max(0, d.attack + b.atk); } return Math.max(0, d.attack); }
 /** Extra steps: Movement +X on the card plus any given this turn. */
 export const moveOf = (s: GameState, u: Unit) => unitCard(s, u).movement + (u.mods ?? []).reduce((n, m) => n + (m.move ?? 0), 0) + givenNumber(s, u, 'Movement');
@@ -1671,8 +1679,9 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
     const all = Object.values(s.units);
     const auraSrc = !!src && 'perm' in src && s.perms.find((m) => m.id === src.perm)?.kind === 'aura';
     // Rulebook p33 "Here & There": when a site is referenced, here means both its surface and subsurface.
-    const here = (u: Unit) => !!loc && (auraSrc ? u.r === 'surface' && auraArea(loc.c, loc.one).includes(u.c) : u.c === loc.c && (u.r === loc.r || (!!src && 'site' in src)));
-    const near = (u: Unit) => !!loc && sameRegion(s, u, loc) && nearby(loc.c).includes(u.c);
+    // a unit on several squares (Jormungand on the realm's edge) counts as here / nearby when any of its squares is (on the surface)
+    const here = (u: Unit) => !!loc && (auraSrc ? u.r === 'surface' && auraArea(loc.c, loc.one).some((c0) => isAt(s, u, c0)) : (u.c === loc.c && (u.r === loc.r || (!!src && 'site' in src))) || (u.r === 'surface' && (loc.r === 'surface' || (!!src && 'site' in src)) && isAt(s, u, loc.c)));
+    const near = (u: Unit) => !!loc && sameRegion(s, u, loc) && nearby(loc.c).some((c0) => isAt(s, u, c0));
     let victims: Unit[] = []; let objPerm: Permanent | undefined;
     switch (e.who) {
       case 'target': {
@@ -1689,7 +1698,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         else if (objPerm) { const b = objPerm.carrier ? s.units[objPerm.carrier] : undefined; objAt = { c: b ? b.c : objPerm.c, r: b ? b.r : 'surface' }; }
         break;
       }
-      case 'atObject': { const at = objAt; victims = at ? all.filter((u) => u.c === at.c && u.r === at.r) : []; break; }
+      case 'atObject': { const at = objAt; victims = at ? all.filter((u) => (u.c === at.c && u.r === at.r) || (at.r === 'surface' && u.r === 'surface' && isAt(s, u, at.c))) : []; break; }
       case 'enemyAvatar': victims = [s.units[s.players[other(p)].avatar]]; break;
       case 'ownAvatar': victims = [s.units[s.players[p].avatar]]; break;
       case 'allAvatars': victims = [s.units[s.players[p].avatar], s.units[s.players[other(p)].avatar]]; break;
@@ -1700,7 +1709,7 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
       case 'enemiesHere': victims = all.filter((u) => here(u) && u.owner !== p); break;
       case 'alliesHere': victims = all.filter((u) => here(u) && u.owner === p); break;
       case 'unitsHere': case 'minionsHere': victims = all.filter(here); break;
-      case 'affected': victims = loc ? all.filter((u) => u.r === 'surface' && auraArea(loc!.c, loc!.one).includes(u.c)) : []; break;
+      case 'affected': victims = loc ? all.filter((u) => u.r === 'surface' && auraArea(loc!.c, loc!.one).some((c0) => isAt(s, u, c0))) : []; break;
       case 'enemiesNearby': victims = all.filter((u) => near(u) && u.owner !== p); break;
       case 'alliesNearby': victims = all.filter((u) => near(u) && u.owner === p); break;
       case 'unitsNearby': victims = all.filter(near); break;
@@ -1709,9 +1718,9 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
       case 'allyMinions': victims = all.filter((u) => !u.avatar && u.owner === p); break;
       case 'allyUnits': victims = all.filter((u) => u.owner === p); break;
       case 'summoned': victims = lastNew.map((k) => s.units[k]).filter(Boolean); break;
-      case 'nearHit': victims = hitAt ? all.filter((u) => sameRegion(s, u, hitAt!) && [hitAt!.c, ...orthAdjacent(hitAt!.c)].includes(u.c)) : []; break;
+      case 'nearHit': victims = hitAt ? all.filter((u) => sameRegion(s, u, hitAt!) && [hitAt!.c, ...orthAdjacent(hitAt!.c)].some((c0) => isAt(s, u, c0))) : []; break;
       case 'enemyUnits': victims = all.filter((u) => u.owner !== p); break;
-      case 'atTarget': victims = c2?.cell === undefined ? [] : all.filter((u) => u.c === c2.cell && (u.r === 'surface' || !loc || u.r === loc.r)); break;
+      case 'atTarget': victims = c2?.cell === undefined ? [] : all.filter((u) => (u.c === c2.cell && (u.r === 'surface' || !loc || u.r === loc.r)) || (u.r === 'surface' && isAt(s, u, c2.cell!))); break;
     }
     if (e.who !== 'target') {
       if (e.only === 'minion' || e.who === 'minionsHere') victims = victims.filter((u) => !u.avatar);
@@ -1957,12 +1966,16 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         const hits = new Map<number, number>();
         for (const dv of dirs) for (const q of gridSquares(g, { x: ax, y: ay }, dv, !!c?.flip, COLS, ROWS)) { const k = cell(q.x, q.y); hits.set(k, Math.max(hits.get(k) ?? 0, q.n)); }
         const exclude = g.other ? [castBy, self].filter(Boolean) : [];
-        for (const [sq, dmg] of hits) {
+        // a unit on several of the squares (Jormungand on the realm's edge) is hit once, by the most damage among its squares
+        const once = new Set<string>();
+        for (const [sq, dmg] of [...hits].sort((x, y) => y[1] - x[1])) {
           if (!dmg && !g.disable) continue;
-          for (const v of Object.values(s.units).filter((u) => u.c === sq)) {
+          for (const v of Object.values(s.units).filter((u) => isAt(s, u, sq))) {
             if (exclude.includes(v.id)) continue;
+            if (v.c !== sq && (once.has(v.id) || v.r !== 'surface')) continue;
             if (g.layers === 'sitesBoth' ? !s.sites[sq] : g.layers === 'sitesSurface' ? !(s.sites[sq] && v.r === 'surface') : !sameRegion(s, v, g.anchor === 'edge' ? { c: sq, r: 'surface' } : at)) continue;
             if (g.only === 'minion' && v.avatar) continue; if (g.only === 'enemy' && v.owner === p) continue;
+            if (once.has(v.id)) continue; once.add(v.id);
             if (dmg) { log(s, `${d.name} deals ${dmg} damage to ${nm(v)}.`, p); damageUnit(s, v, dmg, !!g.lethal && !v.avatar, { card: d, ...(self && s.units[self] ? { unit: s.units[self] } : {}) }); }
             if (g.disable && s.units[v.id]) { (v.mods ??= []).push({ atk: 0, def: 0, kw: 'Disabled', next: p, from: d.name }); v.stealthLost = true, v.acted = s.turn; }
           }
@@ -3109,6 +3122,7 @@ function canOperate(s: GameState, u: Unit, r: RealmRegion): boolean {
  *  Voidwalk steps into the void, between voids, and out of it to a site's surface or, when the unit can live
  *  there, straight to its subsurface (p35 "Voidwalk"; Codex "Voidwalk"). */
 function stepOk(s: GameState, u: Unit, from: Loc, to: Loc): boolean {
+  if (from.c !== to.c && occupiesOuter(s, u) && OUTER_SET.has(from.c) && !OUTER_SET.has(to.c)) return false; // Jormungand stays on the realm's edge, which it already fills
   if (!s.sites[to.c] && to.r !== 'surface') return false; // a void square has one location
   if (wallStops(s, u, from, to)) return false;
   if (from.c !== to.c && poolHasKw(s, "Artifacts can't be carried here") && s.perms.some((m) => m.carrier === u.id) && s.perms.some((m) => m.kind === 'artifact' && !m.carrier && m.c === to.c && cardOf(s, m.inst).effects.some((e) => e.keyword === "Artifacts can't be carried here"))) return false; // Red Rock of Ravannis
@@ -3145,6 +3159,7 @@ function stepOk(s: GameState, u: Unit, from: Loc, to: Loc): boolean {
 /** Why a step can't be taken now, for the warning. */
 function stepWhyNot(s: GameState, u: Unit, from: Loc, to: Loc): Check {
   const name = unitCard(s, u).name;
+  if (from.c !== to.c && occupiesOuter(s, u) && OUTER_SET.has(from.c) && !OUTER_SET.has(to.c)) return no(`${name} occupies every outer location: it stays on the realm's edge.`);
   if (from.c !== to.c && entryBlocked(s, u, to.c)) return no(`${name} can't enter that site: a card there keeps it out.`);
   if (!s.sites[to.c]) return no(u.avatar ? 'An Avatar can never enter the void.' : 'That square is void. A minion entering the void is banished unless it has Voidwalk.', 'Voidwalk');
   const rt = regionOf(s, to), rf = regionOf(s, from);
@@ -3227,6 +3242,7 @@ const arcadeRows = (s: GameState): number[] => (poolHasKw(s, 'Arcade') ? s.perms
 const inArcade = (s: GameState, u: Unit, c = u.c): boolean => !u.avatar && poolHasKw(s, 'Arcade') && cardOf(s, u.inst).subtypes.includes('Undead') && arcadeRows(s).includes(xy(c)[1]);
 export function stepCost(s: GameState, u: Unit, from: Loc, to: Loc): number {
   if (from.c === to.c) return 1;
+  if (occupiesOuter(s, u) && OUTER_SET.has(from.c) && OUTER_SET.has(to.c) && from.r === 'surface' && to.r === 'surface') return 0; // already at every outer location: no steps spent along the edge (rulebook p27 "Moving Freely")
   if (!u.avatar) { const mk = (k: string) => poolHasKw(s, k) && unitCard(s, u).effects.some((e) => e.keyword === k) && !isDisabled(s, u); const land = (c: number) => !!s.sites[c]?.inst && !isWater(s, c);
     if (mk('Moves freely sideways') && xy(from.c)[1] === xy(to.c)[1]) return 0;
     if (mk('Moves freely on water') && isWater(s, from.c) && isWater(s, to.c)) return 0;

@@ -1154,6 +1154,9 @@ export const RULES: Rule[] = [
     build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Steps after shooting', until: 'permanent' }] : null) },
   { id: 'shoot-while-moving', label: 'During basic movement, this may shoot from along its path', re: /^during basic movement, this may perform a ranged strike from any location along (?:their|its|the) path\.$/i,
     build: (_m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Shoots while moving', until: 'permanent' }] : null) },
+  // Jormungand: on every outer location at once (rules.ts occupiesOuter); "safely" = the void there doesn't banish it
+  { id: 'outer-locations', label: "Occupies all outer locations safely (and can't be modified)", re: /^occupies all outer locations safely(, and can'?t be modified)?\.$/i,
+    build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: 'Occupies all outer locations', until: 'permanent' }, ...(m[1] ? [{ op: 'grant' as const, who: 'self' as const, keyword: "Can't be modified", until: 'permanent' as const }] : [])] : null) },
   // Codex "Can't be Modified"
   { id: 'cant-modify', label: "Can't be modified (except by Wards)", re: /^(?:this )?can'?t be modified(, except by wards)?\.$/i,
     build: (m, on) => (on === 'static' ? [{ op: 'grant', who: 'self', keyword: m[1] ? "Can't be modified except by Wards" : "Can't be modified", until: 'permanent' }] : null) },
