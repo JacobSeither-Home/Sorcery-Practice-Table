@@ -566,6 +566,18 @@ function bonus0(s: GameState, u: Unit): Bonus {
   if (bonusStack.has(u.id)) return b;
   bonusStack.add(u.id); try { return bonusStatics(s, u, b, fixed); } finally { bonusStack.delete(u.id); }
 }
+type StaticSource = [CardDef, PlayerId, Loc, string | undefined, string | undefined];
+let srcMemo: { s: GameState; v: StaticSource[] } | null = null;
+/** The cards in play whose always-on text may reach a unit, with where each one is. Kept for one read-only pass (readFrozen). */
+function staticSources(s: GameState, set: Set<string>): StaticSource[] {
+  if (frozen === s && srcMemo?.s === s) return srcMemo.v;
+  const out: StaticSource[] = [];
+  for (const v of Object.values(s.units)) { const d = unitCard(s, v); if (set.has(d.id) && !d.keywords.includes('Disabled')) out.push([d, v.owner, v, v.id, undefined]); }
+  for (const m of s.perms) { const d = cardOf(s, m.inst); if (set.has(d.id) && !permOff(s, m)) out.push([d, m.owner, { c: m.c, r: m.carrier ? s.units[m.carrier]?.r ?? 'surface' : 'surface', ...(m.kind === 'aura' ? { aura: true, ...(m.one ? { one: true } : {}) } : {}) }, undefined, m.carrier]); }
+  for (let c = 0; c < CELLS; c++) { const st = s.sites[c]; if (!st?.inst || st.owner === null) continue; const d = cardOf(s, st.inst); if (set.has(d.id) && !siteSilenced(s, c)) out.push([d, st.owner, { c, r: 'surface', site: true }, undefined, undefined]); }
+  if (frozen === s) srcMemo = { s, v: out };
+  return out;
+}
 function bonusStatics(s: GameState, u: Unit, b: Bonus, fixed: boolean): Bonus {
   // Codex "Ongoing Effect": effects an ability left behind for a while ("Until your next turn, units are Immobile …")
   if (!fixed) for (const o of s.ongoing ?? []) for (const e of o.fx) if (staticReaches(s, { ...e, on: 'static' } as Effect, o.p, o.loc, u)) {
@@ -579,9 +591,7 @@ function bonusStatics(s: GameState, u: Unit, b: Bonus, fixed: boolean): Bonus {
       else if (e.op === 'buff') { const k = !e.per ? 1 : e.per.kind === 'bearerElements' ? ELEMENTS.filter((el) => cardOf(s, u.inst).thresholds[el] > 0).length : e.per.kind === 'bearerMagicCast' ? happened(s, 'cast').filter((h) => h.unit === u.id && !!h.card && s.cards[h.card]?.type === 'Magic').length : countFor(s, e.per, d, p, at, self); b.atk += (e.atk ?? 0) * k; b.def += (e.def ?? 0) * k; b.range += e.rangePlus ?? 0; } else if (e.op === 'grant' && e.keyword) b.kws.push(e.keyword);
     }
   };
-  for (const v of Object.values(s.units)) { const d = unitCard(s, v); if (set.has(d.id) && !d.keywords.includes('Disabled')) add(d, v.owner, v, v.id); }
-  for (const m of s.perms) { const d = cardOf(s, m.inst); if (set.has(d.id) && !permOff(s, m)) add(d, m.owner, { c: m.c, r: m.carrier ? s.units[m.carrier]?.r ?? 'surface' : 'surface', ...(m.kind === 'aura' ? { aura: true, ...(m.one ? { one: true } : {}) } : {}) }, undefined, m.carrier); }
-  for (let c = 0; c < CELLS; c++) { const st = s.sites[c]; if (!st?.inst || st.owner === null) continue; const d = cardOf(s, st.inst); if (set.has(d.id) && !siteSilenced(s, c)) add(d, st.owner, { c, r: 'surface', site: true }); }
+  for (const [d, p, at, self, bearer] of staticSources(s, set)) add(d, p, at, self, bearer);
   if (b.kws.includes('Unmodifiable otherwise')) return { atk: 0, def: 0, kws: b.kws.filter((k) => k === 'Silenced' || k === 'Unmodifiable otherwise'), range: 0 }; // Tabula Rasa: "silenced, can't be modified otherwise"
   return b;
 }
@@ -3662,7 +3672,7 @@ let frozen: GameState | null = null; let frozenRealm: RealmCard[] | null = null;
 /** Run a query that only reads `s` with the per-pass memos on (see check / legalActions). */
 export function readFrozen<T>(s: GameState, f: () => T): T {
   if (frozen === s) return f();
-  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null; realmSilMemo = null;
+  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; srcMemo = null; thMemo = null; realmSilMemo = null;
   try { return f(); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }
 }
 export function check(s: GameState, a: Action): Check {
@@ -3677,7 +3687,7 @@ export function check(s: GameState, a: Action): Check {
 function check1(s: GameState, a: Action): Check {
   const wasO = curOffer; curOffer = a.t === 'cast' && s.phase !== 'over' && (s.offers?.length || poolHasTop(s)) ? offerFor(s, actor(s), a.inst) : undefined;
   if (frozen === s) { try { return check0(s, a); } finally { curOffer = wasO; } }
-  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null; realmSilMemo = null;
+  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; srcMemo = null; thMemo = null; realmSilMemo = null;
   try { return check0(s, a); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; curOffer = wasO; }
 }
 function check0(s: GameState, a: Action): Check {
@@ -4733,7 +4743,7 @@ export function playableSiteCells(s: GameState, p: PlayerId): number[] { return 
 
 export function legalActions(s: GameState): Action[] {
   if (frozen === s) return legal0(s);
-  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; thMemo = null; realmSilMemo = null;
+  const was = frozen, wasR = frozenRealm, wasB = bonusMemo; frozen = s; frozenRealm = null; bonusMemo = null; siteMemo = null; srcMemo = null; thMemo = null; realmSilMemo = null;
   // every action offered must pass check(): the table highlights these, and the AI picks from them
   try { return legal0(s).filter((a) => (a.t !== 'cast' && a.t !== 'move') || check(s, a).ok); } finally { frozen = was; frozenRealm = wasR; bonusMemo = wasB; }
 }
