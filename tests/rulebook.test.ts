@@ -7159,3 +7159,15 @@ describe('Jormungand: occupies all outer locations', () => {
     expect(s2.units[u]).toBeTruthy();
   });
 });
+describe("AI: no disabling spell at a minion that can't be disabled", () => {
+  it('Sleep-style spell is offered at an ordinary minion but not at one that says it can\'t be disabled', async () => {
+    const txt = 'Target minion at a location up to two steps away falls asleep.';
+    const nap = T('Test Nap', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Nap') });
+    const wt = "Can't be disabled.";
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 1, cell(2, 2)); site(s, 1, cell(1, 2)); const k = give(s, 0, nap);
+    const tough = unit(s, 1, cell(2, 2), T('Test Wakeful', 'Minion', { attack: 1, defense: 1, rules: wt, effects: effectsFromText('Minion', wt, 'Test Wakeful') }));
+    const plain = unit(s, 1, cell(1, 2), T('Test Dozer', 'Minion', { attack: 1, defense: 1 }));
+    const at = (u: string) => legalActions(s).some((a) => a.t === 'cast' && a.inst === k && JSON.stringify(a).includes(`"${u}"`));
+    expect(at(plain)).toBe(true); expect(at(tough)).toBe(false);
+  });
+});
