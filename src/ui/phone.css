@@ -79,6 +79,14 @@
   .rail .thr .elsign { margin-right: 1px; }
 }
 
+/* Duo front screen and small phones sideways: a long turn label ("Turn 31 · Apprentice") pushed the Menu button off the right edge.
+   The turn row wraps, and the Menu button shows its icon only */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 720px) {
+  .turnbar { flex-wrap: wrap; row-gap: 4px; }
+  .turnbar .menuchip .lbl { display: none; }
+  .turnbar .menuchip { min-width: 34px; padding-left: 8px; padding-right: 8px; justify-content: center; }
+}
+
 /* Phones sideways: while a defend / intercept / respond prompt is up, it sits above the hand so its buttons aren't hidden under cards */
 @media (orientation: landscape) and (max-height: 560px) {
   .respondbar { position: relative; z-index: 8; }
