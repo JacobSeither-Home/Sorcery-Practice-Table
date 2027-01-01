@@ -118,7 +118,16 @@ function useSearch(pool: Record<string, CardDef>, types?: CardType[]) {
       {sets.length > 0 && <select value={set} onChange={(e) => setSet(e.target.value)} aria-label="Set" data-tip="Cards printed in this set"><option value="">All sets</option>{sets.map((x) => <option key={x}>{x}</option>)}</select>}
       <select value={auto} onChange={(e) => setAuto(e.target.value as '' | 'auto' | 'open')} aria-label="Rules automation" data-tip="Cards whose text the table carries out by itself, or that still have a part to do by hand"><option value="">Any rules status</option><option value="open">Not fully automated</option><option value="auto">Fully automated</option></select>
   </>);
-  const sizer = <label className="zoom" data-tip="Card size"><span aria-hidden>−</span><input type="range" min={0.6} max={3} step={0.1} value={zoom} onChange={(e) => setSettings({ zoom: Number(e.target.value) })} aria-label="Card size" /><span aria-hidden>+</span></label>;
+  // The size slider's top end is one card across the whole card column (however wide the screen), so cards can be scrolled through at full size.
+  const [gridEl, setGridEl] = useState<HTMLDivElement | null>(null); const [fit, setFit] = useState(0);
+  useEffect(() => {
+    if (!gridEl) return;
+    const measure = () => { const w = gridEl.clientWidth; if (w > 0) setFit(Math.floor((w / 104) * 10) / 10); };
+    measure(); const ro = new ResizeObserver(measure); ro.observe(gridEl); return () => ro.disconnect();
+  }, [gridEl]);
+  const maxZoom = Math.max(3, fit);
+  const shown = fit ? Math.min(zoom, maxZoom) : zoom;
+  const sizer = <label className="zoom" data-tip="Card size"><span aria-hidden>−</span><input type="range" min={0.6} max={maxZoom} step={0.1} value={shown} onChange={(e) => setSettings({ zoom: Number(e.target.value) })} aria-label="Card size" /><span aria-hidden>+</span></label>;
   const count = <span className="count">{list.length.toLocaleString()} cards</span>;
   const bar = <div className="searchbar">{search}{filters}{sizer}{count}</div>;
   // Phones: the search, filters and card size live in a fixed bar of icons at the bottom; each opens just above it, so the cards get the page.
@@ -192,7 +201,7 @@ function useSearch(pool: Record<string, CardDef>, types?: CardType[]) {
       </div>
     </>);
   };
-  return { list, bar, zoom, dock };
+  return { list, bar, zoom: shown, dock, gridRef: setGridEl, full: fit > 0 && shown >= fit };
 }
 
 type DockItem = { k: string; icon: React.ReactNode; label: string; content?: React.ReactNode; onClick?: () => void; set?: boolean; badge?: number; disabled?: boolean; cls?: string; tall?: boolean };
@@ -227,7 +236,7 @@ export function Decks() {
   const { pool, decks, saveDeck, deleteDeck, toast } = useStore();
   const [cur, setCur] = useState<DeckList | null>(null); const [orig, setOrig] = useState<string | undefined>();
   const [paste, setPaste] = useState('');
-  const { list, bar, zoom, dock } = useSearch(pool);
+  const { list, bar, zoom, dock, gridRef, full } = useSearch(pool);
   const compact = useCompact();
   const count = (id: string) => (cur ? copiesOf(cur, id) : 0);
   const [dest, setDest] = useState<'deck' | 'collection' | 'maybe'>('deck');
@@ -349,7 +358,7 @@ export function Decks() {
         {!compact && <DeckInsights deck={cur} pool={pool} />}
         {mode === 'view' ? <DeckVisual deck={cur} pool={pool} remove={drop} /> : <>
         {!compact && bar}
-        <div className="grid" style={{ '--zoom': zoom } as React.CSSProperties}>{list.map((c) => {
+        <div ref={gridRef} className={`grid ${full ? 'full' : ''}`} style={{ '--zoom': zoom } as React.CSSProperties}>{list.map((c) => {
           const n = count(c.id), lim = copyLimit(c), isAvatar = c.type === 'Avatar';
           return (
             <button key={c.id} className={`gridcard ${!isAvatar && n >= lim ? 'maxed' : ''}`} onClick={() => add(c)} {...hoverProps(c, undefined, () => inspectHere(c))} aria-label={`${c.name}, ${c.rarity ?? 'no rarity'}${isAvatar ? '' : `, ${n} of ${lim === Infinity ? 'any number' : lim} in deck`}`}>
@@ -375,7 +384,7 @@ const blank = (): CardDef => makeCard({ name: '', type: 'Minion', cost: 1, attac
 export function Library() {
   const { pool, setOverlay, saveCustom, deleteCustom, toast } = useStore();
   useArtScope(null); // the Library shows each card's own art choice, not a deck's
-  const { list, bar, zoom, dock } = useSearch(pool);
+  const { list, bar, zoom, dock, gridRef, full } = useSearch(pool);
   const compact = useCompact();
   const [id, setId] = useState<string | null>(null);
   const [draft, setDraft] = useState<CardDef | null>(null);
@@ -390,8 +399,8 @@ export function Library() {
         {!Object.values(pool).some((c) => c.source === 'api') && <p className="banner">No cards yet. Sorcery cards appear after getting the card list in Settings, Cards.</p>}
         {!compact && <CoveragePanel pick={(cid) => { setId(cid); setDraft(null); }} />}
         {compact && dock({ more: <CoveragePanel pick={(cid) => { setId(cid); setDraft(null); }} />, items: [{ k: 'add', icon: <DockIcon k="add" />, label: 'New card', onClick: () => { setDraft(blank()); setId(null); } }] })}
-        <div className="grid" style={{ '--zoom': zoom } as React.CSSProperties}>{list.map((c) => <button key={c.id} className={`gridcard ${id === c.id ? 'on' : ''}`}
-          onClick={() => { if (touchFirst()) useInspect.getState().open(c, { art: 'card' }); else { setId(c.id); setDraft(null); } }} {...hoverProps(c, undefined, () => useInspect.getState().open(c, { details: true, art: 'card' }))}>
+        <div ref={gridRef} className={`grid ${full ? 'full' : ''}`} style={{ '--zoom': zoom } as React.CSSProperties}>{list.map((c) => <button key={c.id} className={`gridcard ${id === c.id ? 'on' : ''}`}
+          onClick={() => { if (touchFirst()) useInspect.getState().open(c, { art: 'card', browse: list }); else { setId(c.id); setDraft(null); } }} {...hoverProps(c, undefined, () => useInspect.getState().open(c, { details: true, art: 'card', browse: list }))}>
           <CardFace card={c} size="sm" />{c.effects.length > 0 && <span className="n" data-tip="Has automated effects">⚙</span>}<AltBadge id={c.id} /></button>)}</div>
       </div>
       <aside className="builder-side">

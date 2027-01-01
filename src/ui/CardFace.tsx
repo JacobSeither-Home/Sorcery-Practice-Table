@@ -30,7 +30,8 @@ function startZoom(card: CardDef, el: Element, tokens?: ZoomToken[], stack?: Car
 export interface InspectOpts { /** open on its rules, art and Codex part (a long press) rather than on the card itself (a tap) */ details?: boolean;
   /** which picture choice it offers: the card's default ('card', the Library) or a deck's own (the deck builder); none on the table */ art?: 'card' | { deck: DeckList; pick: (variant: string) => void };
   /** a unit and the cards filed behind it: the viewer can step through them */ stack?: CardDef[];
-  /** the status tokens lying on the card, laid on top of it in the viewer */ tokens?: ZoomToken[] }
+  /** the status tokens lying on the card, laid on top of it in the viewer */ tokens?: ZoomToken[];
+  /** the list the card was opened from (the Card library's search results): the viewer steps through it with a sideways swipe, the arrow keys or its Previous/Next buttons */ browse?: CardDef[] }
 export const useInspect = create<{ card: CardDef | null; opts: InspectOpts; open: (c: CardDef | null, opts?: InspectOpts) => void }>((set) => ({ card: null, opts: {}, open: (card, opts = {}) => set({ card, opts }) }));
 /** true while the table's right-hand card viewer is on screen: the card a right-click opens is shown there instead of in a sheet */
 export const useRailHost = create<{ on: boolean }>(() => ({ on: false }));
