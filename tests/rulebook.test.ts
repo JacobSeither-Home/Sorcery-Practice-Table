@@ -7171,3 +7171,15 @@ describe("AI: no disabling spell at a minion that can't be disabled", () => {
     expect(at(plain)).toBe(true); expect(at(tough)).toBe(false);
   });
 });
+describe('AI: a return-to-hand spell on a site goes where it sends back more enemy minions than allies', () => {
+  it('is not offered at an empty site or one with only allies, and is at one with an enemy minion', async () => {
+    const txt = "Target a nearby site. Return each artifact and minion there to its owner's hand.";
+    const wave = T('Test Wave', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Wave') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(1, 3)); site(s, 0, cell(3, 3)); site(s, 0, cell(2, 2)); const k = give(s, 0, wave);
+    unit(s, 0, cell(1, 3), T('Test Friend', 'Minion', { attack: 1, defense: 1 }));
+    const casts = () => legalActions(s).filter((a) => a.t === 'cast' && a.inst === k).map((a) => JSON.stringify(a));
+    expect(casts().some((j) => j.includes(`"cell":${cell(1, 3)}`) || j.includes(`"cell":${cell(3, 3)}`) || j.includes(`"cell":${cell(2, 2)}`))).toBe(false);
+    unit(s, 1, cell(3, 3), T('Test Foe', 'Minion', { attack: 1, defense: 1 }));
+    expect(casts().some((j) => j.includes(`"cell":${cell(3, 3)}`))).toBe(true);
+  });
+});

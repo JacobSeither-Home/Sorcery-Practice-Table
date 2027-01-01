@@ -4705,7 +4705,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     else if (e.who === 'atTarget' && !e.refCell && e.op === 'grant' && e.only === 'allyMinion') { // Baptize: the square with the most allied minions it helps
       const gain = (c0: number) => Object.values(s.units).filter((u) => u.owner === p && !u.avatar && u.c === c0 && !(e.keyword === 'Ward' ? u.ward || isEvil(s, u) : has(s, u, e.keyword ?? ''))).length;
       const cl = cellsFor(s, d, i, origins, p).map((c0) => ({ c0, n: gain(c0) })).sort((a2, b2) => b2.n - a2.n); if (!cl.length || !cl[0].n) return []; base[i] = { ...(base[i] ?? {}), cell: cl[0].c0 }; }
-    else if (e.who === 'atTarget' && !e.refCell && !['damage', 'destroy', 'banish', 'strike', 'tap', 'sink', 'choose'].includes(e.op)) { const cl = cellsFor(s, d, i, origins, p); if (!cl.length) return []; if (base[i]?.cell === undefined || !cl.includes(base[i]!.cell!)) base[i] = { ...(base[i] ?? {}), cell: cl[0] }; } // keep a square an op above already chose (Led Astray)
+    else if (e.who === 'atTarget' && !e.refCell && !['damage', 'destroy', 'banish', 'strike', 'tap', 'sink', 'choose', 'bounce'].includes(e.op)) { const cl = cellsFor(s, d, i, origins, p); if (!cl.length) return []; if (base[i]?.cell === undefined || !cl.includes(base[i]!.cell!)) base[i] = { ...(base[i] ?? {}), cell: cl[0] }; } // keep a square an op above already chose (Led Astray)
     else if (e.who === 'atTarget' && !e.refCell) {
       // the AI aims area effects at squares with more enemies than allies
       // counting only the units the effect would touch (minions only, of a kind, of an element)
