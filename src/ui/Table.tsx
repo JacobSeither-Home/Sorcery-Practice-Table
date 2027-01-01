@@ -1651,8 +1651,18 @@ const railCovered = () => !!document.querySelector('.table > .veil, .spell-veil:
 export function Inspector() {
   const head = useInspect((x) => x.card); const opts = useInspect((x) => x.opts); const close = () => useInspect.getState().open(null);
   const inRail = useRailHost((x) => x.on); // the table's card viewer shows it instead
+  // opened from a list (the Card library): step along it with a sideways swipe, the arrow keys or Previous/Next
+  const [picked, setPicked] = useState<{ from: CardDef | null; card: CardDef; dir: number } | null>(null);
+  const shown = opts.browse && picked && picked.from === head ? picked.card : head;
+  const bi = opts.browse && shown ? opts.browse.indexOf(shown) : -1;
+  const browse = (d: number) => { const b = opts.browse; if (!b || bi < 0) return; const j = bi + d; if (j < 0 || j >= b.length) return; setPicked({ from: head, card: b[j], dir: d }); };
+  useEffect(() => {
+    if (!opts.browse || !shown) return;
+    const k = (e: KeyboardEvent) => { if ((e.target as Element)?.closest?.('input, textarea, select')) return; if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); browse(e.key === 'ArrowLeft' ? -1 : 1); } };
+    addEventListener('keydown', k); return () => removeEventListener('keydown', k);
+  });
   // a unit with cards filed behind it: step through them with the strip, the arrow keys or a sideways swipe on the card
-  const [card, nav, step] = useStack(head, opts.stack, !inRail);
+  const [card, nav, step] = useStack(shown, opts.stack, !inRail);
   const sheet = useRef<HTMLDivElement>(null); const swipe = useRef<{ x: number; y: number; top: boolean } | null>(null);
   const [more, setMore] = useState(false); const [artOpen, setArtOpen] = useState(false);
   const variants = useStore((s) => (card ? artCount(card, s.artVariants[card.id]) : 0));
@@ -1673,9 +1683,14 @@ export function Inspector() {
             onClick={(e) => { if (e.target === e.currentTarget) close(); }}
             onTouchStart={(e) => { swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, top: scrolledTop(e.target) }; }}
             onTouchEnd={(e) => { const s0 = swipe.current; swipe.current = null; if (!s0) return; const dx = e.changedTouches[0].clientX - s0.x, dy = e.changedTouches[0].clientY - s0.y;
-              if (nav && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5 && (e.target as Element).closest?.('.cv-card')) step(dx < 0 ? 1 : -1); else if (s0.top && dy > 90) close(); }}>
+              const sideways = Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5;
+              if (nav && sideways && (e.target as Element).closest?.('.cv-card')) step(dx < 0 ? 1 : -1);
+              else if (bi >= 0 && sideways && !(e.target as Element).closest?.('.cv-side')) browse(dx < 0 ? 1 : -1);
+              else if (s0.top && dy > 90) close(); }}>
             {nav && <div className="cv-stack" onClick={(e) => e.stopPropagation()}>{nav}</div>}
-            <div className="cv-card tokened" onClick={(e) => e.stopPropagation()}><CardFace card={card} size="lg" />{opts.tokens?.length && card === head ? <TokenLayer tokens={opts.tokens} /> : null}</div>
+            <motion.div key={bi >= 0 ? card.id : 'card'} className="cv-card tokened" onClick={(e) => e.stopPropagation()}
+              initial={bi >= 0 && picked?.from === head ? { x: 48 * (picked?.dir ?? 0), opacity: 0.3 } : false} animate={{ x: 0, opacity: 1 }} transition={{ duration: 0.16 }}>
+              <CardFace card={card} size="lg" />{opts.tokens?.length && card === head ? <TokenLayer tokens={opts.tokens} /> : null}</motion.div>
             {more && (
               <div className="cv-side" onClick={(e) => e.stopPropagation()}>
                 <h2>{card.name}</h2>
@@ -1690,6 +1705,11 @@ export function Inspector() {
           <nav className="cv-bar" aria-label="Card viewer" onClick={(e) => e.stopPropagation()}>
             {hasText && <button className={more ? 'on' : ''} onClick={() => { setMore(!more); if (more) setArtOpen(false); }} aria-expanded={more}><span aria-hidden>ⓘ</span><small>{more ? 'Card only' : 'Details'}</small></button>}
             {canArt && <button className={artOpen ? 'on' : ''} onClick={() => { const v = !artOpen; setArtOpen(v); if (v) setMore(true); }} aria-expanded={artOpen}><span aria-hidden>⧉</span><small>Art</small></button>}
+            {bi >= 0 && opts.browse!.length > 1 && <>
+              <button className="step" onClick={() => browse(-1)} disabled={bi === 0} aria-label="Previous card"><span aria-hidden>‹</span><small>Previous</small></button>
+              <span className="cv-pos" aria-live="polite">{(bi + 1).toLocaleString()} of {opts.browse!.length.toLocaleString()}</span>
+              <button className="step" onClick={() => browse(1)} disabled={bi === opts.browse!.length - 1} aria-label="Next card"><span aria-hidden>›</span><small>Next</small></button>
+            </>}
             <button className="close" onClick={close}><span aria-hidden>✕</span><small>Close</small></button>
           </nav>
         </motion.div>

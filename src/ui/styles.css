@@ -1834,3 +1834,15 @@ button.ability { border-color: color-mix(in srgb, var(--brass) 60%, transparent)
 .unit.echo { opacity: .86; box-shadow: 0 0 0 2px var(--bg, #0b0d14), 0 0 0 3.5px color-mix(in srgb, var(--pc) 80%, transparent), 0 6px 10px -4px #000c; outline: 1.5px dashed color-mix(in srgb, var(--pc) 90%, #fff); outline-offset: 4px; }
 .unit.echo:hover, .unit.echo.sel { opacity: 1; }
 .unit.echo .badge, .unit.echo .mods { filter: saturate(.7); }
+
+/* Card library at its largest size: one card across the column (sites too, turned sideways), settling on each card as it scrolls */
+.grid.full .card.sm.wide { --w: calc(104px * var(--zoom, 1) * 63 / 88); }
+.grid.full .gridcard { scroll-snap-align: start; scroll-margin-top: 8px; }
+.builder-main:has(> .grid.full), .builder:has(.grid.full) { scroll-snap-type: y proximity; }
+/* card viewer opened from the library: Previous / Next and where you are in the list */
+.cv-bar button.step span { font-size: 24px; line-height: .9; } .cv-bar button.step:disabled { opacity: .35; }
+.cv-pos { align-self: center; min-width: 64px; text-align: center; font: 600 11.5px var(--sans); color: var(--muted); white-space: nowrap; }
+/* wide screens held upright (a folding phone opened out): the clock takes only a thin strip at the top, so the card can be larger */
+@media (orientation: portrait) and (min-width: 700px) {
+  .cv-sheet { --band: max(var(--top), 9dvh); }
+}
