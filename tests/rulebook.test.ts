@@ -7195,3 +7195,17 @@ describe('AI: an outer-void deal-out spell waits for voids to deal into', () => 
     expect(aiActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
   });
 });
+describe('AI: an ally-shoots projectile spell is fired only where it hits an enemy', () => {
+  it('is not offered with nothing in any line from the ally, and is once an enemy stands in line', async () => {
+    const txt = 'An ally shoots a projectile. If it hits a unit, the ally is dragged to that location, and may strike the hit unit when it arrives.';
+    const gr = T('Test Grapnel', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Grapnel') });
+    const s = start(0); site(s, 0, cell(2, 3)); site(s, 0, cell(0, 3)); const k = give(s, 0, gr);
+    const av1 = s.players[1].avatar; s.units[av1].c = cell(4, 0);
+    unit(s, 0, cell(0, 3), T('Test Archer', 'Minion', { attack: 1, defense: 1 }));
+    const offered = () => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    expect(offered()).toBe(false);
+    site(s, 1, cell(0, 1)); unit(s, 1, cell(0, 1), T('Test Target', 'Minion', { attack: 1, defense: 1 }));
+    const arc = Object.values(s.units).find((u) => u.owner === 0 && !u.avatar)!.id;
+    const vs = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k); expect(vs.length).toBe(1); expect(JSON.stringify(vs[0])).toContain(`"${arc}"`);
+  });
+});
