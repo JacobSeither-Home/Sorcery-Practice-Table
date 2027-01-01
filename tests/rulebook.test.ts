@@ -7183,3 +7183,15 @@ describe('AI: a return-to-hand spell on a site goes where it sends back more ene
     expect(casts().some((j) => j.includes(`"cell":${cell(3, 3)}`))).toBe(true);
   });
 });
+describe('AI: an outer-void deal-out spell waits for voids to deal into', () => {
+  it('is not considered with fewer than two voids in the outer columns, and is with more', async () => {
+    const { aiActions } = await import('../src/ai/ai');
+    const txt = 'Deal out your top spells, one to each void in the outer columns. Draw any minions with Voidwalk or Monsters from among them and banish the rest.';
+    const howl = T('Test Howl', 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, 'Test Howl') });
+    expect(howl && effectsFromText('Magic', txt, 'Test Howl').some((e) => e.op === 'howl')).toBe(true);
+    const s = start(0); site(s, 0, cell(2, 3)); const k = give(s, 0, howl);
+    expect(aiActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(true);
+    for (let y = 0; y < 4; y++) { site(s, 0, cell(0, y)); if (y) site(s, 0, cell(4, y)); }
+    expect(aiActions(s).some((a) => a.t === 'cast' && a.inst === k)).toBe(false);
+  });
+});
