@@ -4632,8 +4632,8 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
         const h = boltNext(s, p, at, dv[0], dv[1], k === 0)!; out.push(dv); at = { c: h.c, r: h.r }; prev = dv; }
       base[i] = { dirs: out }; continue; }
     if (e.op === 'snow') { const score = (path: number[], k0: (u: Unit) => boolean) => Object.values(s.units).filter((u) => path.includes(u.c) && u.r === 'surface' && !k0(u)).reduce((a, u) => a + (u.owner === p ? -1 : 1) * (u.avatar ? 2 : 1), 0); // the AI rolls snow over more enemies than allies
-      if (e.snow === 'ball') { const o = origins[0]; if (!o) return []; let best: [number, number] | undefined, bs = 0; for (const dv of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) { const sc = score(snowPath(s, o.c, dv[0], dv[1]), (u) => u.id === self || (u.c === o.c && u.owner === p)); if (sc > bs) { bs = sc; best = dv; } } base[i] = { dir: best ?? [0, p === 0 ? -1 : 1] }; continue; }
-      if (e.snow === 'peaks') { base[i] = { cells: sitesOf(s, p).filter((c0) => score(snowPath(s, c0, 0, p === 0 ? -1 : 1), () => false) > 0) }; continue; }
+      if (e.snow === 'ball') { const o = origins[0]; if (!o) return []; let best: [number, number] | undefined, bs = 0; for (const dv of [[1, 0], [-1, 0], [0, 1], [0, -1]] as [number, number][]) { const sc = score(snowPath(s, o.c, dv[0], dv[1]), (u) => u.id === self || (u.c === o.c && u.owner === p)); if (sc > bs) { bs = sc; best = dv; } } if (!best) return []; base[i] = { dir: best }; continue; } // no roll gathers more enemies than allies: not worth the card
+      if (e.snow === 'peaks') { const cl = sitesOf(s, p).filter((c0) => score(snowPath(s, c0, 0, p === 0 ? -1 : 1), () => false) > 0); if (!cl.length) return []; base[i] = { cells: cl }; continue; }
       continue; }
     if (e.op === 'regurg') { const me = self ? s.units[self] : undefined; if (!me) return [];
       if (me.gut === undefined) { const dead = ([0, 1] as PlayerId[]).flatMap((q) => s.players[q].cemetery).filter((k) => cardOf(s, k).type === 'Minion').sort((a, b) => cardOf(s, b).attack - cardOf(s, a).attack); base[i] = dead.length ? { cards: [dead[0]] } : {}; continue; }
@@ -4728,7 +4728,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
     }
     if (e.op === 'teleport' && chosenDest(e) && (e.who === 'target' || e.who === 'self')) { const t = base[i]?.target ? s.units[base[i]!.target!] : self ? s.units[self] : undefined; const cl = teleportCells(s, e, t, origins[0]); if (!cl.length) return []; base[i] = { ...(base[i] ?? {}), cell: cl[0] }; }
     if (e.op === 'shoot') { // the AI shoots only in a direction where the projectile hits an enemy; "an ally shoots" fires from that ally
-      const aim = (o0: Loc | undefined, by?: string) => (o0 ? shotDirs(s, p, o0) : []).find(([dx, dy]) => { const h = projectileHit(s, p, o0!, dx, dy, 9, by); return !!h && h.owner !== p; });
+      const aim = (o0: Loc | undefined, by?: string) => (o0 ? shotDirs(s, p, o0) : []).find(([dx, dy]) => { const h = projectileHit(s, p, o0!, dx, dy, e.steps ?? 9, by); return !!h && h.owner !== p; });
       const j = e.fromPrev ? idx.filter((x) => x < i && base[x]?.target).pop() : undefined; let dir: [number, number] | undefined;
       if (j !== undefined) { for (const t of targetsFor(s, p, d, j, origins, self)) { const u = s.units[t]; if (!u) continue; dir = aim({ c: u.c, r: u.r }, u.id); if (dir) { base[j] = { ...base[j]!, target: t }; break; } } }
       else dir = aim(origins[0], self);
@@ -4738,7 +4738,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
   return targetsFor(s, p, d, spread, origins, self).map((target) => {
     const c = base.slice(); c[spread] = { ...(c[spread] ?? {}), target };
     for (const k of idx) { const f = d.effects[k]; if (k <= spread || f.op !== 'shoot' || !f.fromPrev) continue; const u = s.units[target]; if (!u) return null; // "an ally shoots": aim again from this ally
-      const dir = shotDirs(s, p, { c: u.c, r: u.r }).find(([dx, dy]) => { const h = projectileHit(s, p, { c: u.c, r: u.r }, dx, dy, 9, u.id); return !!h && h.owner !== p; }); if (!dir) return null; c[k] = { ...(c[k] ?? {}), dir }; }
+      const dir = shotDirs(s, p, { c: u.c, r: u.r }).find(([dx, dy]) => { const h = projectileHit(s, p, { c: u.c, r: u.r }, dx, dy, f.steps ?? 9, u.id); return !!h && h.owner !== p; }); if (!dir) return null; c[k] = { ...(c[k] ?? {}), dir }; }
     const e = d.effects[spread];
     { const tu = s.units[target]; if (tu?.avatar && tu.owner !== p && s.players[tu.owner].ddTurn === s.turn && e.op === 'damage' && d.effects.filter((x) => x.on === e.on && x.op !== 'castRule').every((x) => x.op === 'damage')) return null; if (tu && tu.owner === p && e.op === 'damage' && d.effects.filter((x) => x.on === e.on && x.op !== 'castRule').every((x) => x.op === 'damage')) return null; // the AI: an Avatar that reached death's door this turn takes no damage; and a plain damage spell never at its own unit
       if (tu && d.effects.filter((x) => x.on === e.on && x.op !== 'castRule').every((x) => (x.op === 'morph' && !tu.avatar && unmodifiable(unitCard(s, tu))) || (x.op === 'grant' && x.keyword === 'Disabled' && has(s, tu, "Can't be disabled")))) return null; } // nor a transform at a unit that can't be modified, nor a disable at one that can't be disabled

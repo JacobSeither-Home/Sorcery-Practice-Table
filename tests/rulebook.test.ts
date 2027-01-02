@@ -7209,3 +7209,24 @@ describe('AI: an ally-shoots projectile spell is fired only where it hits an ene
     const vs = legalActions(s).filter((a) => a.t === 'cast' && a.inst === k); expect(vs.length).toBe(1); expect(JSON.stringify(vs[0])).toContain(`"${arc}"`);
   });
 });
+describe('AI: snowball and short-range shots are cast only when they would reach enemies', () => {
+  const mk = (name: string, txt: string) => T(name, 'Magic', { rules: txt, cost: 0, thresholds: { air: 0, earth: 0, fire: 0, water: 0 }, effects: effectsFromText('Magic', txt, name) });
+  it('a snowball is not offered with no enemy along any path, and is with one', async () => {
+    const sb = mk('Test Snowball', 'Shoot a piercing projectile. It picks up all other units along its path and carries them with it. When it stops, units there take damage equal to the number of units in the snowball.');
+    const s = start(0); for (const c0 of [cell(2, 3), cell(2, 2), cell(2, 1)]) site(s, 0, c0); const k = give(s, 0, sb);
+    const av1 = s.players[1].avatar; s.units[av1].c = cell(4, 0);
+    const offered = () => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    expect(offered()).toBe(false);
+    unit(s, 1, cell(2, 1), T('Test Foe', 'Minion', { attack: 1, defense: 1 }));
+    expect(offered()).toBe(true);
+  });
+  it('a shot that melts before its third step is not offered at an enemy three steps away, and is at one two steps away', async () => {
+    const sh = mk('Test Shards', 'Shoot three projectiles, one at a time. Each deals 1 damage but melts before the third step.');
+    const s = start(0); for (const c0 of [cell(2, 3), cell(2, 2), cell(2, 1), cell(2, 0)]) site(s, 0, c0); const k = give(s, 0, sh);
+    const av1 = s.players[1].avatar; s.units[av1].c = cell(4, 0);
+    const offered = () => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
+    const f = unit(s, 1, cell(2, 0), T('Test Far', 'Minion', { attack: 1, defense: 1 }));
+    expect(offered()).toBe(false);
+    s.units[f].c = cell(2, 1); expect(offered()).toBe(true);
+  });
+});
