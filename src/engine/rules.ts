@@ -310,6 +310,8 @@ export function summonCells(s: GameState, p: PlayerId, d: CardDef): number[] {
     if (d.type === 'Minion' && s.players[p].portals?.includes(c) && s.players[p].portalTurn !== s.turn && (site || d.keywords.includes('Voidwalk'))) { out.push(c); continue; } // Harbinger's squares
     if (site?.owner === p || (d.type === 'Minion' && ((site?.inst && allows(d, 'Summon to any site')) || (!site && d.keywords.includes('Voidwalk'))))) out.push(c);
   }
+  // Jormungand ("occupies all outer locations"): only to a square on the realm's edge (Jacob, 2027-01-02; no primary source)
+  if (d.type === 'Minion' && d.effects.some((e) => e.on === 'static' && e.keyword === 'Occupies all outer locations')) return out.filter((c) => OUTER_SET.has(c));
   return out;
 }
 /** Rulebook p28 "When Sites Move": a site moves only to a void; everything atop and under it goes with it (they
@@ -614,11 +616,16 @@ export function occupiesOuter(s: GameState, u: Unit): boolean {
   if (u.avatar || !poolHasKw(s, 'Occupies all outer locations')) return false; const d = unitCard(s, u); let v = outerCache.get(d);
   if (v === undefined) { v = d.effects.some((e) => e.on === 'static' && e.keyword === 'Occupies all outer locations'); outerCache.set(d, v); } return v;
 }
-/** Is the unit at this square? Its own square, and for an outer-location unit every square on the realm's edge too. */
-export const isAt = (s: GameState, u: Unit, c: number) => u.c === c || (OUTER_SET.has(c) && occupiesOuter(s, u));
+/** Is the unit at this square? Its own square; an outer-location unit is at every square on the realm's edge and nowhere else. */
+export function isAt(s: GameState, u: Unit, c: number): boolean { if (u.c !== c && !OUTER_SET.has(c)) return false; return occupiesOuter(s, u) ? OUTER_SET.has(c) : u.c === c; }
 const OUTER_SET = new Set<number>(OUTER_CELLS);
-/** Every square a unit is at: its own, and for an outer-location unit every other square on the realm's edge, site or void. */
-export function occupiedCells(s: GameState, u: Unit): number[] { return occupiesOuter(s, u) ? [...new Set([u.c, ...OUTER_CELLS])] : [u.c]; }
+/** Every square a unit is at: its own; for an outer-location unit, every square on the realm's edge, site or void (never a middle one). */
+/** The square a unit's own card is drawn on: its square, or for an outer-location unit pushed into the middle, the nearest edge square. */
+export function shownCell(s: GameState, u: Unit): number {
+  if (OUTER_SET.has(u.c) || !occupiesOuter(s, u)) return u.c; const [x, y] = xy(u.c);
+  return OUTER_CELLS.reduce((b, c) => { const [cx, cy] = xy(c), [bx, by] = xy(b); return Math.abs(cx - x) + Math.abs(cy - y) < Math.abs(bx - x) + Math.abs(by - y) ? c : b; });
+}
+export function occupiedCells(s: GameState, u: Unit): number[] { return occupiesOuter(s, u) ? OUTER_CELLS : [u.c]; }
 export function isDisabled(s: GameState, u: Unit): boolean {
   const card = unitCard(s, u); const k = card.keywords; const txt = disableText(card);
   if (u.mods?.some((m) => m.kw === "Can't be disabled") || txt.never) { if (!k.includes('Disabled')) return false; }
@@ -692,7 +699,7 @@ function givenNumber(s: GameState, u: Unit, kw: string): number {
 /** A card in hand that may be put somewhere unusual ("May be summoned to any site", "You may play this site to any corner"). */
 const allows = (d: CardDef, what: string) => d.effects.some((e) => e.on === 'static' && e.op === 'grant' && e.keyword === what);
 export const summoningSick = (s: GameState, u: Unit) => !u.avatar && u.enteredTurn === s.turn && !has(s, u, 'Charge');
-export function unitsAt(s: GameState, l: Loc): Unit[] { return Object.values(s.units).filter((u) => (u.c === l.c && u.r === l.r) || (l.r === 'surface' && u.r === 'surface' && u.c !== l.c && isAt(s, u, l.c))); }
+export function unitsAt(s: GameState, l: Loc): Unit[] { return Object.values(s.units).filter((u) => (u.c === l.c || (l.r === 'surface' && OUTER_SET.has(l.c))) && u.r === l.r && isAt(s, u, l.c)); }
 export function power(s: GameState, u: Unit): number { const d = unitCard(s, u); if (u.mods?.length || anyStatic(s)) { const b = bonus(s, u); return b.zero ? 0 : Math.max(0, d.attack + b.atk); } return Math.max(0, d.attack); }
 /** Extra steps: Movement +X on the card plus any given this turn. */
 export const moveOf = (s: GameState, u: Unit) => unitCard(s, u).movement + (u.mods ?? []).reduce((n, m) => n + (m.move ?? 0), 0) + givenNumber(s, u, 'Movement');

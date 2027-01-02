@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import {
   type Action, hasStealth, type GameState, type Loc, type PlayerId, type Unit, CELLS, COLS, ELEMENTS, KEYWORD_HELP,
   actor, decider, permCells, attackTargets, cardOf, cell, check, legalActions, codexUrl, defenseOf, has, isDisabled, permOff, siteStatuses, power, summonCells, isWater, other, playableSiteCells, reach, responders,
-  sitesOf, summoningSick, thresholdOf, unitCard, occupiedCells, validTargets, xy, autoSplit, strikeOf, shotCandidates, warded, followUps, castersFor, cellsFor, siteMoveCells, pathMatters, moveOf, rangedOf, type Choice,
+  sitesOf, summoningSick, thresholdOf, unitCard, occupiedCells, shownCell, validTargets, xy, autoSplit, strikeOf, shotCandidates, warded, followUps, castersFor, cellsFor, siteMoveCells, pathMatters, moveOf, rangedOf, type Choice,
 } from '../engine';
 import { type Game, useArt, useStore } from '../store';
 import { BACK_ID, artCount } from '../data/artSync';
@@ -598,9 +598,9 @@ export function Table() {
   const placingAura = myInput && !s.pending && sel?.k === 'hand' && selCard?.type === 'Aura';
   const auraAt = placingAura ? (drag ? drag.j ?? null : hoverJoint) : null;
   const rubble = useMemo(() => Object.values(s.cards).find((c) => c.name.toLowerCase() === 'rubble'), [s.cards]);
-  const unitsByCell = useMemo(() => { const m = new Map<number, Unit[]>(); for (const u of Object.values(s.units)) { if (!m.has(u.c)) m.set(u.c, []); m.get(u.c)!.push(u); } return m; }, [s.units]);
+  const unitsByCell = useMemo(() => { const m = new Map<number, Unit[]>(); for (const u of Object.values(s.units)) { const c = shownCell(s, u); if (!m.has(c)) m.set(c, []); m.get(c)!.push(u); } return m; }, [s]);
   // a unit that occupies several squares (Jormungand: all outer locations) is also shown, as a linked copy, on each of its other squares
-  const echoesByCell = useMemo(() => { const m = new Map<number, Unit[]>(); for (const u of Object.values(s.units)) for (const c of occupiedCells(s, u)) if (c !== u.c) { if (!m.has(c)) m.set(c, []); m.get(c)!.push(u); } return m; }, [s]);
+  const echoesByCell = useMemo(() => { const m = new Map<number, Unit[]>(); for (const u of Object.values(s.units)) for (const c of occupiedCells(s, u)) if (c !== shownCell(s, u)) { if (!m.has(c)) m.set(c, []); m.get(c)!.push(u); } return m; }, [s]);
   const pend = settling ? undefined : s.pending; // a prompt for you waits until the AI's move has landed
   const pendUnits = pend ? responders(s) : [];
   // other answers to an attack: the attacked unit gets away, or a reaction spell from hand (rule cluster evade-attack)
