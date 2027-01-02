@@ -7119,8 +7119,8 @@ describe("AI: no damage spell at an Avatar that reached death's door this turn, 
 });
 
 // Jormungand: "Occupies all outer locations safely, and can't be modified." The rulebook's "Occupying Multiple Sites" (p29)
-// isn't in the text copy we have, so the details below are read from the card text alone: it is at every square on the
-// realm's edge (sites and voids), an area effect hits it once at most (the most damage among its squares), it can be
+// isn't in the text copy we have; the damage sum is from rulespal.com's copy, the rest is read from the card text: it is at every square on the
+// realm's edge (sites and voids), a damage grid deals it the sum over its squares (the rulebook's rule, seen on a third-party copy), it can be
 // attacked and can attack or defend at any of them, it moves along the edge without spending steps, and it can't leave it.
 describe('Jormungand: occupies all outer locations', () => {
   const read = async (type: CardDef['type'], name: string, txt: string, extra: Partial<CardDef> = {}) => { const { effectsFromText } = await import('../src/engine/cards'); return T(name, type, { rules: txt, ...extra, effects: effectsFromText(type, txt, name) }); };
@@ -7136,12 +7136,15 @@ describe('Jormungand: occupies all outer locations', () => {
     expect(unitsAt(s, { c: cell(4, 3), r: 'surface' }).map((x) => x.id)).toContain(u);
     expect(unitsAt(s, { c: cell(2, 2), r: 'surface' }).map((x) => x.id)).not.toContain(u);
   });
-  it("King Krakalak's grid reaches it on an edge site away from its own square, and hits it once", async () => {
+  it("King Krakalak's grid reaches it on edge sites away from its own square, and adds up the damage on each", async () => {
     const s0 = start(0); for (let c = 0; c < 20; c++) site(s0, c < 10 ? 1 : 0, c, 'Cinder Field'); s0.players[0].mana = 20;
     const j = await jorm(); const kk = await read('Minion', 'King Krakalak', 'Genesis → Sacrifice this site to deal damage to each other unit at affected sites:', { attack: 8, cost: 0 });
     const u = unit(s0, 1, cell(2, 0), j); // far side of the realm; the grid around E1 covers D2, E2, D1 and E1 itself
     const s = apply(s0, { t: 'cast', inst: give(s0, 0, kk), c: cell(4, 3) });
-    expect(s.units[u].damage).toBe(5); // E1, its centre square, is an outer location: 5 once, not 5 + 3 + 3 + 3
+    // rulebook "Occupying Multiple Sites": the sum over the locations it occupies. E1 (5), D1 (3) and E2 (3) are edge sites;
+    // D2 is a middle square, where it isn't. 11, dealt as one amount.
+    expect(s.units[u]).toBeUndefined();
+    expect(s.log.some((l) => /King Krakalak deals 11 damage to Jormungand/.test(l.text ?? ''))).toBe(true);
     expect(s.log.filter((l) => /deals \d+ damage to Jormungand/.test(l.text ?? '')).length).toBe(1);
   });
   it('an enemy at any edge site can attack it there', async () => {

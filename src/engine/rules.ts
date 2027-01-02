@@ -1973,19 +1973,23 @@ function resolve1(s: GameState, d: CardDef, idx: number[], p: PlayerId, loc0: Lo
         const hits = new Map<number, number>();
         for (const dv of dirs) for (const q of gridSquares(g, { x: ax, y: ay }, dv, !!c?.flip, COLS, ROWS)) { const k = cell(q.x, q.y); hits.set(k, Math.max(hits.get(k) ?? 0, q.n)); }
         const exclude = g.other ? [castBy, self].filter(Boolean) : [];
-        // a unit on several of the squares (Jormungand on the realm's edge) is hit once, by the most damage among its squares
-        const once = new Set<string>();
-        for (const [sq, dmg] of [...hits].sort((x, y) => y[1] - x[1])) {
+        // rulebook "Occupying Multiple Sites": a unit on several of the squares (Jormungand on the realm's edge) takes the sum of
+        // the damage at all the locations it occupies, dealt as one amount (so a "+1 damage" bonus is added once)
+        const total = new Map<string, number>(); const order: Unit[] = [];
+        for (const [sq, dmg] of hits) {
           if (!dmg && !g.disable) continue;
           for (const v of Object.values(s.units).filter((u) => isAt(s, u, sq))) {
             if (exclude.includes(v.id)) continue;
-            if (v.c !== sq && (once.has(v.id) || v.r !== 'surface')) continue;
+            if (v.c !== sq && v.r !== 'surface') continue;
             if (g.layers === 'sitesBoth' ? !s.sites[sq] : g.layers === 'sitesSurface' ? !(s.sites[sq] && v.r === 'surface') : !sameRegion(s, v, g.anchor === 'edge' ? { c: sq, r: 'surface' } : at)) continue;
             if (g.only === 'minion' && v.avatar) continue; if (g.only === 'enemy' && v.owner === p) continue;
-            if (once.has(v.id)) continue; once.add(v.id);
-            if (dmg) { log(s, `${d.name} deals ${dmg} damage to ${nm(v)}.`, p); damageUnit(s, v, dmg, !!g.lethal && !v.avatar, { card: d, ...(self && s.units[self] ? { unit: s.units[self] } : {}) }); }
-            if (g.disable && s.units[v.id]) { (v.mods ??= []).push({ atk: 0, def: 0, kw: 'Disabled', next: p, from: d.name }); v.stealthLost = true, v.acted = s.turn; }
+            if (!total.has(v.id)) order.push(v); total.set(v.id, (total.get(v.id) ?? 0) + dmg);
           }
+        }
+        for (const v of order) {
+          const dmg = total.get(v.id)!; if (!s.units[v.id]) continue;
+          if (dmg) { log(s, `${d.name} deals ${dmg} damage to ${nm(v)}.`, p); damageUnit(s, v, dmg, !!g.lethal && !v.avatar, { card: d, ...(self && s.units[self] ? { unit: s.units[self] } : {}) }); }
+          if (g.disable && s.units[v.id]) { (v.mods ??= []).push({ atk: 0, def: 0, kw: 'Disabled', next: p, from: d.name }); v.stealthLost = true, v.acted = s.turn; }
         }
         break;
       }
@@ -4696,7 +4700,7 @@ function choiceSets0(s: GameState, p: PlayerId, d: CardDef, idx: number[], origi
         const o = origins[0]; const [ax, ay] = xy(o.c); const C: [number, number][] = [[0, -1], [1, 0], [0, 1], [-1, 0]];
         const opts: Choice[] = fixedG ? [{ dir: [0, -1] }] : g.arms === 2 ? C.flatMap((a2, k) => C.slice(k + 1).map((b2) => ({ dirs: [a2, b2] as [number, number][] }))) : C.map((dv) => ({ dir: dv }));
         const score = (ch: Choice) => { const hits = new Map<number, number>(); for (const dv of ch.dirs ?? [ch.dir!]) for (const q of gridSquares(g, { x: ax, y: ay }, dv, false, COLS, ROWS)) { const k = cell(q.x, q.y); hits.set(k, Math.max(hits.get(k) ?? 0, q.n)); }
-          let v = 0; for (const [sq, dmg] of hits) for (const u of Object.values(s.units)) { if (u.c !== sq || u.id === self || (u.r !== o.r && g.layers !== 'sitesBoth') || (g.only === 'minion' && u.avatar) || (g.only === 'enemy' && u.owner === p)) continue; const w = Math.max(dmg, g.disable ? 1 : 0); v += u.owner === p ? -w * 1.5 : w; } return v; };
+          let v = 0; for (const [sq, dmg] of hits) for (const u of Object.values(s.units)) { if (!isAt(s, u, sq) || u.id === self || (u.r !== o.r && g.layers !== 'sitesBoth') || (g.only === 'minion' && u.avatar) || (g.only === 'enemy' && u.owner === p)) continue; const w = Math.max(dmg, g.disable ? 1 : 0); v += u.owner === p ? -w * 1.5 : w; } return v; };
         const best = opts.map((ch) => ({ ch, v: score(ch) })).sort((a2, b2) => b2.v - a2.v)[0];
         if (best.v <= 0 && d.effects.filter((x) => x.on === 'cast' && x.op !== 'castRule').length === 1) return [];
         if (best.v > 0 && !fixedG) base[i] = best.ch; } }
