@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { PRACTICE_CARDS, PRACTICE_DECKS } from './fixtures/practiceSet';
 import type { Action, CardDef, Choice, GameState, PlayerId, Unit } from '../src/engine/types';
 import { makeCard } from '../src/engine/cards';
-import { OUTER_CELLS, occupiedCells, unitsAt, apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has, siteSilenced, nearby, orthAdjacent, cardOf } from '../src/engine/rules';
+import { OUTER_CELLS, occupiedCells, unitsAt, summonCells, shownCell, apply, check, createGame, legalActions, targetsFor, cell, regionOf, forgetStatics, isWater, hasStealth, has, siteSilenced, nearby, orthAdjacent, cardOf } from '../src/engine/rules';
 
 const AVATAR_START_0 = cell(2, 3);
 const cards: Record<string, CardDef> = Object.fromEntries(PRACTICE_CARDS.map((c) => [c.id, c]));
@@ -7148,6 +7148,14 @@ describe('Jormungand: occupies all outer locations', () => {
     const s = start(0); const j = await jorm(); site(s, 1, cell(4, 0)); site(s, 0, cell(0, 3));
     const u = unit(s, 1, cell(4, 0), j); const brute = unit(s, 0, cell(0, 3), id('Kiln Brute'));
     expect(check(s, { t: 'move', unit: brute, path: [], attack: { unit: u } }).ok).toBe(true);
+  });
+  it('can only be cast to an edge square, and is never at a middle square', async () => {
+    const s = start(0); const j = await jorm(); site(s, 0, cell(1, 2)); site(s, 0, cell(0, 2));
+    const cs = summonCells(s, 0, cards[j]);
+    expect(cs).toContain(cell(0, 2)); expect(cs).not.toContain(cell(1, 2)); expect(cs.every((c) => OUTER_CELLS.includes(c))).toBe(true);
+    const u = unit(s, 0, cell(1, 2), j); // pushed into the middle by some effect
+    expect(unitsAt(s, { c: cell(1, 2), r: 'surface' }).map((x) => x.id)).not.toContain(u);
+    expect(OUTER_CELLS).toContain(shownCell(s, s.units[u]));
   });
   it('moves along the edge without spending steps, and stays on the edge', async () => {
     const s = start(1); const j = await jorm(); for (const c of [cell(0, 0), cell(4, 3), cell(1, 1), cell(1, 0)]) site(s, 1, c);
