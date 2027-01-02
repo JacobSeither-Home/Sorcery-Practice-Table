@@ -7217,6 +7217,9 @@ describe('AI: snowball and short-range shots are cast only when they would reach
     const av1 = s.players[1].avatar; s.units[av1].c = cell(4, 0);
     const offered = () => legalActions(s).some((a) => a.t === 'cast' && a.inst === k);
     expect(offered()).toBe(false);
+    s.units[av1].c = cell(2, 1); s.players[1].life = 0; s.players[1].deathsDoor = true; s.players[1].ddTurn = s.turn;
+    expect(offered()).toBe(false); // an Avatar immune at death's door this turn is no reason to roll
+    s.units[av1].c = cell(4, 0);
     unit(s, 1, cell(2, 1), T('Test Foe', 'Minion', { attack: 1, defense: 1 }));
     expect(offered()).toBe(true);
   });
